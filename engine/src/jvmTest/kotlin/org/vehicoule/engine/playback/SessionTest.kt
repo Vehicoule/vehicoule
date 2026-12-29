@@ -36,7 +36,7 @@ class SessionTest {
     }
 
     @Test
-    fun `position is written every 5 s while playing and at once on pause, seek, change, stop`() =
+    fun `position is written every second while playing and at once on pause, seek, change, stop`() =
         runTest {
             val sound = FakeSound()
             val player = harness.run { player(sound = sound) }
@@ -49,35 +49,35 @@ class SessionTest {
             player.state.first { it.status == Status.PLAYING }
             player.flush()
 
-            // Before 5 s elapsed: position is not written yet.
-            advanceTimeBy(2_000)
-            sound.emit(SoundEvent.Moved(loadA, 0, 2_000, true))
+            // Before a second has passed: not written yet.
+            advanceTimeBy(500)
+            sound.emit(SoundEvent.Moved(loadA, 0, 500, true))
             runCurrent()
             harness.database.use {}
             assertEquals(0L, harness.readSession()?.positionMs)
 
-            // At 5 s elapsed while playing: position is written automatically.
-            advanceTimeBy(3_000)
-            sound.emit(SoundEvent.Moved(loadA, 0, 5_000, true))
+            // After a second, while playing: written.
+            advanceTimeBy(500)
+            sound.emit(SoundEvent.Moved(loadA, 0, 1_000, true))
             runCurrent()
-            val periodic = harness.awaitSession { (it?.positionMs ?: 0L) >= 5_000L }
-            assertEquals(5_000L, periodic?.positionMs)
+            val periodic = harness.awaitSession { (it?.positionMs ?: 0L) >= 1_000L }
+            assertEquals(1_000L, periodic?.positionMs)
 
-            // Seek writes at once without waiting 5 s.
+            // Seek writes at once.
             player.seek(33_000)
             val seek1 = sound.awaitSeeks(1).last().seek
             sound.emit(SoundEvent.Moved(loadA, seek1, 33_000, true))
             val afterSeek = harness.awaitSession { it?.positionMs == 33_000L }
             assertEquals(33_000L, afterSeek?.positionMs)
 
-            // Pause writes at once without waiting 5 s.
-            advanceTimeBy(1_000)
-            sound.emit(SoundEvent.Moved(loadA, seek1, 34_000, true))
+            // Pause writes at once.
+            advanceTimeBy(500)
+            sound.emit(SoundEvent.Moved(loadA, seek1, 33_500, true))
             runCurrent()
             player.pause()
-            sound.emit(SoundEvent.Moved(loadA, seek1, 34_000, false))
-            val afterPause = harness.awaitSession { it?.positionMs == 34_000L }
-            assertEquals(34_000L, afterPause?.positionMs)
+            sound.emit(SoundEvent.Moved(loadA, seek1, 33_500, false))
+            val afterPause = harness.awaitSession { it?.positionMs == 33_500L }
+            assertEquals(33_500L, afterPause?.positionMs)
 
             // Track change writes new entry_id at once.
             val entryB = player.queue.value.entries[1].id

@@ -85,6 +85,7 @@ internal class Transport(
     private var openJob: Job? = null
     private var retryJob: Job? = null
     private var lastPosSaveNowMs = clockAnchorNowMs
+    private var lastProgressSaveNowMs = clockAnchorNowMs
 
     private val failures = FailurePolicy()
     val startGate = StartGate()
@@ -395,12 +396,18 @@ internal class Transport(
         host.publish()
 
         if (newStatus == Status.PLAYING) {
-            if (prevStatus != Status.PLAYING) lastPosSaveNowMs = nowMs
+            if (prevStatus != Status.PLAYING) {
+                lastPosSaveNowMs = nowMs
+                lastProgressSaveNowMs = nowMs
+            }
             if (tracker.onPlayingSample(event.positionMs, durationMs, nowMs, store::submitSide)) {
                 failures.resetRetries()
             }
-            if (nowMs - lastPosSaveNowMs >= 5_000L) {
-                host.persistSession(includeProgress = true, explicitPosMs = event.positionMs)
+            if (nowMs - lastPosSaveNowMs >= 1_000L) {
+                // The library reads its marks again after each change of progress: less often.
+                val withProgress = nowMs - lastProgressSaveNowMs >= 5_000L
+                if (withProgress) lastProgressSaveNowMs = nowMs
+                host.persistSession(withProgress, explicitPosMs = event.positionMs)
             }
             host.refreshPrep(explicitPosMs = event.positionMs)
         } else if (prevStatus == Status.PLAYING && newStatus == Status.PAUSED) {
