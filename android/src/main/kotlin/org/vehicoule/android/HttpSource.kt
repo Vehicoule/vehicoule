@@ -12,7 +12,6 @@ import androidx.media3.datasource.ContentDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DataSpec
-import androidx.media3.datasource.FileDataSource
 import androidx.media3.datasource.HttpDataSource.HttpDataSourceException
 import androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
 import androidx.media3.datasource.TransferListener
@@ -60,14 +59,6 @@ internal fun internalMediaUri(load: Long): String = "$INTERNAL_PREFIX$load"
 
 internal fun parseInternalLoadId(uri: String): Long? =
     uri.removePrefix(INTERNAL_PREFIX).takeIf { it != uri }?.toLongOrNull()
-
-@OptIn(UnstableApi::class)
-internal inline fun localSource(scheme: String?, content: () -> DataSource): DataSource? =
-    when (scheme) {
-        "file" -> FileDataSource()
-        "content" -> content()
-        else -> null
-    }
 
 internal fun isAllowedRemoteScheme(scheme: String?): Boolean =
     scheme.equals("http", true) || scheme.equals("https", true)
@@ -392,7 +383,7 @@ internal constructor(private val context: Context, private val registry: MediaRe
                     HttpRangeDataSource(load, media, http, registry)
                 }
                 else ->
-                    localSource(scheme) { ContentDataSource(context) }
+                    localSource(scheme) { ContentDataSource(context) }?.let(::BufferedLocal)
                         ?: throw openDenied(dataSpec, scheme)
             }
         listeners.forEach(chosen::addTransferListener)
