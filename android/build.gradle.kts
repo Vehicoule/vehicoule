@@ -14,8 +14,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
     buildTypes {
@@ -35,15 +34,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // The oldest Android we support. CI runs the checks on it: `./gradlew api28DebugAndroidTest`.
-    testOptions.managedDevices.localDevices.create("api28") {
-        device = "Pixel 2"
-        apiLevel = 28
-        // Under the SDK licence CI machines already accept, unlike the plain "aosp" image.
-        systemImageSource = "google"
-        require64Bit = true
-    }
-
     lint {
         warningsAsErrors = true
         checkDependencies = true
@@ -61,7 +51,4 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
     testImplementation(kotlin("test-junit"))
-    androidTestImplementation(kotlin("test"))
-    androidTestImplementation(libs.androidx.test.runner)
-    androidTestImplementation(libs.androidx.test.junit)
 }

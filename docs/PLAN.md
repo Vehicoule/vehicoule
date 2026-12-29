@@ -3,8 +3,8 @@
 One step at a time. The owner tries each result before the next one starts. This is an order, not a list of versions: the scope is
 whole from the start.
 
-**Now:** step 2, blocks 2, 3 and 4 are built and reviewed. The owner tries them, then blocks 5, 6 and 7. Change this line when that
-changes.
+**Now:** step 2, blocks 2, 3 and 4 are built and the owner tried them on the phone. Next, once the owner says go: blocks 5, 6 and 7
+together. Change this line when that changes.
 
 | Step | Finished when |
 | --- | --- |
