@@ -1,4 +1,4 @@
-# Builds the real native app and runs its checks. Slow, so only when something the Mac app uses changes.
+# Plays through the real libmpv, builds the native app and runs its checks. Slow, so only when something the Mac app uses changes.
 name: Mac app
 
 on:
@@ -16,7 +16,7 @@ concurrency:
 jobs:
   native:
     name: Native app
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -28,5 +28,6 @@ jobs:
         with:
           primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.lock', 'flake.nix', 'nix/**') }}
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - run: nix develop -c ./gradlew :desktop:test --console=plain
       - run: nix develop -c ./gradlew :desktop:createGraalvmNativeDistributable --console=plain
       - run: nix develop -c desktop/build/compose/binaries/main/graalvm-app/Vehicoule.app/Contents/MacOS/Vehicoule --check

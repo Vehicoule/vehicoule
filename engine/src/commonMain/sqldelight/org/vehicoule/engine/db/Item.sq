@@ -25,10 +25,13 @@ UPDATE item SET
     cover = coalesce(cover, :cover)
 WHERE id = :id;
 
+indexParent:
+SELECT coalesce(parent_title, '') FROM item WHERE id = ?;
+
 -- rowid goes last: SQLDelight does not count it as a column and crashes on a parameter after it.
-index:
+indexFolded:
 INSERT INTO item_search(creators, title, parent, rowid)
-SELECT :creators, title, coalesce(parent_title, ''), pk FROM item WHERE id = :id;
+SELECT :creators, sort_title, :parent, pk FROM item WHERE id = :id;
 
 unindex:
 DELETE FROM item_search WHERE rowid = (SELECT pk FROM item WHERE id = ?);

@@ -3,7 +3,7 @@ package org.vehicoule.engine
 import kotlinx.coroutines.flow.Flow
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Cover
-import org.vehicoule.api.ItemId
+import org.vehicoule.api.Item
 import org.vehicoule.api.Problem
 
 /**
@@ -64,6 +64,9 @@ interface Folders {
      * sizes. The same picture always gives the same address, `cover:` and a name.
      */
     suspend fun cover(file: FoundFile): Cover?
+
+    /** Whether everything in [inner] is also in [outer]. False when the system cannot tell. */
+    fun contains(outer: String, inner: String): Boolean
 }
 
 class FolderLost(cause: Throwable? = null) : Exception(cause)
@@ -96,6 +99,7 @@ data class Tags(
  * dropped.
  */
 interface Sound {
+    /** For one reader. None is lost, even when it is late. */
     val events: Flow<SoundEvent>
 
     fun load(load: Long, media: Media, startMs: Long, play: Boolean)
@@ -124,6 +128,7 @@ class Media(
 sealed interface SoundEvent {
     val load: Long
 
+    /** Not [playing]: something paused it. Waiting for data is [Stalled]. */
     data class Moved(
         override val load: Long,
         val seek: Long,
@@ -141,7 +146,7 @@ sealed interface SoundEvent {
     data class Failed(override val load: Long, val problem: Problem, val expired: Boolean) :
         SoundEvent
 
-    /** The prepared one took over by itself. */
+    /** The prepared one is open and took over by itself. One that cannot be opened is [Failed]. */
     data class Started(override val load: Long) : SoundEvent
 }
 
@@ -151,5 +156,5 @@ class Playable(val media: Media, val expiresAtMs: Long? = null)
 /** Finds it: a download, a file, then the plugins. */
 internal fun interface Opener {
     /** [fresh]: the last address stopped working, ask for another. */
-    suspend fun open(item: ItemId, fresh: Boolean): Answer<Playable>
+    suspend fun open(item: Item, fresh: Boolean): Answer<Playable>
 }

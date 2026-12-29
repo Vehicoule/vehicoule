@@ -1,0 +1,60 @@
+package org.vehicoule.engine.playback
+
+import org.vehicoule.api.EntryId
+import org.vehicoule.api.Problem
+
+internal enum class FailureAction {
+    REFRESH_NOW,
+    RETRY_LATER,
+    GIVE_UP,
+}
+
+/** Tracks per-entry retries and consecutive failures across entries (Rules 20–24). */
+internal class FailurePolicy {
+    private var expiryRefreshCount = 0
+    private var otherRetryCount = 0
+    private var consecutiveFailures = 0
+    private val failedEntryIds = mutableSetOf<EntryId>()
+
+    fun resetRetries() {
+        expiryRefreshCount = 0
+        otherRetryCount = 0
+    }
+
+    fun resetConsecutive() {
+        consecutiveFailures = 0
+        failedEntryIds.clear()
+    }
+
+    fun canRefreshExpired(): Boolean {
+        if (expiryRefreshCount >= 2) return false
+        expiryRefreshCount++
+        return true
+    }
+
+    fun onSoundFailure(expired: Boolean): FailureAction =
+        if (expired) {
+            if (canRefreshExpired()) FailureAction.REFRESH_NOW else FailureAction.GIVE_UP
+        } else if (otherRetryCount < 1) {
+            otherRetryCount++
+            FailureAction.RETRY_LATER
+        } else {
+            FailureAction.GIVE_UP
+        }
+
+    /**
+     * Records a real failure and returns the next entry index to auto-advance to, or `null` when
+     * auto-advance must stop (Rule 24).
+     */
+    fun nextAfterFailure(problem: Problem, queue: PlayQueue): Int? {
+        if (problem == Problem.OFFLINE || problem == Problem.TOO_MANY_REQUESTS) return null
+        val cur = queue.currentEntry
+        if (cur != null) failedEntryIds += cur.id
+        consecutiveFailures++
+        // As if the user pressed next: repeating a track that cannot play leads nowhere.
+        val nextIdx = queue.nextIndex(manual = true) ?: return null
+        val nextEntry = queue.entries[nextIdx]
+        val stopAuto = consecutiveFailures >= 5 || nextEntry.id in failedEntryIds
+        return if (stopAuto) null else nextIdx
+    }
+}

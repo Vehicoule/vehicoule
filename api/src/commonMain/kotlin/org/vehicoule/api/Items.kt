@@ -84,4 +84,5 @@ data class Entry(val id: EntryId, val item: Item)
 
 data class ItemList(val items: List<Item>, val next: Next? = null)
 
+/** Without a [title], the screen names it after the kind of its [items]. */
 data class Row(val title: String, val items: List<Item>, val more: Place? = null)

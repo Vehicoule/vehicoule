@@ -1,0 +1,116 @@
+package org.vehicoule.engine.library
+
+import org.vehicoule.api.Codes
+import org.vehicoule.api.Cover
+import org.vehicoule.api.Item
+import org.vehicoule.api.ItemId
+import org.vehicoule.api.Kind
+import org.vehicoule.api.Parent
+import org.vehicoule.api.Universe
+import org.vehicoule.engine.FoundFile
+import org.vehicoule.engine.Tags
+import org.vehicoule.engine.db.Tables
+import org.vehicoule.engine.fold
+import org.vehicoule.engine.keep
+import org.vehicoule.engine.newItemId
+import org.vehicoule.engine.rewrite
+
+internal class ScannedSong(val root: String, val file: FoundFile, val tags: Tags) {
+    val title =
+        tags.title?.trim()?.ifEmpty { null }
+            ?: file.name.substringBeforeLast('.').ifEmpty { file.name }
+    val foldedTitle by lazy { fold(title) }
+    val foldedArtists by lazy { foldArtists(tags.artist.orEmpty()) }
+    val album = tags.album?.trim()?.ifEmpty { null }
+    val albumArtist = tags.albumArtist?.trim()?.ifEmpty { null }
+    val albumKey = album?.let { albumKey(it, albumArtist, file.parent) }
+    var cover: Cover? = null
+}
+
+internal fun matchSongs(
+    songs: List<ScannedSong>,
+    known: Map<String, KnownFile>,
+    gone: List<KnownFile>,
+    complete: Set<String>,
+): Map<ScannedSong, KnownFile> {
+    val matches = mutableMapOf<ScannedSong, KnownFile>()
+    val candidates = gone.groupByTo(mutableMapOf()) { it.bytes }
+    for (song in songs) {
+        val here = known[song.file.location] ?: continue
+        if (here.isSameSong(song)) matches[song] = here
+        else if (song.root in complete) candidates.getOrPut(here.bytes) { mutableListOf() } += here
+    }
+    // Reserve all name matches before considering a weaker duration-only match.
+    for (byName in listOf(true, false)) {
+        for (song in songs) {
+            if (song in matches) continue
+            val pool = candidates[song.file.bytes] ?: continue
+            val moved =
+                if (byName) {
+                    pool
+                        .asSequence()
+                        .filter { it.sameName(song) && it.difference(song) <= 2_000L }
+                        .minByOrNull { it.difference(song) }
+                } else pool.singleOrNull { it.sameDuration(song) }
+            if (moved != null) {
+                matches[song] = moved
+                pool.remove(moved)
+            }
+        }
+    }
+    return matches
+}
+
+internal fun Tables.storeSongs(
+    songs: List<ScannedSong>,
+    matches: Map<ScannedSong, KnownFile>,
+    folderItems: MutableMap<String, FolderItemRef>,
+    now: Long,
+    affected: MutableSet<String> = mutableSetOf(),
+) {
+    for ((song, old) in matches) {
+        if (old.location != song.file.location)
+            folderQueries.deleteFileIfItem(old.location, old.itemId)
+    }
+    for (song in songs) {
+        val file = song.file
+        val tags = song.tags
+        val matched = matches[song]
+        val creators = resolveCreators(folderItems, splitArtists(tags.artist))
+        val album =
+            song.album?.let {
+                resolveAlbum(folderItems, it, song.albumArtist, file.parent, tags.year, now)
+            }
+        if (album != null) {
+            affected += album.id
+            val picture = song.cover
+            if (album.cover == null && picture != null) {
+                album.cover = picture
+                folderQueries.setAlbumAndTracksCover(picture.large, picture.small, album.id)
+            }
+        }
+        matched?.parentId?.let { affected += it }
+        val id = matched?.itemId?.let(::ItemId) ?: newItemId()
+        val item =
+            Item(
+                id = id,
+                universe = Universe.MUSIC,
+                kind = Kind.TRACK,
+                title = song.title,
+                creators = creators,
+                durationMs = tags.durationMs,
+                year = tags.year,
+                cover = album?.cover ?: matched?.cover ?: song.cover,
+                codes = Codes(isrc = tags.isrc?.trim()?.ifEmpty { null }),
+                parent = album?.let { Parent(checkNotNull(song.album), ItemId(it.id)) },
+                number = tags.number,
+                group = tags.disc,
+            )
+        if (matched != null) rewrite(id, item) else keep(item)
+        // New, or back with a folder that had been removed.
+        if (matched?.folder == null) libraryQueries.markSaved(id.value, now)
+        folderQueries.setFileAside(file.location, id.value)
+        folderQueries.putFile(file.location, song.root, id.value, file.bytes, file.modifiedAtMs)
+    }
+    for (album in affected) recomputeAlbum(album)
+}

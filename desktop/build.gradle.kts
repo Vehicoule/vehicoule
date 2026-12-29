@@ -19,6 +19,13 @@ dependencies {
     implementation(libs.vorbis.java)
     implementation(projects.app)
     implementation(projects.engine)
+    testImplementation(kotlin("test"))
+}
+
+tasks.test {
+    // They play through our libmpv: only the Mac workflow has it.
+    val onMac = providers.systemProperty("os.name").map { it.startsWith("Mac") }
+    if (!onMac.get()) exclude("**/MpvSound*Test*")
 }
 
 nucleus.application {

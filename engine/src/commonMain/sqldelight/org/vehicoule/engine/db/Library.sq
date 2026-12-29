@@ -1,0 +1,410 @@
+-- Marks, shelves, search, history, and details.
+
+allMarks:
+SELECT
+    item_id,
+    saved_at_ms IS NOT NULL AS saved,
+    liked_at_ms IS NOT NULL AS liked,
+    finished_at_ms IS NOT NULL AS finished
+FROM mark;
+
+activeProgress:
+SELECT item_id, fraction FROM progress WHERE fraction > 0.0;
+
+unavailableIds:
+SELECT i.id
+FROM item i
+WHERE i.kind IN ('track', 'film', 'episode', 'book', 'chapter')
+  AND NOT EXISTS (
+      SELECT 1 FROM file f
+      JOIN folder fo ON fo.location = f.folder
+      WHERE f.item_id = i.id AND f.missing = 0 AND fo.problem IS NULL
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM download d
+      WHERE d.item_id = i.id AND d.status = 'done'
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM source s
+      JOIN plugin p ON p.id = s.plugin_id
+      WHERE s.item_id = i.id AND p.enabled != 0
+  );
+
+markSaved:
+INSERT INTO mark(item_id, saved_at_ms) VALUES (:id, :at)
+ON CONFLICT(item_id) DO UPDATE SET saved_at_ms = :at WHERE saved_at_ms IS NULL;
+
+unmarkSaved:
+UPDATE mark SET saved_at_ms = NULL WHERE item_id = :id AND saved_at_ms IS NOT NULL;
+
+markLiked:
+INSERT INTO mark(item_id, liked_at_ms) VALUES (:id, :at)
+ON CONFLICT(item_id) DO UPDATE SET liked_at_ms = :at WHERE liked_at_ms IS NULL;
+
+unmarkLiked:
+UPDATE mark SET liked_at_ms = NULL WHERE item_id = :id AND liked_at_ms IS NOT NULL;
+
+markFinished:
+INSERT INTO mark(item_id, finished_at_ms) VALUES (:id, :at)
+ON CONFLICT(item_id) DO UPDATE SET finished_at_ms = :at WHERE finished_at_ms IS NULL;
+
+unmarkFinished:
+UPDATE mark SET finished_at_ms = NULL WHERE item_id = :id AND finished_at_ms IS NOT NULL;
+
+resetProgress:
+UPDATE progress SET position_ms = 0, fraction = 0.0, updated_at_ms = :at
+WHERE item_id = :id AND (position_ms IS NULL OR position_ms != 0 OR fraction != 0.0);
+
+-- Bulk hydration helpers for large shelves (scans WITHOUT ROWID PKs in order without joining item).
+
+allCreators:
+SELECT item_id, name, person_id FROM creator ORDER BY item_id, position;
+
+allCodes:
+SELECT item_id, name, value FROM code;
+
+-- SAVED, LIKED, and DOWNLOADED shelves (sorted in memory to avoid copying wide rows into a temp B-tree).
+
+-- The item tables invalidate the shelf separately. Only ADDED depends on the mark date.
+savedIds:
+SELECT i.id FROM item i JOIN mark m ON m.item_id = i.id
+WHERE i.universe = :universe AND m.saved_at_ms IS NOT NULL
+  AND (:allKinds = 1 OR i.kind IN :kinds)
+ORDER BY CASE WHEN :added = 1 THEN m.saved_at_ms END DESC, i.sort_title, i.id;
+
+savedAll:
+SELECT i.id, i.kind, i.section, i.title, i.sort_title, i.parent_id, i.parent_title,
+       i.number, i.group_number, i.count, i.year, i.duration_ms, i.explicit, i.cover, i.cover_small,
+       m.saved_at_ms AS added_at_ms
+FROM item i
+JOIN mark m ON m.item_id = i.id
+WHERE i.universe = :universe AND m.saved_at_ms IS NOT NULL;
+
+savedKinds:
+SELECT i.id, i.kind, i.section, i.title, i.sort_title, i.parent_id, i.parent_title,
+       i.number, i.group_number, i.count, i.year, i.duration_ms, i.explicit, i.cover, i.cover_small,
+       m.saved_at_ms AS added_at_ms
+FROM item i
+JOIN mark m ON m.item_id = i.id
+WHERE i.universe = :universe AND i.kind IN :kinds AND m.saved_at_ms IS NOT NULL;
+
+likedAll:
+SELECT i.id, i.kind, i.section, i.title, i.sort_title, i.parent_id, i.parent_title,
+       i.number, i.group_number, i.count, i.year, i.duration_ms, i.explicit, i.cover, i.cover_small,
+       m.liked_at_ms AS added_at_ms
+FROM item i
+JOIN mark m ON m.item_id = i.id
+WHERE i.universe = :universe AND m.liked_at_ms IS NOT NULL;
+
+likedKinds:
+SELECT i.id, i.kind, i.section, i.title, i.sort_title, i.parent_id, i.parent_title,
+       i.number, i.group_number, i.count, i.year, i.duration_ms, i.explicit, i.cover, i.cover_small,
+       m.liked_at_ms AS added_at_ms
+FROM item i
+JOIN mark m ON m.item_id = i.id
+WHERE i.universe = :universe AND i.kind IN :kinds AND m.liked_at_ms IS NOT NULL;
+
+downloadedAll:
+SELECT i.id, i.kind, i.section, i.title, i.sort_title, i.parent_id, i.parent_title,
+       i.number, i.group_number, i.count, i.year, i.duration_ms, i.explicit, i.cover, i.cover_small,
+       d.updated_at_ms AS added_at_ms
+FROM item i
+JOIN download d ON d.item_id = i.id
+WHERE i.universe = :universe AND d.status = 'done';
+
+downloadedKinds:
+SELECT i.id, i.kind, i.section, i.title, i.sort_title, i.parent_id, i.parent_title,
+       i.number, i.group_number, i.count, i.year, i.duration_ms, i.explicit, i.cover, i.cover_small,
+       d.updated_at_ms AS added_at_ms
+FROM item i
+JOIN download d ON d.item_id = i.id
+WHERE i.universe = :universe AND i.kind IN :kinds AND d.status = 'done';
+
+-- RESUME shelf.
+
+resumeAll:
+SELECT i.id
+FROM progress p
+JOIN item i ON i.id = p.item_id
+LEFT JOIN mark m ON m.item_id = i.id
+WHERE i.universe = :universe
+  AND p.fraction > 0.0 AND p.fraction < 0.95
+  AND m.finished_at_ms IS NULL
+ORDER BY p.updated_at_ms DESC, i.id
+LIMIT 100;
+
+resumeKinds:
+SELECT i.id
+FROM progress p
+JOIN item i ON i.id = p.item_id
+LEFT JOIN mark m ON m.item_id = i.id
+WHERE i.universe = :universe
+  AND i.kind IN :kinds
+  AND p.fraction > 0.0 AND p.fraction < 0.95
+  AND m.finished_at_ms IS NULL
+ORDER BY p.updated_at_ms DESC, i.id
+LIMIT 100;
+
+-- RECENT and MOST_PLAYED shelves.
+
+recentDirect:
+SELECT p.item_id
+FROM play p
+JOIN item i ON i.id = p.item_id
+WHERE i.universe = :universe
+GROUP BY p.item_id
+ORDER BY max(p.started_at_ms) DESC, p.item_id
+LIMIT 100;
+
+mostPlayedDirect:
+SELECT p.item_id
+FROM play p
+JOIN item i ON i.id = p.item_id
+WHERE i.universe = :universe
+GROUP BY p.item_id
+ORDER BY count(*) DESC, max(p.started_at_ms) DESC, p.item_id
+LIMIT 100;
+
+recentRolledUp:
+WITH effective_play(play_id, item_id, started_at_ms) AS (
+    SELECT p.id, p.item_id, p.started_at_ms
+    FROM play p
+    JOIN item i ON i.id = p.item_id
+    WHERE i.universe = :universe AND i.kind IN :kinds
+    UNION
+    SELECT p.id, parent.id, p.started_at_ms
+    FROM play p
+    JOIN item child ON child.id = p.item_id
+    JOIN item parent ON parent.id = child.parent_id
+    WHERE child.universe = :universe
+      AND child.kind IN ('track', 'episode', 'chapter')
+      AND parent.universe = :universe
+      AND parent.kind IN ('album', 'series', 'book')
+      AND parent.kind IN :kinds
+    UNION
+    SELECT p.id, person.id, p.started_at_ms
+    FROM play p
+    JOIN item child ON child.id = p.item_id
+    JOIN creator c ON c.item_id = child.id
+    JOIN item person ON person.id = c.person_id
+    WHERE child.universe = :universe
+      AND child.kind IN ('track', 'episode', 'chapter')
+      AND person.universe = :universe
+      AND person.kind = 'person'
+      AND person.kind IN :kinds
+)
+SELECT item_id
+FROM effective_play
+GROUP BY item_id
+ORDER BY max(started_at_ms) DESC, item_id
+LIMIT 100;
+
+mostPlayedRolledUp:
+WITH effective_play(play_id, item_id, started_at_ms) AS (
+    SELECT p.id, p.item_id, p.started_at_ms
+    FROM play p
+    JOIN item i ON i.id = p.item_id
+    WHERE i.universe = :universe AND i.kind IN :kinds
+    UNION
+    SELECT p.id, parent.id, p.started_at_ms
+    FROM play p
+    JOIN item child ON child.id = p.item_id
+    JOIN item parent ON parent.id = child.parent_id
+    WHERE child.universe = :universe
+      AND child.kind IN ('track', 'episode', 'chapter')
+      AND parent.universe = :universe
+      AND parent.kind IN ('album', 'series', 'book')
+      AND parent.kind IN :kinds
+    UNION
+    SELECT p.id, person.id, p.started_at_ms
+    FROM play p
+    JOIN item child ON child.id = p.item_id
+    JOIN creator c ON c.item_id = child.id
+    JOIN item person ON person.id = c.person_id
+    WHERE child.universe = :universe
+      AND child.kind IN ('track', 'episode', 'chapter')
+      AND person.universe = :universe
+      AND person.kind = 'person'
+      AND person.kind IN :kinds
+)
+SELECT item_id
+FROM effective_play
+GROUP BY item_id
+ORDER BY count(*) DESC, max(started_at_ms) DESC, item_id
+LIMIT 100;
+
+-- SUGGESTED shelf.
+
+suggestedPrimaryDirect:
+WITH stats(item_id, plays, last_at) AS (
+    SELECT p.item_id, count(*), max(p.started_at_ms)
+    FROM play p
+    JOIN item i ON i.id = p.item_id
+    WHERE i.universe = :universe
+    GROUP BY p.item_id
+)
+SELECT i.id
+FROM item i
+LEFT JOIN mark m ON m.item_id = i.id
+LEFT JOIN stats s ON s.item_id = i.id
+WHERE i.universe = :universe
+  AND (m.liked_at_ms IS NOT NULL OR coalesce(s.plays, 0) >= 3)
+  AND (s.last_at IS NULL OR s.last_at < :cutoff)
+ORDER BY coalesce(s.plays, 0) DESC, coalesce(s.last_at, 0) DESC, i.sort_title, i.id
+LIMIT 100;
+
+suggestedFallbackDirect:
+SELECT i.id
+FROM item i
+JOIN mark m ON m.item_id = i.id
+WHERE i.universe = :universe
+  AND m.saved_at_ms IS NOT NULL
+  AND m.liked_at_ms IS NULL
+  AND NOT EXISTS (SELECT 1 FROM play p WHERE p.item_id = i.id)
+ORDER BY m.saved_at_ms ASC, i.id
+LIMIT :limit;
+
+suggestedPrimaryRolledUp:
+WITH effective_play(play_id, item_id, started_at_ms) AS (
+    SELECT p.id, p.item_id, p.started_at_ms
+    FROM play p
+    JOIN item i ON i.id = p.item_id
+    WHERE i.universe = :universe AND i.kind IN :kinds
+    UNION
+    SELECT p.id, parent.id, p.started_at_ms
+    FROM play p
+    JOIN item child ON child.id = p.item_id
+    JOIN item parent ON parent.id = child.parent_id
+    WHERE child.universe = :universe
+      AND child.kind IN ('track', 'episode', 'chapter')
+      AND parent.universe = :universe
+      AND parent.kind IN ('album', 'series', 'book')
+      AND parent.kind IN :kinds
+    UNION
+    SELECT p.id, person.id, p.started_at_ms
+    FROM play p
+    JOIN item child ON child.id = p.item_id
+    JOIN creator c ON c.item_id = child.id
+    JOIN item person ON person.id = c.person_id
+    WHERE child.universe = :universe
+      AND child.kind IN ('track', 'episode', 'chapter')
+      AND person.universe = :universe
+      AND person.kind = 'person'
+      AND person.kind IN :kinds
+),
+stats(item_id, plays, last_at) AS (
+    SELECT item_id, count(*), max(started_at_ms)
+    FROM effective_play
+    GROUP BY item_id
+)
+SELECT i.id
+FROM item i
+LEFT JOIN mark m ON m.item_id = i.id
+LEFT JOIN stats s ON s.item_id = i.id
+WHERE i.universe = :universe
+  AND i.kind IN :kinds
+  AND (m.liked_at_ms IS NOT NULL OR coalesce(s.plays, 0) >= 3)
+  AND (s.last_at IS NULL OR s.last_at < :cutoff)
+ORDER BY coalesce(s.plays, 0) DESC, coalesce(s.last_at, 0) DESC, i.sort_title, i.id
+LIMIT 100;
+
+suggestedFallbackRolledUp:
+WITH effective_play(item_id) AS (
+    SELECT p.item_id
+    FROM play p
+    JOIN item i ON i.id = p.item_id
+    WHERE i.universe = :universe AND i.kind IN :kinds
+    UNION
+    SELECT parent.id
+    FROM play p
+    JOIN item child ON child.id = p.item_id
+    JOIN item parent ON parent.id = child.parent_id
+    WHERE child.universe = :universe
+      AND child.kind IN ('track', 'episode', 'chapter')
+      AND parent.universe = :universe
+      AND parent.kind IN ('album', 'series', 'book')
+      AND parent.kind IN :kinds
+    UNION
+    SELECT person.id
+    FROM play p
+    JOIN item child ON child.id = p.item_id
+    JOIN creator c ON c.item_id = child.id
+    JOIN item person ON person.id = c.person_id
+    WHERE child.universe = :universe
+      AND child.kind IN ('track', 'episode', 'chapter')
+      AND person.universe = :universe
+      AND person.kind = 'person'
+      AND person.kind IN :kinds
+)
+SELECT i.id
+FROM item i
+JOIN mark m ON m.item_id = i.id
+WHERE i.universe = :universe
+  AND i.kind IN :kinds
+  AND m.saved_at_ms IS NOT NULL
+  AND m.liked_at_ms IS NULL
+  AND i.id NOT IN (SELECT item_id FROM effective_play)
+ORDER BY m.saved_at_ms ASC, i.id
+LIMIT :limit;
+
+-- Search.
+
+searchFts:
+SELECT i.id
+FROM item_search s
+JOIN item i ON i.pk = s.rowid
+LEFT JOIN mark m ON m.item_id = i.id
+WHERE item_search MATCH :query
+  AND i.universe = :universe
+ORDER BY
+    (m.liked_at_ms IS NOT NULL) DESC,
+    (SELECT count(*) FROM play p WHERE p.item_id = i.id) DESC,
+    i.sort_title,
+    i.id
+LIMIT :limit;
+
+searchContains:
+SELECT i.id
+FROM item i
+LEFT JOIN mark m ON m.item_id = i.id
+WHERE i.universe = :universe
+  AND instr(i.sort_title, :folded) > 0
+ORDER BY
+    (m.liked_at_ms IS NOT NULL) DESC,
+    (SELECT count(*) FROM play p WHERE p.item_id = i.id) DESC,
+    i.sort_title,
+    i.id
+LIMIT :limit;
+
+-- History.
+
+historyOf:
+SELECT p.item_id, p.started_at_ms
+FROM play p
+JOIN item i ON i.id = p.item_id
+WHERE i.universe = :universe
+ORDER BY p.started_at_ms DESC, p.id DESC
+LIMIT 1000;
+
+-- Details.
+
+albumTracks:
+SELECT id
+FROM item
+WHERE parent_id = :albumId AND kind = 'track'
+ORDER BY coalesce(group_number, 0), coalesce(number, 999999999), sort_title, id;
+
+personTracks:
+SELECT i.id
+FROM creator c
+JOIN item i ON i.id = c.item_id
+WHERE c.person_id = :personId AND i.kind = 'track'
+GROUP BY i.id
+ORDER BY (SELECT count(*) FROM play p WHERE p.item_id = i.id) DESC, i.sort_title, i.id;
+
+personAlbums:
+SELECT DISTINCT i.id
+FROM creator c
+JOIN item i ON i.id = c.item_id
+WHERE c.person_id = :personId AND i.kind = 'album'
+ORDER BY i.year DESC, i.sort_title, i.id;

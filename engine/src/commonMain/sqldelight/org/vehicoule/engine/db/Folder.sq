@@ -1,0 +1,138 @@
+-- Folders, local files, scan helpers, and FileOpener.
+
+folders:
+SELECT
+    fo.location,
+    fo.name,
+    fo.problem,
+    (SELECT count(*) FROM file f WHERE f.folder = fo.location AND f.missing = 0) AS present_files
+FROM folder fo
+ORDER BY fo.name, fo.location;
+
+folderLocations:
+SELECT location FROM folder ORDER BY name, location;
+
+folderExists:
+SELECT count(*) > 0 FROM folder WHERE location = :location;
+
+folderProblem:
+SELECT problem FROM folder WHERE location = :location;
+
+putFolder:
+INSERT INTO folder(location, name, problem) VALUES (:location, :name, NULL)
+ON CONFLICT(location) DO UPDATE SET name = :name;
+
+setFolderProblem:
+UPDATE folder SET problem = :problem WHERE location = :location;
+
+deleteFolder:
+DELETE FROM folder WHERE location = :location;
+
+-- Include detached rows only for recognition, never for opening or counting.
+scanFiles:
+SELECT
+    f.location,
+    f.folder,
+    f.bytes,
+    f.modified_at_ms,
+    f.missing,
+    f.item_id,
+    i.sort_title,
+    i.duration_ms,
+    i.parent_id,
+    i.cover,
+    i.cover_small,
+    coalesce((SELECT group_concat(name, ';') FROM creator WHERE item_id = f.item_id), '') AS artists
+FROM file f
+JOIN item i ON i.id = f.item_id
+WHERE f.folder IN :folders OR f.folder IS NULL OR f.missing = 1;
+
+putFile:
+INSERT OR REPLACE INTO file(location, folder, item_id, bytes, modified_at_ms, missing)
+VALUES (:location, :folder, :itemId, :bytes, :modifiedAt, 0);
+
+setFileMissing:
+UPDATE file SET missing = :missing WHERE location = :location AND item_id = :itemId;
+
+-- Another song took its place. Kept like those of removed folders, in case it comes back.
+setFileAside:
+UPDATE OR REPLACE file SET location = location || char(10) || item_id, folder = NULL
+WHERE location = :location AND item_id != :itemId;
+
+deleteFileIfItem:
+DELETE FROM file WHERE location = :location AND item_id = :itemId;
+
+-- Folder items (albums and people created by scans).
+
+folderItems:
+SELECT fi.key, fi.item_id, i.cover, i.cover_small
+FROM folder_item fi
+JOIN item i ON i.id = fi.item_id;
+
+putFolderItem:
+INSERT OR IGNORE INTO folder_item(key, item_id) VALUES (:key, :itemId);
+
+setAlbumAndTracksCover:
+UPDATE item SET cover = :cover, cover_small = :coverSmall WHERE id = :albumId OR parent_id = :albumId;
+
+-- Album recalculation helpers.
+
+albumsInFolder:
+SELECT DISTINCT i.parent_id FROM file f JOIN item i ON i.id = f.item_id
+WHERE f.folder = :folder AND i.parent_id IS NOT NULL;
+
+albumTrackStats:
+SELECT
+    t.id,
+    t.year,
+    EXISTS (
+        SELECT 1 FROM file f
+        JOIN folder fo ON fo.location = f.folder
+        WHERE f.item_id = t.id AND f.missing = 0 AND fo.problem IS NULL
+    ) AS present
+FROM item t
+WHERE t.parent_id = :albumId AND t.kind = 'track';
+
+albumKeyOf:
+SELECT key FROM folder_item WHERE item_id = :albumId AND key LIKE 'album%' LIMIT 1;
+
+-- Folder removal cleanup helpers.
+
+itemIdsInFolder:
+SELECT DISTINCT item_id FROM file WHERE folder = :folder;
+
+parentsOfItems:
+SELECT DISTINCT parent_id FROM item WHERE id IN :ids AND parent_id IS NOT NULL;
+
+personsOfItems:
+SELECT DISTINCT person_id FROM creator WHERE item_id IN :ids AND person_id IS NOT NULL;
+
+hasBacking:
+SELECT
+    EXISTS (SELECT 1 FROM file WHERE item_id = :id AND folder IS NOT NULL)
+    OR EXISTS (SELECT 1 FROM source WHERE item_id = :id)
+    OR EXISTS (SELECT 1 FROM download WHERE item_id = :id);
+
+isTouched:
+SELECT
+    EXISTS (SELECT 1 FROM mark WHERE item_id = :id AND (liked_at_ms IS NOT NULL OR finished_at_ms IS NOT NULL))
+    OR EXISTS (SELECT 1 FROM user_list_entry WHERE item_id = :id)
+    OR EXISTS (SELECT 1 FROM play WHERE item_id = :id)
+    OR EXISTS (SELECT 1 FROM progress WHERE item_id = :id)
+    OR EXISTS (SELECT 1 FROM queue_entry WHERE item_id = :id);
+
+hasChildItems:
+SELECT EXISTS (SELECT 1 FROM item WHERE parent_id = :id);
+
+hasCreatorReferences:
+SELECT EXISTS (SELECT 1 FROM creator WHERE person_id = :id);
+
+-- FileOpener.
+
+firstPresentFile:
+SELECT f.location
+FROM file f
+JOIN folder fo ON fo.location = f.folder
+WHERE f.item_id = :itemId AND f.missing = 0 AND fo.problem IS NULL
+ORDER BY f.location
+LIMIT 1;

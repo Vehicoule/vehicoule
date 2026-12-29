@@ -1,0 +1,39 @@
+readSession:
+SELECT entry_id, position_ms, ended, shuffled, repeat FROM session WHERE one = 1;
+
+saveSession:
+INSERT INTO session(one, entry_id, position_ms, ended, shuffled, repeat)
+VALUES (1, :entryId, :positionMs, :ended, :shuffled, :repeat)
+ON CONFLICT(one) DO UPDATE SET
+    entry_id = :entryId,
+    position_ms = :positionMs,
+    ended = :ended,
+    shuffled = :shuffled,
+    repeat = :repeat;
+
+readQueue:
+SELECT id, item_id, position, original_position FROM queue_entry ORDER BY position;
+
+clearQueue:
+DELETE FROM queue_entry;
+
+putQueueEntry:
+INSERT INTO queue_entry(id, item_id, position, original_position)
+VALUES (:id, :itemId, :position, :originalPosition);
+
+listEntries:
+SELECT id, item_id FROM user_list_entry WHERE list_id = ? ORDER BY position, id;
+
+saveProgress:
+INSERT INTO progress(item_id, position_ms, place, fraction, updated_at_ms)
+VALUES (:itemId, :positionMs, NULL, :fraction, :updatedAtMs)
+ON CONFLICT(item_id) DO UPDATE SET
+    position_ms = :positionMs,
+    fraction = :fraction,
+    updated_at_ms = :updatedAtMs;
+
+markFinished:
+INSERT INTO mark(item_id, finished_at_ms)
+VALUES (:itemId, :finishedAtMs)
+ON CONFLICT(item_id) DO UPDATE SET
+    finished_at_ms = coalesce(finished_at_ms, :finishedAtMs);

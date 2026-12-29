@@ -57,6 +57,7 @@ interface Library {
     // Folders of the device. A location is what the system's folder picker gave.
     val folders: StateFlow<List<Folder>>
 
+    /** One inside a folder already there adds nothing; one around others takes their place. */
     suspend fun addFolder(location: String, name: String)
 
     suspend fun removeFolder(location: String)

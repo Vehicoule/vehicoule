@@ -1,0 +1,576 @@
+{
+  "comment": "Reflection metadata for jaudiotagger ID3v2 frame bodies and copy constructors (vorbis-java needs none).",
+  "reflection": [
+    {
+      "type": "java.nio.ByteBuffer"
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyAENC",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyAPIC",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyASPI",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyCHAP",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyCOMM",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyCOMR",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyCRM",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyCTOC",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyDeprecated",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyENCR",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyEQU2",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyEQUA",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyETCO",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyEncrypted",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyGEOB",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyGRID",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyGRP1",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyIPLS",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyLINK",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyMCDI",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyMLLT",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyMVIN",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyMVNM",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyOWNE",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyPCNT",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyPIC",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyPOPM",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyPOSS",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyPRIV",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyRBUF",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyRVA2",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyRVAD",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyRVRB",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodySEEK",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodySIGN",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodySYLT",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodySYTC",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTALB",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTBPM",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTCMP",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTCOM",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTCON",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTCOP",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTDAT",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTDEN",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTDLY",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTDOR",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTDRC",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTDRL",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTDTG",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTENC",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTEXT",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTFLT",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTIME",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTIPL",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTIT1",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTIT2",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTIT3",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTKEY",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTLAN",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTLEN",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTMCL",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTMED",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTMOO",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTOAL",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTOFN",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTOLY",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTOPE",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTORY",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTOWN",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTPE1",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTPE2",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTPE3",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTPE4",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTPOS",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTPRO",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTPUB",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTRCK",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTRDA",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTRSN",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTRSO",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTSIZ",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTSO2",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTSOA",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTSOC",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTSOP",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTSOT",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTSRC",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTSSE",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTSST",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTXXX",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyTYER",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyUFID",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyUSER",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyUSLT",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyUnsupported",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyWCOM",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyWCOP",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyWOAF",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyWOAR",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyWOAS",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyWORS",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyWPAY",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyWPUB",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyWXXX",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyXSOA",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyXSOP",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.id3.framebody.FrameBodyXSOT",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.AbstractIntStringValuePair",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.AbstractStringStringValuePair",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.BooleanByte",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.BooleanString",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.ByteArraySizeTerminated",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.DataTypes",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.EventTimingCode",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.EventTimingCodeList",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.ID3v2LyricLine",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.Lyrics3Image",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.Lyrics3Line",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.Lyrics3TimeStamp",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.MultipleTextEncodedStringNullTerminated",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.MultipleTextEncodedStringNullTerminated$Values",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.NumberFixedLength",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.NumberHashMap",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.NumberVariableLength",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.Pair",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.PairedTextEncodedStringNullTerminated",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.PairedTextEncodedStringNullTerminated$ValuePairs",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.PartOfSet",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.PartOfSet$PartOfSetValue",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.StringDate",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.StringDateTime",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.StringFixedLength",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.StringHashMap",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.StringNullTerminated",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.StringSizeTerminated",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.SynchronisedTempoCode",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.SynchronisedTempoCodeList",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.TCONString",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.TempoCode",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.TextEncodedStringNullTerminated",
+      "allPublicConstructors": true
+    },
+    {
+      "type": "org.jaudiotagger.tag.datatype.TextEncodedStringSizeTerminated",
+      "allPublicConstructors": true
+    }
+  ]
+}

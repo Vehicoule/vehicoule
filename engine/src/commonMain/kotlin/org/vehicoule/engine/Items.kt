@@ -25,6 +25,11 @@ internal fun itemId(source: Source): ItemId {
 
 internal fun newItemId() = ItemId(Uuid.random().toString())
 
+/** The row this item already has. */
+internal fun Tables.known(item: Item): ItemId? =
+    item.source?.let { sourceQueries.itemOf(it.plugin, it.id).executeAsOneOrNull() }?.let(::ItemId)
+        ?: item.id.takeIf { itemQueries.exists(it.value).executeAsOne() }
+
 /**
  * Gives the item a row, on the first thing the user does with it, and returns the ID to use from
  * now on.
@@ -36,6 +41,8 @@ internal fun Tables.keep(item: Item): ItemId {
     val source = item.source
     val known = source?.let { sourceQueries.itemOf(it.plugin, it.id).executeAsOneOrNull() }
     val there = itemQueries.exists(known ?: item.id.value).executeAsOne()
+    // It came from here: there is nothing to add. A queue may hold 5,000 of them.
+    if (there && source == null) return item.id
     val id =
         when {
             known != null -> known
@@ -44,8 +51,7 @@ internal fun Tables.keep(item: Item): ItemId {
             there && source != null -> newItemId().value
             else -> item.id.value
         }
-    val isNew = known == null && !(there && source == null)
-    if (isNew) write(id, item) else fill(id, item)
+    if (known == null) write(id, item) else fill(id, item)
     if (source != null && known == null) sourceQueries.put(source.plugin, source.id, id, "origin")
     return ItemId(id)
 }

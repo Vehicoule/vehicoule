@@ -1,0 +1,70 @@
+catalogues:
+SELECT url, name, public_key FROM catalogue ORDER BY rowid ASC;
+
+catalogueByUrl:
+SELECT url, name, public_key FROM catalogue WHERE url = ?;
+
+putCatalogue:
+INSERT INTO catalogue(url, name, public_key) VALUES (?, ?, ?)
+ON CONFLICT(url) DO UPDATE SET name = excluded.name;
+
+deleteCatalogue:
+DELETE FROM catalogue WHERE url = ?;
+
+-- Without the code, which only a call needs.
+installedPlugins:
+SELECT p.catalogue, p.enabled, v.manifest
+FROM plugin p
+JOIN plugin_version v ON v.plugin_id = p.id AND v.version = p.version
+ORDER BY p.position ASC, p.id ASC;
+
+pluginById:
+SELECT p.id, p.enabled, v.manifest, v.code
+FROM plugin p
+JOIN plugin_version v ON v.plugin_id = p.id AND v.version = p.version
+WHERE p.id = ?;
+
+pluginRow:
+SELECT id, version, catalogue, hosts, enabled, position FROM plugin WHERE id = ?;
+
+pluginCatalogues:
+SELECT id, catalogue FROM plugin WHERE catalogue IS NOT NULL;
+
+maxPosition:
+SELECT COALESCE(MAX(position), -1) FROM plugin;
+
+insertPlugin:
+INSERT INTO plugin(id, version, catalogue, hosts, enabled, position)
+VALUES (?, ?, ?, ?, ?, ?);
+
+updatePlugin:
+UPDATE plugin SET version = ?, hosts = ? WHERE id = ?;
+
+putVersion:
+INSERT OR REPLACE INTO plugin_version(plugin_id, version, manifest, code, sha256)
+VALUES (?, ?, ?, ?, ?);
+
+pruneVersionsKeepTwo:
+DELETE FROM plugin_version
+WHERE plugin_id = ? AND version != ? AND version != ?;
+
+pruneVersionsKeepLatestOther:
+DELETE FROM plugin_version
+WHERE plugin_id = ? AND version != ? AND version NOT IN (
+    SELECT version FROM plugin_version
+    WHERE plugin_id = ? AND version != ?
+    ORDER BY version DESC
+    LIMIT 1
+);
+
+deletePlugin:
+DELETE FROM plugin WHERE id = ?;
+
+setEnabled:
+UPDATE plugin SET enabled = ? WHERE id = ?;
+
+allPluginIds:
+SELECT id FROM plugin ORDER BY position ASC, id ASC;
+
+setPosition:
+UPDATE plugin SET position = ? WHERE id = ?;
