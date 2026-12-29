@@ -1,0 +1,9 @@
+record:
+INSERT INTO play(item_id, started_at_ms, played_ms) VALUES (:item, :startedAt, :played)
+ON CONFLICT(started_at_ms, item_id) DO UPDATE SET played_ms = :played;
+
+clearPlays:
+DELETE FROM play;
+
+plays:
+SELECT * FROM play ORDER BY started_at_ms DESC, id DESC;

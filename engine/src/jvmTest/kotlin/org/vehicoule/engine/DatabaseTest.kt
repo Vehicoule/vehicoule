@@ -86,8 +86,8 @@ class DatabaseTest {
     fun `deleting an item leaves nothing in the search`() = runBlocking {
         database.use {
             add("1")
-            itemQueries.indexItem("", "1")
-            itemQueries.deleteItem("1")
+            itemQueries.index("", "1")
+            itemQueries.delete("1")
         }
         assertEquals(
             emptyList(),
@@ -96,7 +96,7 @@ class DatabaseTest {
     }
 
     private fun Tables.add(id: String) =
-        itemQueries.insertItem(id, "music", "track", "Song $id", "song $id")
+        itemQueries.put(id, "music", "track", "Song $id", "song $id")
 
     private fun Tables.titles() = itemQueries.titles().executeAsList()
 

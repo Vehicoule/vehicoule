@@ -120,6 +120,9 @@ them. It can be skipped. The app only knows the address of our catalogue, never 
 page opens. The user can add other catalogues, or a file. A catalogue is signed; our key ships with the app, another's is
 remembered when it is added. An update asking for new hosts asks the user again; one that fails to start is undone.
 
+A catalogue is one JSON file: `format`, `name`, `key`, `plugins`. Its signature is the same address followed by `.sig`: Ed25519 over the
+exact bytes, in base64. A catalogue whose key changed is refused.
+
 ## Playback
 
 ```

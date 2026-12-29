@@ -20,13 +20,16 @@ internal suspend fun checkDatabase(folder: File): String {
             use {
                 for (i in 1..10_000) {
                     val title = if (i == 5_000) "Élégie d'été" else "Song $i"
-                    itemQueries.insertItem("$i", "music", "track", title, title)
-                    itemQueries.indexItem(creators = "", id = "$i")
+                    itemQueries.put("$i", "music", "track", title, title)
+                    itemQueries.index("", "$i")
                 }
             }
             // The error is made by native code, which the native desktop app must allow.
             val refused = runCatching {
-                use { itemQueries.insertItem("1", "music", "track", "", "") }
+                use {
+                    sourceQueries.put("p", "1", "1", "origin")
+                    sourceQueries.put("p", "1", "2", "origin")
+                }
             }
             check("UNIQUE" in "${refused.exceptionOrNull()?.message}") {
                 "a duplicate gave $refused"
