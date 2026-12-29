@@ -107,8 +107,6 @@ internal class Phone {
 
         find(By.text("Add a folder")).click()
         find(By.pkg(Pattern.compile(".*documentsui")))
-        // It opens where it was last left.
-        if (!device.wait(Until.hasObject(By.text(FOLDER)), 3_000)) find(By.text("Music")).click()
         find(By.text(FOLDER)).click()
         // "Use this folder", then "Allow" where Android asks again.
         val confirm = By.res("android:id/button1").enabled(true)
