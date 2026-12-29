@@ -78,12 +78,14 @@ held-out set. A wrong automatic match is worse than a question: target under 1 %
 
 ## Plugin contract
 
+`contract/contract.ts` and `docs/CONTRACT.md` in the plugin repository are the reference. This is only a summary.
+
 Six methods, all optional. The manifest says which exist, for which universe, and which hosts are contacted.
 
 | Method | Gives |
 | --- | --- |
 | `search` | items for a query |
-| `browse` | rows and categories. No argument: the plugin's home |
+| `browse` | rows and categories: the plugin's home, its explore page, or one category |
 | `details` | one item with its content: album tracks, episodes, chapters |
 | `radio` | items that follow a given one |
 | `open` | the files behind an item: audio, video, subtitles, EPUB, PDF, pages |
@@ -92,12 +94,12 @@ Six methods, all optional. The manifest says which exist, for which universe, an
 - `open` is the same for a song, a film and a manga. Playing, reading and downloading all start from it.
 - Every list has the same shape and the same way to ask for more.
 - Errors are codes, never text to interpret.
-- The TypeScript file is the reference. Example answers in JSON are tested on both sides, so they cannot drift apart.
+- Example answers in JSON are tested on both sides, so they cannot drift apart.
 
 **Safety.** A plugin gets `fetch` and `log`, nothing else. HTTPS only, declared hosts only, never private addresses. Limits on
 memory, stack, time, requests and size. What it returns is checked before use. A tap goes before background work.
 
-**Installing.** The first launch shows all our plugins as recommended, ticked, with the hosts they contact, and one button to install
+**Installing.** The first launch shows all our plugins, except the test ones, as recommended, ticked, with the hosts they contact, and one button to install
 them. It can be skipped. The app only knows the address of our catalogue, never the names in it, and contacts it when that
 page opens. The user can add other catalogues, or a file. A catalogue is signed; our key ships with the app, another's is
 remembered when it is added. An update asking for new hosts asks the user again; one that fails to start is undone.

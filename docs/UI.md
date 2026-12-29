@@ -1,6 +1,7 @@
 # Vehicoule: UI
 
 The HTML boards say what each screen shows and the spirit of it. Official Material 3 Expressive says how it is made.
+When a board and this page disagree, this page wins. The boards also say what each page is for: start there.
 
 ## Method
 
