@@ -103,8 +103,7 @@ class DiskFoldersTest {
             val openSong = File(readableSub, "ok.wav").apply { writeBytes(minimalWavBytes(500)) }
             File(lockedSub, "hidden_inside.wav").writeBytes(minimalWavBytes(500))
 
-            setPosixPermissions(lockedSub, emptySet())
-            try {
+            whileLocked(lockedSub) {
                 val partial = folders.list(root.absolutePath)
                 assertFalse(partial.complete)
                 val openLoc = openSong.toPath().toAbsolutePath().normalize().toString()
@@ -112,8 +111,6 @@ class DiskFoldersTest {
 
                 // Locked root itself throws FolderLost.
                 assertFailsWith<FolderLost> { folders.list(lockedSub.absolutePath) }
-            } finally {
-                restoreOwnerPermissions(lockedSub)
             }
         }
     }
@@ -252,11 +249,8 @@ class DiskFoldersTest {
             assertFailsWith<IOException> { folders.tags(foundFile(File(root, "gone.mp3"))) }
 
             val locked = File(root, "locked.mp3").apply { writeBytes(minimalMp3Bytes()) }
-            setPosixPermissions(locked, emptySet())
-            try {
+            whileLocked(locked) {
                 assertFailsWith<IOException> { folders.tags(foundFile(locked)) }
-            } finally {
-                restoreOwnerPermissions(locked)
             }
         }
     }
@@ -300,12 +294,14 @@ class DiskFoldersTest {
             val before = openFiles()
             repeat(50) { folders.tags(foundFile(opus)) }
             assertTrue(openFiles() - before < 25, "files stay open")
+            // Windows does not count them, but refuses to delete one that is open.
+            assertTrue(opus.delete(), "the file stays open")
         }
     }
 
     private fun openFiles(): Long =
-        (ManagementFactory.getOperatingSystemMXBean() as UnixOperatingSystemMXBean)
-            .openFileDescriptorCount
+        (ManagementFactory.getOperatingSystemMXBean() as? UnixOperatingSystemMXBean)
+            ?.openFileDescriptorCount ?: 0
 
     @Test
     fun operationsRunOnIoDispatcher() = runBlocking {
@@ -347,13 +343,20 @@ internal suspend fun withTempDirs(block: suspend (root: File, covers: File) -> U
     }
 }
 
-internal fun setPosixPermissions(file: File, perms: Set<PosixFilePermission>) {
-    Files.setPosixFilePermissions(file.toPath(), perms)
+/** Skipped on Windows, which has no such permissions. */
+private inline fun whileLocked(file: File, block: () -> Unit) {
+    if ("posix" !in file.toPath().fileSystem.supportedFileAttributeViews()) return
+    Files.setPosixFilePermissions(file.toPath(), emptySet())
+    try {
+        block()
+    } finally {
+        restoreOwnerPermissions(file)
+    }
 }
 
-internal fun restoreOwnerPermissions(file: File) {
-    setPosixPermissions(
-        file,
+private fun restoreOwnerPermissions(file: File) {
+    Files.setPosixFilePermissions(
+        file.toPath(),
         setOf(
             PosixFilePermission.OWNER_READ,
             PosixFilePermission.OWNER_WRITE,
