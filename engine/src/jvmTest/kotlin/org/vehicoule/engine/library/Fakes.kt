@@ -314,7 +314,8 @@ internal class LibraryFixture {
 internal suspend fun <T> Flow<T>.await(timeoutMs: Long = 5_000, match: (T) -> Boolean): T =
     withTimeout(timeoutMs) { first(match) }
 
-internal class CountingDriver(private val inner: SqlDriver) : SqlDriver by inner {
+internal class CountingDriver(private val inner: SqlDriver, private val onQuery: (String) -> Unit) :
+    SqlDriver by inner {
     val queries = CopyOnWriteArrayList<String>()
 
     override fun <R> executeQuery(
@@ -325,18 +326,22 @@ internal class CountingDriver(private val inner: SqlDriver) : SqlDriver by inner
         binders: (SqlPreparedStatement.() -> Unit)?,
     ): QueryResult<R> {
         queries += sql
+        onQuery(sql)
         return inner.executeQuery(identifier, sql, mapper, parameters, binders)
     }
 }
 
-internal suspend fun <T> Database.countQueries(block: suspend () -> T): Pair<T, List<String>> {
+internal suspend fun <T> Database.countQueries(
+    onQuery: (String) -> Unit = {},
+    block: suspend () -> T,
+): Pair<T, List<String>> {
     use {}
     val field = Database::class.java.getDeclaredField("driver").apply { isAccessible = true }
     lateinit var original: SqlDriver
     lateinit var counting: CountingDriver
     use {
         original = checkNotNull(field.get(this@countQueries) as SqlDriver?)
-        counting = CountingDriver(original)
+        counting = CountingDriver(original, onQuery)
         field.set(this@countQueries, counting)
     }
     return try {

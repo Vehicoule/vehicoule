@@ -53,7 +53,7 @@ UPDATE mark SET finished_at_ms = NULL WHERE item_id = :id AND finished_at_ms IS 
 
 resetProgress:
 UPDATE progress SET position_ms = 0, fraction = 0.0, updated_at_ms = :at
-WHERE item_id = :id AND (position_ms != 0 OR fraction != 0.0);
+WHERE item_id = :id AND (position_ms IS NULL OR position_ms != 0 OR fraction != 0.0);
 
 -- Bulk hydration helpers for large shelves (scans WITHOUT ROWID PKs in order without joining item).
 
@@ -64,6 +64,13 @@ allCodes:
 SELECT item_id, name, value FROM code;
 
 -- SAVED, LIKED, and DOWNLOADED shelves (sorted in memory to avoid copying wide rows into a temp B-tree).
+
+-- The item tables invalidate the shelf separately. Only ADDED depends on the mark date.
+savedIds:
+SELECT i.id FROM item i JOIN mark m ON m.item_id = i.id
+WHERE i.universe = :universe AND m.saved_at_ms IS NOT NULL
+  AND (:allKinds = 1 OR i.kind IN :kinds)
+ORDER BY CASE WHEN :added = 1 THEN m.saved_at_ms END DESC, i.sort_title, i.id;
 
 savedAll:
 SELECT i.id, i.kind, i.section, i.title, i.sort_title, i.parent_id, i.parent_title,
@@ -355,19 +362,6 @@ ORDER BY
     i.sort_title,
     i.id
 LIMIT :limit;
-
-searchFtsMulti:
-SELECT
-    i.id,
-    i.sort_title,
-    coalesce(s.creators, '') AS creators,
-    (m.liked_at_ms IS NOT NULL) AS liked,
-    (SELECT count(*) FROM play p WHERE p.item_id = i.id) AS plays
-FROM item_search s
-JOIN item i ON i.pk = s.rowid
-LEFT JOIN mark m ON m.item_id = i.id
-WHERE item_search MATCH :query
-  AND i.universe = :universe;
 
 searchContains:
 SELECT i.id

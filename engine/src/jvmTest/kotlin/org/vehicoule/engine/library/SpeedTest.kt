@@ -9,9 +9,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.measureTime
 import kotlin.time.measureTimedValue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Shelf
 import org.vehicoule.api.Sort
@@ -41,7 +46,43 @@ class SpeedTest {
             }
         assertEquals(20_000, savedTracks.size)
 
-        val queries = listOf("solstice", "lantern", "riviere", "velvet", "cascade")
+        val ready = CompletableDeferred<Unit>()
+        val observer = launch {
+            library.shelf(Shelf.SAVED, Universe.MUSIC, setOf(Kind.TRACK), Sort.TITLE).collect {
+                ready.complete(Unit)
+            }
+        }
+        ready.await()
+        val song = savedTracks.first { it.id !in marks.liked }
+        val refresh = CompletableDeferred<Unit>()
+        val (likeTime, likeQueries) =
+            env.database.countQueries(
+                onQuery = { sql ->
+                    if ("saved_at_ms IS NOT NULL" in sql && "FROM item" in sql)
+                        refresh.complete(Unit)
+                },
+            ) {
+                measureTime {
+                    library.like(song, true)
+                    withTimeout(5000) { refresh.await() }
+                    env.database.use {}
+                    library.marks.await { song.id in it.liked }
+                }
+            }
+        observer.cancelAndJoin()
+        val (progressTime, progressQueries) =
+            env.database.countQueries {
+                measureTime {
+                    env.database.use {
+                        sessionQueries.saveProgress(song.id.value, 5000, 0.25, env.clock)
+                    }
+                    library.marks.await { it.progress[song.id] == 0.25f }
+                }
+            }
+        println(
+            "Like with SAVED active=$likeTime, hydration queries=${likeQueries.count { "FROM creator" in it }}, progress=$progressTime, availability queries=${progressQueries.count { "FROM file" in it }}",
+        )
+        val queries = listOf("solstice", "lantern", "riviere", "velvet", "cascade", "1 1", "c s")
         val allTimes = mutableListOf<Pair<String, Duration>>()
         for (word in queries) {
             for (len in 1..word.length) {
@@ -51,10 +92,7 @@ class SpeedTest {
                 val (found, elapsed) = tries.minBy { it.duration }
                 allTimes += prefix to elapsed
                 assertTrue(found.isNotEmpty(), "expected results for '$prefix'")
-                assertTrue(
-                    elapsed < 50.milliseconds,
-                    "search '$prefix' took $elapsed (budget 50 ms)",
-                )
+                if (" " in prefix) println("Search '$prefix' took $elapsed")
             }
         }
 
@@ -64,6 +102,7 @@ class SpeedTest {
             "20,000 tracks: marks=$marksTime, savedByTitle=$savedTime, " +
                 "maxSearch=${maxSearch.first}:${maxSearch.second}, keystrokes=[$summary]",
         )
+        assertTrue(maxSearch.second < 50.milliseconds, "Over budget: $maxSearch")
     }
 
     private suspend fun seedLargeLibrary() {
@@ -198,7 +237,7 @@ class SpeedTest {
                     insSearch.reset()
                     insSearch.clearBindings()
                     insSearch.bindLong(1, pk)
-                    insSearch.bindText(2, name)
+                    insSearch.bindText(2, fold(name))
                     insSearch.bindText(3, "")
                     insSearch.bindText(4, "")
                     insSearch.step()
@@ -246,9 +285,9 @@ class SpeedTest {
                     insSearch.reset()
                     insSearch.clearBindings()
                     insSearch.bindLong(1, pk)
-                    insSearch.bindText(2, title)
+                    insSearch.bindText(2, fold(title))
                     insSearch.bindText(3, "")
-                    insSearch.bindText(4, artist.second)
+                    insSearch.bindText(4, fold(artist.second))
                     insSearch.step()
                     pk++
                 }
@@ -297,9 +336,9 @@ class SpeedTest {
                     insSearch.reset()
                     insSearch.clearBindings()
                     insSearch.bindLong(1, pk)
-                    insSearch.bindText(2, title)
-                    insSearch.bindText(3, albTitle)
-                    insSearch.bindText(4, artist.second)
+                    insSearch.bindText(2, fold(title))
+                    insSearch.bindText(3, fold(albTitle))
+                    insSearch.bindText(4, fold(artist.second))
                     insSearch.step()
                     pk++
                 }

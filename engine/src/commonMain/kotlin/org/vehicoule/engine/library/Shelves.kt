@@ -40,6 +40,10 @@ internal fun Tables.readMarks(): Marks {
         }
         QueryResult.Unit
     }
+    return Marks(saved = saved, liked = liked, finished = finished)
+}
+
+internal fun Tables.readProgress(): Map<ItemId, Float> {
     val progress = HashMap<ItemId, Float>()
     libraryQueries.activeProgress().execute { cursor ->
         while (cursor.next().value) {
@@ -47,6 +51,10 @@ internal fun Tables.readMarks(): Marks {
         }
         QueryResult.Unit
     }
+    return progress
+}
+
+internal fun Tables.readUnavailable(): Set<ItemId> {
     val unavailable = HashSet<ItemId>()
     libraryQueries.unavailableIds().execute { cursor ->
         while (cursor.next().value) {
@@ -54,13 +62,7 @@ internal fun Tables.readMarks(): Marks {
         }
         QueryResult.Unit
     }
-    return Marks(
-        saved = saved,
-        liked = liked,
-        finished = finished,
-        unavailable = unavailable,
-        progress = progress,
-    )
+    return unavailable
 }
 
 internal fun Tables.readShelf(

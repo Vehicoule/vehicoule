@@ -62,90 +62,35 @@ internal fun Tables.searchLibrary(text: String, universe: Universe, limit: Int):
     if (text.isBlank() || limit <= 0) return emptyList()
     val uni = universe.name.lowercase()
     val folded = fold(text)
-    val tokens = extractTokens(folded)
-    val ids =
-        when {
-            tokens.isEmpty() -> emptyList()
-            tokens.size == 1 -> searchSingleToken(tokens[0], uni, limit)
-            else -> searchMultiTokens(tokens, uni, limit)
-        }
+    val tokens = extractTokens(folded).distinct()
+    val ids = if (tokens.isEmpty()) emptyList() else searchTokens(tokens, uni, limit)
     val finalIds =
         if (ids.isNotEmpty() || folded.isEmpty()) ids
         else libraryQueries.searchContains(uni, folded, limit.toLong()).executeAsList()
     return items(finalIds.map(::ItemId))
 }
 
-private fun Tables.searchSingleToken(token: String, universe: String, limit: Int): List<String> {
-    val q = "\"$token\"*"
+private fun Tables.searchTokens(tokens: List<String>, universe: String, limit: Int): List<String> {
+    val terms = tokens.map { "\"$it\"*" }
+    val all = terms.joinToString(" ", "(", ")")
+    val any = terms.joinToString(" OR ", "(", ")")
     val out = ArrayList<String>(limit.coerceAtMost(64))
-    out += libraryQueries.searchFts("title : $q", universe, limit.toLong()).executeAsList()
-    if (out.size < limit) {
-        out +=
-            libraryQueries
-                .searchFts("creators : $q NOT title : $q", universe, (limit - out.size).toLong())
-                .executeAsList()
+    fun tier(query: String) {
+        if (out.size < limit)
+            out +=
+                libraryQueries
+                    .searchFts(query, universe, (limit - out.size).toLong())
+                    .executeAsList()
     }
-    if (out.size < limit) {
-        out +=
-            libraryQueries
-                .searchFts(
-                    "parent : $q NOT {title creators} : $q",
-                    universe,
-                    (limit - out.size).toLong(),
-                )
-                .executeAsList()
-    }
+    tier("title : $all")
+    if (terms.size > 1) tier("($all AND title : $any) NOT title : $all")
+    tier("($all AND creators : $any) NOT title : $any")
+    tier("parent : $all NOT {title creators} : $any")
     return out
 }
 
-private fun Tables.searchMultiTokens(
-    tokens: List<String>,
-    universe: String,
-    limit: Int,
-): List<String> {
-    val query = tokens.joinToString(" ") { "\"$it\"*" }
-    val rows = libraryQueries.searchFtsMulti(query, universe).executeAsList()
-    if (rows.isEmpty()) return emptyList()
-    return rows
-        .map { row ->
-            val titleWords = extractTokens(row.sort_title)
-            val creatorWords = extractTokens(fold(row.creators))
-            val tier =
-                when {
-                    tokens.all { t -> titleWords.any { it.startsWith(t) } } -> 0
-                    tokens.any { t -> titleWords.any { it.startsWith(t) } } -> 1
-                    tokens.any { t -> creatorWords.any { it.startsWith(t) } } -> 2
-                    else -> 3
-                }
-            Ranked(row.id, tier, row.liked, row.plays, row.sort_title)
-        }
-        .sortedWith(
-            compareBy({ it.tier }, { !it.liked }, { -it.plays }, { it.sortTitle }, { it.id }),
-        )
-        .take(limit)
-        .map { it.id }
-}
+// Unicode categories match whole code points, including letters outside the BMP.
+private val words = Regex("""[\p{L}\p{Nd}]+""")
 
-private class Ranked(
-    val id: String,
-    val tier: Int,
-    val liked: Boolean,
-    val plays: Long,
-    val sortTitle: String,
-)
-
-/** Splits already-folded text into plain letter/digit tokens so FTS5 syntax is never active. */
-private fun extractTokens(folded: String): List<String> {
-    val out = ArrayList<String>()
-    var start = -1
-    for (i in folded.indices) {
-        if (folded[i].isLetterOrDigit()) {
-            if (start < 0) start = i
-        } else if (start >= 0) {
-            out += folded.substring(start, i)
-            start = -1
-        }
-    }
-    if (start >= 0) out += folded.substring(start)
-    return out
-}
+private fun extractTokens(folded: String): List<String> =
+    words.findAll(folded).map { it.value }.toList()

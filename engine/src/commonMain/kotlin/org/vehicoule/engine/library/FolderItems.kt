@@ -7,7 +7,6 @@ import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Universe
-import org.vehicoule.engine.Tags
 import org.vehicoule.engine.db.Tables
 import org.vehicoule.engine.fold
 import org.vehicoule.engine.items
@@ -17,6 +16,7 @@ import org.vehicoule.engine.rewrite
 
 internal class KnownFile(
     val location: String,
+    val folder: String?,
     val bytes: Long,
     val modifiedAtMs: Long,
     val missing: Boolean,
@@ -27,20 +27,23 @@ internal class KnownFile(
     val parentId: String?,
     val cover: Cover?,
 ) {
-    fun isSameSong(tags: Tags, fallbackTitle: String): Boolean {
-        val newTitle = fold(tags.title?.trim()?.takeIf { it.isNotEmpty() } ?: fallbackTitle)
-        val newArtists = splitArtists(tags.artist).joinToString(";") { fold(it) }
-        val sameName = sortTitle == newTitle && foldedArtists == newArtists
-        val d1 = durationMs ?: 0L
-        val d2 = tags.durationMs ?: 0L
-        return if (sameName) abs(d1 - d2) <= 2_000L else d1 > 0L && d2 > 0L && d1 == d2
-    }
+    fun sameName(song: ScannedSong) =
+        sortTitle == song.foldedTitle && foldedArtists == song.foldedArtists
+
+    fun difference(song: ScannedSong) = abs((durationMs ?: 0L) - (song.tags.durationMs ?: 0L))
+
+    fun sameDuration(song: ScannedSong) =
+        (durationMs ?: 0L) > 0 && durationMs == song.tags.durationMs
+
+    fun isSameSong(song: ScannedSong) =
+        (sameName(song) && difference(song) <= 2_000L) || sameDuration(song)
 }
 
 internal class FolderItemRef(val id: String, var cover: Cover?)
 
 internal fun toKnownFile(
     location: String,
+    folder: String?,
     bytes: Long,
     modifiedAtMs: Long,
     missing: Long,
@@ -54,6 +57,7 @@ internal fun toKnownFile(
 ) =
     KnownFile(
         location = location,
+        folder = folder,
         bytes = bytes,
         modifiedAtMs = modifiedAtMs,
         missing = missing != 0L,
@@ -80,6 +84,10 @@ internal fun Tables.resolveCreators(
     Creator(name, ItemId(ref.id))
 }
 
+internal fun albumKey(title: String, albumArtist: String?, parentFolder: String) =
+    if (albumArtist != null) "album\n${fold(title)}\n${fold(albumArtist)}"
+    else "album\n${fold(title)}\n/$parentFolder"
+
 internal fun Tables.resolveAlbum(
     folderItems: MutableMap<String, FolderItemRef>,
     title: String,
@@ -88,9 +96,7 @@ internal fun Tables.resolveAlbum(
     year: Int?,
     nowMs: Long,
 ): FolderItemRef {
-    val key =
-        if (albumArtist != null) "album\n${fold(title)}\n${fold(albumArtist)}"
-        else "album\n${fold(title)}\n/$parentFolder"
+    val key = albumKey(title, albumArtist, parentFolder)
     return folderItems.getOrPut(key) {
         val id = newItemId()
         val creators =
@@ -135,9 +141,9 @@ internal fun Tables.recomputeAlbum(albumId: String) {
     rewrite(stored.id, stored.copy(creators = creators, count = presentCount, year = year))
 }
 
-internal fun Tables.removeFolderAndCleanup(location: String) {
-    if (!folderQueries.folderExists(location).executeAsOne()) return
-    val trackIds = folderQueries.itemIdsInFolder(location).executeAsList()
+internal fun Tables.removeFolders(locations: Collection<String>, replace: () -> Unit = {}) {
+    val trackIds =
+        locations.flatMap { folderQueries.itemIdsInFolder(it).executeAsList() }.distinct()
     val albumIds = LinkedHashSet<String>()
     val personIds = LinkedHashSet<String>()
     for (chunk in trackIds.chunked(500)) {
@@ -147,7 +153,8 @@ internal fun Tables.removeFolderAndCleanup(location: String) {
     for (chunk in albumIds.chunked(500)) {
         personIds += folderQueries.personsOfItems(chunk).executeAsList().filterNotNull()
     }
-    folderQueries.deleteFolder(location)
+    for (location in locations) folderQueries.deleteFolder(location)
+    replace()
 
     for (id in trackIds) pruneOrUnsave(id)
     for (albumId in albumIds) {

@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import org.vehicoule.api.Answer
@@ -49,6 +51,28 @@ internal class LocalLibrary(
         kinds: Set<Kind>,
         sort: Sort,
     ): Flow<List<Item>> {
+        if (shelf == Shelf.SAVED)
+            return flow {
+                val ids =
+                    database.watch("mark") {
+                        libraryQueries
+                            .savedIds(
+                                universe.name.lowercase(),
+                                if (kinds.isEmpty()) 1L else 0L,
+                                kinds.map { it.name.lowercase() },
+                                if (sort == Sort.ADDED) 1L else 0L,
+                            )
+                            .executeAsList()
+                    }
+                var version = 0L
+                val changes = database.watch("item", "creator", "code") { ++version }
+                emitAll(
+                    combine(ids, changes) { _, _ ->
+                            database.use { readShelf(shelf, universe, kinds, sort, now()) }
+                        }
+                        .distinctUntilChanged(),
+                )
+            }
         val tables =
             when (shelf) {
                 Shelf.SAVED,
@@ -71,15 +95,32 @@ internal class LocalLibrary(
         val tables =
             if (item.kind == Kind.PERSON) arrayOf("item", "creator", "code", "play")
             else arrayOf("item", "creator", "code")
-        return database.watch(*tables) { readDetails(item) }
+        return database.watch("source", *tables) { readDetails(item) }
     }
 
-    override val marks: StateFlow<Marks> =
-        database
-            .watch("item", "mark", "progress", "file", "folder", "download", "source", "plugin") {
-                readMarks()
+    override val marks: StateFlow<Marks> = run {
+        var revision = 0L
+        var position = 0L
+        var loaded = -1L
+        var previous = Marks()
+        val entries =
+            database.watch("item", "mark", "file", "folder", "download", "source", "plugin") {
+                ++revision
+            }
+        combine(entries, database.watch("progress") { ++position }) { version, _ ->
+                database.use {
+                    val progress = readProgress()
+                    // A reset may be the first notification of a simultaneous finish. Read both
+                    // together, just as when a new item and its availability first appear.
+                    if (version != loaded || previous.progress.keys.any { it !in progress }) {
+                        previous = readMarks().copy(unavailable = readUnavailable())
+                        loaded = version
+                    }
+                    previous.copy(progress = progress).also { previous = it }
+                }
             }
             .stateIn(scope, SharingStarted.Eagerly, Marks())
+    }
 
     override suspend fun save(items: List<Item>, saved: Boolean) {
         if (items.isEmpty()) return
