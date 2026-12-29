@@ -15,11 +15,6 @@ import org.vehicoule.engine.Http
 /** The catalogue that comes with the app, with its Ed25519 public key in base64. */
 internal class OurCatalogue(val url: String, val name: String, val publicKey: String)
 
-/** Ed25519, strict: refuses a malformed key or signature instead of throwing. */
-internal fun interface Signatures {
-    fun isValid(publicKey: ByteArray, message: ByteArray, signature: ByteArray): Boolean
-}
-
 /** What is installed, and where it came from. */
 internal class LocalPlugins(
     private val database: Database,
