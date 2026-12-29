@@ -285,32 +285,31 @@ class TransportTest {
         }
 
     @Test
-    fun `Ended belonging to a seek number before the last one is dropped`() = runTest {
+    fun `an end older than the last seek reopens the track where the seek wanted`() = runTest {
         val sound = FakeSound()
         val (a, b) = listOf(track("a"), track("b"))
         val player = harness.run { player(sound = sound) }
 
         player.play(listOf(a, b))
-        val load1 = sound.awaitLoads(1).single().load
-        sound.emit(SoundEvent.Moved(load1, 0, 170_000, true))
+        val first = sound.awaitLoads(1).single().load
+        sound.emit(SoundEvent.Moved(first, 0, 170_000, true))
         player.state.first { it.status == Status.PLAYING }
 
+        // The track ended while the seek was on its way: the sound may have dropped it.
         player.seek(15_000)
-        val seek1 = sound.awaitSeeks(1).last().seek
-        sound.emit(SoundEvent.Ended(load1, 0))
-        runCurrent()
+        sound.awaitSeeks(1)
+        sound.emit(SoundEvent.Ended(first, 0))
+        val second = sound.awaitLoads(2).last()
+        assertEquals(15_000, second.startMs)
+        assertTrue(second.play)
         assertEquals(a.id, player.state.value.current?.item?.id)
-        assertEquals(Status.PLAYING, player.state.value.status)
 
+        // An end with the number of the last seek is a real one.
+        sound.emit(SoundEvent.Moved(second.load, 0, 15_000, true))
         player.seek(25_000)
-        val seek2 = sound.awaitSeeks(2).last().seek
-        sound.emit(SoundEvent.Ended(load1, seek1))
-        runCurrent()
-        assertEquals(a.id, player.state.value.current?.item?.id)
-
-        // Ended carrying the current seek number is accepted and advances to b.
-        sound.emit(SoundEvent.Ended(load1, seek2))
-        sound.awaitLoads(2)
+        val seek = sound.awaitSeeks(2).last().seek
+        sound.emit(SoundEvent.Ended(second.load, seek))
+        sound.awaitLoads(3)
         player.state.first { it.current?.item?.id == b.id }
     }
 

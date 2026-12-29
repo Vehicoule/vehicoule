@@ -2,10 +2,10 @@ package org.vehicoule.engine.playback
 
 import kotlin.math.abs
 import kotlin.time.TimeSource
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Clock
@@ -67,7 +67,6 @@ internal class Transport(
     var activeLoad = 0L
         private set
 
-    private var hasPlayedCurrentLoad = false
     var currentMedia: Media? = null
         private set
 
@@ -135,7 +134,6 @@ internal class Transport(
 
     private fun resetLoad() {
         activeLoad = 0L
-        hasPlayedCurrentLoad = false
         currentMedia = null
         currentExpiresAtMs = null
     }
@@ -155,7 +153,6 @@ internal class Transport(
 
     fun acceptStarted(load: Long, item: Item, playable: Playable?) {
         activeLoad = load
-        hasPlayedCurrentLoad = true
         currentMedia = playable?.media
         currentExpiresAtMs = playable?.expiresAtMs
         expectedSeek = 0L
@@ -201,8 +198,8 @@ internal class Transport(
             val answer =
                 try {
                     opener.open(cur.item, fresh)
-                } catch (e: Exception) {
-                    if (e is CancellationException) throw e
+                } catch (_: Throwable) {
+                    ensureActive()
                     Answer.Failed(Problem.PLUGIN_FAILED)
                 }
             host.post { onOpenDone(token, entryId, answer) }
@@ -233,7 +230,6 @@ internal class Transport(
     fun loadMedia(playable: Playable, startMs: Long, play: Boolean) {
         val load = nextLoadId()
         activeLoad = load
-        hasPlayedCurrentLoad = false
         currentMedia = playable.media
         currentExpiresAtMs = playable.expiresAtMs
         expectedSeek = 0L
@@ -286,7 +282,8 @@ internal class Transport(
         status = Status.PAUSED
         setClock(currentPositionMs(), 0f)
         tracker.onGap()
-        if (activeLoad > 0L) runSound { sound.pause() }
+        // Even while opening: the track before still sounds.
+        runSound { sound.pause() }
         host.publish()
         host.persistSession(includeProgress = true)
     }
@@ -313,7 +310,8 @@ internal class Transport(
                 expectedSeek = seekId
                 setClock(pos, if (status == Status.PLAYING) 1f else 0f)
                 host.publish()
-                runSound { sound.seek(seekId, pos) }
+                if (!trySound { sound.seek(seekId, pos) })
+                    beginOpen(pos, wantPlay, resetTracker = false)
             }
         }
         host.persistSession(includeProgress = true)
@@ -352,18 +350,27 @@ internal class Transport(
                 host.publish()
             }
             is SoundEvent.Ended -> {
-                if (
-                    event.load != activeLoad || event.seek < expectedSeek || status == Status.ENDED
-                ) {
-                    return
-                }
-                finalizeTrack(naturalEnd = true)
-                val endPos = durationMs ?: currentPositionMs()
-                tracker.saveProgress(endPos, durationMs, now(), store::submitSide)
-                host.onTrackEnded(endPos)
+                if (event.load != activeLoad || status == Status.ENDED) return
+                // It ended before that seek reached it, and may have dropped it.
+                if (event.seek < expectedSeek)
+                    return beginOpen(currentPositionMs(), wantPlay, resetTracker = false)
+                finish()
             }
             is SoundEvent.Failed -> onFailed(event)
         }
+    }
+
+    fun endedInto(load: Long) {
+        if (activeLoad != 0L && load > activeLoad && load <= nextLoadId) finish()
+    }
+
+    private fun finish() = host.onTrackEnded(leaveAtEnd())
+
+    fun leaveAtEnd(): Long {
+        finalizeTrack(naturalEnd = true)
+        val endPos = durationMs ?: currentPositionMs()
+        tracker.saveProgress(endPos, durationMs, now(), store::submitSide)
+        return endPos
     }
 
     private fun onMoved(event: SoundEvent.Moved) {
@@ -375,12 +382,10 @@ internal class Transport(
         val newStatus =
             when {
                 event.playing -> Status.PLAYING
-                !hasPlayedCurrentLoad && wantPlay -> Status.LOADING
                 else -> Status.PAUSED
             }
         val newSpeed = if (newStatus == Status.PLAYING) 1f else 0f
         if (event.playing) {
-            hasPlayedCurrentLoad = true
             wantPlay = true
             problem = null
             failures.resetConsecutive()
@@ -396,16 +401,12 @@ internal class Transport(
         host.publish()
 
         if (newStatus == Status.PLAYING) {
-            if (prevStatus != Status.PLAYING) {
-                lastPosSaveNowMs = nowMs
-                lastProgressSaveNowMs = nowMs
-            }
             if (tracker.onPlayingSample(event.positionMs, durationMs, nowMs, store::submitSide)) {
                 failures.resetRetries()
             }
-            if (nowMs - lastPosSaveNowMs >= 1_000L) {
+            if (abs(nowMs - lastPosSaveNowMs) >= 1_000L) {
                 // The library reads its marks again after each change of progress: less often.
-                val withProgress = nowMs - lastProgressSaveNowMs >= 5_000L
+                val withProgress = abs(nowMs - lastProgressSaveNowMs) >= 5_000L
                 if (withProgress) lastProgressSaveNowMs = nowMs
                 host.persistSession(withProgress, explicitPosMs = event.positionMs)
             }
@@ -456,28 +457,25 @@ internal class Transport(
             wantPlay = false
             status = Status.PAUSED
             setClock(posMs, 0f)
+            runSound { sound.stop() }
             host.publish()
         } else {
             finalizeTrack(naturalEnd = false)
             host.advanceTo(nextIdx)
-            beginOpen(0L, play = true, fresh = false, resetRetries = true, resetTracker = true)
         }
     }
 
     fun runSound(block: () -> Unit) {
         try {
             block()
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-        }
+        } catch (_: Exception) {}
     }
 
     private inline fun trySound(block: () -> Unit): Boolean =
         try {
             block()
             true
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
+        } catch (_: Exception) {
             false
         }
 }

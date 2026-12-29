@@ -1,8 +1,8 @@
 package org.vehicoule.engine.playback
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Item
@@ -61,8 +61,8 @@ internal class RadioFeed(
             val answer =
                 try {
                     radio.after(currentSeed, cursor)
-                } catch (e: Exception) {
-                    if (e is CancellationException) throw e
+                } catch (_: Exception) {
+                    ensureActive()
                     Answer.Failed(Problem.PLUGIN_FAILED)
                 }
             onResult(callToken, answer)

@@ -172,8 +172,9 @@ class RadioAndSleepTest {
 
             // startAt picks the exact entry (third position, second copy of a).
             player.playList(listId, startAt = e3)
-            player.queue.first { it.current == 2 }
-            assertEquals(a.id, player.state.value.current?.item?.id)
+            val third = player.queue.first { it.current == 2 }.entries[2]
+            player.state.first { it.current?.id == third.id && it.status == Status.PLAYING }
+            assertEquals(a.id, third.item.id)
 
             // Unknown list leaves current queue and playback untouched.
             val beforeEntries = player.queue.value.entries

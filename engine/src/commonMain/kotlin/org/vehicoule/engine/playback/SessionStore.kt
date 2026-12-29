@@ -60,6 +60,10 @@ internal class SessionStore(private val database: Database, scope: CoroutineScop
     }
 
     private val inbox = Channel<Msg>(Channel.UNLIMITED)
+    /** There may be a queue, but it could not be read: only a new one may replace it. */
+    var unread = false
+        private set
+
     private var lastWrittenQueueVersion: Long = -1L
 
     init {
@@ -103,14 +107,12 @@ internal class SessionStore(private val database: Database, scope: CoroutineScop
             database.use {
                 val row = sessionQueries.readSession().executeAsOneOrNull() ?: return@use null
                 val queueRows = sessionQueries.readQueue().executeAsList()
-                if (queueRows.isEmpty()) return@use null
 
                 val itemMap =
                     items(queueRows.map { ItemId(it.item_id) }).associateBy { it.id.value }
                 val entries = queueRows.mapNotNull { q ->
                     itemMap[q.item_id]?.let { Entry(EntryId(q.id), it) }
                 }
-                if (entries.isEmpty()) return@use null
 
                 val shuffled = row.shuffled != 0L
                 val original =
@@ -123,9 +125,10 @@ internal class SessionStore(private val database: Database, scope: CoroutineScop
                     Repeat.entries.find { it.name.equals(row.repeat, ignoreCase = true) }
                         ?: Repeat.OFF
                 val currentIdx =
-                    entries.indexOfFirst { it.id.value == row.entry_id }.coerceAtLeast(0)
+                    if (entries.isEmpty()) -1
+                    else entries.indexOfFirst { it.id.value == row.entry_id }.coerceAtLeast(0)
                 val ended = row.ended != 0L
-                val duration = entries[currentIdx].item.durationMs
+                val duration = entries.getOrNull(currentIdx)?.item?.durationMs
                 val rawPos = if (ended) 0L else row.position_ms.coerceAtLeast(0L)
                 val resumePos =
                     if (ended || (duration != null && duration > 0L && duration - rawPos <= 3_000L))
@@ -139,6 +142,7 @@ internal class SessionStore(private val database: Database, scope: CoroutineScop
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
+            unread = true
             null
         }
 

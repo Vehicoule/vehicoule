@@ -10,6 +10,7 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,7 +43,7 @@ internal class QueuePlayer(
     private val random: Random = Random,
 ) : Player, TransportHost {
     private sealed interface ActorMsg {
-        class Run(val block: () -> Unit) : ActorMsg
+        class Run(val block: suspend () -> Unit) : ActorMsg
 
         class Flush(val ack: CompletableDeferred<Unit>) : ActorMsg
     }
@@ -89,8 +90,6 @@ internal class QueuePlayer(
     private var sleep: Sleep? = null
     private var sleepToken = 0L
     private var sleepJob: Job? = null
-    private var listToken = 0L
-    private var listJob: Job? = null
     private var restoreJob: Job? = null
     private var isRestored = false
     private var userMutated = false
@@ -110,7 +109,7 @@ internal class QueuePlayer(
                             try {
                                 msg.block()
                             } catch (e: Exception) {
-                                if (e is CancellationException) throw e
+                                ensureActive()
                                 // A lost command is better than a dead player.
                             }
                         is ActorMsg.Flush -> {
@@ -166,26 +165,22 @@ internal class QueuePlayer(
     override fun play(items: List<Item>, startAt: Int, shuffled: Boolean) = post {
         if (items.isEmpty()) return@post
         radioFeed.cancel()
-        cancelListLoad()
         replaceAndPlay(items, startAt, shuffled)
     }
 
-    override fun playList(list: ItemId, startAt: EntryId?, shuffled: Boolean) = post {
-        cancelListLoad()
-        val token = ++listToken
-        listJob =
-            scope.launch(Dispatchers.IO) {
-                val loaded = store.loadList(list, startAt) ?: return@launch
-                post {
-                    if (token != listToken || loaded.first.isEmpty()) return@post
+    override fun playList(list: ItemId, startAt: EntryId?, shuffled: Boolean) {
+        // In the actor: what is asked afterwards waits for the list.
+        inbox.trySend(
+            ActorMsg.Run {
+                store.loadList(list, startAt)?.let { (items, at) ->
                     radioFeed.cancel()
-                    replaceAndPlay(loaded.first, loaded.second, shuffled)
+                    replaceAndPlay(items, at, shuffled)
                 }
-            }
+            },
+        )
     }
 
     override fun playRadio(item: Item) = post {
-        cancelListLoad()
         replaceAndPlay(listOf(item), startAt = 0, shuffled = false)
         radioFeed.start(item.id, remainingAfterCurrent())
     }
@@ -249,6 +244,7 @@ internal class QueuePlayer(
         publish()
         persistSession(includeProgress = false)
         refreshPrep()
+        radioFeed.maybeRefill(remainingAfterCurrent())
     }
 
     private fun replaceAndPlay(items: List<Item>, startAt: Int, shuffled: Boolean) {
@@ -300,9 +296,7 @@ internal class QueuePlayer(
                 radioFeed.maybeRefill(remainingAfterCurrent())
             }
             is RemoveOutcome.CurrentChanged -> {
-                val wasPlaying =
-                    transport.status == Status.PLAYING ||
-                        (transport.status == Status.LOADING && transport.wantPlay)
+                val wasPlaying = transport.wantPlay
                 transport.finalizeTrack(naturalEnd = false)
                 playQueue = outcome.queue
                 queueVersion++
@@ -341,11 +335,13 @@ internal class QueuePlayer(
 
     private fun handleRestored(loaded: LoadedSession?) {
         isRestored = true
-        if (!userMutated && loaded != null && loaded.queue.entries.isNotEmpty()) {
+        if (!userMutated && loaded != null) {
             playQueue = loaded.queue
             queueVersion++
             store.markQueuePersisted(queueVersion)
-            val status = if (loaded.ended) Status.ENDED else Status.PAUSED
+            val status =
+                if (loaded.queue.entries.isEmpty()) Status.STOPPED
+                else if (loaded.ended) Status.ENDED else Status.PAUSED
             transport.clearActivePlayback(status, posMs = loaded.positionMs)
             publish()
         }
@@ -355,10 +351,12 @@ internal class QueuePlayer(
     }
 
     override fun onStarted(load: Long) {
-        val (entryId, playable) = preparer.takeStarted(load) ?: return
-        val idx = playQueue.jumpIndex(entryId)
-        if (idx < 0) return
-        transport.finalizeTrack(naturalEnd = true)
+        val taken = preparer.takeStarted(load)
+        val idx = taken?.let { playQueue.jumpIndex(it.first) } ?: -1
+        // Taken back too late: the current one ended, and this one must not sound.
+        if (idx < 0 || idx != playQueue.prepareIndex(sleep)) return transport.endedInto(load)
+        val playable = taken?.second
+        transport.leaveAtEnd()
         playQueue = playQueue.copy(current = idx)
         transport.acceptStarted(load, playQueue.currentEntry!!.item, playable)
         publish()
@@ -372,14 +370,14 @@ internal class QueuePlayer(
         val sleepEnd = sleep == Sleep.EndOfItem
         if (sleepEnd) sleep = null
         if (nextIdx == null) {
-            transport.clearActivePlayback(Status.ENDED, posMs = endPos)
+            transport.clearActivePlayback(Status.ENDED, posMs = endPos, stopSound = true)
             publish()
             persistSession(includeProgress = false)
             return
         }
-        if (sleepEnd) {
+        if (sleepEnd || !transport.wantPlay) {
             playQueue = playQueue.copy(current = nextIdx)
-            transport.clearActivePlayback(Status.PAUSED)
+            transport.clearActivePlayback(Status.PAUSED, stopSound = true)
             radioFeed.maybeRefill(remainingAfterCurrent())
             publish()
             persistSession(includeProgress = false)
@@ -402,6 +400,7 @@ internal class QueuePlayer(
 
     override fun advanceTo(index: Int) {
         playQueue = playQueue.copy(current = index)
+        transport.beginOpen()
         persistSession(includeProgress = false)
         radioFeed.maybeRefill(remainingAfterCurrent())
     }
@@ -417,7 +416,7 @@ internal class QueuePlayer(
     }
 
     override fun persistSession(includeProgress: Boolean, explicitPosMs: Long?) {
-        if (!canPersist) return
+        if (!canPersist || (store.unread && !userMutated)) return
         val pos = (explicitPosMs ?: transport.currentPositionMs()).coerceAtLeast(0L)
         transport.markSavedNow()
         store.submitSession(
@@ -452,16 +451,11 @@ internal class QueuePlayer(
     private fun markUserMutated() {
         if (!userMutated) {
             userMutated = true
+            waiting.forEach { it() }
             waiting.clear()
             restoreJob?.cancel()
             restoredDone.complete(Unit)
         }
-    }
-
-    private fun cancelListLoad() {
-        listJob?.cancel()
-        listJob = null
-        listToken++
     }
 
     private fun remainingAfterCurrent(): Int =

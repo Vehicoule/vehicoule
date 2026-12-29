@@ -1,8 +1,8 @@
 package org.vehicoule.engine.playback
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Entry
@@ -111,8 +111,8 @@ internal class NextPreparer(
             val answer =
                 try {
                     opener.open(target.item, fresh)
-                } catch (e: Exception) {
-                    if (e is CancellationException) throw e
+                } catch (_: Exception) {
+                    ensureActive()
                     Answer.Failed(Problem.PLUGIN_FAILED)
                 }
             onResult(callToken, target.id, answer)
@@ -138,6 +138,8 @@ internal class NextPreparer(
                 val expires = playable.expiresAtMs
                 if (expires != null && expires <= nowMs) {
                     cooldownUntil[entryId] = nowMs + 10_000L
+                    deferredEntryId = entryId
+                    deferredExpiresAtMs = expires
                     return
                 }
                 if (expires != null) {
