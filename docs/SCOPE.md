@@ -43,7 +43,7 @@ This page says what the app does and what it does not do. Anything missing here 
 - The content is inside the link, in the part browsers do not send to the site. No server of ours stores it.
 - A small static page on free hosting (`vehicoule.github.io`) opens the app, or shows what was shared when the app is
   missing. If a domain is bought later, old links keep working.
-- A shared playlist is a copy. One too long for a link is shared as a file.
+- A shared playlist is a copy. Above about 2,000 characters it is shared as a `.vehicoule` file.
 - Local files are never sent and their paths never appear: only the description is shared.
 
 ## Music
