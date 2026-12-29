@@ -7,7 +7,7 @@ whole from the start.
 
 | Step | Finished when |
 | --- | --- |
-| 1. Plugins, in their own repository | contract 2.0, every plugin moved to it and tested, a second music source works |
+| 1. Plugins, in their own repository | new contract, every plugin moved to it and tested, a second music source works |
 | 2. Engine, no UI | library, playback, plugins, matching, downloads and links work on the phone from one bare test page |
 | 3. UI, music | the blocks of `UI.md`, each accepted on the phone, then on the Mac |
 | 4. Video | same path: engine, phone, Mac |

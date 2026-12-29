@@ -76,7 +76,7 @@ Result: sure, doubtful, or none. Doubtful asks the user, and the answer is remem
 It runs when an item is opened, and in the background after a change of provider. Tested on V1's 306 tracks and its
 held-out set. A wrong automatic match is worse than a question: target under 1 % wrong.
 
-## Plugin contract 2.0
+## Plugin contract
 
 Six methods, all optional. The manifest says which exist, for which universe, and which hosts are contacted.
 
