@@ -65,8 +65,9 @@ internal fun isFileInsideDir(file: File, dir: File): Boolean {
 internal fun formatCreators(creators: List<Creator>): String? =
     creators.mapNotNull { it.name.takeIf(String::isNotBlank) }.joinToString(", ").ifEmpty { null }
 
-internal fun mapPlaybackState(status: Status, hasCurrent: Boolean): Int {
-    if (!hasCurrent) return Media3Player.STATE_IDLE
+internal fun mapPlaybackState(status: Status, hasCurrent: Boolean, idle: Boolean): Int {
+    // System UI asks for recent metadata only while the player is idle.
+    if (!hasCurrent || (idle && !mapPlayWhenReady(status))) return Media3Player.STATE_IDLE
     return when (status) {
         Status.STOPPED -> Media3Player.STATE_IDLE
         Status.LOADING -> Media3Player.STATE_BUFFERING
@@ -89,16 +90,17 @@ internal fun mapRepeatMode(repeat: Repeat): Int =
 internal fun availableCommandIds(hasQueue: Boolean): Set<Int> {
     val commands =
         linkedSetOf(
+            Media3Player.COMMAND_PLAY_PAUSE,
             Media3Player.COMMAND_STOP,
             Media3Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
             Media3Player.COMMAND_GET_TIMELINE,
             Media3Player.COMMAND_GET_METADATA,
             Media3Player.COMMAND_GET_AUDIO_ATTRIBUTES,
         )
-    if (hasQueue) {
-        commands += Media3Player.COMMAND_PLAY_PAUSE
-        commands += Media3Player.COMMAND_PREPARE
-        commands += Media3Player.COMMAND_SEEK_TO_DEFAULT_POSITION
+    if (!hasQueue) {
+        // Media3 checks this on the player before requesting playback resumption.
+        commands += Media3Player.COMMAND_SET_MEDIA_ITEM
+    } else {
         commands += Media3Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM
         commands += Media3Player.COMMAND_SEEK_TO_PREVIOUS
         commands += Media3Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM
@@ -130,6 +132,8 @@ internal fun buildSessionMetadata(entry: Entry, coversDir: File): MediaMetadata 
     val item = entry.item
     val builder =
         MediaMetadata.Builder()
+            .setIsBrowsable(false)
+            .setIsPlayable(true)
             .setTitle(item.title)
             .setArtist(formatCreators(item.creators))
             .setAlbumTitle(item.parent?.title)
@@ -188,7 +192,12 @@ private constructor(
         val engineState = engine.state.value
         val current = engineState.current
         val hasQueue = engine.queue.value.entries.isNotEmpty() || current != null
-        val playbackState = mapPlaybackState(engineState.status, current != null)
+        val playbackState =
+            mapPlaybackState(
+                engineState.status,
+                current != null,
+                base.playbackState == Media3Player.STATE_IDLE,
+            )
         val commands =
             Media3Player.Commands.Builder()
                 .addAll(*availableCommandIds(hasQueue).toIntArray())
@@ -243,20 +252,10 @@ private constructor(
         return Futures.immediateVoidFuture()
     }
 
-    override fun handlePrepare(): ListenableFuture<*> = Futures.immediateVoidFuture()
-
     override fun handleStop(): ListenableFuture<*> {
         engine.stop()
         return Futures.immediateVoidFuture()
     }
-
-    override fun handleRelease(): ListenableFuture<*> = Futures.immediateVoidFuture()
-
-    override fun handleSetRepeatMode(repeatMode: Int): ListenableFuture<*> =
-        Futures.immediateVoidFuture()
-
-    override fun handleSetShuffleModeEnabled(shuffleModeEnabled: Boolean): ListenableFuture<*> =
-        Futures.immediateVoidFuture()
 
     override fun handleSeek(
         mediaItemIndex: Int,
@@ -268,7 +267,6 @@ private constructor(
             Media3Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> engine.next()
             Media3Player.COMMAND_SEEK_TO_PREVIOUS,
             Media3Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> engine.previous()
-            Media3Player.COMMAND_SEEK_TO_DEFAULT_POSITION -> engine.seek(0L)
             Media3Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM -> {
                 if (positionMs != C.TIME_UNSET) engine.seek(positionMs.coerceAtLeast(0L))
             }
@@ -277,31 +275,12 @@ private constructor(
         return Futures.immediateVoidFuture()
     }
 
+    // Media3 hands our own restored item back. Only engine.resume() may load it.
     override fun handleSetMediaItems(
         mediaItems: List<MediaItem>,
         startIndex: Int,
         startPositionMs: Long,
     ): ListenableFuture<*> = Futures.immediateVoidFuture()
-
-    override fun handleAddMediaItems(
-        index: Int,
-        mediaItems: List<MediaItem>,
-    ): ListenableFuture<*> = Futures.immediateVoidFuture()
-
-    override fun handleMoveMediaItems(
-        fromIndex: Int,
-        toIndex: Int,
-        newIndex: Int,
-    ): ListenableFuture<*> = Futures.immediateVoidFuture()
-
-    override fun handleReplaceMediaItems(
-        fromIndex: Int,
-        toIndex: Int,
-        mediaItems: List<MediaItem>,
-    ): ListenableFuture<*> = Futures.immediateVoidFuture()
-
-    override fun handleRemoveMediaItems(fromIndex: Int, toIndex: Int): ListenableFuture<*> =
-        Futures.immediateVoidFuture()
 
     /**
      * Tracks listeners added by [ForwardingSimpleBasePlayer] so [close] can detach them when the

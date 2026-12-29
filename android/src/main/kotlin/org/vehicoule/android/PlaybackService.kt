@@ -1,15 +1,23 @@
 package org.vehicoule.android
 
+import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.os.Process
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player as Media3Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.session.CacheBitmapLoader
+import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionCommands
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -39,12 +47,32 @@ interface PlaybackHost {
     suspend fun flush() {}
 }
 
+// The engine publishes LOADING before it opens the address.
+internal suspend fun watchPlayback(context: Context) {
+    (context as PlaybackHost).player.state.collect {
+        if (mapPlayWhenReady(it.status)) PlaybackService.start(context)
+    }
+}
+
+internal fun tryStartPlayback(start: () -> Boolean, pause: () -> Unit): Boolean {
+    val allowed =
+        try {
+            start()
+        } catch (_: IllegalStateException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+    if (!allowed) pause()
+    return allowed
+}
+
 internal fun isControllerAllowed(controllerUid: Int, myUid: Int, isTrusted: Boolean): Boolean =
     controllerUid == myUid || isTrusted
 
 /** Keeps playback alive on swipe-away while playing or starting to play; stops otherwise. */
-internal fun shouldStopOnTaskRemoved(status: Status): Boolean =
-    status != Status.PLAYING && status != Status.LOADING
+internal fun shouldStopOnTaskRemoved(ongoing: Boolean, status: Status): Boolean =
+    !ongoing || !mapPlayWhenReady(status)
 
 internal fun hasPlayableQueue(state: PlayerState, queue: Queue): Boolean =
     queue.entries.isNotEmpty() || state.current != null
@@ -54,12 +82,12 @@ internal fun hasPlayableQueue(state: PlayerState, queue: Queue): Boolean =
  * lives with the application and releases audio when this service stops.
  */
 @OptIn(UnstableApi::class)
-class PlaybackService : MediaSessionService() {
+class PlaybackService : MediaLibraryService() {
 
     private var serviceScope: CoroutineScope? = null
     private var sessionPlayer: SessionPlayer? = null
     private var coverLoader: LocalCoverBitmapLoader? = null
-    private var session: MediaSession? = null
+    private var session: MediaLibrarySession? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -69,6 +97,13 @@ class PlaybackService : MediaSessionService() {
             return
         }
         isRunning = true
+        setListener(
+            object : MediaSessionService.Listener {
+                override fun onForegroundServiceStartNotAllowedException() {
+                    pauseAllPlayersAndStopSelf()
+                }
+            },
+        )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         serviceScope = scope
         val player =
@@ -85,25 +120,68 @@ class PlaybackService : MediaSessionService() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
         session =
-            MediaSession.Builder(this, player)
+            MediaLibrarySession.Builder(this, player, SessionAccess(host, scope))
                 .setSessionActivity(openApp)
                 .setBitmapLoader(CacheBitmapLoader(loader))
-                .setCallback(SessionAccess(host, scope))
                 .build()
                 .also(::addSession)
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
+        session
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val result = super.onStartCommand(intent, flags, startId)
+        if (intent?.action != START_PLAYBACK || !starting) return result
+        starting = false
+        if (isPlaybackOngoing) return result
+        // A quick stop can beat Media3's controller connection and its first notification.
+        val current = session ?: return result
+        val channel = DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID
+        Util.ensureNotificationChannel(
+            getSystemService(NotificationManager::class.java),
+            channel,
+            getString(DefaultMediaNotificationProvider.DEFAULT_CHANNEL_NAME_RESOURCE_ID),
+        )
+        val notification =
+            Notification.Builder(this, channel)
+                .setSmallIcon(R.drawable.icon)
+                .setContentTitle(current.player.mediaMetadata.title)
+                .setStyle(Notification.MediaStyle().setMediaSession(current.platformToken))
+                .build()
+        tryStartPlayback(
+            {
+                startForeground(
+                    DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID,
+                    notification,
+                )
+                true
+            },
+            ::pauseAllPlayersAndStopSelf,
+        )
+        val host = application as PlaybackHost
+        if (
+            !mapPlayWhenReady(host.player.state.value.status) &&
+                !host.sound.requirePlayerOnMain().playWhenReady
+        ) {
+            stopSelfResult(startId)
+        }
+        return result
+    }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val host = application as? PlaybackHost
-        if (host == null || shouldStopOnTaskRemoved(host.player.state.value.status)) {
-            stopSelf()
+        if (
+            host == null ||
+                shouldStopOnTaskRemoved(isPlaybackOngoing, host.player.state.value.status)
+        ) {
+            pauseAllPlayersAndStopSelf()
         }
     }
 
     override fun onDestroy() {
         isRunning = false
+        starting = false
         serviceScope?.cancel()
         serviceScope = null
         session?.release()
@@ -120,7 +198,14 @@ class PlaybackService : MediaSessionService() {
     private class SessionAccess(
         private val host: PlaybackHost,
         private val scope: CoroutineScope,
-    ) : MediaSession.Callback {
+    ) : MediaLibrarySession.Callback {
+
+        // System UI shares the notification controller's commands after it connects.
+        private val recent =
+            SessionCommands.Builder()
+                .add(SessionCommand.COMMAND_CODE_LIBRARY_GET_LIBRARY_ROOT)
+                .add(SessionCommand.COMMAND_CODE_LIBRARY_GET_CHILDREN)
+                .build()
 
         private val allowedCommands =
             Media3Player.Commands.Builder()
@@ -134,7 +219,14 @@ class PlaybackService : MediaSessionService() {
             if (isControllerAllowed(controller.uid, Process.myUid(), controller.isTrusted)) {
                 MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                     .setAvailablePlayerCommands(allowedCommands)
-                    .setAvailableSessionCommands(SessionCommands.EMPTY)
+                    .setAvailableSessionCommands(
+                        if (
+                            session.isMediaNotificationController(controller) ||
+                                controller.packageName == "com.android.systemui"
+                        )
+                            recent
+                        else SessionCommands.EMPTY,
+                    )
                     .build()
             } else {
                 MediaSession.ConnectionResult.reject()
@@ -167,13 +259,16 @@ class PlaybackService : MediaSessionService() {
                     host.restored()
                     val state = host.player.state.value
                     val queue = host.player.queue.value
-                    val entry = state.current ?: queue.entries.firstOrNull()
-                    if (!hasPlayableQueue(state, queue) || entry == null) {
+                    val ended = state.status == Status.ENDED
+                    val entry =
+                        if (ended) queue.entries.firstOrNull()
+                        else state.current ?: queue.entries.firstOrNull()
+                    if (entry == null) {
                         future.setException(IllegalStateException("Nothing to resume"))
                         return@launch
                     }
                     val item = buildSessionMediaItem(entry, host.coversDir)
-                    val startMs = state.clock.now().coerceAtLeast(0L)
+                    val startMs = if (ended) 0L else state.clock.now().coerceAtLeast(0L)
                     future.set(MediaSession.MediaItemsWithStartPosition(listOf(item), 0, startMs))
                 } catch (e: CancellationException) {
                     future.cancel(false)
@@ -187,6 +282,23 @@ class PlaybackService : MediaSessionService() {
     }
 
     companion object {
-        @Volatile internal var isRunning: Boolean = false
+        private const val START_PLAYBACK = "org.vehicoule.START_PLAYBACK"
+        private var isRunning = false
+        private var starting = false
+
+        internal fun start(context: Context): Boolean {
+            if (isRunning || starting) return true
+            val host = context as PlaybackHost
+            starting =
+                tryStartPlayback(
+                    {
+                        context.startForegroundService(
+                            Intent(context, PlaybackService::class.java).setAction(START_PLAYBACK),
+                        ) != null
+                    },
+                    host.player::pause,
+                )
+            return starting
+        }
     }
 }

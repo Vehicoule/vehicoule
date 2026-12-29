@@ -1,6 +1,7 @@
 package org.vehicoule.android
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.vehicoule.api.Entry
@@ -24,11 +25,23 @@ class PlaybackServiceTest {
 
     @Test
     fun stopsOnTaskRemovedOnlyWhenNotPlaying() {
-        assertFalse(shouldStopOnTaskRemoved(Status.PLAYING))
-        assertFalse(shouldStopOnTaskRemoved(Status.LOADING))
-        assertTrue(shouldStopOnTaskRemoved(Status.PAUSED))
-        assertTrue(shouldStopOnTaskRemoved(Status.STOPPED))
-        assertTrue(shouldStopOnTaskRemoved(Status.ENDED))
+        assertFalse(shouldStopOnTaskRemoved(true, Status.PLAYING))
+        assertFalse(shouldStopOnTaskRemoved(true, Status.LOADING))
+        assertTrue(shouldStopOnTaskRemoved(false, Status.LOADING))
+        assertTrue(shouldStopOnTaskRemoved(false, Status.PLAYING))
+        assertTrue(shouldStopOnTaskRemoved(true, Status.PAUSED))
+        assertTrue(shouldStopOnTaskRemoved(true, Status.STOPPED))
+        assertTrue(shouldStopOnTaskRemoved(true, Status.ENDED))
+    }
+
+    @Test
+    fun refusedServicePausesAndDeniesPlayback() {
+        var pauses = 0
+        assertFalse(tryStartPlayback({ throw IllegalStateException() }) { pauses++ })
+        assertFalse(tryStartPlayback({ throw SecurityException() }) { pauses++ })
+        assertFalse(tryStartPlayback({ false }) { pauses++ })
+        assertTrue(tryStartPlayback({ true }) { pauses++ })
+        assertEquals(3, pauses)
     }
 
     @Test

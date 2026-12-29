@@ -17,6 +17,15 @@ private const val RESTORE_TIMEOUT_MS = 8_000L
 
 internal fun isMediaButtonAction(action: String?): Boolean = action == Intent.ACTION_MEDIA_BUTTON
 
+internal suspend fun canResume(
+    timeoutMs: Long,
+    restore: suspend () -> Unit,
+    hasQueue: () -> Boolean,
+): Boolean {
+    withTimeoutOrNull(timeoutMs) { restore() } ?: return false
+    return hasQueue()
+}
+
 /**
  * Handles headset media buttons while the app process is dead. Restores the saved queue first and
  * only starts [PlaybackService] when there is something to play, because a foreground service that
@@ -32,8 +41,11 @@ class HeadsetReceiver : MediaButtonReceiver() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope.launch {
             try {
-                withTimeoutOrNull(RESTORE_TIMEOUT_MS) { host.restored() }
-                if (hasPlayableQueue(host.player.state.value, host.player.queue.value)) {
+                if (
+                    canResume(RESTORE_TIMEOUT_MS, host::restored) {
+                        hasPlayableQueue(host.player.state.value, host.player.queue.value)
+                    }
+                ) {
                     handleIntentAndMaybeStartTheService(context, intent)
                 }
             } catch (e: CancellationException) {

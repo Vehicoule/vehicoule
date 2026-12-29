@@ -11,8 +11,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.vehicoule.api.Problem
 import org.vehicoule.engine.HttpFailed
+import org.vehicoule.engine.SoundEvent
 
 class Media3SoundTest {
 
@@ -111,6 +117,40 @@ class Media3SoundTest {
             isRetryableLoadError(HttpFailedIoException(HttpFailed(HttpFailed.Reason.TIMEOUT))),
         )
         assertTrue(isRetryableLoadError(IOException("reset")))
+    }
+
+    @Test
+    fun lateReaderGetsEveryEventInOrder() = runBlocking {
+        val events = TrackEvents()
+        val sent = List(1024) { SoundEvent.Ended(it.toLong(), 0) }
+        sent.forEach(events::send)
+        val received = withTimeoutOrNull(1000) { events.flow.take(sent.size).toList() }
+        assertEquals(sent.size, received?.size)
+        assertEquals(sent, received)
+    }
+
+    @Test
+    fun lateDurationCannotHideTheNewTracksLength() = runBlocking {
+        val events = TrackEvents()
+        events.reset(2)
+        events.moved(1, 4, playing = true, playWhenReady = true)
+        events.duration(1, 1234)
+        events.duration(2, 1234)
+        events.send(SoundEvent.Ended(2, 0))
+        assertEquals(SoundEvent.Length(2, 1234), events.flow.first())
+    }
+
+    @Test
+    fun readyWhileWaitingForSoundIsNotAPause() = runBlocking {
+        val events = TrackEvents()
+        events.reset(2)
+        events.moved(2, 10, playing = false, playWhenReady = true)
+        events.moved(2, 11, playing = true, playWhenReady = true)
+        events.moved(2, 12, playing = false, playWhenReady = false)
+        assertEquals(
+            listOf(SoundEvent.Moved(2, 0, 11, true), SoundEvent.Moved(2, 0, 12, false)),
+            withTimeoutOrNull(1000) { events.flow.take(2).toList() },
+        )
     }
 
     @Test

@@ -61,8 +61,13 @@ internal fun internalMediaUri(load: Long): String = "$INTERNAL_PREFIX$load"
 internal fun parseInternalLoadId(uri: String): Long? =
     uri.removePrefix(INTERNAL_PREFIX).takeIf { it != uri }?.toLongOrNull()
 
-internal fun isAllowedLocalScheme(scheme: String?): Boolean =
-    scheme.equals("file", true) || scheme.equals("content", true)
+@OptIn(UnstableApi::class)
+internal inline fun localSource(scheme: String?, content: () -> DataSource): DataSource? =
+    when (scheme) {
+        "file" -> FileDataSource()
+        "content" -> content()
+        else -> null
+    }
 
 internal fun isAllowedRemoteScheme(scheme: String?): Boolean =
     scheme.equals("http", true) || scheme.equals("https", true)
@@ -115,7 +120,7 @@ internal fun planRangeResponse(
             if (len != null && len != span) return RangePlan.InvalidRange("Bad length: $len")
             val avail = cr.total?.let { it - requestedStart } ?: span
             val res = if (requestedLength > 0L) minOf(requestedLength, avail) else avail
-            RangePlan.Ok(0L, minOf(span, res), res)
+            RangePlan.Ok(0L, span, res)
         }
         200 -> {
             if (len != null && requestedStart > len) return RangePlan.OutOfRange
@@ -160,7 +165,7 @@ internal class HttpRangeReader(
 ) {
     private val closed = AtomicBoolean(false)
     private val activeJob = AtomicReference<Job?>(null)
-    private var reply: Reply? = null
+    private val reply = AtomicReference<Reply?>(null)
     private var pending: ByteArray? = null
     private var pendingOffset = 0
     private var currentPosition = 0L
@@ -187,22 +192,23 @@ internal class HttpRangeReader(
         if (closed.get()) throw InterruptedIOException("Closed")
         while (true) {
             val chunk = pending
-            if (chunk != null && pendingOffset < chunk.size)
-                return copyPending(chunk, buffer, offset, length)
-            if (responseRemaining == 0L) {
-                closeReply()
-                val more = resourceRemaining == UNSET || resourceRemaining > 0L
-                if (!more || openSegment(currentPosition, requestedRemaining) == 0L)
-                    return C.RESULT_END_OF_INPUT
-                continue
-            }
-            val active = reply ?: return C.RESULT_END_OF_INPUT
+            if (chunk != null) return copyPending(chunk, buffer, offset, length)
+            val active = reply.get() ?: return C.RESULT_END_OF_INPUT
             val next = runCancellable { active.read() }
             if (next == null) {
                 closeReply()
                 if (responseRemaining > 0L) throw EOFException("Ended with $responseRemaining left")
+                if (
+                    responseRemaining == 0L &&
+                        openSegment(currentPosition, requestedRemaining) != 0L
+                )
+                    continue
                 resourceRemaining = 0L
                 return C.RESULT_END_OF_INPUT
+            }
+            if (active.status == 206 && next.size > responseRemaining) {
+                closeReply()
+                throw InvalidRangeException("Body exceeds Content-Range")
             }
             if (next.isEmpty()) continue
             pending = next
@@ -219,13 +225,9 @@ internal class HttpRangeReader(
     private fun copyPending(chunk: ByteArray, buffer: ByteArray, offset: Int, length: Int): Int {
         var n = minOf(length, chunk.size - pendingOffset)
         if (resourceRemaining != UNSET) n = minOf(n.toLong(), resourceRemaining).toInt()
-        if (responseRemaining != UNSET) n = minOf(n.toLong(), responseRemaining).toInt()
         System.arraycopy(chunk, pendingOffset, buffer, offset, n)
         pendingOffset += n
-        if (pendingOffset >= chunk.size) {
-            pending = null
-            pendingOffset = 0
-        }
+        if (pendingOffset == chunk.size) pending = null
         currentPosition += n
         if (requestedRemaining != UNSET) requestedRemaining -= n
         if (responseRemaining != UNSET) responseRemaining -= n
@@ -236,17 +238,21 @@ internal class HttpRangeReader(
     private fun openSegment(position: Long, length: Long): Long {
         closeReply()
         val opened = runCancellable {
-            http.send(
-                Request(url = url, headers = buildRangeHeaders(mediaHeaders, position, length)),
-            )
+            val headers = buildRangeHeaders(mediaHeaders, position, length)
+            http.send(Request(url, headers = headers)).also {
+                // Cancellation can discard the result as runBlocking returns.
+                reply.set(it)
+                if (closed.get()) {
+                    closeReply()
+                    throw InterruptedIOException("Closed")
+                }
+            }
         }
-        val headerMap = opened.headers.mapValues { listOf(it.value) }
-        responseHeaders = headerMap
+        responseHeaders = opened.headers.mapValues { listOf(it.value) }
         val plan = planRangeResponse(opened.status, opened.headers, position, length)
-        if (plan !is RangePlan.Ok) closeQuietly(opened)
+        if (plan !is RangePlan.Ok) closeReply()
         return when (plan) {
             is RangePlan.Ok -> {
-                reply = opened
                 responseRemaining = plan.responseRemaining
                 resourceRemaining = plan.resourceRemaining
                 if (plan.skipBytes > 0L) skipFully(opened, plan.skipBytes)
@@ -256,7 +262,7 @@ internal class HttpRangeReader(
             RangePlan.OutOfRange ->
                 throw DataSourceException(Pe.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
             is RangePlan.InvalidRange -> throw InvalidRangeException(plan.detail)
-            is RangePlan.HttpError -> throw HttpStatusIoException(plan.status, headerMap)
+            is RangePlan.HttpError -> throw HttpStatusIoException(plan.status, responseHeaders)
         }
     }
 
@@ -293,8 +299,10 @@ internal class HttpRangeReader(
         } catch (e: HttpFailed) {
             throw HttpFailedIoException(e)
         } catch (e: CancellationException) {
+            closeReply()
             throw InterruptedIOException("Cancelled").apply { initCause(e) }
         } catch (e: InterruptedException) {
+            closeReply()
             Thread.currentThread().interrupt()
             throw InterruptedIOException("Interrupted").apply { initCause(e) }
         }
@@ -307,16 +315,10 @@ internal class HttpRangeReader(
     }
 
     private fun closeReply() {
-        reply?.let(::closeQuietly)
-        reply = null
-        pending = null
-        pendingOffset = 0
-    }
-
-    private fun closeQuietly(target: Reply) =
         try {
-            target.close()
+            reply.getAndSet(null)?.close()
         } catch (_: Exception) {}
+    }
 }
 
 /** Tracks active [Media] entries for loads using [Media.http] and cancels readers on removal. */
@@ -389,9 +391,9 @@ internal constructor(private val context: Context, private val registry: MediaRe
                     if (!isAllowedRemoteScheme(remote)) throw openDenied(dataSpec, remote)
                     HttpRangeDataSource(load, media, http, registry)
                 }
-                "file" -> FileDataSource()
-                "content" -> ContentDataSource(context)
-                else -> throw openDenied(dataSpec, scheme)
+                else ->
+                    localSource(scheme) { ContentDataSource(context) }
+                        ?: throw openDenied(dataSpec, scheme)
             }
         listeners.forEach(chosen::addTransferListener)
         delegate = chosen

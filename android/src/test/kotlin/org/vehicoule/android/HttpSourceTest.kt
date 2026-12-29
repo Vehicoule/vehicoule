@@ -3,6 +3,7 @@ package org.vehicoule.android
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.DataSourceException
+import androidx.media3.datasource.FileDataSource
 import java.io.EOFException
 import java.io.InterruptedIOException
 import java.util.concurrent.CountDownLatch
@@ -18,6 +19,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import org.vehicoule.engine.Http
 import org.vehicoule.engine.HttpFailed
 import org.vehicoule.engine.Media
@@ -171,13 +174,12 @@ class HttpSourceTest {
 
     @Test
     fun schemesAndInternalUris() {
-        assertTrue(isAllowedLocalScheme("file"))
-        assertTrue(isAllowedLocalScheme("content"))
-        assertFalse(isAllowedLocalScheme("http"))
-        assertFalse(isAllowedLocalScheme("https"))
-        assertFalse(isAllowedLocalScheme("rtsp"))
-        assertFalse(isAllowedLocalScheme("android.resource"))
-        assertFalse(isAllowedLocalScheme(null))
+        val content = FileDataSource()
+        assertIs<FileDataSource>(localSource("file") { error("Expected file") })
+        assertTrue(content === localSource("content") { content })
+        for (scheme in listOf("http", "https", "rtsp", "android.resource", null)) {
+            assertNull(localSource(scheme) { error("Unexpected content") })
+        }
 
         assertTrue(isAllowedRemoteScheme("https"))
         assertTrue(isAllowedRemoteScheme("http"))
@@ -301,6 +303,78 @@ class HttpSourceTest {
         assertEquals(3, reader.read(ByteArray(10), 0, 10))
         assertFailsWith<EOFException> { reader.read(ByteArray(10), 0, 10) }
         reader.close()
+    }
+
+    @Test
+    fun closeAsSendReturnsReleasesTheReplyOnce() {
+        var closes = 0
+        lateinit var reader: HttpRangeReader
+        val http = FakeHttp {
+            reader.close()
+            FakeReply(200, emptyMap(), emptyList()) { closes++ }
+        }
+        reader = HttpRangeReader(http, "https://example.test/a", emptyMap())
+        assertFailsWith<InterruptedIOException> { reader.open(0L, -1L) }
+        reader.close()
+        assertEquals(1, closes)
+    }
+
+    @Test
+    fun cancellationAtHandoffClosesReplyBeforeOpenThrows() {
+        var closes = 0
+        val http = FakeHttp {
+            currentCoroutineContext().cancel()
+            FakeReply(200, emptyMap(), emptyList()) { closes++ }
+        }
+        val reader = HttpRangeReader(http, "https://example.test/a", emptyMap())
+        assertFailsWith<InterruptedIOException> { reader.open(0L, -1L) }
+        assertEquals(1, closes)
+        reader.close()
+        assertEquals(1, closes)
+    }
+
+    @Test
+    fun refusesBytesBeyondAnnouncedSegment() {
+        val http = FakeHttp {
+            FakeReply(206, mapOf("content-range" to "bytes 0-1/8"), listOf(ByteArray(3)))
+        }
+        val reader = HttpRangeReader(http, "https://example.test/a", emptyMap())
+        assertEquals(8L, reader.open(0L, -1L))
+        assertFailsWith<InvalidRangeException> { reader.read(ByteArray(8), 0, 8) }
+        reader.close()
+    }
+
+    @Test
+    fun rejectsExtraChunkBeforeOpeningNextSegment() {
+        var requests = 0
+        val http = FakeHttp {
+            requests++
+            FakeReply(
+                206,
+                mapOf("content-range" to "bytes 0-1/8"),
+                listOf(ByteArray(2), ByteArray(1)),
+            )
+        }
+        val reader = HttpRangeReader(http, "https://example.test/a", emptyMap())
+        assertEquals(8L, reader.open(0L, -1L))
+        assertEquals(2, reader.read(ByteArray(8), 0, 8))
+        assertFailsWith<InvalidRangeException> { reader.read(ByteArray(8), 0, 8) }
+        assertEquals(1, requests)
+        reader.close()
+    }
+
+    @Test
+    fun boundedReadMayEndInsideAWholeResponse() {
+        for (status in listOf(200, 206)) {
+            val http = FakeHttp {
+                FakeReply(status, mapOf("content-range" to "bytes 0-7/8"), listOf(ByteArray(8)))
+            }
+            val reader = HttpRangeReader(http, "https://example.test/a", emptyMap())
+            assertEquals(2L, reader.open(0L, 2L))
+            assertEquals(2, reader.read(ByteArray(8), 0, 8))
+            assertEquals(C.RESULT_END_OF_INPUT, reader.read(ByteArray(8), 0, 8))
+            reader.close()
+        }
     }
 
     @Test

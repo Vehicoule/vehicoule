@@ -63,16 +63,34 @@ class SessionPlayerTest {
 
     @Test
     fun mapsStateAndObeysEmptyPlaylistInvariants() {
-        assertEquals(Media3Player.STATE_IDLE, mapPlaybackState(Status.PLAYING, hasCurrent = false))
-        assertEquals(Media3Player.STATE_IDLE, mapPlaybackState(Status.LOADING, hasCurrent = false))
-        assertEquals(Media3Player.STATE_IDLE, mapPlaybackState(Status.STOPPED, hasCurrent = true))
+        assertEquals(
+            Media3Player.STATE_IDLE,
+            mapPlaybackState(Status.PLAYING, hasCurrent = false, idle = true),
+        )
+        assertEquals(
+            Media3Player.STATE_IDLE,
+            mapPlaybackState(Status.LOADING, hasCurrent = false, idle = true),
+        )
+        assertEquals(
+            Media3Player.STATE_IDLE,
+            mapPlaybackState(Status.STOPPED, hasCurrent = true, idle = false),
+        )
         assertEquals(
             Media3Player.STATE_BUFFERING,
-            mapPlaybackState(Status.LOADING, hasCurrent = true),
+            mapPlaybackState(Status.LOADING, hasCurrent = true, idle = false),
         )
-        assertEquals(Media3Player.STATE_READY, mapPlaybackState(Status.PLAYING, hasCurrent = true))
-        assertEquals(Media3Player.STATE_READY, mapPlaybackState(Status.PAUSED, hasCurrent = true))
-        assertEquals(Media3Player.STATE_ENDED, mapPlaybackState(Status.ENDED, hasCurrent = true))
+        assertEquals(
+            Media3Player.STATE_READY,
+            mapPlaybackState(Status.PLAYING, hasCurrent = true, idle = false),
+        )
+        assertEquals(
+            Media3Player.STATE_READY,
+            mapPlaybackState(Status.PAUSED, hasCurrent = true, idle = false),
+        )
+        assertEquals(
+            Media3Player.STATE_ENDED,
+            mapPlaybackState(Status.ENDED, hasCurrent = true, idle = false),
+        )
 
         assertTrue(mapPlayWhenReady(Status.PLAYING))
         assertTrue(mapPlayWhenReady(Status.LOADING))
@@ -101,7 +119,31 @@ class SessionPlayerTest {
         val empty = availableCommandIds(hasQueue = false)
         assertFalse(Media3Player.COMMAND_SEEK_TO_NEXT in empty)
         assertFalse(Media3Player.COMMAND_SEEK_TO_PREVIOUS in empty)
-        assertFalse(Media3Player.COMMAND_PLAY_PAUSE in empty)
+    }
+
+    @Test
+    fun coldQueueStaysIdleForTheSystemToAskForRecentMetadata() {
+        for (status in listOf(Status.PAUSED, Status.ENDED)) {
+            assertEquals(Media3Player.STATE_IDLE, mapPlaybackState(status, true, idle = true))
+        }
+        assertEquals(
+            Media3Player.STATE_BUFFERING,
+            mapPlaybackState(Status.LOADING, true, idle = true),
+        )
+    }
+
+    @Test
+    fun coldPlayerCanResumeBeforeRestoration() {
+        val commands = availableCommandIds(hasQueue = false)
+        assertTrue(Media3Player.COMMAND_PLAY_PAUSE in commands)
+        assertTrue(Media3Player.COMMAND_GET_CURRENT_MEDIA_ITEM in commands)
+        assertTrue(Media3Player.COMMAND_SET_MEDIA_ITEM in commands)
+        assertFalse(Media3Player.COMMAND_CHANGE_MEDIA_ITEMS in commands)
+    }
+
+    @Test
+    fun playAtEndCannotSeekBeforeResume() {
+        assertFalse(Media3Player.COMMAND_SEEK_TO_DEFAULT_POSITION in availableCommandIds(true))
     }
 
     @Test
