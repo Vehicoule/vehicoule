@@ -1,0 +1,439 @@
+package org.vehicoule.engine
+
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.Inet6Address
+import java.net.InetAddress
+import java.net.NetworkInterface
+import java.net.NoRouteToHostException
+import java.net.Proxy
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Authenticator
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.ConnectionPool
+import okhttp3.ConnectionSpec
+import okhttp3.CookieJar
+import okhttp3.Dns
+import okhttp3.Headers
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.Interceptor
+import okhttp3.MediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request as OkRequest
+import okhttp3.RequestBody
+import okhttp3.Response
+import okio.Buffer
+import okio.BufferedSink
+import okio.BufferedSource
+
+/**
+ * JVM and Android [Http] adapter backed by one OkHttp client: no redirects, cookies, disk cache,
+ * proxy or automatic retries, and private or local addresses are refused after DNS.
+ */
+class OkHttp
+internal constructor(
+    private val allowLoopback: Boolean,
+    private val resolve: (String) -> List<InetAddress>,
+    private val hasNetwork: () -> Boolean,
+    customize: OkHttpClient.Builder.() -> Unit = {},
+) : Http, AutoCloseable {
+    constructor(
+        allowLoopback: Boolean = false,
+        hasNetwork: () -> Boolean = ::machineHasNetwork,
+    ) : this(allowLoopback, Dns.SYSTEM::lookup, hasNetwork)
+
+    private val closed = AtomicBoolean(false)
+
+    private val client: OkHttpClient =
+        OkHttpClient.Builder()
+            .connectionPool(ConnectionPool(4, 5, TimeUnit.MINUTES))
+            .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
+            .connectionSpecs(
+                if (allowLoopback) listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.CLEARTEXT)
+                else listOf(ConnectionSpec.MODERN_TLS),
+            )
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .cookieJar(CookieJar.NO_COOKIES)
+            .cache(null)
+            .authenticator(Authenticator.NONE)
+            // A proxy would resolve the names itself, out of reach of our check.
+            .proxy(Proxy.NO_PROXY)
+            .retryOnConnectionFailure(false)
+            .dns(CheckedDns())
+            .addInterceptor(::applyTimeouts)
+            .addNetworkInterceptor(::singleExchange)
+            .apply(customize)
+            .build()
+
+    override suspend fun send(request: Request): Reply {
+        if (closed.get()) throw HttpFailed(HttpFailed.Reason.FAILED)
+        if (request.timeoutMs <= 0L) throw HttpFailed(HttpFailed.Reason.TIMEOUT)
+
+        val url = request.url.toHttpUrlOrNull() ?: throw HttpFailed(HttpFailed.Reason.BLOCKED)
+        if (url.scheme != "https" && !(allowLoopback && url.scheme == "http")) {
+            throw HttpFailed(HttpFailed.Reason.BLOCKED)
+        }
+        // OkHttp skips Dns.lookup for IP literals, so check them before dialing.
+        val literal = parseIpLiteral(url.host)
+        if (literal != null && !isAllowedAddress(literal, allowLoopback)) {
+            throw HttpFailed(HttpFailed.Reason.BLOCKED)
+        }
+
+        val state = CallState(request.timeoutMs)
+        val okRequest =
+            try {
+                val method = request.method.uppercase()
+                val body = request.body ?: if (method in METHODS_WITH_BODY) ByteArray(0) else null
+                OkRequest.Builder()
+                    .url(url)
+                    .method(method, body?.let(::oneShotBody))
+                    .tag(CallState::class.java, state)
+                    .apply {
+                        for ((name, value) in request.headers) addHeader(name, value)
+                    }
+                    .build()
+            } catch (e: IllegalArgumentException) {
+                throw HttpFailed(HttpFailed.Reason.FAILED, e)
+            }
+
+        val call = client.newCall(okRequest)
+        val response =
+            withTimeoutOrNull(request.timeoutMs) {
+                try {
+                    awaitResponse(call)
+                } catch (e: IOException) {
+                    coroutineContext.ensureActive()
+                    throw classify(e)
+                }
+            } ?: throw HttpFailed(HttpFailed.Reason.TIMEOUT)
+
+        return OkHttpReply(
+            call = call,
+            response = response,
+            headers = responseHeaders(response.headers, state.savedRetryAfter),
+            timeoutMs = request.timeoutMs,
+        )
+    }
+
+    override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        client.dispatcher.cancelAll()
+        client.dispatcher.executorService.shutdown()
+        client.connectionPool.evictAll()
+    }
+
+    private suspend fun awaitResponse(call: Call): Response = suspendCancellableCoroutine { cont ->
+        cont.invokeOnCancellation { call.cancel() }
+        call.enqueue(
+            object : Callback {
+                override fun onResponse(call: Call, response: Response) {
+                    cont.resume(response) { _, value, _ -> value.close() }
+                }
+
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+            },
+        )
+    }
+
+    private fun applyTimeouts(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        val timeoutMs =
+            request.tag(CallState::class.java)?.timeoutMs ?: return chain.proceed(request)
+        val clamped = timeoutMs.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+        return chain
+            .withConnectTimeout(clamped, TimeUnit.MILLISECONDS)
+            .withWriteTimeout(clamped, TimeUnit.MILLISECONDS)
+            .withReadTimeout(clamped, TimeUnit.MILLISECONDS)
+            .proceed(request)
+    }
+
+    /**
+     * Prevents OkHttp from ever sending a second network request for one call, including its
+     * automatic retry on 503 with `Retry-After: 0`.
+     */
+    private fun singleExchange(chain: Interceptor.Chain): Response {
+        val state = chain.request().tag(CallState::class.java)
+        if (state != null && state.exchanges.incrementAndGet() > 1) {
+            throw IOException("automatic retry refused")
+        }
+        val response = chain.proceed(chain.request())
+        if (response.code == 503) {
+            val retryAfter = response.headers("Retry-After")
+            if (retryAfter.isNotEmpty()) {
+                state?.savedRetryAfter = retryAfter
+                return response.newBuilder().removeHeader("Retry-After").build()
+            }
+        }
+        return response
+    }
+
+    private inner class CheckedDns : Dns {
+        override fun lookup(hostname: String): List<InetAddress> {
+            val addresses = resolve(hostname)
+            if (addresses.isEmpty()) throw UnknownHostException(hostname)
+            if (addresses.any { !isAllowedAddress(it, allowLoopback) }) {
+                throw BlockedAddressException(hostname)
+            }
+            return addresses
+        }
+    }
+
+    private fun classify(error: Throwable): HttpFailed {
+        var cur: Throwable? = error
+        var depth = 0
+        while (cur != null && depth < 16) {
+            when (cur) {
+                is BlockedAddressException -> return HttpFailed(HttpFailed.Reason.BLOCKED, error)
+                is SocketTimeoutException,
+                is InterruptedIOException -> return HttpFailed(HttpFailed.Reason.TIMEOUT, error)
+                is NoRouteToHostException -> return HttpFailed(HttpFailed.Reason.OFFLINE, error)
+                is SocketException -> {
+                    if (cur.isUnreachable()) return HttpFailed(HttpFailed.Reason.OFFLINE, error)
+                }
+                is UnknownHostException -> {
+                    val reason =
+                        if (!hasNetwork()) HttpFailed.Reason.OFFLINE else HttpFailed.Reason.FAILED
+                    return HttpFailed(reason, error)
+                }
+            }
+            val next = cur.cause
+            if (next === cur) break
+            cur = next
+            depth++
+        }
+        return HttpFailed(HttpFailed.Reason.FAILED, error)
+    }
+
+    private inner class OkHttpReply(
+        private val call: Call,
+        private val response: Response,
+        override val headers: Map<String, String>,
+        private val timeoutMs: Long,
+    ) : Reply {
+        override val status: Int = response.code
+
+        private val source: BufferedSource = response.body.source()
+        private val expectedLength: Long =
+            if (promisesBody(response)) response.body.contentLength() else -1L
+        private val closed = AtomicBoolean(false)
+        private var bytesRead = 0L
+        private var finished = false
+
+        override suspend fun read(): ByteArray? =
+            withContext(Dispatchers.IO) {
+                coroutineContext.ensureActive()
+                if (finished) return@withContext null
+                if (closed.get()) throw HttpFailed(HttpFailed.Reason.FAILED)
+                val done = AtomicBoolean(false)
+                // invokeOnCompletion waits for blocking I/O to finish; a child suspended on
+                // invokeOnCancellation runs synchronously when the calling coroutine cancels.
+                val cancelWatcher =
+                    launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+                        suspendCancellableCoroutine<Nothing> { cont ->
+                            cont.invokeOnCancellation { if (!done.get()) call.cancel() }
+                        }
+                    }
+                val timeout = source.timeout()
+                timeout.timeout(timeoutMs, TimeUnit.MILLISECONDS)
+                timeout.deadlineNanoTime(
+                    System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs),
+                )
+                try {
+                    val chunk = Buffer()
+                    val count = source.read(chunk, CHUNK_SIZE.toLong())
+                    coroutineContext.ensureActive()
+                    if (count == -1L) {
+                        finished = true
+                        timeout.clearDeadline()
+                        close()
+                        if (expectedLength >= 0L && bytesRead < expectedLength) {
+                            throw HttpFailed(HttpFailed.Reason.FAILED)
+                        }
+                        return@withContext null
+                    }
+                    bytesRead += count
+                    chunk.readByteArray()
+                } catch (e: CancellationException) {
+                    close()
+                    throw e
+                } catch (e: HttpFailed) {
+                    timeout.clearDeadline()
+                    close()
+                    throw e
+                } catch (e: IOException) {
+                    timeout.clearDeadline()
+                    close()
+                    coroutineContext.ensureActive()
+                    throw classify(e)
+                } finally {
+                    done.set(true)
+                    cancelWatcher.cancel()
+                    timeout.clearDeadline()
+                }
+            }
+
+        override fun close() {
+            if (closed.compareAndSet(false, true)) response.close()
+        }
+    }
+
+    private class CallState(val timeoutMs: Long) {
+        val exchanges = AtomicInteger(0)
+        @Volatile var savedRetryAfter: List<String> = emptyList()
+    }
+
+    private class BlockedAddressException(host: String) : UnknownHostException(host)
+
+    internal companion object {
+        private const val CHUNK_SIZE = 64 * 1024
+        private val METHODS_WITH_BODY =
+            setOf("POST", "PUT", "PATCH", "PROPPATCH", "QUERY", "REPORT")
+
+        private fun oneShotBody(bytes: ByteArray): RequestBody =
+            object : RequestBody() {
+                override fun contentType(): MediaType? = null
+
+                override fun contentLength(): Long = bytes.size.toLong()
+
+                override fun isOneShot(): Boolean = true
+
+                override fun writeTo(sink: BufferedSink) {
+                    sink.write(bytes)
+                }
+            }
+
+        private fun promisesBody(response: Response): Boolean {
+            if (response.request.method == "HEAD") return false
+            val code = response.code
+            return code !in 100..199 && code != 204 && code != 304
+        }
+
+        private fun responseHeaders(
+            headers: Headers,
+            savedRetryAfter: List<String>,
+        ): Map<String, String> {
+            val out = LinkedHashMap<String, String>()
+            for (i in 0 until headers.size) {
+                val name = headers.name(i).lowercase()
+                val value = headers.value(i)
+                out[name] = out[name]?.let { "$it, $value" } ?: value
+            }
+            if (savedRetryAfter.isNotEmpty() && "retry-after" !in out) {
+                out["retry-after"] = savedRetryAfter.joinToString(", ")
+            }
+            return out
+        }
+
+        private fun SocketException.isUnreachable(): Boolean {
+            val msg = message?.lowercase() ?: return false
+            return "unreachable" in msg || "no route" in msg
+        }
+
+        private fun parseIpLiteral(host: String): InetAddress? {
+            if (':' !in host && !isIpv4Literal(host)) return null
+            return runCatching { InetAddress.getByName(host) }.getOrNull()
+        }
+
+        private fun isIpv4Literal(host: String): Boolean {
+            val parts = host.split('.')
+            if (parts.size != 4) return false
+            return parts.all { part ->
+                part.isNotEmpty() && part.all(Char::isDigit) && (part.toIntOrNull() in 0..255)
+            }
+        }
+
+        /**
+         * True only for globally routable unicast addresses (plus loopback when [allowLoopback]).
+         * Refuses loopback, RFC 1918, link-local, CGNAT, 0/8, 192.0.0/24, 198.18/15, multicast,
+         * reserved, documentation, IPv6 ULA/link-local/multicast/scoped, and IPv4 embedded in IPv6
+         * (mapped, compatible, NAT64 64:ff9b::/96, 6to4 2002::/16, Teredo 2001::/32).
+         */
+        internal fun isAllowedAddress(
+            address: InetAddress,
+            allowLoopback: Boolean = false,
+        ): Boolean {
+            if (
+                address is Inet6Address && (address.scopeId != 0 || address.scopedInterface != null)
+            ) {
+                return false
+            }
+            val a = address.address
+            if (a.size == 4) return isAllowedV4(a, 0, allowLoopback)
+            if (a.size != 16) return false
+            if (allZero(a, 0, 15) && a[15] == 1.toByte()) return allowLoopback // ::1
+            val w0 = word(a, 0)
+            val w1 = word(a, 2)
+            if (allZero(a, 0, 10) && word(a, 10) == 0xffff) {
+                return isAllowedV4(a, 12, allowLoopback) // ::ffff:a.b.c.d
+            }
+            if (w0 == 0x0064 && w1 == 0xff9b && allZero(a, 4, 12)) {
+                return isAllowedV4(a, 12, allowLoopback = false) // 64:ff9b::/96 NAT64
+            }
+            if ((a[0].toInt() and 0xe0) != 0x20) return false // only 2000::/3 is global unicast
+            if (w0 == 0x2001 && w1 < 0x0200) return false // 2001::/23 incl. Teredo 2001::/32
+            if (w0 == 0x2001 && w1 == 0x0db8) return false // documentation
+            if (w0 == 0x3fff && (w1 and 0xf000) == 0) return false // documentation
+            if (w0 == 0x2002) return isAllowedV4(a, 2, allowLoopback = false) // 6to4
+            return true
+        }
+
+        private fun isAllowedV4(a: ByteArray, offset: Int, allowLoopback: Boolean): Boolean {
+            val b0 = a[offset].toInt() and 0xff
+            val b1 = a[offset + 1].toInt() and 0xff
+            val b2 = a[offset + 2].toInt() and 0xff
+            if (b0 == 127) return allowLoopback
+            if (b0 == 0 || b0 == 10 || b0 >= 224) return false
+            if (b0 == 100 && b1 in 64..127) return false
+            if (b0 == 169 && b1 == 254) return false
+            if (b0 == 172 && b1 in 16..31) return false
+            if (b0 == 192 && b1 == 168) return false
+            if (b0 == 192 && b1 == 0 && (b2 == 0 || b2 == 2)) return false
+            if (b0 == 192 && b1 == 88 && b2 == 99) return false
+            if (b0 == 198 && (b1 == 18 || b1 == 19)) return false
+            if (b0 == 198 && b1 == 51 && b2 == 100) return false
+            if (b0 == 203 && b1 == 0 && b2 == 113) return false
+            return true
+        }
+
+        private fun word(a: ByteArray, i: Int): Int =
+            ((a[i].toInt() and 0xff) shl 8) or (a[i + 1].toInt() and 0xff)
+
+        private fun allZero(a: ByteArray, from: Int, to: Int): Boolean =
+            (from until to).all { a[it].toInt() == 0 }
+
+        /** True when at least one non-loopback interface is up with a non-link-local address. */
+        private fun machineHasNetwork(): Boolean = runCatching {
+            NetworkInterface.getNetworkInterfaces()?.asSequence()?.any { iface ->
+                runCatching {
+                        iface.isUp &&
+                            !iface.isLoopback &&
+                            iface.inetAddresses.asSequence().any {
+                                !it.isLoopbackAddress && !it.isLinkLocalAddress
+                            }
+                    }
+                    .getOrDefault(false)
+            } ?: true
+        }
+            .getOrDefault(true)
+    }
+}
