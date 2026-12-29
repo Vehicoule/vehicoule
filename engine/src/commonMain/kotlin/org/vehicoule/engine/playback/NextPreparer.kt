@@ -1,0 +1,161 @@
+package org.vehicoule.engine.playback
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import org.vehicoule.api.Answer
+import org.vehicoule.api.Entry
+import org.vehicoule.api.EntryId
+import org.vehicoule.api.Problem
+import org.vehicoule.engine.Opener
+import org.vehicoule.engine.Playable
+import org.vehicoule.engine.Sound
+
+/**
+ * Prepares the next entry in advance for gapless playback, deferring expiring addresses until the
+ * last 60 s (unless they outlive the current track) and backing off for 10 s after any failure.
+ */
+internal class NextPreparer(
+    private val opener: Opener,
+    private val sound: Sound,
+    private val scope: CoroutineScope,
+    private val now: () -> Long,
+    private val nextLoadId: () -> Long,
+    private val runSound: (() -> Unit) -> Unit,
+    private val onResult: (token: Long, entryId: EntryId, answer: Answer<Playable>) -> Unit,
+) {
+    private var token = 0L
+    private var job: Job? = null
+    private var inFlightEntryId: EntryId? = null
+    private var preparedLoad = 0L
+    private var preparedEntryId: EntryId? = null
+    private var preparedPlayable: Playable? = null
+    private var deferredEntryId: EntryId? = null
+    private var deferredExpiresAtMs = 0L
+    private val cooldownUntil = mutableMapOf<EntryId, Long>()
+
+    fun clearCooldown(entryId: EntryId) {
+        cooldownUntil.remove(entryId)
+    }
+
+    fun clearAllCooldowns() {
+        cooldownUntil.clear()
+    }
+
+    fun clear(notifySound: Boolean) {
+        job?.cancel()
+        job = null
+        inFlightEntryId = null
+        deferredEntryId = null
+        token++
+        val hadPrepared = preparedLoad != 0L
+        preparedLoad = 0L
+        preparedEntryId = null
+        preparedPlayable = null
+        if (notifySound && hadPrepared) {
+            runSound { sound.prepare(nextLoadId(), null) }
+        }
+    }
+
+    fun takeStarted(load: Long): Pair<EntryId, Playable?>? {
+        if (load == 0L || load != preparedLoad) return null
+        val entryId = preparedEntryId ?: return null
+        val playable = preparedPlayable
+        preparedLoad = 0L
+        preparedEntryId = null
+        preparedPlayable = null
+        deferredEntryId = null
+        return entryId to playable
+    }
+
+    fun refresh(target: Entry?, remainingMs: Long?) {
+        if (target == null) {
+            clear(notifySound = preparedLoad != 0L)
+            return
+        }
+        if (preparedEntryId != null && preparedEntryId != target.id) {
+            clear(notifySound = true)
+        }
+        if (inFlightEntryId != null && inFlightEntryId != target.id) {
+            job?.cancel()
+            job = null
+            inFlightEntryId = null
+            token++
+        }
+        val nowMs = now()
+        if (preparedEntryId == target.id) {
+            val exp = preparedPlayable?.expiresAtMs
+            if (exp != null && exp <= nowMs) {
+                clear(notifySound = true)
+                cooldownUntil[target.id] = nowMs + 10_000L
+            }
+            return
+        }
+        if (inFlightEntryId == target.id) return
+        val cooldown = cooldownUntil[target.id]
+        if (cooldown != null && nowMs < cooldown) return
+
+        var fresh = false
+        if (deferredEntryId == target.id) {
+            val inLast60s = remainingMs != null && remainingMs <= 60_000L
+            val outlives = remainingMs != null && deferredExpiresAtMs >= nowMs + remainingMs
+            if (!inLast60s && !outlives) return
+            fresh = deferredExpiresAtMs <= nowMs + remainingMs
+            deferredEntryId = null
+        }
+
+        val callToken = ++token
+        inFlightEntryId = target.id
+        job = scope.launch {
+            val answer =
+                try {
+                    opener.open(target.item.id, fresh)
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    Answer.Failed(Problem.PLUGIN_FAILED)
+                }
+            onResult(callToken, target.id, answer)
+        }
+    }
+
+    fun onDone(
+        callToken: Long,
+        entryId: EntryId,
+        answer: Answer<Playable>,
+        currentTarget: Entry?,
+        remainingMs: Long?,
+    ) {
+        if (callToken != token || inFlightEntryId != entryId) return
+        inFlightEntryId = null
+        if (currentTarget?.id != entryId) return
+
+        val nowMs = now()
+        when (answer) {
+            is Answer.Failed -> cooldownUntil[entryId] = nowMs + 10_000L
+            is Answer.Ok -> {
+                val playable = answer.value
+                val expires = playable.expiresAtMs
+                if (expires != null && expires <= nowMs) {
+                    cooldownUntil[entryId] = nowMs + 10_000L
+                    return
+                }
+                if (expires != null) {
+                    val ready =
+                        remainingMs != null &&
+                            (remainingMs <= 60_000L || expires >= nowMs + remainingMs)
+                    if (!ready) {
+                        deferredEntryId = entryId
+                        deferredExpiresAtMs = expires
+                        return
+                    }
+                }
+                val prepLoad = nextLoadId()
+                preparedLoad = prepLoad
+                preparedEntryId = entryId
+                preparedPlayable = playable
+                runSound { sound.prepare(prepLoad, playable.media) }
+            }
+        }
+    }
+}

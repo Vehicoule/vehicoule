@@ -1,0 +1,173 @@
+package org.vehicoule.engine.playback
+
+import org.vehicoule.api.Item
+import org.vehicoule.api.Kind
+
+/**
+ * Hides spurious low positions (like 0 ms) emitted while resuming a track at [targetMs] until the
+ * player reports within 1.5 s of [targetMs] or has been playing for 500 ms.
+ */
+internal class StartGate {
+    private var targetMs: Long = 0L
+    private var playingSinceNowMs: Long? = null
+
+    val active: Boolean
+        get() = targetMs > 0L
+
+    fun arm(startMs: Long) {
+        targetMs = startMs.coerceAtLeast(0L)
+        playingSinceNowMs = null
+    }
+
+    fun clear() {
+        targetMs = 0L
+        playingSinceNowMs = null
+    }
+
+    /** Returns true if the position sample should be accepted, false if it must stay hidden. */
+    fun accept(positionMs: Long, playing: Boolean, nowMs: Long): Boolean {
+        if (targetMs <= 0L) return true
+        if (positionMs >= targetMs - 1_500L) {
+            clear()
+            return true
+        }
+        if (playing) {
+            val since = playingSinceNowMs ?: nowMs.also { playingSinceNowMs = it }
+            if (nowMs - since >= 500L) {
+                clear()
+                return true
+            }
+        }
+        return false
+    }
+}
+
+/**
+ * Tracks heard time for play counting (30 s heard or natural end of a shorter track), continuous
+ * good-sound time for expiry-retry resets, and item progress / 95 % completion for long-form media.
+ */
+internal class PlayTracker {
+    private var item: Item? = null
+    private var startedAtMs: Long? = null
+    private var heardMs: Long = 0L
+    private var goodSoundMs: Long = 0L
+    private var lastHeardPosMs: Long? = null
+    private var lastRecordedMs: Long = -1L
+    private var playRecorded: Boolean = false
+    private var progressFinished: Boolean = false
+
+    fun reset(newItem: Item?) {
+        item = newItem
+        startedAtMs = null
+        heardMs = 0L
+        goodSoundMs = 0L
+        lastHeardPosMs = null
+        lastRecordedMs = -1L
+        playRecorded = false
+        progressFinished = false
+    }
+
+    fun onGap() {
+        lastHeardPosMs = null
+    }
+
+    fun onFailure() {
+        lastHeardPosMs = null
+        goodSoundMs = 0L
+    }
+
+    fun onStarted(nowMs: Long) {
+        if (startedAtMs == null) startedAtMs = nowMs
+        lastHeardPosMs = 0L
+    }
+
+    /**
+     * Records a playing position sample. Returns true once 30 s of good sound has accumulated since
+     * start or last failure so expiry/retry counters reset.
+     */
+    fun onPlayingSample(
+        positionMs: Long,
+        durationMs: Long?,
+        nowMs: Long,
+        emit: (SideWrite) -> Unit,
+    ): Boolean {
+        val current = item ?: return false
+        val started = startedAtMs ?: nowMs.also { startedAtMs = it }
+        val prev = lastHeardPosMs
+        var resetRetries = false
+        if (prev != null) {
+            val delta = positionMs - prev
+            if (delta in 1L..2_500L) {
+                heardMs += delta
+                goodSoundMs += delta
+                if (goodSoundMs >= 30_000L) {
+                    goodSoundMs = 0L
+                    resetRetries = true
+                }
+            }
+        }
+        lastHeardPosMs = positionMs
+        if (!playRecorded && heardMs >= 30_000L) {
+            playRecorded = true
+            lastRecordedMs = heardMs
+            emit(SideWrite.Play(current, started, heardMs))
+        }
+        checkFinished(current, positionMs, durationMs, nowMs, emit)
+        return resetRetries
+    }
+
+    fun onLeave(naturalEnd: Boolean, durationMs: Long?, emit: (SideWrite) -> Unit) {
+        val current = item ?: return
+        val started = startedAtMs ?: return
+        val dur = durationMs ?: current.durationMs
+        val shortComplete = naturalEnd && dur != null && dur in 1L..<30_000L
+        if (playRecorded || heardMs >= 30_000L || shortComplete) {
+            val played = if (heardMs > 0L) heardMs else (dur ?: 0L)
+            if (played > 0L && played != lastRecordedMs) {
+                playRecorded = true
+                lastRecordedMs = played
+                emit(SideWrite.Play(current, started, played))
+            }
+        }
+    }
+
+    fun saveProgress(
+        positionMs: Long,
+        durationMs: Long?,
+        nowMs: Long,
+        emit: (SideWrite) -> Unit,
+    ) {
+        val current = item ?: return
+        // Not before it was heard: opening a film must not put its place back to 0.
+        if (startedAtMs == null || !current.tracksProgress() || progressFinished) return
+        val dur = durationMs ?: current.durationMs ?: return
+        if (dur <= 0L) return
+        val fraction = (positionMs.toDouble() / dur.toDouble()).coerceIn(0.0, 1.0)
+        if (fraction >= 0.95) {
+            progressFinished = true
+            emit(SideWrite.Finished(current, nowMs))
+        } else {
+            emit(SideWrite.Progress(current, positionMs, fraction, nowMs))
+        }
+    }
+
+    private fun checkFinished(
+        current: Item,
+        positionMs: Long,
+        durationMs: Long?,
+        nowMs: Long,
+        emit: (SideWrite) -> Unit,
+    ) {
+        if (!current.tracksProgress() || progressFinished) return
+        val dur = durationMs ?: current.durationMs ?: return
+        if (dur <= 0L) return
+        val fraction = (positionMs.toDouble() / dur.toDouble()).coerceIn(0.0, 1.0)
+        if (fraction >= 0.95) {
+            progressFinished = true
+            emit(SideWrite.Finished(current, nowMs))
+        }
+    }
+
+    private fun Item.tracksProgress(): Boolean =
+        kind == Kind.FILM || kind == Kind.EPISODE || kind == Kind.CHAPTER || kind == Kind.BOOK
+}

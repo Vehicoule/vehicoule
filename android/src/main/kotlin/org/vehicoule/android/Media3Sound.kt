@@ -373,6 +373,9 @@ class Media3Sound(context: Context, private val scope: CoroutineScope) : Sound {
                 Player.DISCONTINUITY_REASON_SEEK,
                 Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT,
                 Player.DISCONTINUITY_REASON_INTERNAL -> {
+                    // A seek while playing buffers first. That is no pause: `Moved` follows.
+                    if (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
+                        return
                     val load = newPosition.mediaItem?.loadId() ?: player.currentItemLoad() ?: return
                     emitMoved(load, newPosition.positionMs, player.isPlaying)
                 }
