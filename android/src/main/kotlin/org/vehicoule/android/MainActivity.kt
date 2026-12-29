@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
 import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -77,7 +78,9 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun pickFolder(): Pair<String, String>? {
         folder = CompletableDeferred()
-        askFolder.launch(null)
+        // Android 9 opens on "Recent" otherwise, where no folder can be seen.
+        val music = "primary:${Environment.DIRECTORY_MUSIC}"
+        askFolder.launch(DocumentsContract.buildDocumentUri(STORAGE, music))
         val uri = folder.await() ?: return null
         // Or the folder is lost when the phone restarts.
         contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
