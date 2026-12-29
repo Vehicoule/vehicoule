@@ -1,0 +1,5 @@
+setSetting:
+INSERT OR REPLACE INTO setting(name, value) VALUES (:name, :value);
+
+setting:
+SELECT value FROM setting WHERE name = :name;

@@ -1,0 +1,193 @@
+package org.vehicoule.app.demo
+
+import kotlin.time.Clock
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import org.vehicoule.api.Answer
+import org.vehicoule.api.Details
+import org.vehicoule.api.Entry
+import org.vehicoule.api.EntryId
+import org.vehicoule.api.Folder
+import org.vehicoule.api.Item
+import org.vehicoule.api.ItemId
+import org.vehicoule.api.ItemList
+import org.vehicoule.api.Kind
+import org.vehicoule.api.Library
+import org.vehicoule.api.Marks
+import org.vehicoule.api.Played
+import org.vehicoule.api.Problem
+import org.vehicoule.api.Question
+import org.vehicoule.api.Received
+import org.vehicoule.api.Row
+import org.vehicoule.api.Shared
+import org.vehicoule.api.Shelf
+import org.vehicoule.api.Sort
+import org.vehicoule.api.Universe
+import org.vehicoule.api.UserList
+
+/** Likes and lists work and are forgotten when the app closes. */
+internal class DemoLibrary : Library {
+    private class MadeList(
+        val id: ItemId,
+        val universe: Universe,
+        val title: String,
+        val entries: List<Entry>,
+    )
+
+    private val lists = MutableStateFlow(emptyList<MadeList>())
+    private var made = 0
+
+    override val marks =
+        MutableStateFlow(Marks(saved = DemoItems.all.mapTo(mutableSetOf()) { it.id }))
+    override val folders = MutableStateFlow(emptyList<Folder>())
+    override val questions = MutableStateFlow(emptyList<Question>())
+
+    override fun shelf(
+        shelf: Shelf,
+        universe: Universe,
+        kinds: Set<Kind>,
+        sort: Sort,
+    ): Flow<List<Item>> = marks.map { marks ->
+        val shown =
+            DemoItems.all.filter {
+                it.universe == universe &&
+                    (kinds.isEmpty() || it.kind in kinds) &&
+                    when (shelf) {
+                        Shelf.SAVED -> it.id in marks.saved
+                        Shelf.LIKED -> it.id in marks.liked
+                        Shelf.DOWNLOADED -> false
+                        else -> true
+                    }
+            }
+        when (sort) {
+            Sort.ADDED -> shown
+            Sort.TITLE -> shown.sortedBy { it.title }
+            Sort.CREATOR -> shown.sortedBy { it.creators.firstOrNull()?.name }
+        }
+    }
+
+    override suspend fun search(text: String, universe: Universe, limit: Int) =
+        DemoItems.all
+            .filter { it.universe == universe && it.title.contains(text.trim(), ignoreCase = true) }
+            .take(limit)
+
+    override fun details(item: Item): Flow<Details> =
+        flowOf(
+            Details(
+                item,
+                description = "Made up, to build the screens.",
+                content = ItemList(DemoItems.tracks.filter { it.parent?.id == item.id }),
+                rows =
+                    listOf(
+                        Row(
+                            "Also",
+                            DemoItems.all.filter {
+                                it.universe == item.universe &&
+                                    it.kind == item.kind &&
+                                    it.id != item.id
+                            },
+                        ),
+                    ),
+            ),
+        )
+
+    override suspend fun save(items: List<Item>, saved: Boolean) {
+        val ids = items.map { it.id }.toSet()
+        marks.update { it.copy(saved = if (saved) it.saved + ids else it.saved - ids) }
+    }
+
+    override suspend fun like(item: Item, liked: Boolean) = marks.update {
+        it.copy(liked = if (liked) it.liked + item.id else it.liked - item.id)
+    }
+
+    override suspend fun finish(items: List<Item>, finished: Boolean) {
+        val ids = items.map { it.id }.toSet()
+        marks.update { it.copy(finished = if (finished) it.finished + ids else it.finished - ids) }
+    }
+
+    override fun lists(universe: Universe): Flow<List<UserList>> = lists.map { all ->
+        all.filter { it.universe == universe }
+            .map {
+                UserList(
+                    it.id,
+                    it.universe,
+                    it.title,
+                    it.entries.size,
+                    it.entries.mapNotNull { entry -> entry.item.cover }.take(4),
+                )
+            }
+    }
+
+    override fun entries(list: ItemId): Flow<List<Entry>> = lists.map { all ->
+        all.find { it.id == list }?.entries.orEmpty()
+    }
+
+    override suspend fun createList(universe: Universe, title: String, items: List<Item>): ItemId {
+        val list = MadeList(ItemId("list-${made++}"), universe, title, items.map(::entry))
+        lists.update { it + list }
+        return list.id
+    }
+
+    override suspend fun renameList(list: ItemId, title: String) =
+        change(list) { MadeList(it.id, it.universe, title, it.entries) }
+
+    override suspend fun deleteList(list: ItemId) = lists.update { all ->
+        all.filter { it.id != list }
+    }
+
+    override suspend fun addToList(list: ItemId, items: List<Item>) =
+        edit(list) { it + items.map(::entry) }
+
+    override suspend fun removeFromList(entries: Set<EntryId>) =
+        lists.value.forEach { list -> edit(list.id) { all -> all.filter { it.id !in entries } } }
+
+    override suspend fun moveInList(entry: EntryId, before: EntryId?) =
+        lists.value.forEach { list ->
+            edit(list.id) { all ->
+                val moved = all.find { it.id == entry } ?: return@edit all
+                val others = all - moved
+                val at = others.indexOfFirst { it.id == before }.takeIf { it >= 0 } ?: others.size
+                others.take(at) + moved + others.drop(at)
+            }
+        }
+
+    override fun history(universe: Universe): Flow<List<Played>> {
+        val now = Clock.System.now().toEpochMilliseconds()
+        return flowOf(
+            DemoItems.all
+                .filter { it.universe == universe }
+                .mapIndexed { i, item -> Played(item, now - i * 3_600_000L) },
+        )
+    }
+
+    override suspend fun clearHistory() = Unit
+
+    override suspend fun addFolder(location: String, name: String) = Unit
+
+    override suspend fun removeFolder(location: String) = Unit
+
+    override suspend fun scan() = Unit
+
+    override suspend fun answer(item: ItemId, choice: Item?) = Unit
+
+    override suspend fun share(item: Item) = Shared.Link("https://vehicoule.github.io/#demo")
+
+    override suspend fun shareList(list: ItemId) = Shared.Link("https://vehicoule.github.io/#demo")
+
+    override suspend fun receive(link: String): Answer<Received> = Answer.Failed(Problem.NOT_FOUND)
+
+    override suspend fun receive(file: ByteArray): Answer<Received> =
+        Answer.Failed(Problem.NOT_FOUND)
+
+    private fun entry(item: Item) = Entry(EntryId("list-entry-${made++}"), item)
+
+    private fun edit(list: ItemId, change: (List<Entry>) -> List<Entry>) =
+        change(list) { MadeList(it.id, it.universe, it.title, change(it.entries)) }
+
+    private fun change(list: ItemId, change: (MadeList) -> MadeList) = lists.update { all ->
+        all.map { if (it.id == list) change(it) else it }
+    }
+}

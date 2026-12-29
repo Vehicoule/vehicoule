@@ -1,0 +1,1012 @@
+public final class org/vehicoule/api/Ability : java/lang/Enum {
+	public static final field BROWSE Lorg/vehicoule/api/Ability;
+	public static final field DETAILS Lorg/vehicoule/api/Ability;
+	public static final field LYRICS Lorg/vehicoule/api/Ability;
+	public static final field OPEN Lorg/vehicoule/api/Ability;
+	public static final field RADIO Lorg/vehicoule/api/Ability;
+	public static final field SEARCH Lorg/vehicoule/api/Ability;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lorg/vehicoule/api/Ability;
+	public static fun values ()[Lorg/vehicoule/api/Ability;
+}
+
+public abstract interface class org/vehicoule/api/Answer {
+}
+
+public final class org/vehicoule/api/Answer$Failed : org/vehicoule/api/Answer {
+	public fun <init> (Lorg/vehicoule/api/Problem;)V
+	public final fun component1 ()Lorg/vehicoule/api/Problem;
+	public final fun copy (Lorg/vehicoule/api/Problem;)Lorg/vehicoule/api/Answer$Failed;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Answer$Failed;Lorg/vehicoule/api/Problem;ILjava/lang/Object;)Lorg/vehicoule/api/Answer$Failed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getProblem ()Lorg/vehicoule/api/Problem;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Answer$Ok : org/vehicoule/api/Answer {
+	public fun <init> (Ljava/lang/Object;)V
+	public final fun component1 ()Ljava/lang/Object;
+	public final fun copy (Ljava/lang/Object;)Lorg/vehicoule/api/Answer$Ok;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Answer$Ok;Ljava/lang/Object;ILjava/lang/Object;)Lorg/vehicoule/api/Answer$Ok;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/AvailablePlugin {
+	public fun <init> (Lorg/vehicoule/api/PluginInfo;Ljava/lang/String;Z)V
+	public synthetic fun <init> (Lorg/vehicoule/api/PluginInfo;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lorg/vehicoule/api/PluginInfo;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Z
+	public final fun copy (Lorg/vehicoule/api/PluginInfo;Ljava/lang/String;Z)Lorg/vehicoule/api/AvailablePlugin;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/AvailablePlugin;Lorg/vehicoule/api/PluginInfo;Ljava/lang/String;ZILjava/lang/Object;)Lorg/vehicoule/api/AvailablePlugin;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCatalogue ()Ljava/lang/String;
+	public final fun getInfo ()Lorg/vehicoule/api/PluginInfo;
+	public final fun getRecommended ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/BackupSummary {
+	public fun <init> (JII)V
+	public final fun component1 ()J
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun copy (JII)Lorg/vehicoule/api/BackupSummary;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/BackupSummary;JIIILjava/lang/Object;)Lorg/vehicoule/api/BackupSummary;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getItems ()I
+	public final fun getLists ()I
+	public final fun getMadeAtMs ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Catalogue {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Z)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Z)Lorg/vehicoule/api/Catalogue;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Catalogue;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Lorg/vehicoule/api/Catalogue;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getOurs ()Z
+	public final fun getUrl ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Category {
+	public fun <init> (Lorg/vehicoule/api/Place$Inside;Lorg/vehicoule/api/Cover;)V
+	public synthetic fun <init> (Lorg/vehicoule/api/Place$Inside;Lorg/vehicoule/api/Cover;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lorg/vehicoule/api/Place$Inside;
+	public final fun component2 ()Lorg/vehicoule/api/Cover;
+	public final fun copy (Lorg/vehicoule/api/Place$Inside;Lorg/vehicoule/api/Cover;)Lorg/vehicoule/api/Category;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Category;Lorg/vehicoule/api/Place$Inside;Lorg/vehicoule/api/Cover;ILjava/lang/Object;)Lorg/vehicoule/api/Category;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCover ()Lorg/vehicoule/api/Cover;
+	public final fun getPlace ()Lorg/vehicoule/api/Place$Inside;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Clock {
+	public fun <init> ()V
+	public synthetic fun <init> (JJFILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JJFLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()J
+	public final fun component2-z9LOYto ()J
+	public final fun component3 ()F
+	public final fun copy-xyMcbuo (JJF)Lorg/vehicoule/api/Clock;
+	public static synthetic fun copy-xyMcbuo$default (Lorg/vehicoule/api/Clock;JJFILjava/lang/Object;)Lorg/vehicoule/api/Clock;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPositionMs ()J
+	public final fun getSince-z9LOYto ()J
+	public final fun getSpeed ()F
+	public fun hashCode ()I
+	public final fun now ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Codes {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lorg/vehicoule/api/Codes;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Codes;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lorg/vehicoule/api/Codes;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getImdb ()Ljava/lang/String;
+	public final fun getIsbn ()Ljava/lang/String;
+	public final fun getIsrc ()Ljava/lang/String;
+	public final fun getMusicbrainz ()Ljava/lang/String;
+	public final fun getTmdb ()Ljava/lang/String;
+	public final fun getUpc ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Cover {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lorg/vehicoule/api/Cover;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Cover;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lorg/vehicoule/api/Cover;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLarge ()Ljava/lang/String;
+	public final fun getSmall ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Creator {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lorg/vehicoule/api/Source;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lorg/vehicoule/api/Source;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2-tEiL6qc ()Ljava/lang/String;
+	public final fun component3 ()Lorg/vehicoule/api/Source;
+	public final fun copy-VtkGlC4 (Ljava/lang/String;Ljava/lang/String;Lorg/vehicoule/api/Source;)Lorg/vehicoule/api/Creator;
+	public static synthetic fun copy-VtkGlC4$default (Lorg/vehicoule/api/Creator;Ljava/lang/String;Ljava/lang/String;Lorg/vehicoule/api/Source;ILjava/lang/Object;)Lorg/vehicoule/api/Creator;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPerson-tEiL6qc ()Ljava/lang/String;
+	public final fun getSource ()Lorg/vehicoule/api/Source;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Details {
+	public fun <init> (Lorg/vehicoule/api/Item;Ljava/lang/String;Lorg/vehicoule/api/ItemList;Ljava/util/List;ZLorg/vehicoule/api/Problem;)V
+	public synthetic fun <init> (Lorg/vehicoule/api/Item;Ljava/lang/String;Lorg/vehicoule/api/ItemList;Ljava/util/List;ZLorg/vehicoule/api/Problem;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lorg/vehicoule/api/Item;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lorg/vehicoule/api/ItemList;
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Z
+	public final fun component6 ()Lorg/vehicoule/api/Problem;
+	public final fun copy (Lorg/vehicoule/api/Item;Ljava/lang/String;Lorg/vehicoule/api/ItemList;Ljava/util/List;ZLorg/vehicoule/api/Problem;)Lorg/vehicoule/api/Details;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Details;Lorg/vehicoule/api/Item;Ljava/lang/String;Lorg/vehicoule/api/ItemList;Ljava/util/List;ZLorg/vehicoule/api/Problem;ILjava/lang/Object;)Lorg/vehicoule/api/Details;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContent ()Lorg/vehicoule/api/ItemList;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getItem ()Lorg/vehicoule/api/Item;
+	public final fun getLoading ()Z
+	public final fun getProblem ()Lorg/vehicoule/api/Problem;
+	public final fun getRows ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Download {
+	public fun <init> (Lorg/vehicoule/api/DownloadStatus;JLjava/lang/Long;Lorg/vehicoule/api/Problem;)V
+	public synthetic fun <init> (Lorg/vehicoule/api/DownloadStatus;JLjava/lang/Long;Lorg/vehicoule/api/Problem;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lorg/vehicoule/api/DownloadStatus;
+	public final fun component2 ()J
+	public final fun component3 ()Ljava/lang/Long;
+	public final fun component4 ()Lorg/vehicoule/api/Problem;
+	public final fun copy (Lorg/vehicoule/api/DownloadStatus;JLjava/lang/Long;Lorg/vehicoule/api/Problem;)Lorg/vehicoule/api/Download;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Download;Lorg/vehicoule/api/DownloadStatus;JLjava/lang/Long;Lorg/vehicoule/api/Problem;ILjava/lang/Object;)Lorg/vehicoule/api/Download;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes ()J
+	public final fun getProblem ()Lorg/vehicoule/api/Problem;
+	public final fun getStatus ()Lorg/vehicoule/api/DownloadStatus;
+	public final fun getTotalBytes ()Ljava/lang/Long;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/DownloadStatus : java/lang/Enum {
+	public static final field DONE Lorg/vehicoule/api/DownloadStatus;
+	public static final field FAILED Lorg/vehicoule/api/DownloadStatus;
+	public static final field PAUSED Lorg/vehicoule/api/DownloadStatus;
+	public static final field RUNNING Lorg/vehicoule/api/DownloadStatus;
+	public static final field WAITING Lorg/vehicoule/api/DownloadStatus;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lorg/vehicoule/api/DownloadStatus;
+	public static fun values ()[Lorg/vehicoule/api/DownloadStatus;
+}
+
+public abstract interface class org/vehicoule/api/Downloads {
+	public abstract fun getStates ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun getStorage ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun pause (Ljava/util/Set;)V
+	public abstract fun remove (Ljava/util/Set;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun resume (Ljava/util/Set;)V
+	public abstract fun start (Lorg/vehicoule/api/Item;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun startList-hdlpLnE (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class org/vehicoule/api/Engine {
+	public abstract fun getDownloads ()Lorg/vehicoule/api/Downloads;
+	public abstract fun getLibrary ()Lorg/vehicoule/api/Library;
+	public abstract fun getOnline ()Lorg/vehicoule/api/Online;
+	public abstract fun getPlayer ()Lorg/vehicoule/api/Player;
+	public abstract fun getPlugins ()Lorg/vehicoule/api/Plugins;
+	public abstract fun getSettings ()Lorg/vehicoule/api/Settings;
+}
+
+public final class org/vehicoule/api/Entry {
+	public synthetic fun <init> (Ljava/lang/String;Lorg/vehicoule/api/Item;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-xbHgCP0 ()Ljava/lang/String;
+	public final fun component2 ()Lorg/vehicoule/api/Item;
+	public final fun copy-7bxztNE (Ljava/lang/String;Lorg/vehicoule/api/Item;)Lorg/vehicoule/api/Entry;
+	public static synthetic fun copy-7bxztNE$default (Lorg/vehicoule/api/Entry;Ljava/lang/String;Lorg/vehicoule/api/Item;ILjava/lang/Object;)Lorg/vehicoule/api/Entry;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId-xbHgCP0 ()Ljava/lang/String;
+	public final fun getItem ()Lorg/vehicoule/api/Item;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/EntryId {
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lorg/vehicoule/api/EntryId;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Folder {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lorg/vehicoule/api/FolderState;I)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lorg/vehicoule/api/FolderState;
+	public final fun component4 ()I
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Lorg/vehicoule/api/FolderState;I)Lorg/vehicoule/api/Folder;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Folder;Ljava/lang/String;Ljava/lang/String;Lorg/vehicoule/api/FolderState;IILjava/lang/Object;)Lorg/vehicoule/api/Folder;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFiles ()I
+	public final fun getLocation ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getState ()Lorg/vehicoule/api/FolderState;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/FolderState : java/lang/Enum {
+	public static final field ACCESS_LOST Lorg/vehicoule/api/FolderState;
+	public static final field FAILED Lorg/vehicoule/api/FolderState;
+	public static final field READY Lorg/vehicoule/api/FolderState;
+	public static final field SCANNING Lorg/vehicoule/api/FolderState;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lorg/vehicoule/api/FolderState;
+	public static fun values ()[Lorg/vehicoule/api/FolderState;
+}
+
+public final class org/vehicoule/api/Found {
+	public fun <init> ()V
+	public fun <init> (Lorg/vehicoule/api/ItemList;ZLjava/util/List;)V
+	public synthetic fun <init> (Lorg/vehicoule/api/ItemList;ZLjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lorg/vehicoule/api/ItemList;
+	public final fun component2 ()Z
+	public final fun component3 ()Ljava/util/List;
+	public final fun copy (Lorg/vehicoule/api/ItemList;ZLjava/util/List;)Lorg/vehicoule/api/Found;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Found;Lorg/vehicoule/api/ItemList;ZLjava/util/List;ILjava/lang/Object;)Lorg/vehicoule/api/Found;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getList ()Lorg/vehicoule/api/ItemList;
+	public final fun getLoading ()Z
+	public final fun getProblems ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/InstalledPlugin {
+	public fun <init> (Lorg/vehicoule/api/PluginInfo;ZZLorg/vehicoule/api/AvailablePlugin;)V
+	public synthetic fun <init> (Lorg/vehicoule/api/PluginInfo;ZZLorg/vehicoule/api/AvailablePlugin;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lorg/vehicoule/api/PluginInfo;
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun component4 ()Lorg/vehicoule/api/AvailablePlugin;
+	public final fun copy (Lorg/vehicoule/api/PluginInfo;ZZLorg/vehicoule/api/AvailablePlugin;)Lorg/vehicoule/api/InstalledPlugin;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/InstalledPlugin;Lorg/vehicoule/api/PluginInfo;ZZLorg/vehicoule/api/AvailablePlugin;ILjava/lang/Object;)Lorg/vehicoule/api/InstalledPlugin;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnabled ()Z
+	public final fun getFailing ()Z
+	public final fun getInfo ()Lorg/vehicoule/api/PluginInfo;
+	public final fun getUpdate ()Lorg/vehicoule/api/AvailablePlugin;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Item {
+	public synthetic fun <init> (Ljava/lang/String;Lorg/vehicoule/api/Universe;Lorg/vehicoule/api/Kind;Ljava/lang/String;Lorg/vehicoule/api/Section;Ljava/util/List;Ljava/lang/Long;Ljava/lang/Integer;Lorg/vehicoule/api/Cover;Lorg/vehicoule/api/Codes;Lorg/vehicoule/api/Parent;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Boolean;Lorg/vehicoule/api/Source;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Lorg/vehicoule/api/Universe;Lorg/vehicoule/api/Kind;Ljava/lang/String;Lorg/vehicoule/api/Section;Ljava/util/List;Ljava/lang/Long;Ljava/lang/Integer;Lorg/vehicoule/api/Cover;Lorg/vehicoule/api/Codes;Lorg/vehicoule/api/Parent;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Boolean;Lorg/vehicoule/api/Source;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-L66a5xE ()Ljava/lang/String;
+	public final fun component10 ()Lorg/vehicoule/api/Codes;
+	public final fun component11 ()Lorg/vehicoule/api/Parent;
+	public final fun component12 ()Ljava/lang/Integer;
+	public final fun component13 ()Ljava/lang/Integer;
+	public final fun component14 ()Ljava/lang/Integer;
+	public final fun component15 ()Ljava/lang/Boolean;
+	public final fun component16 ()Lorg/vehicoule/api/Source;
+	public final fun component2 ()Lorg/vehicoule/api/Universe;
+	public final fun component3 ()Lorg/vehicoule/api/Kind;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Lorg/vehicoule/api/Section;
+	public final fun component6 ()Ljava/util/List;
+	public final fun component7 ()Ljava/lang/Long;
+	public final fun component8 ()Ljava/lang/Integer;
+	public final fun component9 ()Lorg/vehicoule/api/Cover;
+	public final fun copy-8goQ9Yw (Ljava/lang/String;Lorg/vehicoule/api/Universe;Lorg/vehicoule/api/Kind;Ljava/lang/String;Lorg/vehicoule/api/Section;Ljava/util/List;Ljava/lang/Long;Ljava/lang/Integer;Lorg/vehicoule/api/Cover;Lorg/vehicoule/api/Codes;Lorg/vehicoule/api/Parent;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Boolean;Lorg/vehicoule/api/Source;)Lorg/vehicoule/api/Item;
+	public static synthetic fun copy-8goQ9Yw$default (Lorg/vehicoule/api/Item;Ljava/lang/String;Lorg/vehicoule/api/Universe;Lorg/vehicoule/api/Kind;Ljava/lang/String;Lorg/vehicoule/api/Section;Ljava/util/List;Ljava/lang/Long;Ljava/lang/Integer;Lorg/vehicoule/api/Cover;Lorg/vehicoule/api/Codes;Lorg/vehicoule/api/Parent;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Boolean;Lorg/vehicoule/api/Source;ILjava/lang/Object;)Lorg/vehicoule/api/Item;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCodes ()Lorg/vehicoule/api/Codes;
+	public final fun getCount ()Ljava/lang/Integer;
+	public final fun getCover ()Lorg/vehicoule/api/Cover;
+	public final fun getCreators ()Ljava/util/List;
+	public final fun getDurationMs ()Ljava/lang/Long;
+	public final fun getExplicit ()Ljava/lang/Boolean;
+	public final fun getGroup ()Ljava/lang/Integer;
+	public final fun getId-L66a5xE ()Ljava/lang/String;
+	public final fun getKind ()Lorg/vehicoule/api/Kind;
+	public final fun getNumber ()Ljava/lang/Integer;
+	public final fun getParent ()Lorg/vehicoule/api/Parent;
+	public final fun getSection ()Lorg/vehicoule/api/Section;
+	public final fun getSource ()Lorg/vehicoule/api/Source;
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun getUniverse ()Lorg/vehicoule/api/Universe;
+	public final fun getYear ()Ljava/lang/Integer;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/ItemId {
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lorg/vehicoule/api/ItemId;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/ItemList {
+	public synthetic fun <init> (Ljava/util/List;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2-3Whi0sw ()Ljava/lang/String;
+	public final fun copy-9l223TE (Ljava/util/List;Ljava/lang/String;)Lorg/vehicoule/api/ItemList;
+	public static synthetic fun copy-9l223TE$default (Lorg/vehicoule/api/ItemList;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Lorg/vehicoule/api/ItemList;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getItems ()Ljava/util/List;
+	public final fun getNext-3Whi0sw ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Kind : java/lang/Enum {
+	public static final field ALBUM Lorg/vehicoule/api/Kind;
+	public static final field BOOK Lorg/vehicoule/api/Kind;
+	public static final field CHAPTER Lorg/vehicoule/api/Kind;
+	public static final field EPISODE Lorg/vehicoule/api/Kind;
+	public static final field FILM Lorg/vehicoule/api/Kind;
+	public static final field PERSON Lorg/vehicoule/api/Kind;
+	public static final field PLAYLIST Lorg/vehicoule/api/Kind;
+	public static final field SEASON Lorg/vehicoule/api/Kind;
+	public static final field SERIES Lorg/vehicoule/api/Kind;
+	public static final field TRACK Lorg/vehicoule/api/Kind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lorg/vehicoule/api/Kind;
+	public static fun values ()[Lorg/vehicoule/api/Kind;
+}
+
+public abstract interface class org/vehicoule/api/Library {
+	public abstract fun addFolder (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun addToList-NgpFSns (Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun answer-NgpFSns (Ljava/lang/String;Lorg/vehicoule/api/Item;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun clearHistory (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun createList-9d_InAo (Lorg/vehicoule/api/Universe;Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun createList-9d_InAo$default (Lorg/vehicoule/api/Library;Lorg/vehicoule/api/Universe;Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun deleteList-hdlpLnE (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun details (Lorg/vehicoule/api/Item;)Lkotlinx/coroutines/flow/Flow;
+	public abstract fun entries-wrXdkog (Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
+	public abstract fun finish (Ljava/util/List;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getFolders ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun getMarks ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun getQuestions ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun history (Lorg/vehicoule/api/Universe;)Lkotlinx/coroutines/flow/Flow;
+	public abstract fun like (Lorg/vehicoule/api/Item;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun lists (Lorg/vehicoule/api/Universe;)Lkotlinx/coroutines/flow/Flow;
+	public abstract fun moveInList-kYwpH7M (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun receive (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun receive ([BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun removeFolder (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun removeFromList (Ljava/util/Set;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun renameList-NgpFSns (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun save (Ljava/util/List;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun scan (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun search (Ljava/lang/String;Lorg/vehicoule/api/Universe;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun search$default (Lorg/vehicoule/api/Library;Ljava/lang/String;Lorg/vehicoule/api/Universe;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun share (Lorg/vehicoule/api/Item;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun shareList-hdlpLnE (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun shelf (Lorg/vehicoule/api/Shelf;Lorg/vehicoule/api/Universe;Ljava/util/Set;Lorg/vehicoule/api/Sort;)Lkotlinx/coroutines/flow/Flow;
+	public static synthetic fun shelf$default (Lorg/vehicoule/api/Library;Lorg/vehicoule/api/Shelf;Lorg/vehicoule/api/Universe;Ljava/util/Set;Lorg/vehicoule/api/Sort;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+}
+
+public final class org/vehicoule/api/Library$DefaultImpls {
+	public static synthetic fun createList-9d_InAo$default (Lorg/vehicoule/api/Library;Lorg/vehicoule/api/Universe;Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun search$default (Lorg/vehicoule/api/Library;Ljava/lang/String;Lorg/vehicoule/api/Universe;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun shelf$default (Lorg/vehicoule/api/Library;Lorg/vehicoule/api/Shelf;Lorg/vehicoule/api/Universe;Ljava/util/Set;Lorg/vehicoule/api/Sort;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+}
+
+public abstract interface class org/vehicoule/api/Lyrics {
+}
+
+public final class org/vehicoule/api/Lyrics$Instrumental : org/vehicoule/api/Lyrics {
+	public static final field INSTANCE Lorg/vehicoule/api/Lyrics$Instrumental;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Lyrics$Line {
+	public fun <init> (JLjava/lang/String;Ljava/util/List;)V
+	public synthetic fun <init> (JLjava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/util/List;
+	public final fun copy (JLjava/lang/String;Ljava/util/List;)Lorg/vehicoule/api/Lyrics$Line;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Lyrics$Line;JLjava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lorg/vehicoule/api/Lyrics$Line;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getStartMs ()J
+	public final fun getText ()Ljava/lang/String;
+	public final fun getWords ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Lyrics$Plain : org/vehicoule/api/Lyrics {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lorg/vehicoule/api/Lyrics$Plain;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Lyrics$Plain;Ljava/lang/String;ILjava/lang/Object;)Lorg/vehicoule/api/Lyrics$Plain;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Lyrics$Synced : org/vehicoule/api/Lyrics {
+	public fun <init> (Ljava/util/List;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun copy (Ljava/util/List;)Lorg/vehicoule/api/Lyrics$Synced;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Lyrics$Synced;Ljava/util/List;ILjava/lang/Object;)Lorg/vehicoule/api/Lyrics$Synced;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLines ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Lyrics$Word {
+	public fun <init> (JLjava/lang/String;)V
+	public final fun component1 ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (JLjava/lang/String;)Lorg/vehicoule/api/Lyrics$Word;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Lyrics$Word;JLjava/lang/String;ILjava/lang/Object;)Lorg/vehicoule/api/Lyrics$Word;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getStartMs ()J
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Marks {
+	public fun <init> ()V
+	public fun <init> (Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/Set;
+	public final fun component2 ()Ljava/util/Set;
+	public final fun component3 ()Ljava/util/Set;
+	public final fun component4 ()Ljava/util/Set;
+	public final fun component5 ()Ljava/util/Map;
+	public final fun copy (Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/util/Map;)Lorg/vehicoule/api/Marks;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Marks;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/util/Map;ILjava/lang/Object;)Lorg/vehicoule/api/Marks;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFinished ()Ljava/util/Set;
+	public final fun getLiked ()Ljava/util/Set;
+	public final fun getProgress ()Ljava/util/Map;
+	public final fun getSaved ()Ljava/util/Set;
+	public final fun getUnavailable ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Next {
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lorg/vehicoule/api/Next;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public abstract interface class org/vehicoule/api/Online {
+	public abstract fun lyrics (Lorg/vehicoule/api/Item;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun more-aj4tbd0 (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun morePage-aj4tbd0 (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun page (Lorg/vehicoule/api/Place;)Lkotlinx/coroutines/flow/Flow;
+	public abstract fun search (Ljava/lang/String;Lorg/vehicoule/api/Universe;Ljava/util/Set;)Lkotlinx/coroutines/flow/Flow;
+	public static synthetic fun search$default (Lorg/vehicoule/api/Online;Ljava/lang/String;Lorg/vehicoule/api/Universe;Ljava/util/Set;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+}
+
+public final class org/vehicoule/api/Online$DefaultImpls {
+	public static synthetic fun search$default (Lorg/vehicoule/api/Online;Ljava/lang/String;Lorg/vehicoule/api/Universe;Ljava/util/Set;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+}
+
+public final class org/vehicoule/api/Page {
+	public fun <init> ()V
+	public synthetic fun <init> (Ljava/util/List;Ljava/util/List;Ljava/lang/String;ZLjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/util/List;Ljava/lang/String;ZLjava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3-3Whi0sw ()Ljava/lang/String;
+	public final fun component4 ()Z
+	public final fun component5 ()Ljava/util/List;
+	public final fun copy-UKzaSp0 (Ljava/util/List;Ljava/util/List;Ljava/lang/String;ZLjava/util/List;)Lorg/vehicoule/api/Page;
+	public static synthetic fun copy-UKzaSp0$default (Lorg/vehicoule/api/Page;Ljava/util/List;Ljava/util/List;Ljava/lang/String;ZLjava/util/List;ILjava/lang/Object;)Lorg/vehicoule/api/Page;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCategories ()Ljava/util/List;
+	public final fun getLoading ()Z
+	public final fun getNext-3Whi0sw ()Ljava/lang/String;
+	public final fun getProblems ()Ljava/util/List;
+	public final fun getRows ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Parent {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lorg/vehicoule/api/Source;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lorg/vehicoule/api/Source;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2-tEiL6qc ()Ljava/lang/String;
+	public final fun component3 ()Lorg/vehicoule/api/Source;
+	public final fun copy-VtkGlC4 (Ljava/lang/String;Ljava/lang/String;Lorg/vehicoule/api/Source;)Lorg/vehicoule/api/Parent;
+	public static synthetic fun copy-VtkGlC4$default (Lorg/vehicoule/api/Parent;Ljava/lang/String;Ljava/lang/String;Lorg/vehicoule/api/Source;ILjava/lang/Object;)Lorg/vehicoule/api/Parent;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId-tEiL6qc ()Ljava/lang/String;
+	public final fun getSource ()Lorg/vehicoule/api/Source;
+	public final fun getTitle ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class org/vehicoule/api/Place {
+}
+
+public final class org/vehicoule/api/Place$Explore : org/vehicoule/api/Place {
+	public fun <init> (Lorg/vehicoule/api/Universe;)V
+	public final fun component1 ()Lorg/vehicoule/api/Universe;
+	public final fun copy (Lorg/vehicoule/api/Universe;)Lorg/vehicoule/api/Place$Explore;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Place$Explore;Lorg/vehicoule/api/Universe;ILjava/lang/Object;)Lorg/vehicoule/api/Place$Explore;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getUniverse ()Lorg/vehicoule/api/Universe;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Place$Home : org/vehicoule/api/Place {
+	public fun <init> (Lorg/vehicoule/api/Universe;)V
+	public final fun component1 ()Lorg/vehicoule/api/Universe;
+	public final fun copy (Lorg/vehicoule/api/Universe;)Lorg/vehicoule/api/Place$Home;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Place$Home;Lorg/vehicoule/api/Universe;ILjava/lang/Object;)Lorg/vehicoule/api/Place$Home;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getUniverse ()Lorg/vehicoule/api/Universe;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Place$Inside : org/vehicoule/api/Place {
+	public fun <init> (Lorg/vehicoule/api/Universe;Ljava/lang/String;Lorg/vehicoule/api/Source;)V
+	public final fun component1 ()Lorg/vehicoule/api/Universe;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lorg/vehicoule/api/Source;
+	public final fun copy (Lorg/vehicoule/api/Universe;Ljava/lang/String;Lorg/vehicoule/api/Source;)Lorg/vehicoule/api/Place$Inside;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Place$Inside;Lorg/vehicoule/api/Universe;Ljava/lang/String;Lorg/vehicoule/api/Source;ILjava/lang/Object;)Lorg/vehicoule/api/Place$Inside;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSource ()Lorg/vehicoule/api/Source;
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun getUniverse ()Lorg/vehicoule/api/Universe;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Played {
+	public fun <init> (Lorg/vehicoule/api/Item;J)V
+	public final fun component1 ()Lorg/vehicoule/api/Item;
+	public final fun component2 ()J
+	public final fun copy (Lorg/vehicoule/api/Item;J)Lorg/vehicoule/api/Played;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Played;Lorg/vehicoule/api/Item;JILjava/lang/Object;)Lorg/vehicoule/api/Played;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAtMs ()J
+	public final fun getItem ()Lorg/vehicoule/api/Item;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class org/vehicoule/api/Player {
+	public abstract fun addLast (Ljava/util/List;)V
+	public abstract fun addNext (Ljava/util/List;)V
+	public abstract fun getQueue ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun getState ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun jump-eDFlbsI (Ljava/lang/String;)V
+	public abstract fun move-ZDERCNo (Ljava/lang/String;Ljava/lang/String;)V
+	public abstract fun next ()V
+	public abstract fun pause ()V
+	public abstract fun play (Ljava/util/List;IZ)V
+	public static synthetic fun play$default (Lorg/vehicoule/api/Player;Ljava/util/List;IZILjava/lang/Object;)V
+	public abstract fun playList-um1PeGw (Ljava/lang/String;Ljava/lang/String;Z)V
+	public static synthetic fun playList-um1PeGw$default (Lorg/vehicoule/api/Player;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)V
+	public abstract fun playRadio (Lorg/vehicoule/api/Item;)V
+	public abstract fun previous ()V
+	public abstract fun remove-eDFlbsI (Ljava/lang/String;)V
+	public abstract fun repeat (Lorg/vehicoule/api/Repeat;)V
+	public abstract fun resume ()V
+	public abstract fun seek (J)V
+	public abstract fun shuffle (Z)V
+	public abstract fun sleep (Lorg/vehicoule/api/Sleep;)V
+	public abstract fun stop ()V
+}
+
+public final class org/vehicoule/api/Player$DefaultImpls {
+	public static synthetic fun play$default (Lorg/vehicoule/api/Player;Ljava/util/List;IZILjava/lang/Object;)V
+	public static synthetic fun playList-um1PeGw$default (Lorg/vehicoule/api/Player;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)V
+}
+
+public final class org/vehicoule/api/PlayerState {
+	public fun <init> ()V
+	public fun <init> (Lorg/vehicoule/api/Entry;Lorg/vehicoule/api/Status;Lorg/vehicoule/api/Clock;Ljava/lang/Long;ZLorg/vehicoule/api/Repeat;Lorg/vehicoule/api/Sleep;Lorg/vehicoule/api/Problem;)V
+	public synthetic fun <init> (Lorg/vehicoule/api/Entry;Lorg/vehicoule/api/Status;Lorg/vehicoule/api/Clock;Ljava/lang/Long;ZLorg/vehicoule/api/Repeat;Lorg/vehicoule/api/Sleep;Lorg/vehicoule/api/Problem;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lorg/vehicoule/api/Entry;
+	public final fun component2 ()Lorg/vehicoule/api/Status;
+	public final fun component3 ()Lorg/vehicoule/api/Clock;
+	public final fun component4 ()Ljava/lang/Long;
+	public final fun component5 ()Z
+	public final fun component6 ()Lorg/vehicoule/api/Repeat;
+	public final fun component7 ()Lorg/vehicoule/api/Sleep;
+	public final fun component8 ()Lorg/vehicoule/api/Problem;
+	public final fun copy (Lorg/vehicoule/api/Entry;Lorg/vehicoule/api/Status;Lorg/vehicoule/api/Clock;Ljava/lang/Long;ZLorg/vehicoule/api/Repeat;Lorg/vehicoule/api/Sleep;Lorg/vehicoule/api/Problem;)Lorg/vehicoule/api/PlayerState;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/PlayerState;Lorg/vehicoule/api/Entry;Lorg/vehicoule/api/Status;Lorg/vehicoule/api/Clock;Ljava/lang/Long;ZLorg/vehicoule/api/Repeat;Lorg/vehicoule/api/Sleep;Lorg/vehicoule/api/Problem;ILjava/lang/Object;)Lorg/vehicoule/api/PlayerState;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClock ()Lorg/vehicoule/api/Clock;
+	public final fun getCurrent ()Lorg/vehicoule/api/Entry;
+	public final fun getDurationMs ()Ljava/lang/Long;
+	public final fun getProblem ()Lorg/vehicoule/api/Problem;
+	public final fun getRepeat ()Lorg/vehicoule/api/Repeat;
+	public final fun getShuffled ()Z
+	public final fun getSleep ()Lorg/vehicoule/api/Sleep;
+	public final fun getStatus ()Lorg/vehicoule/api/Status;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/PluginInfo {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;ILjava/util/Set;Ljava/util/Set;Ljava/util/List;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILjava/util/Set;Ljava/util/Set;Ljava/util/List;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()I
+	public final fun component4 ()Ljava/util/Set;
+	public final fun component5 ()Ljava/util/Set;
+	public final fun component6 ()Ljava/util/List;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;ILjava/util/Set;Ljava/util/Set;Ljava/util/List;Ljava/lang/String;)Lorg/vehicoule/api/PluginInfo;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/PluginInfo;Ljava/lang/String;Ljava/lang/String;ILjava/util/Set;Ljava/util/Set;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Lorg/vehicoule/api/PluginInfo;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAbilities ()Ljava/util/Set;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getHosts ()Ljava/util/List;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getUniverses ()Ljava/util/Set;
+	public final fun getVersion ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/PluginProblem {
+	public fun <init> (Ljava/lang/String;Lorg/vehicoule/api/Problem;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lorg/vehicoule/api/Problem;
+	public final fun copy (Ljava/lang/String;Lorg/vehicoule/api/Problem;)Lorg/vehicoule/api/PluginProblem;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/PluginProblem;Ljava/lang/String;Lorg/vehicoule/api/Problem;ILjava/lang/Object;)Lorg/vehicoule/api/PluginProblem;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPlugin ()Ljava/lang/String;
+	public final fun getProblem ()Lorg/vehicoule/api/Problem;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class org/vehicoule/api/Plugins {
+	public abstract fun addCatalogue (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun available (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun enable (Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getAbilities ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun getCatalogues ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun getInstalled ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun install (Lorg/vehicoule/api/AvailablePlugin;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun order (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun read ([BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun remove (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun removeCatalogue (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun update (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class org/vehicoule/api/Preferences {
+	public fun <init> ()V
+	public fun <init> (Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;)V
+	public synthetic fun <init> (Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lorg/vehicoule/api/Theme;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/Long;
+	public final fun copy (Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;)Lorg/vehicoule/api/Preferences;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Preferences;Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ILjava/lang/Object;)Lorg/vehicoule/api/Preferences;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDownloadLimitBytes ()Ljava/lang/Long;
+	public final fun getLanguage ()Ljava/lang/String;
+	public final fun getRegion ()Ljava/lang/String;
+	public final fun getTheme ()Lorg/vehicoule/api/Theme;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Problem : java/lang/Enum {
+	public static final field NOT_FOUND Lorg/vehicoule/api/Problem;
+	public static final field NO_SPACE Lorg/vehicoule/api/Problem;
+	public static final field OFFLINE Lorg/vehicoule/api/Problem;
+	public static final field PLUGIN_FAILED Lorg/vehicoule/api/Problem;
+	public static final field TOO_MANY_REQUESTS Lorg/vehicoule/api/Problem;
+	public static final field UNAVAILABLE Lorg/vehicoule/api/Problem;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lorg/vehicoule/api/Problem;
+	public static fun values ()[Lorg/vehicoule/api/Problem;
+}
+
+public final class org/vehicoule/api/Question {
+	public fun <init> (Lorg/vehicoule/api/Item;Ljava/util/List;)V
+	public final fun component1 ()Lorg/vehicoule/api/Item;
+	public final fun component2 ()Ljava/util/List;
+	public final fun copy (Lorg/vehicoule/api/Item;Ljava/util/List;)Lorg/vehicoule/api/Question;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Question;Lorg/vehicoule/api/Item;Ljava/util/List;ILjava/lang/Object;)Lorg/vehicoule/api/Question;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChoices ()Ljava/util/List;
+	public final fun getItem ()Lorg/vehicoule/api/Item;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Queue {
+	public fun <init> ()V
+	public fun <init> (Ljava/util/List;I)V
+	public synthetic fun <init> (Ljava/util/List;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()I
+	public final fun copy (Ljava/util/List;I)Lorg/vehicoule/api/Queue;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Queue;Ljava/util/List;IILjava/lang/Object;)Lorg/vehicoule/api/Queue;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCurrent ()I
+	public final fun getEntries ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Received {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;)Lorg/vehicoule/api/Received;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Received;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lorg/vehicoule/api/Received;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getItems ()Ljava/util/List;
+	public final fun getTitle ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Repeat : java/lang/Enum {
+	public static final field ALL Lorg/vehicoule/api/Repeat;
+	public static final field OFF Lorg/vehicoule/api/Repeat;
+	public static final field ONE Lorg/vehicoule/api/Repeat;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lorg/vehicoule/api/Repeat;
+	public static fun values ()[Lorg/vehicoule/api/Repeat;
+}
+
+public final class org/vehicoule/api/Row {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Lorg/vehicoule/api/Place;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Lorg/vehicoule/api/Place;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Lorg/vehicoule/api/Place;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Lorg/vehicoule/api/Place;)Lorg/vehicoule/api/Row;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Row;Ljava/lang/String;Ljava/util/List;Lorg/vehicoule/api/Place;ILjava/lang/Object;)Lorg/vehicoule/api/Row;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getItems ()Ljava/util/List;
+	public final fun getMore ()Lorg/vehicoule/api/Place;
+	public final fun getTitle ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Section : java/lang/Enum {
+	public static final field ANIME Lorg/vehicoule/api/Section;
+	public static final field COMIC Lorg/vehicoule/api/Section;
+	public static final field MANGA Lorg/vehicoule/api/Section;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lorg/vehicoule/api/Section;
+	public static fun values ()[Lorg/vehicoule/api/Section;
+}
+
+public abstract interface class org/vehicoule/api/Settings {
+	public abstract fun backup (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getValues ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun readBackup ([BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun restore ([BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun set (Lorg/vehicoule/api/Preferences;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class org/vehicoule/api/Shared {
+}
+
+public final class org/vehicoule/api/Shared$File : org/vehicoule/api/Shared {
+	public fun <init> (Ljava/lang/String;[B)V
+	public final fun getBytes ()[B
+	public final fun getName ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Shared$Link : org/vehicoule/api/Shared {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lorg/vehicoule/api/Shared$Link;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Shared$Link;Ljava/lang/String;ILjava/lang/Object;)Lorg/vehicoule/api/Shared$Link;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getUrl ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Shelf : java/lang/Enum {
+	public static final field DOWNLOADED Lorg/vehicoule/api/Shelf;
+	public static final field LIKED Lorg/vehicoule/api/Shelf;
+	public static final field MOST_PLAYED Lorg/vehicoule/api/Shelf;
+	public static final field RECENT Lorg/vehicoule/api/Shelf;
+	public static final field RESUME Lorg/vehicoule/api/Shelf;
+	public static final field SAVED Lorg/vehicoule/api/Shelf;
+	public static final field SUGGESTED Lorg/vehicoule/api/Shelf;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lorg/vehicoule/api/Shelf;
+	public static fun values ()[Lorg/vehicoule/api/Shelf;
+}
+
+public abstract interface class org/vehicoule/api/Sleep {
+}
+
+public final class org/vehicoule/api/Sleep$After : org/vehicoule/api/Sleep {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun copy-LRDsOJo (J)Lorg/vehicoule/api/Sleep$After;
+	public static synthetic fun copy-LRDsOJo$default (Lorg/vehicoule/api/Sleep$After;JILjava/lang/Object;)Lorg/vehicoule/api/Sleep$After;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDuration-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Sleep$EndOfItem : org/vehicoule/api/Sleep {
+	public static final field INSTANCE Lorg/vehicoule/api/Sleep$EndOfItem;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Sort : java/lang/Enum {
+	public static final field ADDED Lorg/vehicoule/api/Sort;
+	public static final field CREATOR Lorg/vehicoule/api/Sort;
+	public static final field TITLE Lorg/vehicoule/api/Sort;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lorg/vehicoule/api/Sort;
+	public static fun values ()[Lorg/vehicoule/api/Sort;
+}
+
+public final class org/vehicoule/api/Source {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lorg/vehicoule/api/Source;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Source;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lorg/vehicoule/api/Source;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/lang/String;
+	public final fun getPlugin ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Status : java/lang/Enum {
+	public static final field ENDED Lorg/vehicoule/api/Status;
+	public static final field LOADING Lorg/vehicoule/api/Status;
+	public static final field PAUSED Lorg/vehicoule/api/Status;
+	public static final field PLAYING Lorg/vehicoule/api/Status;
+	public static final field STOPPED Lorg/vehicoule/api/Status;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lorg/vehicoule/api/Status;
+	public static fun values ()[Lorg/vehicoule/api/Status;
+}
+
+public final class org/vehicoule/api/Storage {
+	public fun <init> ()V
+	public fun <init> (JJ)V
+	public synthetic fun <init> (JJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()J
+	public final fun component2 ()J
+	public final fun copy (JJ)Lorg/vehicoule/api/Storage;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Storage;JJILjava/lang/Object;)Lorg/vehicoule/api/Storage;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFreeBytes ()J
+	public final fun getUsedBytes ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Theme : java/lang/Enum {
+	public static final field DARK Lorg/vehicoule/api/Theme;
+	public static final field LIGHT Lorg/vehicoule/api/Theme;
+	public static final field SYSTEM Lorg/vehicoule/api/Theme;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lorg/vehicoule/api/Theme;
+	public static fun values ()[Lorg/vehicoule/api/Theme;
+}
+
+public final class org/vehicoule/api/Universe : java/lang/Enum {
+	public static final field BOOKS Lorg/vehicoule/api/Universe;
+	public static final field MUSIC Lorg/vehicoule/api/Universe;
+	public static final field VIDEO Lorg/vehicoule/api/Universe;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lorg/vehicoule/api/Universe;
+	public static fun values ()[Lorg/vehicoule/api/Universe;
+}
+
+public final class org/vehicoule/api/UserList {
+	public synthetic fun <init> (Ljava/lang/String;Lorg/vehicoule/api/Universe;Ljava/lang/String;ILjava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-L66a5xE ()Ljava/lang/String;
+	public final fun component2 ()Lorg/vehicoule/api/Universe;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()I
+	public final fun component5 ()Ljava/util/List;
+	public final fun copy-WQYvOHU (Ljava/lang/String;Lorg/vehicoule/api/Universe;Ljava/lang/String;ILjava/util/List;)Lorg/vehicoule/api/UserList;
+	public static synthetic fun copy-WQYvOHU$default (Lorg/vehicoule/api/UserList;Ljava/lang/String;Lorg/vehicoule/api/Universe;Ljava/lang/String;ILjava/util/List;ILjava/lang/Object;)Lorg/vehicoule/api/UserList;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCount ()I
+	public final fun getCovers ()Ljava/util/List;
+	public final fun getId-L66a5xE ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun getUniverse ()Lorg/vehicoule/api/Universe;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+

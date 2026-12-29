@@ -43,18 +43,23 @@ Any side can be rewritten, in Rust or anything else, without touching the other.
 - `api` holds plain data and interfaces only: no type from SQLite, OkHttp, Media3, QuickJS or Compose.
 - Calls are few and large: a list crosses the border in one go, never row by row. That is what makes another language viable.
 - A saved description of `api` is checked by CI, so the border never changes by accident.
-- Two implementations exist from the start: the real engine, and a demo one with fixed data used to build and test screens.
+- Two implementations exist from the start: the real engine, and a demo one with fixed data used to build and test screens. While
+  the engine is built, the test page uses the demo for the parts that do not exist yet.
 - What outlives any rewrite: the SQL schema, the TypeScript plugins, the link and backup formats, and test cases for the
   rules kept as data files.
 
 ## What the UI sees
 
-One `Engine` interface in `api`, with six parts: `library`, `player`, `online`, `downloads`, `plugins`, `settings`.
+One `Engine` interface in `api`, with six parts: `library`, `player`, `online`, `downloads`, `plugins`, `settings`. Sharing is in
+`library`, backup in `settings`. Choosing tracks and subtitles of a video joins in step 4, the reader in step 5.
 
-- Each gives observable state and functions that never block the caller.
+- Three forms only: a flow for what changes, a suspend function for a question, a plain function for a player command. None blocks
+  the caller and none throws: a problem is a value.
+- Likes, ticks, progress and downloads are apart from the lists, so that a tap never rebuilds a list.
 - The playback position is not a state that ticks. The player gives a position, a time and a speed; the bar and the ring
   compute their value on each frame. Movement is continuous and nothing recomposes.
-- Errors are a short closed list: offline, unavailable, too many requests, not found, plugin failed. The UI writes the words.
+- Errors are a short closed list: offline, unavailable, too many requests, not found, plugin failed, no space. The UI writes the
+  words.
 
 ## Items
 
@@ -63,7 +68,9 @@ item      our own ID, universe, kind, section, title, creators, duration, public
 source    item -> a file, or a plugin and its ID there
 ```
 
-- An item is saved the first time the user touches it. Before that it lives in memory.
+- An item is saved the first time the user touches it. Before that it lives in memory, and the UI gives it back whole.
+- The same item keeps the same ID everywhere, even before it is saved: from a plugin, it is computed from the plugin's name and its
+  ID there (a name-based UUID); from a file, it is random, so a new file at an old path never inherits its likes.
 - Likes, lists, history and progress point to the item, never to a source.
 - To open an item, the engine takes the first that works: download, local file, plugins in the user's order.
 - **One description format** (kind, title, creators, duration, codes) serves matching, sharing, backup, and sync later.
@@ -96,8 +103,17 @@ Six methods, all optional. The manifest says which exist, for which universe, an
 - Errors are codes, never text to interpret.
 - Example answers in JSON are tested on both sides, so they cannot drift apart.
 
-**Safety.** A plugin gets `fetch` and `log`, nothing else. HTTPS only, declared hosts only, never private addresses. Limits on
-memory, stack, time, requests and size. What it returns is checked before use. A tap goes before background work.
+**Safety.** A plugin gets `fetch` and `log`, nothing else. HTTPS only, declared hosts only, never private addresses. What it returns
+is checked before use. A tap goes before background work.
+
+| Limit, per call | |
+| --- | --- |
+| Memory, stack | 16 MB, 512 KB |
+| Computing without asking anything, whole call | 2 s, 30 s |
+| Requests, at once | 64, 8 |
+| One answer from the network | 4 MB |
+
+The time limit of the QuickJS library counts waiting for the network as computing, so the engine has its own.
 
 **Installing.** The first launch shows all our plugins, except the test ones, as recommended, ticked, with the hosts they contact, and one button to install
 them. It can be skipped. The app only knows the address of our catalogue, never the names in it, and contacts it when that
@@ -129,19 +145,28 @@ Read in Google's documentation on 2026-12-29.
 - **Code shrinking** is only required above 10 MB of code. We do it anyway.
 - **Registered developers:** required on certified phones worldwide during 2027, outside Google Play too. Goes with distribution.
 
+## Links
+
+`https://vehicoule.github.io/#1` followed by the description format in compact JSON, deflated, in base64url. The `1` is the
+version of the format. One track takes about 120 characters, a list of 50 about 1,400. Above 2,000 the same content goes in a
+`.vehicoule` file.
+
 ## Downloads
 
 One engine that moves files and does not look inside.
 
 - Temporary file, check, rename. A crash never leaves a half file marked as done.
 - Resume only if the remote file is unchanged.
+- Five tries, further and further apart. Losing the network is not one of them: it waits.
 - Separate picture and sound stay two files: both players can play them together. Segmented streams keep their segments.
   No joining, so no extra native library.
 - On Android, a background job with a notification.
 
 ## Data
 
-- One SQLite file, one writer. The UI thread never touches it.
+- One SQLite file, one writer. The UI thread never touches it. The schema is `Schema.sq`, with its reasons.
+- What the user did is in its own tables, so refreshing an item cannot erase it.
+- Each plugin is stored with its previous version, code included.
 - Lists receive light rows only: ID, title, creators, duration, cover.
 - A metadata refresh never writes what belongs to the user.
 - Schema changes are migrations, tested from every released version.

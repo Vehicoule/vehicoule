@@ -1,0 +1,93 @@
+package org.vehicoule.engine
+
+import app.cash.sqldelight.db.QueryResult
+import app.cash.sqldelight.db.SqlDriver
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+import org.vehicoule.engine.db.Tables
+
+/**
+ * The library file. Every call runs alone and away from the caller's thread, so two transactions
+ * can never mix.
+ */
+class Database(private val path: String) {
+    private val oneAtATime = Dispatchers.IO.limitedParallelism(1)
+    private val writes = MutableStateFlow(emptyMap<String, Long>())
+
+    /** Opened by the first call. Only touched from [oneAtATime]. */
+    private var driver: SqlDriver? = null
+
+    /** A transaction, all or nothing. */
+    internal suspend fun <T> use(block: Tables.() -> T): T =
+        withContext(oneAtATime) {
+            val tables = Tables(driver ?: open().also { driver = it })
+            tables.transactionWithResult { tables.block() }
+        }
+
+    /**
+     * Asks now, then again after each write to one of [tables]. Two quick writes may give one
+     * answer.
+     */
+    internal fun <T> watch(vararg tables: String, query: Tables.() -> T): Flow<T> =
+        writes
+            .map { now -> tables.map { now[it] } }
+            .distinctUntilChanged()
+            .map { use(query) }
+            .distinctUntilChanged()
+
+    suspend fun close() =
+        withContext(oneAtATime) {
+            driver?.close()
+            driver = null
+        }
+
+    private fun open(): SqlDriver {
+        val driver =
+            SqliteDriver(path) { tables ->
+                writes.update { it + tables.map { table -> table to (it[table] ?: 0) + 1 } }
+            }
+        try {
+            prepare(driver)
+        } catch (e: Throwable) {
+            driver.close()
+            throw e
+        }
+        return driver
+    }
+
+    private fun prepare(driver: SqlDriver) {
+        // Not all of these answer with a row, but reading none is harmless.
+        for (setting in
+            listOf(
+                "foreign_keys = ON",
+                "journal_mode = WAL",
+                "synchronous = NORMAL",
+                "busy_timeout = 5000",
+            )) driver.number("PRAGMA $setting")
+        Tables(driver).transaction {
+            val version = checkNotNull(driver.number("PRAGMA user_version"))
+            val current = Tables.Schema.version
+            check(version <= current) {
+                "the library was written by a newer version of the app ($version, this one knows $current)"
+            }
+            if (version == 0L) Tables.Schema.create(driver)
+            else if (version < current) Tables.Schema.migrate(driver, version, current)
+            driver.execute(null, "PRAGMA user_version = $current", 0)
+        }
+    }
+
+    private fun SqlDriver.number(sql: String): Long? =
+        executeQuery(
+                null,
+                sql,
+                { QueryResult.Value(if (it.next().value) it.getLong(0) else null) },
+                0,
+            )
+            .value
+}

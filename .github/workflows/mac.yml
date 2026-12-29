@@ -1,0 +1,28 @@
+# Builds the real native app and runs its checks. Slow, so only when something the Mac app uses changes.
+name: Mac app
+
+on:
+  pull_request:
+    paths: [api/**, engine/**, design/**, app/**, desktop/**, flake.*, gradle/**, "*.gradle.kts", gradle.properties, .github/workflows/mac.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    name: Native app
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - run: nix develop -c ./gradlew :desktop:createGraalvmNativeDistributable --console=plain
+      - run: nix develop -c desktop/build/compose/binaries/main/graalvm-app/Vehicoule.app/Contents/MacOS/Vehicoule --check

@@ -22,4 +22,4 @@ current step). Before a step, read its part of `docs/research/LESSONS.md`.
 - Files stay under 500 lines. No status diaries, no extra docs unless asked.
 - Skills in `.agents/skills` help with Compose and coroutines. The pages in `docs` win when they disagree.
 
-`sh scripts/check.sh` before every commit.
+Before every commit, from `nix develop`: `sh scripts/check.sh && ./gradlew ktfmtFormat check`. `README.md` has the other commands.
