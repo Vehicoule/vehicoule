@@ -1,0 +1,132 @@
+package org.vehicoule.tests
+
+import android.content.Intent
+import android.os.Build
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.StaleObjectException
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
+import java.io.File
+import java.util.regex.Pattern
+import kotlin.math.abs
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+private const val APP = "org.vehicoule"
+private const val FOLDER = "VehicouleCheck"
+private const val WAIT_MS = 30_000L
+
+/** The release app as a person uses it: by what the screen says. */
+internal class Phone {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val device = UiDevice.getInstance(instrumentation)
+
+    init {
+        // The tests start from an empty app: they would erase a real library.
+        check(Build.HARDWARE in setOf("ranchu", "goldfish")) { "only on an emulator" }
+        shell("pm clear $APP")
+        shell("rm -rf /sdcard/Music/$FOLDER")
+    }
+
+    fun shell(command: String): String = device.executeShellCommand(command)
+
+    fun open() {
+        val context = instrumentation.context
+        val start = assertNotNull(context.packageManager.getLaunchIntentForPackage(APP))
+        context.startActivity(start.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        find(By.pkg(APP).scrollable(true))
+    }
+
+    fun home() {
+        device.pressHome()
+        device.wait(Until.gone(By.pkg(APP)), WAIT_MS)
+    }
+
+    /** The system stops the app at once, without a chance to save. */
+    fun kill() = shell("am force-stop $APP")
+
+    fun press(key: Int) = device.pressKeyCode(key)
+
+    fun find(what: BySelector): UiObject2 =
+        device.wait(Until.findObject(what), WAIT_MS) ?: throw missing(what)
+
+    private fun missing(what: BySelector): AssertionError {
+        val texts = device.findObjects(By.text(Pattern.compile("(?s).+"))).mapNotNull { it.text }
+        return AssertionError("$what is not on the screen, which says $texts")
+    }
+
+    /** What the player line says, once it says what is expected. */
+    fun player(pattern: String): MatchResult {
+        scrollTo(By.text("Player"), Direction.UP)
+        return checkNotNull(
+            Regex(pattern).matchEntire(find(By.text(Pattern.compile(pattern))).text),
+        )
+    }
+
+    fun all(what: BySelector): List<UiObject2> = device.findObjects(what)
+
+    fun waitGone(what: BySelector) =
+        assertTrue(device.wait(Until.gone(what), 60_000), "still $what")
+
+    fun scrollTo(what: BySelector, direction: Direction = Direction.DOWN): UiObject2 {
+        repeat(60) {
+            device.findObject(what)?.let {
+                return it
+            }
+            // Found again each time: the page may have been drawn again.
+            try {
+                device.findObject(By.scrollable(true))?.scroll(direction, 0.8f)
+            } catch (_: StaleObjectException) {}
+        }
+        throw missing(what)
+    }
+
+    /** The button of a line, since every line has the same ones. */
+    fun press(button: String, line: String) {
+        repeat(5) {
+            val name = scrollTo(By.text(line)).visibleBounds
+            val same = all(By.text(button)).find { abs(it.visibleCenter.y - name.bottom) < 100 }
+            if (same != null) return same.click()
+            // Half hidden at the edge of the screen.
+            find(By.scrollable(true)).scroll(Direction.DOWN, 0.3f)
+        }
+        throw missing(By.text(button))
+    }
+
+    /** Puts silent songs of a minute in a folder, and picks it as a person does. */
+    fun addSongs(vararg names: String) {
+        val shared = "/sdcard/Music/$FOLDER"
+        shell("mkdir -p $shared")
+        val here = File(instrumentation.context.getExternalFilesDir(null), "song.wav")
+        here.writeBytes(silence(seconds = 60))
+        for (name in names) shell("cp $here $shared/$name.wav")
+
+        find(By.text("Add a folder")).click()
+        find(By.pkg(Pattern.compile(".*documentsui")))
+        // It opens where it was last left.
+        if (!device.wait(Until.hasObject(By.text(FOLDER)), 3_000)) find(By.text("Music")).click()
+        find(By.text(FOLDER)).click()
+        // "Use this folder", then "Allow" where Android asks again.
+        val confirm = By.res("android:id/button1").enabled(true)
+        repeat(5) {
+            if (device.wait(Until.hasObject(By.text("Add a folder")), 2_000)) return@repeat
+            device.findObject(confirm)?.click()
+        }
+        find(By.text(Pattern.compile("READY, ${names.size} files")))
+    }
+
+    private fun silence(seconds: Int): ByteArray {
+        val rate = 8_000
+        val size = rate * seconds
+        val header = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        header.put("RIFF".toByteArray()).putInt(36 + size).put("WAVEfmt ".toByteArray())
+        header.putInt(16).putShort(1).putShort(1).putInt(rate).putInt(rate).putShort(1).putShort(8)
+        header.put("data".toByteArray()).putInt(size)
+        // Eight-bit silence is the middle, not zero.
+        return header.array() + ByteArray(size) { 0x80.toByte() }
+    }
+}
