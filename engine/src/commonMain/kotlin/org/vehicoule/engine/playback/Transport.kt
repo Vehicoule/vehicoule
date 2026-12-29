@@ -75,6 +75,8 @@ internal class Transport(
     var wantPlay = false
         private set
 
+    /** The user's last play or pause, while the events of the sound may still be older than it. */
+    private var asked: Boolean? = null
     private var opening = false
     private var openingStartMs = 0L
     private var openToken = 0L
@@ -177,6 +179,7 @@ internal class Transport(
         resetLoad()
         expectedSeek = 0L
         wantPlay = play
+        if (play) asked = null
         opening = true
         openingStartMs = startMs.coerceAtLeast(0L)
         if (resetRetries) failures.resetRetries()
@@ -246,6 +249,7 @@ internal class Transport(
     fun resume() {
         if (host.playQueue.currentEntry == null) return
         retryJob?.cancel()
+        asked = true
         if (opening) {
             wantPlay = true
             status = Status.LOADING
@@ -273,6 +277,7 @@ internal class Transport(
             return
         }
         wantPlay = false
+        asked = false
         retryJob?.cancel()
         status = Status.PAUSED
         setClock(currentPositionMs(), 0f)
@@ -286,7 +291,8 @@ internal class Transport(
 
     fun seek(rawPositionMs: Long) {
         if (host.playQueue.currentEntry == null) return
-        val pos = rawPositionMs.coerceAtLeast(0L)
+        // Past the end, the sound never says that it arrived there.
+        val pos = rawPositionMs.coerceAtMost(durationMs ?: rawPositionMs).coerceAtLeast(0L)
         startGate.clear()
         tracker.onGap()
         when {
@@ -378,6 +384,10 @@ internal class Transport(
 
     private fun onMoved(event: SoundEvent.Moved) {
         if (event.load != activeLoad || event.seek < expectedSeek) return
+        if (event.playing) {
+            if (asked == false) return
+            asked = null
+        }
         val nowMs = now()
         if (!startGate.accept(event.positionMs, event.playing, nowMs)) return
 
@@ -426,6 +436,7 @@ internal class Transport(
         val pos = currentPositionMs()
         tracker.onFailure()
         resetLoad()
+        if (asked == true) wantPlay = true
 
         when (failures.onSoundFailure(event.expired)) {
             FailureAction.REFRESH_NOW -> beginOpen(pos, wantPlay, fresh = true, false, false)

@@ -44,7 +44,7 @@ import org.vehicoule.engine.FoundFile
 import org.vehicoule.engine.Listing
 import org.vehicoule.engine.Tags
 
-private const val STORAGE = "com.android.externalstorage.documents"
+internal const val STORAGE = "com.android.externalstorage.documents"
 
 /** Written `volume:path`, with an empty path for the whole volume. */
 internal fun storageContains(outer: String, inner: String): Boolean =

@@ -1,65 +1,78 @@
 package org.vehicoule.tests
 
-import android.content.Intent
 import android.os.Build
+import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
-import androidx.test.uiautomator.BySelector
-import androidx.test.uiautomator.Direction
-import androidx.test.uiautomator.UiDevice
-import androidx.test.uiautomator.UiObject2
-import androidx.test.uiautomator.Until
 import java.util.regex.Pattern
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-private const val APP = "org.vehicoule"
-
 @RunWith(AndroidJUnit4::class)
 class ReleaseTest {
-    private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val device = UiDevice.getInstance(instrumentation)
+    private lateinit var phone: Phone
+
+    @Before
+    fun start() {
+        phone = Phone()
+        phone.open()
+    }
 
     @Test
     fun nativeCodeWorksHere() {
         if (Build.SUPPORTED_64_BIT_ABIS.isEmpty()) {
             val abi =
-                Regex("primaryCpuAbi=(\\S+)")
-                    .find(device.executeShellCommand("dumpsys package $APP"))
+                Regex("primaryCpuAbi=(\\S+)").find(phone.shell("dumpsys package org.vehicoule"))
             assertEquals("armeabi-v7a", abi?.groupValues?.get(1), "the code of 32-bit phones")
         }
-        open()
-        scrollTo(By.text("Run the checks")).click()
-
-        val result = By.text(Pattern.compile("(OK|FAILED): .*", Pattern.DOTALL))
-        device.wait(Until.gone(By.text("Not run")), 60_000)
-        val results = device.findObjects(result).map { it.text }
+        phone.scrollTo(By.text("Run the checks")).click()
+        phone.waitGone(By.text("Not run"))
+        val done = By.text(Pattern.compile("(OK|FAILED): .*", Pattern.DOTALL))
+        val results = phone.all(done).map { it.text }
         assertEquals(2, results.size, "$results")
         assertTrue(results.all { it.startsWith("OK") }, "$results")
     }
 
-    private fun scrollTo(what: BySelector): UiObject2 {
-        repeat(60) {
-            device.findObject(what)?.let {
-                return it
-            }
-            // Found again each time: the page may have been drawn again.
-            device.findObject(By.scrollable(true)).scroll(Direction.DOWN, 0.8f)
-        }
-        throw AssertionError("nothing on the page matches $what")
+    @Test
+    fun songsPlayInTheBackgroundUntilTheHeadsetSaysPause() {
+        phone.addSongs("First", "Second")
+        phone.press("Play", line = "First")
+        phone.player("PLAYING, .* 1 of 2")
+
+        phone.home()
+        assertTrue(playing(), "silent in the background")
+        phone.press(KeyEvent.KEYCODE_MEDIA_NEXT)
+        phone.press(KeyEvent.KEYCODE_MEDIA_PAUSE)
+        phone.open()
+        phone.player("PAUSED, .* 2 of 2")
+        assertTrue(!playing(), "still playing")
     }
 
-    private fun open() {
-        val context = instrumentation.context
-        val start = assertNotNull(context.packageManager.getLaunchIntentForPackage(APP))
-        context.startActivity(start.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        assertTrue(
-            device.wait(Until.hasObject(By.pkg(APP).scrollable(true)), 30_000),
-            "the app did not open",
-        )
+    @Test
+    fun aKilledAppComesBackAtTheSameSecond() {
+        phone.addSongs("First", "Second")
+        phone.press("Play", line = "Second")
+        phone.player("PLAYING, .* 2 of 2")
+        phone.find(By.text("+30 s")).click()
+        phone.player("PLAYING, 3[2-9] / 60 s, 2 of 2")
+        val before = position("PLAYING")
+
+        phone.kill()
+        phone.open()
+        val after = position("PAUSED")
+        assertTrue(after in before - 1..before + 2, "was at $before s, came back at $after s")
+        phone.find(By.text("Play")).click()
+        phone.player("PLAYING, .* 2 of 2")
+    }
+
+    private fun position(status: String) =
+        phone.player("$status, (\\d+) / 60 s, 2 of 2").groupValues[1].toInt()
+
+    private fun playing(): Boolean {
+        val ours = phone.shell("dumpsys media_session").substringAfter("package=org.vehicoule")
+        return Regex("state=(PLAYING\\(3\\)|3),").find(ours.take(1_500)) != null
     }
 }
