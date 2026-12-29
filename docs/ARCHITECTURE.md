@@ -1,0 +1,186 @@
+# Vehicoule: architecture
+
+How `SCOPE.md` is built. Claims marked **to prove** have not run yet.
+
+## Stack
+
+| Part | Choice |
+| --- | --- |
+| Language | Kotlin only, settled on 2026-12-29 against Rust, C23, Zig and Odin |
+| UI | Compose Multiplatform, official Material 3 Expressive |
+| Android | Media3 in a media session service |
+| Mac | Nucleus, GraalVM native image, libmpv through Java FFM |
+| Data | bundled SQLite with SQLDelight |
+| Network, images | OkHttp behind our own interface, Coil |
+| Plugins | TypeScript bundles run by QuickJS |
+
+Frozen. Only a failed proof or a measured block reopens a line. Versions are chosen together when the repository is created.
+
+## Modules
+
+```
+android, desktop       start the app and connect the pieces. Media3 / mpv and window.
+   |         |
+  app      engine      screens, shared by both / everything that is not UI
+  |   \   /
+design  api            theme and rare custom parts / the border: plain types and interfaces
+```
+
+- `app` and `engine` never see each other. Both only know `api`, and the build enforces it.
+- `engine` and `api` are common Kotlin code. What depends on a system (HTTP client, files) sits in small adapters.
+  Tests run in seconds without a phone. Nothing in it knows Compose.
+- CI also compiles that common code for iPhone. Nothing is shipped for it, but the compiler then refuses Java-only code, which
+  keeps iPhone possible at no cost. SQLite, SQLDelight, QuickJS and Coil all publish an iPhone version.
+- `design` knows nothing about music, video or books.
+- The build fails on any other dependency.
+- A test refuses any provider name in the code.
+- No injection library, no ViewModel: `android` and `desktop` each create one `Engine` and pass it down.
+
+## Replacing a piece
+
+Any side can be rewritten, in Rust or anything else, without touching the other.
+
+- `api` holds plain data and interfaces only: no type from SQLite, OkHttp, Media3, QuickJS or Compose.
+- Calls are few and large: a list crosses the border in one go, never row by row. That is what makes another language viable.
+- A saved description of `api` is checked by CI, so the border never changes by accident.
+- Two implementations exist from the start: the real engine, and a demo one with fixed data used to build and test screens.
+- What outlives any rewrite: the SQL schema, the TypeScript plugins, the link and backup formats, and test cases for the
+  rules kept as data files.
+
+## What the UI sees
+
+One `Engine` interface in `api`, with six parts: `library`, `player`, `online`, `downloads`, `plugins`, `settings`.
+
+- Each gives observable state and functions that never block the caller.
+- The playback position is not a state that ticks. The player gives a position, a time and a speed; the bar and the ring
+  compute their value on each frame. Movement is continuous and nothing recomposes.
+- Errors are a short closed list: offline, unavailable, too many requests, not found, plugin failed. The UI writes the words.
+
+## Items
+
+```
+item      our own ID, universe, kind, section, title, creators, duration, public codes, parent
+source    item -> a file, or a plugin and its ID there
+```
+
+- An item is saved the first time the user touches it. Before that it lives in memory.
+- Likes, lists, history and progress point to the item, never to a source.
+- To open an item, the engine takes the first that works: download, local file, plugins in the user's order.
+- **One description format** (kind, title, creators, duration, codes) serves matching, sharing, backup, and sync later.
+
+## Matching
+
+Plugins return candidates; only the engine decides. Public codes first, then normalised title, creators and duration.
+Result: sure, doubtful, or none. Doubtful asks the user, and the answer is remembered.
+
+It runs when an item is opened, and in the background after a change of provider. Tested on V1's 306 tracks and its
+held-out set. A wrong automatic match is worse than a question: target under 1 % wrong.
+
+## Plugin contract 2.0
+
+Six methods, all optional. The manifest says which exist, for which universe, and which hosts are contacted.
+
+| Method | Gives |
+| --- | --- |
+| `search` | items for a query |
+| `browse` | rows and categories. No argument: the plugin's home |
+| `details` | one item with its content: album tracks, episodes, chapters |
+| `radio` | items that follow a given one |
+| `open` | the files behind an item: audio, video, subtitles, EPUB, PDF, pages |
+| `lyrics` | candidates |
+
+- `open` is the same for a song, a film and a manga. Playing, reading and downloading all start from it.
+- Every list has the same shape and the same way to ask for more.
+- Errors are codes, never text to interpret.
+- The TypeScript file is the reference. Example answers in JSON are tested on both sides, so they cannot drift apart.
+
+**Safety.** A plugin gets `fetch` and `log`, nothing else. HTTPS only, declared hosts only, never private addresses. Limits on
+memory, stack, time, requests and size. What it returns is checked before use. A tap goes before background work.
+
+**Installing.** The first launch shows all our plugins as recommended, ticked, with the hosts they contact, and one button to install
+them. It can be skipped. The app only knows the address of our catalogue, never the names in it, and contacts it when that
+page opens. The user can add other catalogues, or a file. A catalogue is signed; our key ships with the app, another's is
+remembered when it is added. An update asking for new hosts asks the user again; one that fails to start is undone.
+
+## Playback
+
+```
+UI -> Engine.player -> rules (state + event -> new state + actions) -> Media3 or mpv
+```
+
+- One coroutine, one command at a time. Late events from a previous track are dropped.
+- The engine holds the queue; Media3 only gets the current item and its neighbours.
+- Addresses are never saved. An expired one is asked again, a limited number of times.
+- One owner of sound for the three universes.
+- On Android the engine lives with the application, not with a screen, so sound survives closing the app.
+
+## Android limits
+
+Read in Google's documentation on 2026-12-29.
+
+- **Background sound, Android 17:** silenced without any error unless a proper media service runs. We use Media3's
+  `MediaSessionService`, started by a user action, notification or headset key. On a network loss it stays up under 10 minutes,
+  then stops and waits for the user. Tested with Android's own switch for this rule.
+- **Memory, Google Play, from 2027-02-15:** for 90 % of measures, 1 to 2 GB in the background depending on the phone, and 200 MB of
+  images. We aim far lower, and drop decoded images when the app leaves the screen.
+- **Memory, Android 17:** the system may kill an app that leaks. The reason is read at the next start and shown in diagnostics.
+- **Code shrinking** is only required above 10 MB of code. We do it anyway.
+- **Registered developers:** required on certified phones worldwide during 2027, outside Google Play too. Goes with distribution.
+
+## Downloads
+
+One engine that moves files and does not look inside.
+
+- Temporary file, check, rename. A crash never leaves a half file marked as done.
+- Resume only if the remote file is unchanged.
+- Separate picture and sound stay two files: both players can play them together. Segmented streams keep their segments.
+  No joining, so no extra native library.
+- On Android, a background job with a notification.
+
+## Data
+
+- One SQLite file, one writer. The UI thread never touches it.
+- Lists receive light rows only: ID, title, creators, duration, cover.
+- A metadata refresh never writes what belongs to the user.
+- Schema changes are migrations, tested from every released version.
+
+## Performance
+
+Release build, on the Xiaomi 17, with a 20,000-track library. A step over budget is not finished.
+
+| Measure | Budget |
+| --- | --- |
+| UI thread per frame | under 2 ms |
+| Whole frame, GPU included | under 8.3 ms for 99 % of frames |
+| Tap to sound, local file | under 100 ms |
+| Next track | under 250 ms |
+| Local search, per keystroke | under 50 ms |
+
+Start time and memory get a budget after the first measurement. No live blur, no effect that needs an extra layer on every
+list row. One script runs the measurements and its result goes in the pull request. The Mac gets the same table on its own screen.
+
+## Tests
+
+- Rules: plain unit tests, ported from the old versions with their known bugs.
+- Independence: two fake providers with different abilities. The same tests run on the first, then after switching to the second,
+  then with none.
+- Safety: a hostile plugin (endless loop, memory, huge log, forged error).
+- Real devices: phone and Mac at the end of each step.
+
+CI on every pull request: format, warnings as errors, tests, Android release build, checks on Android 9. The Mac app is built
+when something it uses changes.
+
+## Repositories
+
+- `vehicoule`: the app, public.
+- `vehicoule-plugins`: contract and plugins, private. Its own CI.
+- `vehicoule.github.io`: the page that opens shared links.
+
+## To prove first
+
+Each is a small test, before anything depends on it.
+
+1. Navigation, adaptive layouts and Coil in the Mac native app.
+2. Video in the Mac window.
+3. EPUB on the Mac.
+4. Shared links in real messaging apps.
