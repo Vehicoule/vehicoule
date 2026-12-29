@@ -232,7 +232,8 @@ class OkHttpTest {
         val lookups = AtomicInteger(0)
         val noDns = strict(resolve = { listOf(ip("8.8.8.8")).also { lookups.incrementAndGet() } })
         val bad =
-            "https://127.0.0.1/ https://10.0.0.1/ https://[::1]/ http://example.org/ ftp://a/ bad"
+            "https://127.0.0.1/ https://10.0.0.1/ https://[::1]/ https://127.1/ https://2130706433/ " +
+                "http://example.org/ ftp://a/ bad"
         for (url in bad.split(' ')) assertFailed(HttpFailed.Reason.BLOCKED) {
             noDns.send(Request(url))
         }

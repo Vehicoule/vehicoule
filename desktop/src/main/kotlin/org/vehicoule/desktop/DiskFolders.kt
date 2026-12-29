@@ -10,7 +10,6 @@ import java.nio.ByteOrder
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.InvalidPathException
-import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.BasicFileAttributes
@@ -18,6 +17,7 @@ import java.security.MessageDigest
 import java.util.Base64
 import java.util.HexFormat
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.logging.Level
 import java.util.logging.Logger
 import kotlin.math.max
@@ -26,6 +26,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import org.gagravarr.ogg.OggFile
 import org.gagravarr.opus.OpusFile
 import org.gagravarr.opus.OpusStatistics
 import org.gagravarr.vorbis.VorbisStyleComments
@@ -52,6 +53,11 @@ import org.vehicoule.engine.Tags
  * Desktop folders walked with `java.nio.file`, tags via jaudiotagger/vorbis-java, covers via Skia.
  */
 class DiskFolders(private val covers: File) : Folders {
+    /**
+     * By folder, from the last [list]: looking again for each song takes forever in a large one.
+     */
+    private val siblingCovers = ConcurrentHashMap<String, List<Path>>()
+
     init {
         for (logger in QuietJaudiotaggerLoggers) logger.level = Level.OFF
     }
@@ -90,6 +96,7 @@ class DiskFolders(private val covers: File) : Folders {
                         complete = false
                         continue
                     }
+                siblingCovers[dir.toString()] = coverCandidates(entries)
                 for (entry in entries) {
                     ensureActive()
                     val name = entry.fileName?.toString() ?: continue
@@ -97,9 +104,6 @@ class DiskFolders(private val covers: File) : Folders {
                     val attrs =
                         try {
                             Files.readAttributes(entry, BasicFileAttributes::class.java)
-                        } catch (_: NoSuchFileException) {
-                            if (!Files.isSymbolicLink(entry)) complete = false
-                            continue
                         } catch (_: Exception) {
                             complete = false
                             continue
@@ -160,6 +164,9 @@ class DiskFolders(private val covers: File) : Folders {
                 // Re-check so a mid-read removal or permission loss still reports IOException.
                 ensureOpenable(path)
                 Tags()
+            } catch (_: OutOfMemoryError) {
+                // A damaged file announced a picture of 2 GB, and the library believed it.
+                Tags()
             }
         }
 
@@ -173,7 +180,12 @@ class DiskFolders(private val covers: File) : Folders {
             val parentDir =
                 runCatching { if (file.parent.isNotEmpty()) Path.of(file.parent) else path.parent }
                     .getOrElse { path.parent } ?: return@withContext null
-            for (candidate in siblingCoverCandidates(parentDir)) {
+            val candidates =
+                siblingCovers.computeIfAbsent(parentDir.toString()) {
+                    runCatching { Files.newDirectoryStream(parentDir).use { coverCandidates(it) } }
+                        .getOrDefault(emptyList())
+                }
+            for (candidate in candidates) {
                 ensureActive()
                 val bytes = readBoundedBytes(candidate) ?: continue
                 keepCover(bytes)?.let {
@@ -206,8 +218,12 @@ class DiskFolders(private val covers: File) : Folders {
         )
     }
 
+    /** The library leaves the file open when it cannot read it. */
+    private fun <T> openOpus(file: File, block: (OpusFile) -> T): T =
+        file.inputStream().use { block(OpusFile(OggFile(it))) }
+
     private fun readOpusTags(file: File): Tags =
-        OpusFile(file).use { opus ->
+        openOpus(file) { opus ->
             val tags = opus.tags
             Tags(
                 title = tags?.title?.clean(),
@@ -256,33 +272,19 @@ class DiskFolders(private val covers: File) : Folders {
     }
 
     private fun readOpusPicture(file: File): ByteArray? =
-        OpusFile(file).use { opus ->
+        openOpus(file) { opus ->
             opus.tags
                 ?.getComments("metadata_block_picture")
                 .orEmpty()
                 .firstNotNullOfOrNull(::decodeFlacPictureBlockBase64)
         }
 
-    private fun siblingCoverCandidates(dir: Path): List<Path> {
-        if (!Files.isDirectory(dir)) return emptyList()
-        return runCatching {
-                Files.newDirectoryStream(dir).use { stream ->
-                    stream
-                        .mapNotNull { entry ->
-                            val name = entry.fileName?.toString() ?: return@mapNotNull null
-                            if (name.startsWith(".") || !Files.isRegularFile(entry))
-                                return@mapNotNull null
-                            val rank = coverRank(name) ?: return@mapNotNull null
-                            Triple(rank, name, entry)
-                        }
-                        .sortedWith(
-                            compareBy<Triple<Int, String, Path>>({ it.first }, { it.second }),
-                        )
-                        .map { it.third }
-                }
-            }
-            .getOrDefault(emptyList())
-    }
+    private fun coverCandidates(entries: Iterable<Path>): List<Path> =
+        entries
+            .mapNotNull { entry -> coverRank(entry.fileName.toString())?.let { it to entry } }
+            .filter { (_, entry) -> Files.isRegularFile(entry) }
+            .sortedWith(compareBy({ it.first }, { it.second.fileName.toString() }))
+            .map { it.second }
 
     private fun readBoundedBytes(path: Path): ByteArray? = runCatching {
         if (Files.size(path) > MAX_COVER_BYTES) return null
@@ -358,8 +360,6 @@ class DiskFolders(private val covers: File) : Folders {
         if (!Files.isRegularFile(path)) throw IOException("file not found: $path")
         try {
             Files.newInputStream(path).use { it.read() }
-        } catch (e: IOException) {
-            throw e
         } catch (e: SecurityException) {
             throw IOException("cannot open $path", e)
         }

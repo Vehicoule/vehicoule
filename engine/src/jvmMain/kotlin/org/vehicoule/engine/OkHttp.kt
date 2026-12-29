@@ -24,19 +24,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import okhttp3.Authenticator
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.ConnectionPool
 import okhttp3.ConnectionSpec
-import okhttp3.CookieJar
 import okhttp3.Dns
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.MediaType
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
 import okhttp3.Request as OkRequest
 import okhttp3.RequestBody
 import okhttp3.Response
@@ -71,16 +68,11 @@ internal constructor(
     private val client: OkHttpClient =
         OkHttpClient.Builder()
             .connectionPool(ConnectionPool(4, 5, TimeUnit.MINUTES))
-            .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
             .connectionSpecs(
                 if (allowLoopback) listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.CLEARTEXT)
                 else listOf(ConnectionSpec.MODERN_TLS),
             )
             .followRedirects(false)
-            .followSslRedirects(false)
-            .cookieJar(CookieJar.NO_COOKIES)
-            .cache(null)
-            .authenticator(Authenticator.NONE)
             // A proxy would resolve the names itself, out of reach of our check.
             .proxy(Proxy.NO_PROXY)
             .retryOnConnectionFailure(false)
@@ -100,7 +92,8 @@ internal constructor(
         }
         // OkHttp skips Dns.lookup for IP literals, so check them before dialing.
         val literal = parseIpLiteral(url.host)
-        if (literal != null && !isAllowedAddress(literal, allowLoopback)) {
+        val shortened = literal == null && url.host.all { it.isDigit() || it == '.' } // "127.1"
+        if (shortened || literal != null && !isAllowedAddress(literal, allowLoopback)) {
             throw HttpFailed(HttpFailed.Reason.BLOCKED)
         }
 
@@ -122,25 +115,32 @@ internal constructor(
             }
 
         var call = client.newCall(okRequest)
-        val response =
+        var received: Response? = null
+        try {
             withTimeoutOrNull(request.timeoutMs) {
                 try {
                     val kept = family.get()
                     try {
-                        awaitResponse(call)
+                        received = awaitResponse(call)
                     } catch (e: IOException) {
                         coroutineContext.ensureActive()
                         // Nothing was sent: the network may have changed, so try every address.
                         if (kept == null || state.exchanges.get() > 0) throw e
                         family.compareAndSet(kept, null)
                         call = client.newCall(okRequest)
-                        awaitResponse(call)
+                        received = awaitResponse(call)
                     }
                 } catch (e: IOException) {
                     coroutineContext.ensureActive()
                     throw classify(e)
                 }
             } ?: throw HttpFailed(HttpFailed.Reason.TIMEOUT)
+        } catch (e: Throwable) {
+            // It may have come at the very moment the time was up.
+            received?.close()
+            throw e
+        }
+        val response = checkNotNull(received)
 
         return OkHttpReply(
             call = call,

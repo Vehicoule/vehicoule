@@ -68,9 +68,12 @@ class SystemFolders(context: Context, private val covers: File) : Folders {
             while (todo.isNotEmpty()) {
                 ensureActive()
                 val at = todo.removeFirst()
-                val inside =
+                val (inside, whole) =
                     try {
-                        children(tree, at)
+                        children(tree, at).also {
+                            // A folder that is gone looks empty to some providers.
+                            if (at == root && it.first.isEmpty()) checkExists(tree, root)
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -79,6 +82,7 @@ class SystemFolders(context: Context, private val covers: File) : Folders {
                         complete = false
                         continue
                     }
+                if (!whole) complete = false
                 val parentUri = documentAddress(tree, at)
                 siblingCovers[parentUri] =
                     coverCandidates(inside).map { documentAddress(tree, it.id) }
@@ -147,7 +151,15 @@ class SystemFolders(context: Context, private val covers: File) : Folders {
         val modifiedAtMs: Long,
     )
 
-    private suspend fun children(tree: Uri, folderId: String): List<Child> {
+    private fun checkExists(tree: Uri, folderId: String) {
+        val uri = DocumentsContract.buildDocumentUriUsingTree(tree, folderId)
+        val columns = arrayOf(Document.COLUMN_DOCUMENT_ID)
+        val found = resolver.query(uri, columns, null, null, null)?.use { it.count > 0 }
+        if (found != true) throw IOException("no such folder")
+    }
+
+    /** What is inside, and whether that is all of it. */
+    private suspend fun children(tree: Uri, folderId: String): Pair<List<Child>, Boolean> {
         val uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, folderId)
         val columns =
             arrayOf(
@@ -159,9 +171,11 @@ class SystemFolders(context: Context, private val covers: File) : Folders {
             )
         val rows = resolver.query(uri, columns, null, null, null) ?: throw IOException("no answer")
         return rows.use { cursor ->
-            buildList {
+            var read = 0
+            val inside = buildList {
                 while (cursor.moveToNext()) {
                     currentCoroutineContext().ensureActive()
+                    read++
                     add(
                         Child(
                             id = cursor.getString(0) ?: continue,
@@ -173,6 +187,13 @@ class SystemFolders(context: Context, private val covers: File) : Folders {
                     )
                 }
             }
+            // A provider that dies ends the list without an error.
+            if (read < cursor.count) throw IOException("read $read of ${cursor.count}")
+            val extras = cursor.extras
+            val unfinished =
+                extras.getBoolean(DocumentsContract.EXTRA_LOADING) ||
+                    extras.getString(DocumentsContract.EXTRA_ERROR) != null
+            inside to (!unfinished && inside.size == read)
         }
     }
 
@@ -225,14 +246,9 @@ class SystemFolders(context: Context, private val covers: File) : Folders {
             val fileUri = file.location.toUri()
             val treeId = DocumentsContract.getTreeDocumentId(fileUri)
             val tree = DocumentsContract.buildTreeDocumentUri(fileUri.authority, treeId)
-            val parentId =
-                if (file.parent.startsWith("content://")) {
-                    DocumentsContract.getDocumentId(file.parent.toUri())
-                } else {
-                    file.parent
-                }
+            val parentId = DocumentsContract.getDocumentId(file.parent.toUri())
             val found =
-                coverCandidates(children(tree, parentId)).map { documentAddress(tree, it.id) }
+                coverCandidates(children(tree, parentId).first).map { documentAddress(tree, it.id) }
             siblingCovers[file.parent] = found
             found
         } catch (e: CancellationException) {

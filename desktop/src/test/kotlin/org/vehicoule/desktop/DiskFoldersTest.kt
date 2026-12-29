@@ -1,7 +1,9 @@
 package org.vehicoule.desktop
 
+import com.sun.management.UnixOperatingSystemMXBean
 import java.io.File
 import java.io.IOException
+import java.lang.management.ManagementFactory
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
@@ -239,6 +241,52 @@ class DiskFoldersTest {
             }
         }
     }
+
+    @Test
+    fun aLinkToADiskThatIsGoneLeavesTheListIncomplete() = runBlocking {
+        withTempDirs { root, covers ->
+            val disk = File(root, ".disk").apply { mkdirs() }
+            File(disk, "song.mp3").writeBytes(minimalMp3Bytes())
+            Files.createSymbolicLink(File(root, "Disk").toPath(), disk.toPath())
+            assertEquals(1, DiskFolders(covers).list(root.path).files.size)
+
+            disk.deleteRecursively()
+            assertFalse(DiskFolders(covers).list(root.path).complete)
+        }
+    }
+
+    @Test
+    fun damagedFilesNeitherFillTheMemoryNorStayOpen() = runBlocking {
+        withTempDirs { root, covers ->
+            val folders = DiskFolders(covers)
+            // A picture block of 40 bytes whose type name claims to take 2 GB.
+            val picture = ByteBuffer.allocate(40).putInt(3).putInt(Int.MAX_VALUE - 8).array()
+            val info =
+                ByteArray(34).also {
+                    it[10] = 0x0A.toByte()
+                    it[12] = 0x42
+                }
+            val flac = File(root, "huge.flac")
+            flac.writeBytes(
+                "fLaC".toByteArray() +
+                    byteArrayOf(0, 0, 0, 34) +
+                    info +
+                    byteArrayOf(0x86.toByte(), 0, 0, 40) +
+                    picture +
+                    ByteArray(8_000),
+            )
+            assertEquals(null, folders.tags(foundFile(flac)).title)
+
+            val opus = File(root, "broken.opus").apply { writeBytes(ByteArray(5_000)) }
+            val before = openFiles()
+            repeat(50) { folders.tags(foundFile(opus)) }
+            assertTrue(openFiles() - before < 25, "files stay open")
+        }
+    }
+
+    private fun openFiles(): Long =
+        (ManagementFactory.getOperatingSystemMXBean() as UnixOperatingSystemMXBean)
+            .openFileDescriptorCount
 
     @Test
     fun operationsRunOnIoDispatcher() = runBlocking {
