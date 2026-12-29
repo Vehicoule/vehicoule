@@ -3,8 +3,7 @@
 One step at a time. The owner tries each result before the next one starts. This is an order, not a list of versions: the scope is
 whole from the start.
 
-**Now:** step 2, block 1. The content of `api` and of the database is being agreed; no code before that. Change this line when that
-changes.
+**Now:** step 2, block 1 is built and waits for the owner to try it. Then blocks 2, 3 and 4. Change this line when that changes.
 
 | Step | Finished when |
 | --- | --- |
@@ -66,9 +65,6 @@ One lead agent and helpers.
 
 Nobody chooses these alone. Each is proposed to the owner before the block that needs it.
 
-- Step 2: the exact interfaces of `api`, the versions of the libraries, the numbers left open in `ARCHITECTURE.md` (plugin limits,
-  download retries).
-- Step 2: the exact format of a link and of a `.vehicoule` file.
 - Step 3: the screens listed as not drawn in `UI.md`.
 - Steps 4 and 5: which providers.
 - Before a first release: how the app is distributed and signed.

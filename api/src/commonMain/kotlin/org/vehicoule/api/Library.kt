@@ -5,7 +5,12 @@ import kotlinx.coroutines.flow.StateFlow
 
 /** What the user has, and what they did with it. Works without network, except where said. */
 interface Library {
-    fun shelf(shelf: Shelf, universe: Universe, kinds: Set<Kind> = emptySet(), sort: Sort = Sort.ADDED): Flow<List<Item>>
+    fun shelf(
+        shelf: Shelf,
+        universe: Universe,
+        kinds: Set<Kind> = emptySet(),
+        sort: Sort = Sort.ADDED,
+    ): Flow<List<Item>>
 
     /** As the user types. Best first. */
     suspend fun search(text: String, universe: Universe, limit: Int = 50): List<Item>
@@ -28,7 +33,11 @@ interface Library {
 
     fun entries(list: ItemId): Flow<List<Entry>>
 
-    suspend fun createList(universe: Universe, title: String, items: List<Item> = emptyList()): ItemId
+    suspend fun createList(
+        universe: Universe,
+        title: String,
+        items: List<Item> = emptyList(),
+    ): ItemId
 
     suspend fun renameList(list: ItemId, title: String)
 
@@ -72,9 +81,21 @@ interface Library {
     suspend fun receive(file: ByteArray): Answer<Received>
 }
 
-enum class Shelf { SAVED, LIKED, DOWNLOADED, RESUME, RECENT, MOST_PLAYED, SUGGESTED }
+enum class Shelf {
+    SAVED,
+    LIKED,
+    DOWNLOADED,
+    RESUME,
+    RECENT,
+    MOST_PLAYED,
+    SUGGESTED,
+}
 
-enum class Sort { ADDED, TITLE, CREATOR }
+enum class Sort {
+    ADDED,
+    TITLE,
+    CREATOR,
+}
 
 data class Marks(
     val saved: Set<ItemId> = emptySet(),
@@ -109,7 +130,12 @@ data class Played(val item: Item, val atMs: Long)
 
 data class Folder(val location: String, val name: String, val state: FolderState, val files: Int)
 
-enum class FolderState { READY, SCANNING, ACCESS_LOST, FAILED }
+enum class FolderState {
+    READY,
+    SCANNING,
+    ACCESS_LOST,
+    FAILED,
+}
 
 data class Question(val item: Item, val choices: List<Item>)
 

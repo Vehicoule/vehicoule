@@ -1,0 +1,20 @@
+insertItem:
+INSERT INTO item(id, universe, kind, title, sort_title) VALUES (:id, :universe, :kind, :title, :sortTitle);
+
+-- rowid goes last: SQLDelight does not count it as a column and crashes on a parameter after it.
+indexItem:
+INSERT INTO item_search(creators, title, parent, rowid)
+SELECT :creators, title, coalesce(parent_title, ''), pk FROM item WHERE id = :id;
+
+-- `words` is an FTS5 query, never what the user typed.
+searchTitles:
+SELECT item.title FROM item_search
+JOIN item ON item.pk = item_search.rowid
+WHERE item_search MATCH :words
+ORDER BY rank LIMIT :limit;
+
+titles:
+SELECT title FROM item ORDER BY sort_title, id;
+
+deleteItem:
+DELETE FROM item WHERE id = :id;

@@ -61,9 +61,19 @@ data class PlayerState(
     val problem: Problem? = null,
 )
 
-enum class Status { STOPPED, LOADING, PLAYING, PAUSED, ENDED }
+enum class Status {
+    STOPPED,
+    LOADING,
+    PLAYING,
+    PAUSED,
+    ENDED,
+}
 
-enum class Repeat { OFF, ALL, ONE }
+enum class Repeat {
+    OFF,
+    ALL,
+    ONE,
+}
 
 /** Changes on play, pause and seek only. The UI computes the position on each frame. */
 data class Clock(
@@ -73,7 +83,8 @@ data class Clock(
     val speed: Float = 0f,
 ) {
     fun now(): Long =
-        if (speed == 0f) positionMs else positionMs + (since.elapsedNow().inWholeMilliseconds * speed).toLong()
+        if (speed == 0f) positionMs
+        else positionMs + (since.elapsedNow().inWholeMilliseconds * speed).toLong()
 }
 
 data class Queue(val entries: List<Entry> = emptyList(), val current: Int = -1)

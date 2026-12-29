@@ -67,7 +67,7 @@ CREATE TABLE play (
 );
 CREATE INDEX play_item ON play(item_id);
 
-CREATE TABLE list (
+CREATE TABLE user_list (
     id            TEXT    PRIMARY KEY NOT NULL,
     universe      TEXT    NOT NULL,
     title         TEXT    NOT NULL,
@@ -75,15 +75,15 @@ CREATE TABLE list (
     updated_at_ms INTEGER NOT NULL
 );
 -- One id per place: the same track can be there twice, and each copy moves on its own.
-CREATE TABLE list_entry (
+CREATE TABLE user_list_entry (
     id          TEXT    PRIMARY KEY NOT NULL,
-    list_id     TEXT    NOT NULL REFERENCES list(id) ON DELETE CASCADE,
+    list_id     TEXT    NOT NULL REFERENCES user_list(id) ON DELETE CASCADE,
     item_id     TEXT    NOT NULL REFERENCES item(id) ON DELETE CASCADE,
     position    INTEGER NOT NULL,
     added_at_ms INTEGER NOT NULL
 );
-CREATE INDEX list_entry_order ON list_entry(list_id, position);
-CREATE INDEX list_entry_item  ON list_entry(item_id);
+CREATE INDEX user_list_entry_order ON user_list_entry(list_id, position);
+CREATE INDEX user_list_entry_item  ON user_list_entry(item_id);
 
 -- WHERE TO OPEN AN ITEM --------------------------------------------------------------------------
 

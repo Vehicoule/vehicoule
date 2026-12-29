@@ -33,7 +33,14 @@ interface Plugins {
     suspend fun order(ids: List<String>)
 }
 
-enum class Ability { SEARCH, BROWSE, DETAILS, RADIO, OPEN, LYRICS }
+enum class Ability {
+    SEARCH,
+    BROWSE,
+    DETAILS,
+    RADIO,
+    OPEN,
+    LYRICS,
+}
 
 data class PluginInfo(
     val id: String,

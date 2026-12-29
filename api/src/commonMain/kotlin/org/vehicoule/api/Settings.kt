@@ -25,6 +25,10 @@ data class Preferences(
     val downloadLimitBytes: Long? = null,
 )
 
-enum class Theme { SYSTEM, LIGHT, DARK }
+enum class Theme {
+    SYSTEM,
+    LIGHT,
+    DARK,
+}
 
 data class BackupSummary(val madeAtMs: Long, val items: Int, val lists: Int)

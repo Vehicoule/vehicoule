@@ -3,7 +3,10 @@ package org.vehicoule.engine
 import kotlinx.coroutines.flow.Flow
 import org.vehicoule.api.Problem
 
-/** What the engine needs from the system. Written once for Android, once for desktop, and once as a fake for tests. */
+/**
+ * What the engine needs from the system. Written once for Android, once for desktop, and once as a
+ * fake for tests.
+ */
 class Device(val http: Http, val folders: Folders, val sound: Sound)
 
 /** Checks nothing: the engine already decided that this address may be contacted. */
@@ -65,7 +68,10 @@ data class Tags(
     val durationMs: Long? = null,
 )
 
-/** Media3 or mpv. Every event carries the number of the load it speaks about, so late ones are dropped. */
+/**
+ * Media3 or mpv. Every event carries the number of the load it speaks about, so late ones are
+ * dropped.
+ */
 interface Sound {
     val events: Flow<SoundEvent>
 
@@ -84,12 +90,21 @@ interface Sound {
     fun stop()
 }
 
-class Media(val location: String, val headers: Map<String, String> = emptyMap(), val mime: String? = null)
+class Media(
+    val location: String,
+    val headers: Map<String, String> = emptyMap(),
+    val mime: String? = null,
+)
 
 sealed interface SoundEvent {
     val load: Long
 
-    data class Moved(override val load: Long, val seek: Long, val positionMs: Long, val playing: Boolean) : SoundEvent
+    data class Moved(
+        override val load: Long,
+        val seek: Long,
+        val positionMs: Long,
+        val playing: Boolean,
+    ) : SoundEvent
 
     data class Length(override val load: Long, val durationMs: Long) : SoundEvent
 
@@ -98,7 +113,8 @@ sealed interface SoundEvent {
     data class Ended(override val load: Long, val seek: Long) : SoundEvent
 
     /** [expired]: the address no longer works, ask for a new one. */
-    data class Failed(override val load: Long, val problem: Problem, val expired: Boolean) : SoundEvent
+    data class Failed(override val load: Long, val problem: Problem, val expired: Boolean) :
+        SoundEvent
 
     /** The prepared one took over by itself. */
     data class Started(override val load: Long) : SoundEvent

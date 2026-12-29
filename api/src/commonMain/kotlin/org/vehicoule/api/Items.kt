@@ -2,13 +2,34 @@ package org.vehicoule.api
 
 import kotlin.jvm.JvmInline
 
-enum class Universe { MUSIC, VIDEO, BOOKS }
+enum class Universe {
+    MUSIC,
+    VIDEO,
+    BOOKS,
+}
 
-enum class Kind { TRACK, ALBUM, PLAYLIST, FILM, SERIES, SEASON, EPISODE, BOOK, CHAPTER, PERSON }
+enum class Kind {
+    TRACK,
+    ALBUM,
+    PLAYLIST,
+    FILM,
+    SERIES,
+    SEASON,
+    EPISODE,
+    BOOK,
+    CHAPTER,
+    PERSON,
+}
 
-enum class Section { ANIME, COMIC, MANGA }
+enum class Section {
+    ANIME,
+    COMIC,
+    MANGA,
+}
 
-/** Ours, never a provider's. The same item keeps the same one, in every list and after a restart. */
+/**
+ * Ours, never a provider's. The same item keeps the same one, in every list and after a restart.
+ */
 @JvmInline value class ItemId(val value: String)
 
 /** One place in a list or in the queue. The same track twice has two of them. */
