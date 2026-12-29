@@ -139,6 +139,10 @@ UI -> Engine.player -> rules (state + event -> new state + actions) -> Media3 or
 - Addresses are never saved. An expired one is asked again, a limited number of times.
 - One owner of sound for the three universes.
 - On Android the engine lives with the application, not with a screen, so sound survives closing the app.
+- A seek is never lost: if the track ends before the seek reached it, the track is opened again at that place.
+- The place is saved every second and at each pause. The headset button and the system's own card resume there, even after a restart
+  of the phone. Other apps can control what plays, never choose it.
+- Nothing plays on Android when the system refuses the media service: the player says it is paused.
 
 ## Network
 
@@ -154,7 +158,7 @@ One client for plugins, media and covers.
 Read in Google's documentation on 2026-12-29.
 
 - **Background sound, Android 17:** silenced without any error unless a proper media service runs. We use Media3's
-  `MediaSessionService`, started by a user action, notification or headset key. On a network loss it stays up under 10 minutes,
+  `MediaLibraryService`, started by a user action, notification or headset key. On a network loss it stays up under 10 minutes,
   then stops and waits for the user. Tested with Android's own switch for this rule.
 - **Memory, Google Play, from 2027-02-15:** for 90 % of measures, 1 to 2 GB in the background depending on the phone, and 200 MB of
   images. We aim far lower, and drop decoded images when the app leaves the screen.
@@ -183,6 +187,9 @@ One engine that moves files and does not look inside.
 
 - One SQLite file, one writer. The UI thread never touches it. The schema is `Schema.sq`, with its reasons.
 - What the user did is in its own tables, so refreshing an item cannot erase it.
+- A song keeps its likes and history when its file moves or is renamed, and when its folder is removed then added again. One case
+  cannot be told from a copy, and counts as a new song: a file moved while the folder it was in is unplugged.
+- A folder inside a known one adds nothing. A folder around known ones replaces them.
 - Each plugin is stored with its previous version, code included.
 - Lists receive light rows only: ID, title, creators, duration, cover.
 - A metadata refresh never writes what belongs to the user.
