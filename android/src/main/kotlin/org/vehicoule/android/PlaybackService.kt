@@ -29,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.vehicoule.api.Player
 import org.vehicoule.api.PlayerState
 import org.vehicoule.api.Queue
@@ -267,7 +268,9 @@ class PlaybackService : MediaLibraryService() {
                         future.setException(IllegalStateException("Nothing to resume"))
                         return@launch
                     }
-                    val item = buildSessionMediaItem(entry, host.coversDir)
+                    val item =
+                        if (isForPlayback) buildSessionMediaItem(entry, host.coversDir)
+                        else withContext(Dispatchers.IO) { withCover(entry, host.coversDir) }
                     val startMs = if (ended) 0L else state.clock.now().coerceAtLeast(0L)
                     future.set(MediaSession.MediaItemsWithStartPosition(listOf(item), 0, startMs))
                 } catch (e: CancellationException) {

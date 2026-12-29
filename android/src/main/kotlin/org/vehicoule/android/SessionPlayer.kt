@@ -149,6 +149,23 @@ internal fun buildSessionMediaItem(entry: Entry, coversDir: File): MediaItem =
         .setMediaMetadata(buildSessionMetadata(entry, coversDir))
         .build()
 
+/** The system's card after a restart cannot read our files: the picture goes with the item. */
+internal fun withCover(entry: Entry, coversDir: File): MediaItem {
+    val item = buildSessionMediaItem(entry, coversDir)
+    val bytes =
+        try {
+            resolveCoverFile(entry.item.cover, coversDir)?.readBytes()
+        } catch (_: IOException) {
+            null
+        } ?: return item
+    val metadata =
+        item.mediaMetadata
+            .buildUpon()
+            .setArtworkData(bytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+            .build()
+    return item.buildUpon().setMediaMetadata(metadata).build()
+}
+
 /**
  * What Media3's [androidx.media3.session.MediaSession] sees: state and metadata come from [engine],
  * and every transport command routes to [engine] rather than mutating ExoPlayer directly.
