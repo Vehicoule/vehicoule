@@ -1,0 +1,102 @@
+{
+  "reflection": [
+    {
+      "type": "org.vehicoule.desktop.MpvStreams",
+      "methods": [
+        {
+          "name": "onOpen",
+          "parameterTypes": [
+            "java.lang.foreign.MemorySegment",
+            "java.lang.foreign.MemorySegment",
+            "java.lang.foreign.MemorySegment"
+          ]
+        },
+        {
+          "name": "onRead",
+          "parameterTypes": [
+            "java.lang.foreign.MemorySegment",
+            "java.lang.foreign.MemorySegment",
+            "long"
+          ]
+        },
+        {
+          "name": "onSeek",
+          "parameterTypes": [
+            "java.lang.foreign.MemorySegment",
+            "long"
+          ]
+        },
+        {
+          "name": "onSize",
+          "parameterTypes": [
+            "java.lang.foreign.MemorySegment"
+          ]
+        },
+        {
+          "name": "onClose",
+          "parameterTypes": [
+            "java.lang.foreign.MemorySegment"
+          ]
+        },
+        {
+          "name": "onCancel",
+          "parameterTypes": [
+            "java.lang.foreign.MemorySegment"
+          ]
+        }
+      ]
+    }
+  ],
+  "foreign": {
+    "downcalls": [
+      { "returnType": "void*", "parameterTypes": [] },
+      { "returnType": "void*", "parameterTypes": ["int", "void*"] },
+      { "returnType": "void*", "parameterTypes": ["void*", "double"] },
+      { "returnType": "int", "parameterTypes": ["void*"] },
+      { "returnType": "int", "parameterTypes": ["void*", "void*"] },
+      { "returnType": "int", "parameterTypes": ["void*", "void*", "void*"] },
+      { "returnType": "int", "parameterTypes": ["void*", "void*", "void*", "void*"] },
+      { "returnType": "int", "parameterTypes": ["void*", "void*", "int", "void*"] },
+      { "returnType": "int", "parameterTypes": ["void*", "long long", "void*", "int"] },
+      { "returnType": "void", "parameterTypes": ["void*"] }
+    ],
+    "directUpcalls": [
+      {
+        "class": "org.vehicoule.desktop.MpvStreams",
+        "method": "onOpen",
+        "returnType": "int",
+        "parameterTypes": ["void*", "void*", "void*"]
+      },
+      {
+        "class": "org.vehicoule.desktop.MpvStreams",
+        "method": "onRead",
+        "returnType": "long long",
+        "parameterTypes": ["void*", "void*", "long long"]
+      },
+      {
+        "class": "org.vehicoule.desktop.MpvStreams",
+        "method": "onSeek",
+        "returnType": "long long",
+        "parameterTypes": ["void*", "long long"]
+      },
+      {
+        "class": "org.vehicoule.desktop.MpvStreams",
+        "method": "onSize",
+        "returnType": "long long",
+        "parameterTypes": ["void*"]
+      },
+      {
+        "class": "org.vehicoule.desktop.MpvStreams",
+        "method": "onClose",
+        "returnType": "void",
+        "parameterTypes": ["void*"]
+      },
+      {
+        "class": "org.vehicoule.desktop.MpvStreams",
+        "method": "onCancel",
+        "returnType": "void",
+        "parameterTypes": ["void*"]
+      }
+    ]
+  }
+}
