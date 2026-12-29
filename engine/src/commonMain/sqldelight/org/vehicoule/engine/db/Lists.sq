@@ -1,0 +1,62 @@
+-- User lists and their entries.
+
+listsInUniverse:
+SELECT id, universe, title
+FROM user_list
+WHERE universe = :universe
+ORDER BY updated_at_ms DESC, id;
+
+listCoversInUniverse:
+SELECT e.list_id, i.cover, i.cover_small
+FROM user_list_entry e
+JOIN user_list l ON l.id = e.list_id
+JOIN item i ON i.id = e.item_id
+WHERE l.universe = :universe
+ORDER BY e.list_id, e.position, e.id;
+
+listUniverse:
+SELECT universe FROM user_list WHERE id = :id;
+
+insertList:
+INSERT INTO user_list(id, universe, title, created_at_ms, updated_at_ms)
+VALUES (:id, :universe, :title, :createdAt, :updatedAt);
+
+renameList:
+UPDATE user_list SET title = :title, updated_at_ms = :updatedAt WHERE id = :id;
+
+touchList:
+UPDATE user_list SET updated_at_ms = :updatedAt WHERE id = :id;
+
+deleteList:
+DELETE FROM user_list WHERE id = :id;
+
+entriesOf:
+SELECT id, item_id
+FROM user_list_entry
+WHERE list_id = :listId
+ORDER BY position, id;
+
+entryIds:
+SELECT id
+FROM user_list_entry
+WHERE list_id = :listId
+ORDER BY position, id;
+
+nextPosition:
+SELECT coalesce(max(position) + 1, 0) FROM user_list_entry WHERE list_id = :listId;
+
+insertEntry:
+INSERT INTO user_list_entry(id, list_id, item_id, position, added_at_ms)
+VALUES (:id, :listId, :itemId, :position, :addedAt);
+
+entryInfo:
+SELECT list_id, position FROM user_list_entry WHERE id = :id;
+
+listsOfEntries:
+SELECT DISTINCT list_id FROM user_list_entry WHERE id IN :ids;
+
+deleteEntries:
+DELETE FROM user_list_entry WHERE id IN :ids;
+
+setPosition:
+UPDATE user_list_entry SET position = :position WHERE id = :id;

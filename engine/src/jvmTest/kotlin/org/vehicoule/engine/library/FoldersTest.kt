@@ -107,6 +107,18 @@ class FoldersTest {
         }
 
     @Test
+    fun `a write that fails makes the folder FAILED, and the next scan repairs it`() = runBlocking {
+        env.exec("CREATE TRIGGER full BEFORE INSERT ON file BEGIN SELECT RAISE(ABORT, 'full'); END")
+        env.device.put("/m", "1.mp3", Tags("One", durationMs = 100_000))
+        env.library.addFolder("/m", "Music")
+        assertEquals(0, awaitState(FolderState.FAILED).files)
+
+        env.exec("DROP TRIGGER full")
+        env.library.scan()
+        assertEquals(1, awaitState(FolderState.READY).files)
+    }
+
+    @Test
     fun `folders shows SCANNING while running, then READY, ACCESS_LOST or FAILED with present count`() =
         runBlocking {
             env.device.put("/m", "1.mp3", Tags("One", durationMs = 100_000))

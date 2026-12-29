@@ -2,12 +2,19 @@ package org.vehicoule.engine.library
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Details
 import org.vehicoule.api.Entry
 import org.vehicoule.api.EntryId
 import org.vehicoule.api.Folder
+import org.vehicoule.api.FolderState
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Kind
@@ -23,6 +30,8 @@ import org.vehicoule.api.Universe
 import org.vehicoule.api.UserList
 import org.vehicoule.engine.Database
 import org.vehicoule.engine.Folders
+import org.vehicoule.engine.clearPlays
+import org.vehicoule.engine.keep
 
 /** Everything in the library that needs no network. [now] is in milliseconds since 1970. */
 internal class LocalLibrary(
@@ -31,59 +40,157 @@ internal class LocalLibrary(
     private val scope: CoroutineScope,
     private val now: () -> Long,
 ) : Library {
+    private val searchGate = SearchGate()
+    private val scanner = ScanCoordinator(database, device, scope, now)
+
     override fun shelf(
         shelf: Shelf,
         universe: Universe,
         kinds: Set<Kind>,
         sort: Sort,
-    ): Flow<List<Item>> = TODO()
+    ): Flow<List<Item>> {
+        val tables =
+            when (shelf) {
+                Shelf.SAVED,
+                Shelf.LIKED -> arrayOf("item", "creator", "code", "mark")
+                Shelf.DOWNLOADED -> arrayOf("item", "creator", "code", "download")
+                Shelf.RESUME -> arrayOf("item", "creator", "code", "progress", "mark")
+                Shelf.RECENT,
+                Shelf.MOST_PLAYED -> arrayOf("item", "creator", "code", "play")
+                Shelf.SUGGESTED -> arrayOf("item", "creator", "code", "mark", "play")
+            }
+        return database.watch(*tables) { readShelf(shelf, universe, kinds, sort, now()) }
+    }
 
-    override suspend fun search(text: String, universe: Universe, limit: Int): List<Item> = TODO()
+    override suspend fun search(text: String, universe: Universe, limit: Int): List<Item> {
+        if (text.isBlank() || limit <= 0) return emptyList()
+        return searchGate.run { database.use { searchLibrary(text, universe, limit) } }
+    }
 
-    override fun details(item: Item): Flow<Details> = TODO()
+    override fun details(item: Item): Flow<Details> {
+        val tables =
+            if (item.kind == Kind.PERSON) arrayOf("item", "creator", "code", "play")
+            else arrayOf("item", "creator", "code")
+        return database.watch(*tables) { readDetails(item) }
+    }
 
-    override val marks: StateFlow<Marks>
-        get() = TODO()
+    override val marks: StateFlow<Marks> =
+        database
+            .watch("item", "mark", "progress", "file", "folder", "download", "source", "plugin") {
+                readMarks()
+            }
+            .stateIn(scope, SharingStarted.Eagerly, Marks())
 
-    override suspend fun save(items: List<Item>, saved: Boolean): Unit = TODO()
+    override suspend fun save(items: List<Item>, saved: Boolean) {
+        if (items.isEmpty()) return
+        database.use {
+            val t = now()
+            for (item in items) {
+                val id = keep(item)
+                if (saved) libraryQueries.markSaved(id.value, t)
+                else libraryQueries.unmarkSaved(id.value)
+            }
+        }
+    }
 
-    override suspend fun like(item: Item, liked: Boolean): Unit = TODO()
+    override suspend fun like(item: Item, liked: Boolean) {
+        database.use {
+            val id = keep(item)
+            if (liked) libraryQueries.markLiked(id.value, now())
+            else libraryQueries.unmarkLiked(id.value)
+        }
+    }
 
-    override suspend fun finish(items: List<Item>, finished: Boolean): Unit = TODO()
+    override suspend fun finish(items: List<Item>, finished: Boolean) {
+        if (items.isEmpty()) return
+        database.use {
+            val t = now()
+            for (item in items) {
+                val id = keep(item)
+                if (finished) {
+                    libraryQueries.markFinished(id.value, t)
+                    libraryQueries.resetProgress(t, id.value)
+                } else {
+                    libraryQueries.unmarkFinished(id.value)
+                }
+            }
+        }
+    }
 
-    override fun lists(universe: Universe): Flow<List<UserList>> = TODO()
+    override fun lists(universe: Universe): Flow<List<UserList>> =
+        database.watch("user_list", "user_list_entry", "item") { readLists(universe) }
 
-    override fun entries(list: ItemId): Flow<List<Entry>> = TODO()
+    override fun entries(list: ItemId): Flow<List<Entry>> =
+        database.watch("user_list_entry", "item", "creator", "code") { readEntries(list) }
 
-    override suspend fun createList(universe: Universe, title: String, items: List<Item>): ItemId =
-        TODO()
+    override suspend fun createList(
+        universe: Universe,
+        title: String,
+        items: List<Item>,
+    ): ItemId = database.use { createUserList(universe, title, items, now()) }
 
-    override suspend fun renameList(list: ItemId, title: String): Unit = TODO()
+    override suspend fun renameList(list: ItemId, title: String) {
+        database.use { listsQueries.renameList(title, now(), list.value) }
+    }
 
-    override suspend fun deleteList(list: ItemId): Unit = TODO()
+    override suspend fun deleteList(list: ItemId) {
+        database.use { listsQueries.deleteList(list.value) }
+    }
 
-    override suspend fun addToList(list: ItemId, items: List<Item>): Unit = TODO()
+    override suspend fun addToList(list: ItemId, items: List<Item>) {
+        if (items.isEmpty()) return
+        database.use { addItemsToList(list, items, now()) }
+    }
 
-    override suspend fun removeFromList(entries: Set<EntryId>): Unit = TODO()
+    override suspend fun removeFromList(entries: Set<EntryId>) {
+        if (entries.isEmpty()) return
+        database.use { removeEntriesFromList(entries, now()) }
+    }
 
-    override suspend fun moveInList(entry: EntryId, before: EntryId?): Unit = TODO()
+    override suspend fun moveInList(entry: EntryId, before: EntryId?) {
+        if (entry == before) return
+        database.use { moveEntryInList(entry, before, now()) }
+    }
 
-    override fun history(universe: Universe): Flow<List<Played>> = TODO()
+    override fun history(universe: Universe): Flow<List<Played>> =
+        database.watch("play", "item", "creator", "code") { readHistory(universe) }
 
-    override suspend fun clearHistory(): Unit = TODO()
+    override suspend fun clearHistory() {
+        database.use { clearPlays(now()) }
+    }
 
-    override val folders: StateFlow<List<Folder>>
-        get() = TODO()
+    override val folders: StateFlow<List<Folder>> = run {
+        var tick = 0L
+        combine(database.watch("folder", "file") { ++tick }, scanner.scanning) { _, active ->
+                active
+            }
+            .map { active ->
+                database
+                    .use { folderQueries.folders().executeAsList() }
+                    .map { row ->
+                        val state =
+                            when {
+                                row.location == active -> FolderState.SCANNING
+                                row.problem == "access_lost" -> FolderState.ACCESS_LOST
+                                row.problem != null -> FolderState.FAILED
+                                else -> FolderState.READY
+                            }
+                        Folder(row.location, row.name, state, row.present_files.toInt())
+                    }
+            }
+            .distinctUntilChanged()
+            .stateIn(scope, SharingStarted.Eagerly, emptyList())
+    }
 
-    override suspend fun addFolder(location: String, name: String): Unit = TODO()
+    override suspend fun addFolder(location: String, name: String) =
+        scanner.addFolder(location, name)
 
-    override suspend fun removeFolder(location: String): Unit = TODO()
+    override suspend fun removeFolder(location: String) = scanner.removeFolder(location)
 
-    override suspend fun scan(): Unit = TODO()
+    override suspend fun scan() = scanner.scanAll()
 
     // Block 5.
-    override val questions: StateFlow<List<Question>>
-        get() = TODO()
+    override val questions: StateFlow<List<Question>> = MutableStateFlow(emptyList())
 
     override suspend fun answer(item: ItemId, choice: Item?): Unit = TODO()
 
