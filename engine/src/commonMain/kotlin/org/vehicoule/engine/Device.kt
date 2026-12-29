@@ -1,0 +1,105 @@
+package org.vehicoule.engine
+
+import kotlinx.coroutines.flow.Flow
+import org.vehicoule.api.Problem
+
+/** What the engine needs from the system. Written once for Android, once for desktop, and once as a fake for tests. */
+class Device(val http: Http, val folders: Folders, val sound: Sound)
+
+/** Checks nothing: the engine already decided that this address may be contacted. */
+interface Http {
+    /** Follows no redirect and never repeats by itself. Throws [HttpFailed]. */
+    suspend fun <T> send(request: Request, read: suspend (Reply) -> T): T
+}
+
+class Request(
+    val url: String,
+    val method: String = "GET",
+    val headers: Map<String, String> = emptyMap(),
+    val body: ByteArray? = null,
+    val timeoutMs: Long = 15_000,
+)
+
+class Reply(val status: Int, val headers: Map<String, String>, val body: Bytes)
+
+/** Read piece by piece. Null at the end. */
+interface Bytes {
+    suspend fun next(): ByteArray?
+}
+
+class HttpFailed(val offline: Boolean, cause: Throwable? = null) : Exception(cause)
+
+/** The folders the user picked. */
+interface Folders {
+    /** Throws [FolderLost] when the folder itself cannot be opened. */
+    suspend fun list(folder: String): Listing
+
+    suspend fun tags(file: FoundFile): Tags
+
+    /** The picture inside the file, or the one lying next to it. */
+    suspend fun picture(file: FoundFile): ByteArray?
+}
+
+class FolderLost(cause: Throwable? = null) : Exception(cause)
+
+/** Not [complete] when a part could not be read: then no file is declared missing. */
+class Listing(val files: List<FoundFile>, val complete: Boolean)
+
+data class FoundFile(
+    val location: String,
+    val name: String,
+    val parent: String,
+    val bytes: Long,
+    val modifiedAtMs: Long,
+)
+
+data class Tags(
+    val title: String? = null,
+    val artist: String? = null,
+    val album: String? = null,
+    val albumArtist: String? = null,
+    val number: Int? = null,
+    val disc: Int? = null,
+    val year: Int? = null,
+    val isrc: String? = null,
+    val durationMs: Long? = null,
+)
+
+/** Media3 or mpv. Every event carries the number of the load it speaks about, so late ones are dropped. */
+interface Sound {
+    val events: Flow<SoundEvent>
+
+    fun load(load: Long, media: Media, startMs: Long, play: Boolean)
+
+    /** Ready to follow without a gap. Null forgets it. */
+    fun prepare(load: Long, media: Media?)
+
+    fun play()
+
+    fun pause()
+
+    /** [seek] comes back in the events that follow it. */
+    fun seek(seek: Long, positionMs: Long)
+
+    fun stop()
+}
+
+class Media(val location: String, val headers: Map<String, String> = emptyMap(), val mime: String? = null)
+
+sealed interface SoundEvent {
+    val load: Long
+
+    data class Moved(override val load: Long, val seek: Long, val positionMs: Long, val playing: Boolean) : SoundEvent
+
+    data class Length(override val load: Long, val durationMs: Long) : SoundEvent
+
+    data class Stalled(override val load: Long) : SoundEvent
+
+    data class Ended(override val load: Long, val seek: Long) : SoundEvent
+
+    /** [expired]: the address no longer works, ask for a new one. */
+    data class Failed(override val load: Long, val problem: Problem, val expired: Boolean) : SoundEvent
+
+    /** The prepared one took over by itself. */
+    data class Started(override val load: Long) : SoundEvent
+}
