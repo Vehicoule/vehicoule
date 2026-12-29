@@ -26,7 +26,6 @@ private const val SUPPORTED_CONTRACT = 1
 
 private val PLUGIN_ID_REGEX = Regex("^[a-z0-9-]{1,40}$")
 private val SHA256_REGEX = Regex("^[0-9a-fA-F]{64}$")
-private const val HEX_DIGITS = "0123456789abcdef"
 
 internal data class ParsedManifest(
     val id: String,
@@ -144,9 +143,10 @@ internal suspend fun downloadBytes(
             if (reply.status != 200) {
                 val problem =
                     when {
+                        reply.status == 429 -> Problem.TOO_MANY_REQUESTS
+                        reply.status !in setOf(404, 410) -> Problem.UNAVAILABLE
                         missingIsPluginFailed -> Problem.PLUGIN_FAILED
-                        reply.status == 404 -> Problem.NOT_FOUND
-                        else -> Problem.UNAVAILABLE
+                        else -> Problem.NOT_FOUND
                     }
                 return Answer.Failed(problem)
             }
@@ -318,13 +318,4 @@ internal fun decodeBase64(text: String, expectedLength: Int): ByteArray? = runCa
     .getOrNull()
     ?.takeIf { it.size == expectedLength }
 
-internal fun sha256Hex(bytes: ByteArray): String {
-    val digest = sha256(bytes)
-    val out = CharArray(digest.size * 2)
-    for (i in digest.indices) {
-        val v = digest[i].toInt() and 0xff
-        out[i * 2] = HEX_DIGITS[v ushr 4]
-        out[i * 2 + 1] = HEX_DIGITS[v and 0x0f]
-    }
-    return out.concatToString()
-}
+internal fun sha256Hex(bytes: ByteArray): String = sha256(bytes).toHexString()

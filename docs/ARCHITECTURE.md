@@ -111,7 +111,12 @@ is checked before use. A tap goes before background work.
 | Memory, stack | 16 MB, 512 KB |
 | Computing without asking anything, whole call | 2 s, 30 s |
 | Requests, at once | 64, 8 |
-| One answer from the network | 4 MB |
+| One answer from the network, all of them with the requests | 4 MB, 16 MB |
+| What it returns | 2 MB |
+| Calls at once, of one plugin | 3, 2 |
+
+Some built-in functions of QuickJS cannot be interrupted. The engine then leaves such a script behind, at the cost of one busy thread, and
+does not run that plugin again before the app restarts or the plugin is replaced.
 
 The time limit of the QuickJS library counts waiting for the network as computing, so the engine has its own.
 

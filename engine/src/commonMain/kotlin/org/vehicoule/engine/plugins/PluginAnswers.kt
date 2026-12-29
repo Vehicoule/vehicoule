@@ -41,6 +41,8 @@ private const val MAX_CATEGORIES = 200
 private const val MAX_DURATION_MS = 30L * 24 * 3600 * 1000
 private const val MAX_NUMBER = 100_000
 private const val MAX_YEAR = 9_999
+private const val MAX_ID = 1_000
+private const val MAX_NEXT = 50_000
 
 internal fun searchQueryJson(query: SearchQuery): JsonObject = buildJsonObject {
     put("text", query.text)
@@ -110,7 +112,7 @@ internal fun parseItemList(element: JsonElement, plugin: Plugin): ItemList? {
     val array = obj["items"] as? JsonArray ?: return null
     return ItemList(
         items = parseItems(array, plugin),
-        next = obj["next"].asJsonString()?.takeIf { it.isNotEmpty() }?.let(::Next),
+        next = obj["next"].asJsonString()?.takeIf { it.length in 1..MAX_NEXT }?.let(::Next),
     )
 }
 
@@ -120,7 +122,7 @@ internal fun parsePage(element: JsonElement, plugin: Plugin, universe: Universe)
     val rows = parseRows(rowsArray, plugin, universe)
     val categories =
         (obj["categories"] as? JsonArray)?.let { parseCategories(it, plugin, universe) }.orEmpty()
-    val next = obj["next"].asJsonString()?.takeIf { it.isNotEmpty() }?.let(::Next)
+    val next = obj["next"].asJsonString()?.takeIf { it.length in 1..MAX_NEXT }?.let(::Next)
     return Page(rows = rows, categories = categories, next = next)
 }
 
@@ -245,7 +247,7 @@ private fun parseCategories(
     for (entry in array) {
         if (out.size >= MAX_CATEGORIES) break
         val obj = entry as? JsonObject ?: continue
-        val id = obj["id"].asJsonString()?.takeIf { it.isNotEmpty() } ?: continue
+        val id = obj["id"].asId() ?: continue
         val title =
             obj["title"].asJsonString()?.let(::cleanText)?.takeIf { it.isNotEmpty() } ?: continue
         if (!seen.add(id)) continue
@@ -257,7 +259,7 @@ private fun parseCategories(
 
 private fun parseItem(element: JsonElement, plugin: Plugin): Item? {
     val obj = element as? JsonObject ?: return null
-    val rawId = obj["id"].asJsonString()?.takeIf { it.isNotEmpty() } ?: return null
+    val rawId = obj["id"].asId() ?: return null
     val universe = obj["universe"].asJsonString()?.let(::parseUniverse) ?: return null
     val kind = obj["kind"].asJsonString()?.let(::parseKind) ?: return null
     val title =
@@ -270,7 +272,7 @@ private fun parseItem(element: JsonElement, plugin: Plugin): Item? {
                 val name =
                     cObj["name"].asJsonString()?.let(::cleanText)?.takeIf { it.isNotEmpty() }
                         ?: return@mapNotNull null
-                val cid = cObj["id"].asJsonString()?.takeIf { it.isNotEmpty() }
+                val cid = cObj["id"].asId()
                 val cSource = cid?.let { Source(plugin.id, it) }
                 Creator(name = name, person = cSource?.let(::itemId), source = cSource)
             }
@@ -281,7 +283,7 @@ private fun parseItem(element: JsonElement, plugin: Plugin): Item? {
             val pTitle =
                 pObj["title"].asJsonString()?.let(::cleanText)?.takeIf { it.isNotEmpty() }
                     ?: return@let null
-            val pId = pObj["id"].asJsonString()?.takeIf { it.isNotEmpty() }
+            val pId = pObj["id"].asId()
             val pSource = pId?.let { Source(plugin.id, it) }
             Parent(title = pTitle, id = pSource?.let(::itemId), source = pSource)
         }
@@ -412,10 +414,17 @@ private fun parseRole(name: String): Role? =
     }
 
 internal fun cleanText(text: String, maxLen: Int = MAX_TEXT): String =
-    text.filterNot { it.isISOControl() }.take(maxLen)
+    text.filterNot { it.isHidden() }.take(maxLen)
 
 internal fun cleanMultiline(text: String, maxLen: Int): String =
-    text.replace("\r\n", "\n").filterNot { it.isISOControl() && it != '\n' }.take(maxLen)
+    text.replace("\r\n", "\n").filterNot { it.isHidden() && it != '\n' }.take(maxLen)
+
+/** Controls, and those that change the direction of the text to disguise it. */
+private fun Char.isHidden() =
+    isISOControl() || this in '\u202a'..'\u202e' || this in '\u2066'..'\u2069'
+
+private fun JsonElement?.asId(): String? =
+    asJsonString()?.takeIf { it.length in 1..MAX_ID && it.none(Char::isISOControl) }
 
 internal fun JsonElement?.asJsonString(): String? =
     (this as? JsonPrimitive)?.takeIf { it.isString }?.content

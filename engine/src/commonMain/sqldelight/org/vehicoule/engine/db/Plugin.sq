@@ -11,14 +11,15 @@ ON CONFLICT(url) DO UPDATE SET name = excluded.name;
 deleteCatalogue:
 DELETE FROM catalogue WHERE url = ?;
 
+-- Without the code, which only a call needs.
 installedPlugins:
-SELECT p.id, p.version, p.catalogue, p.hosts, p.enabled, p.position, v.manifest, v.code
+SELECT p.catalogue, p.enabled, v.manifest
 FROM plugin p
 JOIN plugin_version v ON v.plugin_id = p.id AND v.version = p.version
 ORDER BY p.position ASC, p.id ASC;
 
 pluginById:
-SELECT p.id, p.version, p.catalogue, p.hosts, p.enabled, p.position, v.manifest, v.code
+SELECT p.id, p.enabled, v.manifest, v.code
 FROM plugin p
 JOIN plugin_version v ON v.plugin_id = p.id AND v.version = p.version
 WHERE p.id = ?;

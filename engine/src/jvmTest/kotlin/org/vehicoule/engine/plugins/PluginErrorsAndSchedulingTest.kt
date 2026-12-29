@@ -289,10 +289,10 @@ class PluginErrorsAndSchedulingTest {
                     """
                         .trimIndent(),
             )
-        val plugin = Plugin("gate", code, listOf("gate.example"))
+        val plugins = (1..5).map { Plugin("gate$it", code, listOf("gate.example")) }
         val runner = PluginRunner(fake, { Locale("en", "US") })
 
-        val jobs = (1..5).map { i -> async { runner.search(plugin, SearchQuery("c$i")) } }
+        val jobs = plugins.map { async { runner.search(it, SearchQuery(it.id)) } }
         withTimeout(5_000) {
             inFlightFlow.first { it == 3 }
             assertEquals(3, maxInFlight.get())
@@ -336,7 +336,7 @@ class PluginErrorsAndSchedulingTest {
                         """
                             .trimIndent(),
                 )
-            val plugin = Plugin("prio", code, listOf("prio.example"))
+            fun plugin(id: String) = Plugin(id, code, listOf("prio.example"))
             val runner = PluginRunner(fake, { Locale("en", "US") })
 
             fun release(path: String) =
@@ -344,12 +344,14 @@ class PluginErrorsAndSchedulingTest {
                     .complete(Unit)
 
             // 3 background calls start, but only 2 may run; a foreground call takes slot 3.
-            val bg1 = async { runner.search(plugin, SearchQuery("bg1"), background = true) }
-            val bg2 = async { runner.search(plugin, SearchQuery("bg2"), background = true) }
-            val bg3 = async { runner.search(plugin, SearchQuery("bg3"), background = true) }
+            val bg1 = async { runner.search(plugin("bg1"), SearchQuery("bg1"), background = true) }
+            val bg2 = async { runner.search(plugin("bg2"), SearchQuery("bg2"), background = true) }
+            val bg3 = async { runner.search(plugin("bg3"), SearchQuery("bg3"), background = true) }
             withTimeout(5_000) {
                 arrived.first { it.size == 2 }
-                val fg1 = async { runner.search(plugin, SearchQuery("fg1"), background = false) }
+                val fg1 = async {
+                    runner.search(plugin("fg1"), SearchQuery("fg1"), background = false)
+                }
                 arrived.first { "https://prio.example/fg1" in it }
                 assertEquals(2, arrived.value.count { "/bg" in it })
                 release("fg1")
@@ -367,23 +369,31 @@ class PluginErrorsAndSchedulingTest {
             // With all 3 slots full, queued foreground calls enter ahead of a waiting background
             // call.
             arrived.value = emptyList()
-            val h1 = async { runner.search(plugin, SearchQuery("h1"), background = false) }
-            val h2 = async { runner.search(plugin, SearchQuery("h2"), background = false) }
-            val h3 = async { runner.search(plugin, SearchQuery("h3"), background = false) }
+            val h1 = async { runner.search(plugin("h1"), SearchQuery("h1"), background = false) }
+            val h2 = async { runner.search(plugin("h2"), SearchQuery("h2"), background = false) }
+            val h3 = async { runner.search(plugin("h3"), SearchQuery("h3"), background = false) }
             withTimeout(5_000) {
                 arrived.first { it.size == 3 }
                 val bgWait =
                     async(start = CoroutineStart.UNDISPATCHED) {
-                        runner.search(plugin, SearchQuery("bg-wait"), background = true)
+                        runner.search(plugin("bg-wait"), SearchQuery("bg-wait"), background = true)
                     }
                 repeat(5) { yield() }
                 val fgNext1 =
                     async(start = CoroutineStart.UNDISPATCHED) {
-                        runner.search(plugin, SearchQuery("fg-next-1"), background = false)
+                        runner.search(
+                            plugin("fg-next-1"),
+                            SearchQuery("fg-next-1"),
+                            background = false,
+                        )
                     }
                 val fgNext2 =
                     async(start = CoroutineStart.UNDISPATCHED) {
-                        runner.search(plugin, SearchQuery("fg-next-2"), background = false)
+                        runner.search(
+                            plugin("fg-next-2"),
+                            SearchQuery("fg-next-2"),
+                            background = false,
+                        )
                     }
                 release("h1")
                 release("h2")

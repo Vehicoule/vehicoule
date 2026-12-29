@@ -8,6 +8,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -22,7 +23,10 @@ internal const val BRIDGE_LOG = "__vLog"
 internal const val MAX_FETCHES_PER_CALL = 64
 internal const val MAX_CONCURRENT_FETCHES = 8
 internal const val MAX_FETCH_BYTES = 4 * 1024 * 1024
-internal const val MAX_RETURN_BYTES = 8 * 1024 * 1024
+/** Read as JSON, tiny objects take thirty times more. */
+internal const val MAX_RETURN_BYTES = 2 * 1024 * 1024
+/** Of all requests and answers of one call: what waits for the script stays in the app's memory. */
+internal const val MAX_FETCH_BYTES_PER_CALL = 16 * 1024 * 1024
 private const val DEFAULT_FETCH_TIMEOUT_MS = 15_000L
 
 internal val READ_MANIFEST_JS =
@@ -101,11 +105,13 @@ internal class FetchBridge(
     private val mutex = Mutex()
     private val semaphore = Semaphore(MAX_CONCURRENT_FETCHES)
     private var count = 0
+    private var bytesLeft = MAX_FETCH_BYTES_PER_CALL
     val observedErrors: MutableSet<String> = HashSet()
 
     suspend fun handle(reqJson: String): String {
         val allowed = mutex.withLock {
-            if (count >= MAX_FETCHES_PER_CALL) {
+            bytesLeft -= minOf(reqJson.length, bytesLeft + 1)
+            if (count >= MAX_FETCHES_PER_CALL || bytesLeft < 0) {
                 observedErrors += "blocked"
                 false
             } else {
@@ -123,9 +129,10 @@ internal class FetchBridge(
         return semaphore.withPermit {
             try {
                 guarded.send(req).use { reply ->
-                    val bytes = readBounded(reply, MAX_FETCH_BYTES)
+                    val bytes = readBounded(reply, MAX_FETCH_BYTES, ::take)
                     val text = bytes?.decodeToString()
-                    if (text == null || text.length > MAX_FETCH_BYTES) {
+                    // As JSON, a control character takes six.
+                    if (text == null || !take(5 * text.count { it < ' ' })) {
                         mutex.withLock { observedErrors += "blocked" }
                         return@withPermit errorJson("blocked")
                     }
@@ -148,9 +155,10 @@ internal class FetchBridge(
                 val code =
                     when (e.reason) {
                         HttpFailed.Reason.OFFLINE -> "offline"
-                        HttpFailed.Reason.TIMEOUT -> "timeout"
-                        HttpFailed.Reason.BLOCKED,
-                        HttpFailed.Reason.FAILED -> "blocked"
+                        // To a plugin, a server that refuses is a server that does not answer.
+                        HttpFailed.Reason.TIMEOUT,
+                        HttpFailed.Reason.FAILED -> "timeout"
+                        HttpFailed.Reason.BLOCKED -> "blocked"
                     }
                 mutex.withLock { observedErrors += code }
                 errorJson(code)
@@ -159,6 +167,11 @@ internal class FetchBridge(
                 errorJson("blocked")
             }
         }
+    }
+
+    private suspend fun take(bytes: Int): Boolean = mutex.withLock {
+        bytesLeft -= minOf(bytes, bytesLeft + 1)
+        bytesLeft >= 0
     }
 
     private fun parseRequest(raw: String): Request? {
@@ -206,65 +219,70 @@ internal class FetchBridge(
 }
 
 /**
- * Limits concurrent script execution to [max], gives foreground calls priority, and reserves the
- * last free slot for foreground calls so background work cannot starve them.
+ * At most [max] scripts at once. Calls in the background leave the last place to the others, and so
+ * does any single plugin, however many calls it gets.
  */
 internal class ScriptGate(private val max: Int) {
-    private val mutex = Mutex()
-    private var active = 0
-    private val foreground = ArrayDeque<CompletableDeferred<Unit>>()
-    private val background = ArrayDeque<CompletableDeferred<Unit>>()
+    private class Waiter(val plugin: String) {
+        val turn = CompletableDeferred<Unit>()
+    }
 
-    suspend fun <T> withSlot(background: Boolean, block: suspend () -> T): T {
-        acquire(background)
+    private val mutex = Mutex()
+    private val running = ArrayList<String>()
+    private val foreground = ArrayDeque<Waiter>()
+    private val background = ArrayDeque<Waiter>()
+
+    /** Null when no place was free for [waitMs]. */
+    suspend fun <T : Any> withSlot(
+        plugin: String,
+        isBackground: Boolean,
+        waitMs: Long,
+        block: suspend () -> T,
+    ): T? {
+        var entered = false
         try {
-            return block()
+            withTimeoutOrNull(waitMs) {
+                acquire(plugin, isBackground)
+                entered = true
+            }
+            return if (entered) block() else null
         } finally {
-            withContext(NonCancellable) { release() }
+            if (entered) withContext(NonCancellable) { release(plugin) }
         }
     }
 
-    private suspend fun acquire(isBackground: Boolean) {
+    private fun isFree(plugin: String, isBackground: Boolean) =
+        running.size < (if (isBackground) max - 1 else max) &&
+            running.count { it == plugin } < max - 1
+
+    private suspend fun acquire(plugin: String, isBackground: Boolean) {
+        val queue = if (isBackground) background else foreground
         val waiter = mutex.withLock {
-            val canEnter =
-                if (isBackground) {
-                    active < max - 1 && foreground.isEmpty() && background.isEmpty()
-                } else {
-                    active < max && foreground.isEmpty()
-                }
-            if (canEnter) {
-                active++
+            if (isFree(plugin, isBackground)) {
+                running += plugin
                 return
             }
-            CompletableDeferred<Unit>().also {
-                if (isBackground) background.addLast(it) else foreground.addLast(it)
-            }
+            Waiter(plugin).also(queue::addLast)
         }
         try {
-            waiter.await()
+            waiter.turn.await()
         } catch (e: CancellationException) {
-            val granted =
-                withContext(NonCancellable) {
-                    mutex.withLock {
-                        val queue = if (isBackground) background else foreground
-                        if (queue.remove(waiter)) false
-                        else waiter.isCompleted && !waiter.isCancelled
-                    }
-                }
-            if (granted) withContext(NonCancellable) { release() }
+            withContext(NonCancellable) {
+                val wasWaiting = mutex.withLock { queue.remove(waiter) }
+                if (!wasWaiting) release(plugin)
+            }
             throw e
         }
     }
 
-    private suspend fun release() {
-        mutex.withLock {
-            active--
-            while (active < max && foreground.isNotEmpty()) {
-                if (foreground.removeFirst().complete(Unit)) active++
-            }
-            while (active < max - 1 && foreground.isEmpty() && background.isNotEmpty()) {
-                if (background.removeFirst().complete(Unit)) active++
-            }
+    private suspend fun release(plugin: String) = mutex.withLock {
+        running -= plugin
+        while (true) {
+            val first = foreground.firstOrNull { isFree(it.plugin, false) }
+            val next = first ?: background.firstOrNull { isFree(it.plugin, true) } ?: break
+            if (first != null) foreground.remove(next) else background.remove(next)
+            running += next.plugin
+            next.turn.complete(Unit)
         }
     }
 }

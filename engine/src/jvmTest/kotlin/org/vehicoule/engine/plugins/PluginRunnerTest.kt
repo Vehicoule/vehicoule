@@ -263,13 +263,19 @@ class PluginRunnerTest {
     }
 
     @Test
-    fun `method return value over 8 MB fails with PLUGIN_FAILED`() = runBlocking {
-        val runner = PluginRunner(FakeHttp(), { Locale("en", "US") })
-        assertEquals(
-            Answer.Failed(Problem.PLUGIN_FAILED),
-            runner.search(hostile, SearchQuery("huge-return")),
-        )
-    }
+    fun `an answer over 2 MB is refused, whatever memory the script has`() =
+        runBlocking<Unit> {
+            val roomy = Limits(memoryBytes = 64L * 1024 * 1024)
+            val runner = PluginRunner(FakeHttp(), { Locale("en", "US") }, roomy)
+            val body =
+                "async search({ text }) { return { items: [], x: 'a'.repeat(Number(text)) }; }"
+            val plugin = Plugin("big", makePluginJs("big", body = body), listOf("big.example"))
+            assertIs<Answer.Ok<*>>(runner.search(plugin, SearchQuery("2000000")))
+            assertEquals(
+                Answer.Failed(Problem.PLUGIN_FAILED),
+                runner.search(plugin, SearchQuery("2100000")),
+            )
+        }
 
     @Test
     fun `log cuts lines at 500 chars, keeps 50 per call and 200 oldest-first across the app`() =

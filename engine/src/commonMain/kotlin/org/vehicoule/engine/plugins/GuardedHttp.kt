@@ -61,7 +61,7 @@ internal class GuardedHttp(private val http: Http, hosts: List<String>) : Http {
         val out = LinkedHashMap<String, String>(input.size + 1)
         var hasUserAgent = false
         for ((name, value) in input) {
-            if (name.isBlank() || hasLineBreak(name) || hasLineBreak(value)) {
+            if (!HEADER_NAME.matches(name) || hasLineBreak(value)) {
                 throw HttpFailed(HttpFailed.Reason.BLOCKED)
             }
             val lower = name.lowercase()
@@ -75,6 +75,7 @@ internal class GuardedHttp(private val http: Http, hosts: List<String>) : Http {
 
     companion object {
         private const val MAX_REDIRECTS = 5
+        private val HEADER_NAME = Regex("[A-Za-z0-9!#$%&'*+.^_`|~-]+")
         private const val DEFAULT_USER_AGENT = "media-library/1"
         private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
         private val DROPPED_HEADERS =
@@ -139,6 +140,15 @@ internal fun matchesAnyHost(host: String, patterns: List<String>): Boolean =
             host == pattern
         }
     }
+
+/** Whether [accepted] already covers every one of [requested], `*.example.org` included. */
+internal fun coversHosts(accepted: List<String>, requested: List<String>): Boolean {
+    val known = accepted.map(::normalizeHostPattern)
+    val wide = known.filter { it.startsWith("*.") }
+    return requested.map(::normalizeHostPattern).all {
+        it in known || matchesAnyHost(it.removePrefix("*."), wide)
+    }
+}
 
 internal fun parseHttpsUrl(url: String): ParsedHttpsUrl? {
     if (url.isEmpty() || url.length > MAX_URL_LENGTH || hasUnusualUrlChars(url)) return null
@@ -238,13 +248,17 @@ private fun normalizePath(path: String): String {
 }
 
 /** Reads at most [maxBytes] from [reply]; returns null as soon as the body exceeds the cap. */
-internal suspend fun readBounded(reply: Reply, maxBytes: Int): ByteArray? {
+internal suspend fun readBounded(
+    reply: Reply,
+    maxBytes: Int,
+    take: suspend (Int) -> Boolean = { true },
+): ByteArray? {
     val chunks = ArrayList<ByteArray>()
     var total = 0
     while (true) {
         val chunk = reply.read() ?: break
         if (chunk.isEmpty()) continue
-        if (chunk.size > maxBytes - total) return null
+        if (chunk.size > maxBytes - total || !take(chunk.size)) return null
         chunks += chunk
         total += chunk.size
     }

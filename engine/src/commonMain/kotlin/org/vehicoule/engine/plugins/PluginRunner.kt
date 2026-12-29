@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -115,32 +117,48 @@ internal class PluginRunner(
     private val gate = ScriptGate(MAX_CONCURRENT_SCRIPTS)
     private val logs = MutableStateFlow<List<String>>(emptyList())
     private val rateLimitedUntil = MutableStateFlow<Map<String, TimeMark>>(emptyMap())
+
+    /** Each one holds a thread: not a second time before the app restarts. */
+    private val stuck = MutableStateFlow<Set<String>>(emptySet())
     private val _failing = MutableStateFlow<Set<String>>(emptySet())
 
     internal val failing: StateFlow<Set<String>> = _failing.asStateFlow()
 
+    /**
+     * How often each plugin was replaced: a late answer of the old code says nothing of the new.
+     */
+    private val replaced = MutableStateFlow<Map<String, Int>>(emptyMap())
+
+    /** One answer at a time: read as JSON, a hostile one takes far more memory than its size. */
+    private val reading = Mutex()
+
     internal fun clearState(pluginId: String) {
+        replaced.update { it + (pluginId to (it[pluginId] ?: 0) + 1) }
+        stuck.update { it - pluginId }
         _failing.update { it - pluginId }
         rateLimitedUntil.update { it - pluginId }
     }
 
     /** What the plugin says about itself, as JSON. Null when it does not start. */
     suspend fun manifest(code: String): String? =
-        gate.withSlot(background = false) {
-            try {
-                withScript(limits) {
-                        limited {
-                            js.evaluate<Any?>(code)
-                            js.evaluate<String>(READ_MANIFEST_JS)
+        gate
+            .withSlot(plugin = "", isBackground = false, limits.totalMs) {
+                try {
+                    withScript(limits) {
+                            limited {
+                                js.evaluate<Any?>(code)
+                                js.evaluate<String>(READ_MANIFEST_JS)
+                            }
                         }
-                    }
-                    .takeIf { it.isNotEmpty() && it.encodeToByteArray().size <= MAX_RETURN_BYTES }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
+                        .takeIf { it.encodeToByteArray().size <= MAX_RETURN_BYTES }
+                        .orEmpty()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    ""
+                }
             }
-        }
+            ?.takeIf { it.isNotEmpty() }
 
     suspend fun search(
         plugin: Plugin,
@@ -223,14 +241,19 @@ internal class PluginRunner(
         background: Boolean,
         parse: (JsonElement) -> Answer<T>,
     ): Answer<T> {
+        if (plugin.id in stuck.value) return Answer.Failed(Problem.PLUGIN_FAILED)
         if (isRateLimited(plugin.id)) return Answer.Failed(Problem.TOO_MANY_REQUESTS)
+        val round = replaced.value[plugin.id]
+        val isCurrent = { replaced.value[plugin.id] == round }
+        val waitMs = if (background) Long.MAX_VALUE else limits.totalMs
         val answer =
-            gate.withSlot(background) {
+            gate.withSlot(plugin.id, background, waitMs) {
+                if (plugin.id in stuck.value) return@withSlot Answer.Failed(Problem.PLUGIN_FAILED)
                 if (isRateLimited(plugin.id))
                     return@withSlot Answer.Failed(Problem.TOO_MANY_REQUESTS)
-                runInSandbox(plugin, method, arg, parse)
-            }
-        recordOutcome(plugin.id, answer)
+                runInSandbox(plugin, method, arg, isCurrent, parse)
+            } ?: return Answer.Failed(Problem.UNAVAILABLE)
+        if (isCurrent()) recordOutcome(plugin.id, answer)
         return answer
     }
 
@@ -238,6 +261,7 @@ internal class PluginRunner(
         plugin: Plugin,
         method: String,
         arg: JsonObject,
+        isCurrent: () -> Boolean,
         parse: (JsonElement) -> Answer<T>,
     ): Answer<T> {
         val bridge = FetchBridge(GuardedHttp(http, plugin.hosts), limits.totalMs)
@@ -249,7 +273,7 @@ internal class PluginRunner(
 
         try {
             val raw =
-                withScript(limits) {
+                withScript(limits, onStuck = { if (isCurrent()) stuck.update { it + plugin.id } }) {
                     limited {
                         js.evaluate<Any?>(plugin.code)
                         function(BRIDGE_FETCH) { args ->
@@ -269,8 +293,12 @@ internal class PluginRunner(
                         js.evaluate<String>(invokePluginJs(method, arg, currentLocale))
                     }
                 }
-            withContext(NonCancellable) { requestsJob.cancelAndJoin() }
-            return handleRawResult(plugin.id, raw, bridge.observedErrors, parse)
+            return reading.withLock {
+                handleRawResult(raw, bridge.observedErrors, parse) { retryMs ->
+                    val until = TimeSource.Monotonic.markNow() + retryMs.milliseconds
+                    if (isCurrent()) rateLimitedUntil.update { it + (plugin.id to until) }
+                }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -281,10 +309,10 @@ internal class PluginRunner(
     }
 
     private fun <T> handleRawResult(
-        pluginId: String,
         raw: String,
         observedFetchErrors: Set<String>,
         parse: (JsonElement) -> Answer<T>,
+        onRateLimited: (retryMs: Long) -> Unit,
     ): Answer<T> {
         if (raw.startsWith("O:")) {
             val payload = raw.substring(2)
@@ -310,8 +338,7 @@ internal class PluginRunner(
                             .asJsonLong()
                             ?.coerceIn(MIN_RETRY_AFTER_MS, MAX_RETRY_AFTER_MS)
                             ?: DEFAULT_RETRY_AFTER_MS
-                    val until = TimeSource.Monotonic.markNow() + retryMs.milliseconds
-                    rateLimitedUntil.update { it + (pluginId to until) }
+                    onRateLimited(retryMs)
                     Answer.Failed(Problem.TOO_MANY_REQUESTS)
                 }
                 // Fetch error codes are only accepted when host.fetch actually failed that way.
@@ -340,8 +367,9 @@ internal class PluginRunner(
 
     private fun appendLog(pluginId: String, level: String?, message: String?) {
         val safeLevel = if (level in LOG_LEVELS) level else "info"
-        val clean = (message ?: "").filterNot { it.isISOControl() }
-        val line = "[$pluginId/$safeLevel] $clean".take(MAX_LOG_LINE_CHARS)
+        val line =
+            "[$pluginId/$safeLevel] ${cleanText(message.orEmpty(), MAX_LOG_LINE_CHARS)}"
+                .take(MAX_LOG_LINE_CHARS)
         logs.update { current ->
             if (current.size >= MAX_APP_LOGS) current.drop(current.size - MAX_APP_LOGS + 1) + line
             else current + line

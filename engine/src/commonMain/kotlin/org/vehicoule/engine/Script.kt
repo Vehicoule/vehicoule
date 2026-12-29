@@ -2,7 +2,9 @@ package org.vehicoule.engine
 
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.binding.asyncFunction
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
@@ -11,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** What a plugin may use up. */
 internal class Limits(
@@ -25,17 +28,42 @@ internal class Limits(
 /** The script went over [Limits.computeMs] or [Limits.totalMs]. */
 internal class ScriptTooLong : Exception()
 
-/** A fresh JavaScript engine that reaches nothing but the functions given with [function]. */
-internal suspend fun <T> withScript(limits: Limits = Limits(), block: suspend Script.() -> T): T {
-    val js = QuickJs.create(Dispatchers.Default)
+/**
+ * A fresh JavaScript engine that reaches nothing but the functions given with [function].
+ *
+ * A built-in that loops in C hears no interrupt. The caller then leaves without it, and [onStuck]
+ * says that a thread is lost until the app restarts.
+ */
+internal suspend fun <T> withScript(
+    limits: Limits = Limits(),
+    onStuck: () -> Unit = {},
+    block: suspend Script.() -> T,
+): T {
+    val scope = CoroutineScope(Dispatchers.IO)
+    val run = scope.async {
+        val js = QuickJs.create(Dispatchers.IO)
+        try {
+            js.memoryLimit = limits.memoryBytes
+            js.maxStackSize = limits.stackBytes
+            Script(js, limits).block()
+        } finally {
+            js.close()
+        }
+    }
     try {
-        js.memoryLimit = limits.memoryBytes
-        js.maxStackSize = limits.stackBytes
-        return Script(js, limits).block()
+        // [Script.limited] ends first, unless the script is stuck.
+        return withTimeoutOrNull(limits.totalMs + STUCK_MS) { Result.success(run.await()) }
+            ?.getOrThrow() ?: throw ScriptTooLong()
     } finally {
-        js.close()
+        run.cancel()
+        scope.launch {
+            delay(STUCK_MS)
+            if (!run.isCompleted) onStuck()
+        }
     }
 }
+
+private const val STUCK_MS = 500L
 
 internal class Script(val js: QuickJs, private val limits: Limits) {
     /** Answers still expected from the app. */

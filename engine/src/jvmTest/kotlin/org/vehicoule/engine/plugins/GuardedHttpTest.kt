@@ -208,10 +208,7 @@ class GuardedHttpTest {
         val http = GuardedHttp(fake, listOf("api.alpha.example"))
         val e =
             assertFailsWith<HttpFailed> { http.send(Request("https://api.alpha.example/hop/0")) }
-        assertTrue(
-            e.reason == HttpFailed.Reason.BLOCKED || e.reason == HttpFailed.Reason.FAILED,
-            "unexpected reason: ${e.reason}",
-        )
+        assertEquals(HttpFailed.Reason.FAILED, e.reason)
         assertTrue(fake.requests.none { it.url.endsWith("/hop/6") })
         assertTrue(fake.replies.all { it.closed })
     }
