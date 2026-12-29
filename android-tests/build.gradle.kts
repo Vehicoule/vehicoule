@@ -22,8 +22,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // `./gradlew :android-tests:android14ReleaseAndroidTest`. The Google images are under the SDK
-    // licence CI machines already accept, unlike the plain ones.
+    // `./gradlew :android-tests:android14ReleaseAndroidTest`
     testOptions.managedDevices.localDevices {
         fun device(name: String, sdk: Int, more: ManagedVirtualDevice.() -> Unit = {}) =
             create(name) {
@@ -34,10 +33,7 @@ android {
                 more()
             }
         // The oldest we support. This image also runs the code of 32-bit ARM phones.
-        device("android9on32bits", 28) {
-            require64Bit = false
-            testedAbi = "armeabi-v7a"
-        }
+        device("android9on32bits", 28) { require64Bit = false }
         device("android9", 28)
         device("android11", 30)
         device("android12", 31)

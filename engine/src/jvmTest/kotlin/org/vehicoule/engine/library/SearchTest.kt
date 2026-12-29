@@ -4,8 +4,13 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.vehicoule.api.Creator
@@ -219,5 +224,24 @@ class SearchTest {
         for ((word, found) in results) {
             assertTrue(found.size == 1 && found.single().id.value == "id-$word", "word=$word")
         }
+    }
+
+    @Test
+    fun `a search given up while it waits lets the next ones through`() = runBlocking {
+        val gate = SearchGate()
+        val first = CompletableDeferred<Unit>()
+        lateinit var late: Job
+        launch(start = CoroutineStart.UNDISPATCHED) {
+            gate.run { first.await() }
+            // Its turn has just come, and it has not started yet.
+            late.cancel()
+        }
+        val older = async(start = CoroutineStart.UNDISPATCHED) { gate.run { "older" } }
+        late = launch(start = CoroutineStart.UNDISPATCHED) { gate.run { error("cancelled") } }
+        val typed = launch(start = CoroutineStart.UNDISPATCHED) { gate.run { error("cancelled") } }
+        typed.cancelAndJoin()
+        first.complete(Unit)
+        assertEquals("older", withTimeout(5_000) { older.await() })
+        assertEquals("next", withTimeout(5_000) { gate.run { "next" } })
     }
 }
