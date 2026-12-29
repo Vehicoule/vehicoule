@@ -14,6 +14,7 @@ import kotlinx.coroutines.withTimeout
 import org.vehicoule.api.Ability
 import org.vehicoule.api.Answer
 import org.vehicoule.api.AvailablePlugin
+import org.vehicoule.api.Catalogue
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Universe
 
@@ -259,6 +260,28 @@ class LocalPluginsTest {
             val active = plugins.installed.await { it.singleOrNull()?.info?.version == 1 }
             assertEquals(1, active.single().info.version)
             assertEquals(v1Bytes.decodeToString(), plugins.plugin("alpha")?.code)
+        }
+    }
+
+    @Test
+    fun `another catalogue never replaces a plugin, even with a newer version`() = runBlocking {
+        val key = SigningKey()
+        val http = FakeHttp()
+        val url = "https://ours.example/catalogue.json"
+        val otherUrl = "https://other.example/catalogue.json"
+        val ours = OurCatalogue(url, "Ours", key.publicKeyBase64)
+        serveCatalogue(http, url, "Ours", key, listOf(CataloguePluginSpec("alpha", version = 1)))
+        val newer = listOf(CataloguePluginSpec("alpha", version = 2))
+        serveCatalogue(http, otherUrl, "Other", SigningKey(), newer)
+
+        db.withPlugins(http, ours) { plugins, _ ->
+            val v1 = assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value.single()
+            assertEquals(Answer.Ok(Unit), plugins.install(v1))
+            assertIs<Answer.Ok<Catalogue>>(plugins.addCatalogue(otherUrl))
+
+            val theirs = v1.copy(info = v1.info.copy(version = 2), catalogue = otherUrl)
+            assertEquals(Answer.Failed(Problem.PLUGIN_FAILED), plugins.install(theirs))
+            assertEquals(1, plugins.installed.value.single().info.version)
         }
     }
 

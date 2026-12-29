@@ -1,5 +1,25 @@
 package org.vehicoule.engine.plugins
 
+import com.dokar.quickjs.binding.function
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.coroutines.coroutineContext
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Details
 import org.vehicoule.api.Item
@@ -7,10 +27,12 @@ import org.vehicoule.api.ItemList
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Next
 import org.vehicoule.api.Page
+import org.vehicoule.api.Problem
 import org.vehicoule.api.Source
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.Http
 import org.vehicoule.engine.Limits
+import org.vehicoule.engine.withScript
 
 /** [language] and [region] as in `fr` and `FR`. */
 internal data class Locale(val language: String, val region: String)
@@ -90,14 +112,45 @@ internal class PluginRunner(
     private val locale: () -> Locale,
     private val limits: Limits = Limits(),
 ) {
+    private val gate = ScriptGate(MAX_CONCURRENT_SCRIPTS)
+    private val logs = MutableStateFlow<List<String>>(emptyList())
+    private val rateLimitedUntil = MutableStateFlow<Map<String, TimeMark>>(emptyMap())
+    private val _failing = MutableStateFlow<Set<String>>(emptySet())
+
+    internal val failing: StateFlow<Set<String>> = _failing.asStateFlow()
+
+    internal fun clearState(pluginId: String) {
+        _failing.update { it - pluginId }
+        rateLimitedUntil.update { it - pluginId }
+    }
+
     /** What the plugin says about itself, as JSON. Null when it does not start. */
-    suspend fun manifest(code: String): String? = TODO()
+    suspend fun manifest(code: String): String? =
+        gate.withSlot(background = false) {
+            try {
+                withScript(limits) {
+                        limited {
+                            js.evaluate<Any?>(code)
+                            js.evaluate<String>(READ_MANIFEST_JS)
+                        }
+                    }
+                    .takeIf { it.isNotEmpty() && it.encodeToByteArray().size <= MAX_RETURN_BYTES }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
 
     suspend fun search(
         plugin: Plugin,
         query: SearchQuery,
         background: Boolean = false,
-    ): Answer<ItemList> = TODO()
+    ): Answer<ItemList> =
+        call(plugin, "search", searchQueryJson(query), background) { json ->
+            parseItemList(json, plugin)?.let { Answer.Ok(it) }
+                ?: Answer.Failed(Problem.PLUGIN_FAILED)
+        }
 
     suspend fun browse(
         plugin: Plugin,
@@ -105,7 +158,11 @@ internal class PluginRunner(
         universe: Universe,
         next: Next? = null,
         background: Boolean = false,
-    ): Answer<Page> = TODO()
+    ): Answer<Page> =
+        call(plugin, "browse", browseQueryJson(at, universe, next), background) { json ->
+            parsePage(json, plugin, universe)?.let { Answer.Ok(it) }
+                ?: Answer.Failed(Problem.PLUGIN_FAILED)
+        }
 
     /** With [next], only the rest of the content: the item is then the one that was asked. */
     suspend fun details(
@@ -113,7 +170,16 @@ internal class PluginRunner(
         item: Item,
         next: Next? = null,
         background: Boolean = false,
-    ): Answer<Details> = TODO()
+    ): Answer<Details> =
+        call(
+            plugin,
+            "details",
+            refQueryJson(item.source?.id ?: item.id.value, item.kind, next),
+            background,
+        ) { json ->
+            parseDetails(json, plugin, item, next)?.let { Answer.Ok(it) }
+                ?: Answer.Failed(Problem.PLUGIN_FAILED)
+        }
 
     suspend fun radio(
         plugin: Plugin,
@@ -121,22 +187,175 @@ internal class PluginRunner(
         kind: Kind,
         next: Next? = null,
         background: Boolean = false,
-    ): Answer<ItemList> = TODO()
+    ): Answer<ItemList> =
+        call(plugin, "radio", refQueryJson(id, kind, next), background) { json ->
+            parseItemList(json, plugin)?.let { Answer.Ok(it) }
+                ?: Answer.Failed(Problem.PLUGIN_FAILED)
+        }
 
     suspend fun open(
         plugin: Plugin,
         id: String,
         kind: Kind,
         background: Boolean = false,
-    ): Answer<Opened> = TODO()
+    ): Answer<Opened> =
+        call(plugin, "open", refQueryJson(id, kind), background) { json ->
+            parseOpened(json, plugin)
+        }
 
     suspend fun lyrics(
         plugin: Plugin,
         track: Item,
         background: Boolean = false,
-    ): Answer<List<FoundLyrics>> = TODO()
+    ): Answer<List<FoundLyrics>> =
+        call(plugin, "lyrics", wantedJson(track), background) { json ->
+            parseLyrics(json)?.let { Answer.Ok(it) } ?: Answer.Failed(Problem.PLUGIN_FAILED)
+        }
 
     /** The last lines plugins wrote, oldest first. For the diagnostics. */
     val log: List<String>
-        get() = TODO()
+        get() = logs.value
+
+    private suspend fun <T> call(
+        plugin: Plugin,
+        method: String,
+        arg: JsonObject,
+        background: Boolean,
+        parse: (JsonElement) -> Answer<T>,
+    ): Answer<T> {
+        if (isRateLimited(plugin.id)) return Answer.Failed(Problem.TOO_MANY_REQUESTS)
+        val answer =
+            gate.withSlot(background) {
+                if (isRateLimited(plugin.id))
+                    return@withSlot Answer.Failed(Problem.TOO_MANY_REQUESTS)
+                runInSandbox(plugin, method, arg, parse)
+            }
+        recordOutcome(plugin.id, answer)
+        return answer
+    }
+
+    private suspend fun <T> runInSandbox(
+        plugin: Plugin,
+        method: String,
+        arg: JsonObject,
+        parse: (JsonElement) -> Answer<T>,
+    ): Answer<T> {
+        val bridge = FetchBridge(GuardedHttp(http, plugin.hosts), limits.totalMs)
+        var callLogs = 0
+        val currentLocale = locale()
+        // Child of caller's job so caller cancellation stops every in-flight fetch immediately.
+        val requestsJob = SupervisorJob(coroutineContext.job)
+        val requestsScope = CoroutineScope(coroutineContext + requestsJob)
+
+        try {
+            val raw =
+                withScript(limits) {
+                    limited {
+                        js.evaluate<Any?>(plugin.code)
+                        function(BRIDGE_FETCH) { args ->
+                            val reqJson = args.firstOrNull() as? String ?: ""
+                            requestsScope.async { bridge.handle(reqJson) }.await()
+                        }
+                        js.function(BRIDGE_LOG) { args ->
+                            if (callLogs < MAX_LOGS_PER_CALL) {
+                                callLogs++
+                                appendLog(
+                                    plugin.id,
+                                    args.getOrNull(0) as? String,
+                                    args.getOrNull(1) as? String,
+                                )
+                            }
+                        }
+                        js.evaluate<String>(invokePluginJs(method, arg, currentLocale))
+                    }
+                }
+            withContext(NonCancellable) { requestsJob.cancelAndJoin() }
+            return handleRawResult(plugin.id, raw, bridge.observedErrors, parse)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return Answer.Failed(Problem.PLUGIN_FAILED)
+        } finally {
+            withContext(NonCancellable) { requestsJob.cancelAndJoin() }
+        }
+    }
+
+    private fun <T> handleRawResult(
+        pluginId: String,
+        raw: String,
+        observedFetchErrors: Set<String>,
+        parse: (JsonElement) -> Answer<T>,
+    ): Answer<T> {
+        if (raw.startsWith("O:")) {
+            val payload = raw.substring(2)
+            if (payload.encodeToByteArray().size > MAX_RETURN_BYTES) {
+                return Answer.Failed(Problem.PLUGIN_FAILED)
+            }
+            val element =
+                runCatching { Json.parseToJsonElement(payload) }.getOrNull()
+                    ?: return Answer.Failed(Problem.PLUGIN_FAILED)
+            return parse(element)
+        }
+        if (raw.startsWith("E:")) {
+            val errObj =
+                runCatching { Json.parseToJsonElement(raw.substring(2)) }.getOrNull() as? JsonObject
+                    ?: return Answer.Failed(Problem.PLUGIN_FAILED)
+            val code = errObj["code"].asJsonString() ?: return Answer.Failed(Problem.PLUGIN_FAILED)
+            return when (code) {
+                "not_found" -> Answer.Failed(Problem.NOT_FOUND)
+                "unavailable" -> Answer.Failed(Problem.UNAVAILABLE)
+                "rate_limited" -> {
+                    val retryMs =
+                        errObj["retryAfterMs"]
+                            .asJsonLong()
+                            ?.coerceIn(MIN_RETRY_AFTER_MS, MAX_RETRY_AFTER_MS)
+                            ?: DEFAULT_RETRY_AFTER_MS
+                    val until = TimeSource.Monotonic.markNow() + retryMs.milliseconds
+                    rateLimitedUntil.update { it + (pluginId to until) }
+                    Answer.Failed(Problem.TOO_MANY_REQUESTS)
+                }
+                // Fetch error codes are only accepted when host.fetch actually failed that way.
+                "offline" ->
+                    if ("offline" in observedFetchErrors) Answer.Failed(Problem.OFFLINE)
+                    else Answer.Failed(Problem.PLUGIN_FAILED)
+                "timeout" ->
+                    if ("timeout" in observedFetchErrors) Answer.Failed(Problem.UNAVAILABLE)
+                    else Answer.Failed(Problem.PLUGIN_FAILED)
+                else -> Answer.Failed(Problem.PLUGIN_FAILED)
+            }
+        }
+        return Answer.Failed(Problem.PLUGIN_FAILED)
+    }
+
+    private fun isRateLimited(pluginId: String): Boolean =
+        rateLimitedUntil.value[pluginId]?.hasNotPassedNow() == true
+
+    private fun recordOutcome(pluginId: String, answer: Answer<*>) {
+        when {
+            answer is Answer.Ok -> _failing.update { it - pluginId }
+            answer is Answer.Failed && answer.problem == Problem.PLUGIN_FAILED ->
+                _failing.update { it + pluginId }
+        }
+    }
+
+    private fun appendLog(pluginId: String, level: String?, message: String?) {
+        val safeLevel = if (level in LOG_LEVELS) level else "info"
+        val clean = (message ?: "").filterNot { it.isISOControl() }
+        val line = "[$pluginId/$safeLevel] $clean".take(MAX_LOG_LINE_CHARS)
+        logs.update { current ->
+            if (current.size >= MAX_APP_LOGS) current.drop(current.size - MAX_APP_LOGS + 1) + line
+            else current + line
+        }
+    }
+
+    companion object {
+        private const val MAX_CONCURRENT_SCRIPTS = 3
+        private const val MIN_RETRY_AFTER_MS = 1_000L
+        private const val MAX_RETRY_AFTER_MS = 600_000L
+        private const val DEFAULT_RETRY_AFTER_MS = 30_000L
+        private const val MAX_LOG_LINE_CHARS = 500
+        private const val MAX_LOGS_PER_CALL = 50
+        private const val MAX_APP_LOGS = 200
+        private val LOG_LEVELS = setOf("debug", "info", "warn", "error")
+    }
 }

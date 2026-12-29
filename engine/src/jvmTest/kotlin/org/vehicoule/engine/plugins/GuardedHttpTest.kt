@@ -154,10 +154,15 @@ class GuardedHttpTest {
     fun `follows up to five redirects, resolves relative locations, and closes intermediate replies`() =
         runTest {
             val fake = FakeHttp()
-            fake.routeText("https://api.alpha.example/start", "", 301, mapOf("Location" to "/a/s1"))
-            fake.routeText("https://api.alpha.example/a/s1", "", 302, mapOf("Location" to "s2"))
             fake.routeText(
-                "https://api.alpha.example/a/s2",
+                "https://api.alpha.example/start",
+                "",
+                301,
+                mapOf("Location" to "/a//s1"),
+            )
+            fake.routeText("https://api.alpha.example/a//s1", "", 302, mapOf("Location" to "s2"))
+            fake.routeText(
+                "https://api.alpha.example/a//s2",
                 "",
                 303,
                 mapOf("Location" to "https://cdn.alpha.example/dir/s3"),
