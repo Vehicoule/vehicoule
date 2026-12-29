@@ -1,0 +1,46 @@
+# Opens the release app in an emulator, for each device named in android-tests/build.gradle.kts.
+name: Android
+
+on:
+  workflow_call:
+    inputs:
+      devices:
+        description: A JSON list of device names
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.device }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        device: ${{ fromJSON(inputs.devices) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Let the emulator use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: >
+          ./gradlew ":android-tests:${DEVICE}ReleaseAndroidTest" --console=plain
+          -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+        env:
+          DEVICE: ${{ matrix.device }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: reports-${{ matrix.device }}
+          path: |
+            **/build/reports/
+            **/build/outputs/androidTest-results/
+          retention-days: 7

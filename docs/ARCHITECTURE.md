@@ -218,8 +218,19 @@ list row. One script runs the measurements and its result goes in the pull reque
 - Safety: a hostile plugin (endless loop, memory, huge log, forged error).
 - Real devices: phone and Mac at the end of each step.
 
-CI on every pull request: format, warnings as errors, tests, Android release build, checks on Android 9. The Mac app is built
-when something it uses changes.
+CI, on every pull request:
+
+- Linux: format, warnings as errors, lint, tests, the iPhone compilation, and the workflows themselves.
+- Windows and Mac: the same tests, because files and native libraries differ there. The Mac also plays through libmpv and builds
+  the native app.
+- Android: `android-tests` opens the release app from outside, as a person does, on the oldest Android with 32-bit code, on 14, and
+  on the newest with 16 KB memory pages.
+
+Every night: the other Android versions, and random sequences never tried before. `Result` is the only check `main` asks for; it
+is green when all the others are. Libraries are proposed once a week, grouped.
+
+The Android app holds 64-bit and 32-bit ARM code, plus x86_64 for emulators and Chromebooks. No phone here runs 32-bit code: CI is
+the only proof that it works.
 
 ## Repositories
 

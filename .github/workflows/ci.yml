@@ -11,26 +11,54 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+      mac: ${{ steps.files.outputs.mac }}
+    steps:
+      # Everything on main. In a pull request, documents need no build and Android files need no Mac.
+      - id: files
+        run: |
+          if [ -z "$PR" ]; then
+            printf 'code=true\nmac=true\n' >> "$GITHUB_OUTPUT"
+            exit
+          fi
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" -q '.[] | .filename, .previous_filename // empty')
+          code=$(echo "$files" | grep -vE '^docs/|\.md$' || true)
+          mac=$(echo "$code" | grep -vE '^android(-tests)?/' || true)
+          [ -z "$code" ] || echo code=true >> "$GITHUB_OUTPUT"
+          [ -z "$mac" ] || echo mac=true >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+
   check:
     name: Check
+    needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: 25
       - run: sh scripts/check.sh
-      # Also refuses a tampered Gradle wrapper.
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      # Includes Android Lint, the module rules and the description of `api`. The release build catches what shrinking breaks.
-      - run: ./gradlew check :engine:compileKotlinIosArm64 :android:assembleRelease --console=plain
+      - uses: docker://rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          advanced-security: false
+      - uses: ./.github/actions/setup
+        if: needs.changes.outputs.code
+      # Format, warnings, tests, Android Lint, the module rules, the description of `api`, and the common code for iPhone.
+      - run: ./gradlew check :engine:compileKotlinIosArm64 --console=plain
+        if: needs.changes.outputs.code
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
@@ -38,30 +66,76 @@ jobs:
           path: "**/build/reports/"
           retention-days: 7
 
-  android:
-    name: Checks on Android 9
-    runs-on: ubuntu-24.04
+  # Files, paths and native libraries differ there. The Mac runs the same tests below.
+  windows:
+    name: Windows
+    needs: changes
+    if: needs.changes.outputs.code
+    runs-on: windows-2025
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: 25
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      - name: Let the emulator use hardware acceleration
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - run: >
-          ./gradlew :android:api28DebugAndroidTest --console=plain
-          -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+      - uses: ./.github/actions/setup
+      - run: ./gradlew :engine:jvmTest :app:jvmTest :desktop:test --continue --console=plain
+        shell: bash
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: android-reports
+          name: reports-windows
           path: "**/build/reports/"
           retention-days: 7
+
+  # The others run every night.
+  android:
+    name: Android
+    needs: changes
+    if: needs.changes.outputs.code
+    uses: ./.github/workflows/android.yml
+    with:
+      devices: '["android9on32bits", "android14", "android17"]'
+
+  # Plays through the real libmpv, builds the native app and runs its checks.
+  mac:
+    name: Mac
+    needs: changes
+    if: needs.changes.outputs.mac
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      # Keeps our own libmpv build. A pull request can only read what main saved.
+      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.lock', 'flake.nix', 'nix/**') }}
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - run: nix develop -c ./gradlew :engine:jvmTest :app:jvmTest :desktop:test --continue --console=plain
+      # The app as users get it is built on main only: it takes far longer.
+      - run: nix develop -c ./gradlew :desktop:createGraalvmNativeDistributable ${QUICK} --console=plain
+        env:
+          QUICK: ${{ github.event_name == 'pull_request' && '-Pquick' || '' }}
+      - run: nix develop -c desktop/build/compose/binaries/main/graalvm-app/Vehicoule.app/Contents/MacOS/Vehicoule --check
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: reports-mac
+          path: "**/build/reports/"
+          retention-days: 7
+
+  # The only check `main` asks for: green when all the others are, or were not needed.
+  result:
+    name: Result
+    needs: [changes, check, windows, android, mac]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "$RESULTS"
+          ! echo "$RESULTS" | grep -qE 'failure|cancelled'
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}

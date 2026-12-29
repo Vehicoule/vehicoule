@@ -27,6 +27,7 @@ import org.vehicoule.api.Repeat
 import org.vehicoule.api.Status
 import org.vehicoule.engine.Media
 import org.vehicoule.engine.Playable
+import org.vehicoule.engine.seeds
 
 /** Every command in random order, against what the player should do. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -349,7 +350,7 @@ class PlayerRandomTest {
 
     @Test
     fun `random commands never break the player`() {
-        for (seed in 1L..SEQUENCES) {
+        for (seed in seeds(400)) {
             var ops = sequence(seed)
             if (broken(seed, ops) == null) continue
             var at = 0
@@ -380,7 +381,6 @@ class PlayerRandomTest {
     }
 
     private companion object {
-        const val SEQUENCES = 400L
         var template: ByteArray? = null
     }
 }

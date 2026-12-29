@@ -13,6 +13,7 @@ import org.vehicoule.engine.FoundFile
 import org.vehicoule.engine.Listing
 import org.vehicoule.engine.Tags
 import org.vehicoule.engine.items
+import org.vehicoule.engine.seeds
 
 /**
  * Files move, swap, leave and come back; folders are added, removed, unplugged; scans are cut. At
@@ -196,9 +197,9 @@ class FoldersRandomTest {
 
     @Test
     fun `no like is ever lost, whatever happens to the files`() = runBlocking {
-        for (seed in 0 until (System.getenv("SEEDS")?.toInt() ?: 80)) {
+        for (seed in seeds(80)) {
             try {
-                World(seed).use { it.run() }
+                World(seed.toInt()).use { it.run() }
             } catch (e: AssertionError) {
                 throw AssertionError("seed $seed: ${e.message}", e)
             }

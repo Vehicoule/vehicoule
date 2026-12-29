@@ -37,7 +37,10 @@ nucleus.application {
         jvmVendor = JvmVendorSpec.matching("GraalVM Community")
         toolchain { autoDownload = false }
         imageName = "Vehicoule"
-        optimization = NativeImageOptimization.SIZE
+        // `-Pquick`: compiled faster, larger and slower to run. For the pull requests.
+        optimization =
+            if (providers.gradleProperty("quick").isPresent) NativeImageOptimization.QUICK_BUILD
+            else NativeImageOptimization.SIZE
         maxHeapSize = "128m"
         buildArgs.addAll("--enable-native-access=ALL-UNNAMED")
         macOS { minimumSystemVersion = "14.0" }

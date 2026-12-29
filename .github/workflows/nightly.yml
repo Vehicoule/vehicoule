@@ -1,0 +1,42 @@
+# What is too long for every pull request.
+name: Nightly
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  # Sequences never tried before, each night. A failure names its seed: SEED=<it> runs it again.
+  random:
+    name: Random tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: ./gradlew :engine:jvmTest --tests '*RandomTest' --rerun --continue --console=plain
+        env:
+          SEED_TIMES: 50
+          SEED_NIGHT: ${{ github.run_number }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: reports
+          path: "**/build/reports/"
+          retention-days: 30
+
+  android:
+    name: Android
+    uses: ./.github/workflows/android.yml
+    with:
+      devices: '["android9", "android11", "android12", "android13", "android15", "android16"]'
