@@ -243,6 +243,7 @@ class PlayTrackingTest {
                 assertTrue(abs(mid.fraction - 0.4) < 0.01, "expected ~0.4, got ${mid.fraction}")
                 assertNull(harness.readMarks().find { it.itemId == item.id.value }?.finishedAtMs)
 
+                player.resume()
                 sound.emit(SoundEvent.Moved(load, 0, 95_000, true))
                 player.state.first { it.clock.positionMs == 95_000L }
                 player.pause()

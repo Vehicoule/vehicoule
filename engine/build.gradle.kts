@@ -1,3 +1,4 @@
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -6,6 +7,9 @@ plugins {
     alias(libs.plugins.android.lint) // refuses what Android 9 does not have
     alias(libs.plugins.sqldelight)
 }
+
+// A random test that fails says which seed: it must be in the log of the night.
+tasks.withType<Test>().configureEach { testLogging.exceptionFormat = TestExceptionFormat.FULL }
 
 // Same targets as `api`, for the same reasons.
 kotlin {
