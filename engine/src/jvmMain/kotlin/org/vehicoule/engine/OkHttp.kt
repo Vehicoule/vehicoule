@@ -13,6 +13,7 @@ import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -60,6 +61,12 @@ internal constructor(
     ) : this(allowLoopback, Dns.SYSTEM::lookup, hasNetwork)
 
     private val closed = AtomicBoolean(false)
+
+    /**
+     * IPv4 or IPv6, whichever answered first. Many servers tie a media address to the IP that asked
+     * for it, so the next host must see us with the same one.
+     */
+    private val family = AtomicReference<Class<out InetAddress>?>(null)
 
     private val client: OkHttpClient =
         OkHttpClient.Builder()
@@ -114,11 +121,21 @@ internal constructor(
                 throw HttpFailed(HttpFailed.Reason.FAILED, e)
             }
 
-        val call = client.newCall(okRequest)
+        var call = client.newCall(okRequest)
         val response =
             withTimeoutOrNull(request.timeoutMs) {
                 try {
-                    awaitResponse(call)
+                    val kept = family.get()
+                    try {
+                        awaitResponse(call)
+                    } catch (e: IOException) {
+                        coroutineContext.ensureActive()
+                        // Nothing was sent: the network may have changed, so try every address.
+                        if (kept == null || state.exchanges.get() > 0) throw e
+                        family.compareAndSet(kept, null)
+                        call = client.newCall(okRequest)
+                        awaitResponse(call)
+                    }
                 } catch (e: IOException) {
                     coroutineContext.ensureActive()
                     throw classify(e)
@@ -160,8 +177,9 @@ internal constructor(
         val timeoutMs =
             request.tag(CallState::class.java)?.timeoutMs ?: return chain.proceed(request)
         val clamped = timeoutMs.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+        val connect = if (family.get() == null) clamped else minOf(clamped, KEPT_CONNECT_MS)
         return chain
-            .withConnectTimeout(clamped, TimeUnit.MILLISECONDS)
+            .withConnectTimeout(connect, TimeUnit.MILLISECONDS)
             .withWriteTimeout(clamped, TimeUnit.MILLISECONDS)
             .withReadTimeout(clamped, TimeUnit.MILLISECONDS)
             .proceed(request)
@@ -175,6 +193,9 @@ internal constructor(
         val state = chain.request().tag(CallState::class.java)
         if (state != null && state.exchanges.incrementAndGet() > 1) {
             throw IOException("automatic retry refused")
+        }
+        chain.connection()?.route()?.socketAddress?.address?.let {
+            family.compareAndSet(null, it.javaClass)
         }
         val response = chain.proceed(chain.request())
         if (response.code == 503) {
@@ -194,7 +215,8 @@ internal constructor(
             if (addresses.any { !isAllowedAddress(it, allowLoopback) }) {
                 throw BlockedAddressException(hostname)
             }
-            return addresses
+            val kept = family.get() ?: return addresses
+            return addresses.filter(kept::isInstance).ifEmpty { addresses }
         }
     }
 
@@ -306,6 +328,7 @@ internal constructor(
 
     internal companion object {
         private const val CHUNK_SIZE = 64 * 1024
+        private const val KEPT_CONNECT_MS = 3_000
         private val METHODS_WITH_BODY =
             setOf("POST", "PUT", "PATCH", "PROPPATCH", "QUERY", "REPORT")
 
