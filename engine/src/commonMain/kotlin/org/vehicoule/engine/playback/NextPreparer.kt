@@ -43,7 +43,13 @@ internal class NextPreparer(
         cooldownUntil.clear()
     }
 
-    fun clear(notifySound: Boolean) {
+    fun onFailed(load: Long) {
+        if (load != preparedLoad) return
+        preparedEntryId?.let { cooldownUntil[it] = now() + 10_000L }
+        clear()
+    }
+
+    fun clear() {
         job?.cancel()
         job = null
         inFlightEntryId = null
@@ -53,9 +59,7 @@ internal class NextPreparer(
         preparedLoad = 0L
         preparedEntryId = null
         preparedPlayable = null
-        if (notifySound && hadPrepared) {
-            runSound { sound.prepare(nextLoadId(), null) }
-        }
+        if (hadPrepared) runSound { sound.prepare(nextLoadId(), null) }
     }
 
     fun takeStarted(load: Long): Pair<EntryId, Playable?>? {
@@ -71,11 +75,11 @@ internal class NextPreparer(
 
     fun refresh(target: Entry?, remainingMs: Long?) {
         if (target == null) {
-            clear(notifySound = preparedLoad != 0L)
+            clear()
             return
         }
         if (preparedEntryId != null && preparedEntryId != target.id) {
-            clear(notifySound = true)
+            clear()
         }
         if (inFlightEntryId != null && inFlightEntryId != target.id) {
             job?.cancel()
@@ -87,7 +91,7 @@ internal class NextPreparer(
         if (preparedEntryId == target.id) {
             val exp = preparedPlayable?.expiresAtMs
             if (exp != null && exp <= nowMs) {
-                clear(notifySound = true)
+                clear()
                 cooldownUntil[target.id] = nowMs + 10_000L
             }
             return

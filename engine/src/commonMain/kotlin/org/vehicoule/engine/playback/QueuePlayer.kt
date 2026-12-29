@@ -26,7 +26,6 @@ import org.vehicoule.api.Sleep
 import org.vehicoule.api.Status
 import org.vehicoule.engine.Database
 import org.vehicoule.engine.Opener
-import org.vehicoule.engine.Playable
 import org.vehicoule.engine.Sound
 
 /**
@@ -262,10 +261,7 @@ internal class QueuePlayer(
     private fun switchTo(index: Int) {
         transport.finalizeTrack(naturalEnd = false)
         transport.resetFailures()
-        playQueue = playQueue.copy(current = index)
-        transport.beginOpen()
-        persistSession(includeProgress = false)
-        radioFeed.maybeRefill(remainingAfterCurrent())
+        advanceTo(index)
     }
 
     private fun handleAdd(items: List<Item>, next: Boolean) {
@@ -293,7 +289,6 @@ internal class QueuePlayer(
             }
             is RemoveOutcome.KeptCurrent -> {
                 applyQueueEdit(outcome.queue, bumpVersion = true)
-                radioFeed.maybeRefill(remainingAfterCurrent())
             }
             is RemoveOutcome.CurrentChanged -> {
                 val wasPlaying = transport.wantPlay
@@ -383,19 +378,7 @@ internal class QueuePlayer(
             persistSession(includeProgress = false)
             return
         }
-        // Fast-path Repeat.ONE when the current address is still valid so Sound.load fires at once.
-        val media = transport.currentMedia
-        val expires = transport.currentExpiresAtMs
-        if (nextIdx == playQueue.current && media != null && (expires == null || now() < expires)) {
-            transport.tracker.reset(playQueue.currentEntry?.item)
-            transport.loadMedia(Playable(media, expires), startMs = 0L, play = true)
-            persistSession(includeProgress = false)
-            return
-        }
-        playQueue = playQueue.copy(current = nextIdx)
-        transport.beginOpen()
-        persistSession(includeProgress = false)
-        radioFeed.maybeRefill(remainingAfterCurrent())
+        advanceTo(nextIdx)
     }
 
     override fun advanceTo(index: Int) {
@@ -405,7 +388,9 @@ internal class QueuePlayer(
         radioFeed.maybeRefill(remainingAfterCurrent())
     }
 
-    override fun clearPrep(notifySound: Boolean) = preparer.clear(notifySound)
+    override fun clearPrep() = preparer.clear()
+
+    override fun onPreparedFailed(load: Long) = preparer.onFailed(load)
 
     override fun clearPrepCooldown(entryId: EntryId) = preparer.clearCooldown(entryId)
 

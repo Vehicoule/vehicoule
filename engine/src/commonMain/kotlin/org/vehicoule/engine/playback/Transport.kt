@@ -13,7 +13,6 @@ import org.vehicoule.api.EntryId
 import org.vehicoule.api.Item
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Status
-import org.vehicoule.engine.Media
 import org.vehicoule.engine.Opener
 import org.vehicoule.engine.Playable
 import org.vehicoule.engine.Sound
@@ -28,7 +27,9 @@ internal interface TransportHost {
 
     fun persistSession(includeProgress: Boolean, explicitPosMs: Long? = null)
 
-    fun clearPrep(notifySound: Boolean)
+    fun clearPrep()
+
+    fun onPreparedFailed(load: Long)
 
     fun clearPrepCooldown(entryId: EntryId)
 
@@ -67,11 +68,7 @@ internal class Transport(
     var activeLoad = 0L
         private set
 
-    var currentMedia: Media? = null
-        private set
-
-    var currentExpiresAtMs: Long? = null
-        private set
+    private var currentExpiresAtMs: Long? = null
 
     private var nextSeekId = 0L
     private var expectedSeek = 0L
@@ -122,25 +119,24 @@ internal class Transport(
         }
     }
 
-    fun cancelOpen(clearPrep: Boolean) {
+    private fun cancelOpen() {
         openJob?.cancel()
         openJob = null
         retryJob?.cancel()
         retryJob = null
         openToken++
         opening = false
-        host.clearPrep(clearPrep)
+        host.clearPrep()
     }
 
     private fun resetLoad() {
         activeLoad = 0L
-        currentMedia = null
         currentExpiresAtMs = null
     }
 
     fun clearActivePlayback(newStatus: Status, posMs: Long = 0L, stopSound: Boolean = false) {
         val item = host.playQueue.currentEntry?.item
-        cancelOpen(clearPrep = false)
+        cancelOpen()
         resetLoad()
         wantPlay = false
         startGate.clear()
@@ -153,20 +149,18 @@ internal class Transport(
 
     fun acceptStarted(load: Long, item: Item, playable: Playable?) {
         activeLoad = load
-        currentMedia = playable?.media
         currentExpiresAtMs = playable?.expiresAtMs
         expectedSeek = 0L
-        wantPlay = true
         opening = false
         startGate.clear()
         failures.resetRetries()
         failures.resetConsecutive()
         problem = null
-        status = Status.PLAYING
+        status = if (wantPlay) Status.PLAYING else Status.PAUSED
         durationMs = item.durationMs
-        setClock(0L, 1f)
+        setClock(0L, if (wantPlay) 1f else 0f)
         tracker.reset(item)
-        tracker.onStarted(now())
+        tracker.onStarted()
     }
 
     fun beginOpen(
@@ -177,7 +171,9 @@ internal class Transport(
         resetTracker: Boolean = true,
     ) {
         val cur = host.playQueue.currentEntry ?: return
-        cancelOpen(clearPrep = false)
+        cancelOpen()
+        // What is shown is not what sounds any more.
+        if (activeLoad != 0L) runSound { sound.pause() }
         resetLoad()
         expectedSeek = 0L
         wantPlay = play
@@ -227,10 +223,9 @@ internal class Transport(
         }
     }
 
-    fun loadMedia(playable: Playable, startMs: Long, play: Boolean) {
+    private fun loadMedia(playable: Playable, startMs: Long, play: Boolean) {
         val load = nextLoadId()
         activeLoad = load
-        currentMedia = playable.media
         currentExpiresAtMs = playable.expiresAtMs
         expectedSeek = 0L
         wantPlay = play
@@ -239,7 +234,7 @@ internal class Transport(
         status = if (play) Status.LOADING else Status.PAUSED
         setClock(startMs, 0f)
         host.publish()
-        if (!trySound { sound.load(load, playable.media, startMs, play) }) {
+        if (!runSound { sound.load(load, playable.media, startMs, play) }) {
             resetLoad()
             problem = Problem.UNAVAILABLE
             status = Status.PAUSED
@@ -282,6 +277,7 @@ internal class Transport(
         status = Status.PAUSED
         setClock(currentPositionMs(), 0f)
         tracker.onGap()
+        startGate.interrupt()
         // Even while opening: the track before still sounds.
         runSound { sound.pause() }
         host.publish()
@@ -308,9 +304,9 @@ internal class Transport(
             else -> {
                 val seekId = ++nextSeekId
                 expectedSeek = seekId
-                setClock(pos, if (status == Status.PLAYING) 1f else 0f)
+                setClock(pos, 0f)
                 host.publish()
-                if (!trySound { sound.seek(seekId, pos) })
+                if (!runSound { sound.seek(seekId, pos) })
                     beginOpen(pos, wantPlay, resetTracker = false)
             }
         }
@@ -320,7 +316,7 @@ internal class Transport(
     fun stop() {
         finalizeTrack(naturalEnd = false)
         val pos = currentPositionMs()
-        cancelOpen(clearPrep = false)
+        cancelOpen()
         resetLoad()
         wantPlay = false
         startGate.clear()
@@ -347,6 +343,7 @@ internal class Transport(
                 status = Status.LOADING
                 setClock(currentPositionMs(), 0f)
                 tracker.onGap()
+                startGate.interrupt()
                 host.publish()
             }
             is SoundEvent.Ended -> {
@@ -361,10 +358,16 @@ internal class Transport(
     }
 
     fun endedInto(load: Long) {
-        if (activeLoad != 0L && load > activeLoad && load <= nextLoadId) finish()
+        if (activeLoad == 0L || load <= activeLoad || load > nextLoadId) return
+        runSound { sound.pause() }
+        finish()
     }
 
-    private fun finish() = host.onTrackEnded(leaveAtEnd())
+    private fun finish() {
+        val endPos = leaveAtEnd()
+        resetLoad()
+        host.onTrackEnded(endPos)
+    }
 
     fun leaveAtEnd(): Long {
         finalizeTrack(naturalEnd = true)
@@ -418,7 +421,7 @@ internal class Transport(
     }
 
     private fun onFailed(event: SoundEvent.Failed) {
-        if (event.load != activeLoad) return
+        if (event.load != activeLoad) return host.onPreparedFailed(event.load)
         val cur = host.playQueue.currentEntry ?: return
         val pos = currentPositionMs()
         tracker.onFailure()
@@ -427,7 +430,7 @@ internal class Transport(
         when (failures.onSoundFailure(event.expired)) {
             FailureAction.REFRESH_NOW -> beginOpen(pos, wantPlay, fresh = true, false, false)
             FailureAction.RETRY_LATER -> {
-                cancelOpen(clearPrep = false)
+                cancelOpen()
                 val token = ++openToken
                 status = if (wantPlay) Status.LOADING else Status.PAUSED
                 setClock(pos, 0f)
@@ -447,7 +450,7 @@ internal class Transport(
     }
 
     private fun handleRealFailure(failProblem: Problem, posMs: Long) {
-        cancelOpen(clearPrep = false)
+        cancelOpen()
         resetLoad()
         opening = false
         problem = failProblem
@@ -457,21 +460,17 @@ internal class Transport(
             wantPlay = false
             status = Status.PAUSED
             setClock(posMs, 0f)
+            startGate.clear()
             runSound { sound.stop() }
             host.publish()
+            host.persistSession(includeProgress = true)
         } else {
             finalizeTrack(naturalEnd = false)
             host.advanceTo(nextIdx)
         }
     }
 
-    fun runSound(block: () -> Unit) {
-        try {
-            block()
-        } catch (_: Exception) {}
-    }
-
-    private inline fun trySound(block: () -> Unit): Boolean =
+    fun runSound(block: () -> Unit): Boolean =
         try {
             block()
             true

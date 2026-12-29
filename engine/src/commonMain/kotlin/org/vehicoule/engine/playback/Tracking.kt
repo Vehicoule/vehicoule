@@ -24,6 +24,11 @@ internal class StartGate {
         playingSinceNowMs = null
     }
 
+    /** Only playing without a break tells where the sound really is. */
+    fun interrupt() {
+        playingSinceNowMs = null
+    }
+
     /** Returns true if the position sample should be accepted, false if it must stay hidden. */
     fun accept(positionMs: Long, playing: Boolean, nowMs: Long): Boolean {
         if (targetMs <= 0L) return true
@@ -37,6 +42,8 @@ internal class StartGate {
                 clear()
                 return true
             }
+        } else {
+            interrupt()
         }
         return false
     }
@@ -76,8 +83,8 @@ internal class PlayTracker {
         goodSoundMs = 0L
     }
 
-    fun onStarted(nowMs: Long) {
-        if (startedAtMs == null) startedAtMs = nowMs
+    /** It follows without a gap: what comes before the first position was heard too. */
+    fun onStarted() {
         lastHeardPosMs = 0L
     }
 
@@ -120,6 +127,9 @@ internal class PlayTracker {
         val current = item ?: return
         val started = startedAtMs ?: return
         val dur = durationMs ?: current.durationMs
+        val last = lastHeardPosMs
+        if (naturalEnd && dur != null && last != null && dur - last in 1L..2_500L)
+            heardMs += dur - last
         val shortComplete = naturalEnd && dur != null && dur in 1L..<30_000L
         if (playRecorded || heardMs >= 30_000L || shortComplete) {
             val played = if (heardMs > 0L) heardMs else (dur ?: 0L)
@@ -140,13 +150,9 @@ internal class PlayTracker {
         val current = item ?: return
         // Not before it was heard: opening a film must not put its place back to 0.
         if (startedAtMs == null || !current.tracksProgress() || progressFinished) return
-        val dur = durationMs ?: current.durationMs ?: return
-        if (dur <= 0L) return
-        val fraction = (positionMs.toDouble() / dur.toDouble()).coerceIn(0.0, 1.0)
-        if (fraction >= 0.95) {
-            progressFinished = true
-            emit(SideWrite.Finished(current, nowMs))
-        } else {
+        val fraction = fraction(current, positionMs, durationMs) ?: return
+        checkFinished(current, positionMs, durationMs, nowMs, emit)
+        if (!progressFinished) {
             emit(SideWrite.Progress(current, positionMs, fraction, nowMs))
         }
     }
@@ -159,14 +165,16 @@ internal class PlayTracker {
         emit: (SideWrite) -> Unit,
     ) {
         if (!current.tracksProgress() || progressFinished) return
-        val dur = durationMs ?: current.durationMs ?: return
-        if (dur <= 0L) return
-        val fraction = (positionMs.toDouble() / dur.toDouble()).coerceIn(0.0, 1.0)
-        if (fraction >= 0.95) {
+        if ((fraction(current, positionMs, durationMs) ?: return) >= 0.95) {
             progressFinished = true
             emit(SideWrite.Finished(current, nowMs))
         }
     }
+
+    private fun fraction(current: Item, positionMs: Long, durationMs: Long?): Double? =
+        (durationMs ?: current.durationMs)
+            ?.takeIf { it > 0L }
+            ?.let { (positionMs.toDouble() / it).coerceIn(0.0, 1.0) }
 
     private fun Item.tracksProgress(): Boolean =
         kind == Kind.FILM || kind == Kind.EPISODE || kind == Kind.CHAPTER || kind == Kind.BOOK

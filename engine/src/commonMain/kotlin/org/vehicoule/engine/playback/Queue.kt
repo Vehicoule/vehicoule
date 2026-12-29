@@ -31,13 +31,7 @@ internal data class PlayQueue(
         if (items.isEmpty()) return this
         val created = items.map { Entry(newEntryId(), it) }
         val clamped = startAt.coerceIn(0, created.lastIndex)
-        return if (shuffled) {
-            val anchor = created[clamped]
-            val rest = created.filterIndexed { i, _ -> i != clamped }.shuffled(random)
-            PlayQueue(listOf(anchor) + rest, current = 0, original = created, repeat = repeat)
-        } else {
-            PlayQueue(created, current = clamped, original = null, repeat = repeat)
-        }
+        return PlayQueue(created, clamped, repeat = repeat).shuffle(shuffled, random)
     }
 
     fun shuffle(on: Boolean, random: Random): PlayQueue {

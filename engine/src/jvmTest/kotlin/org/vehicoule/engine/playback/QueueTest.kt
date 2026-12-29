@@ -104,6 +104,9 @@ class QueueTest {
             player.state.first { it.shuffled }
             assertEquals(0, player.queue.value.current)
             assertEquals(currentEntry, player.queue.value.entries.first())
+            val others = player.queue.value.entries.drop(1).map { it.item }
+            assertEquals(items.toSet() - items[2], others.toSet())
+            assertNotEquals(items - items[2], others)
             assertEquals(currentEntry, player.state.value.current)
             assertEquals(Status.PLAYING, player.state.value.status)
             assertEquals(loadsBefore, sound.loads.size)
@@ -216,26 +219,26 @@ class QueueTest {
     fun `removing the last entry wraps on repeat ALL and otherwise pauses at the previous entry`() =
         runTest {
             val sound = FakeSound(autoStart = true)
-            val (a, b, c) = listOf(track("a"), track("b"), track("c"))
+            val (a, b, c, d) = listOf(track("a"), track("b"), track("c"), track("d"))
             val player = harness.run { player(sound = sound) }
 
-            player.play(listOf(a, b, c), startAt = 2)
-            player.state.first { it.status == Status.PLAYING && it.current?.item?.id == c.id }
+            player.play(listOf(a, b, c, d), startAt = 3)
+            player.state.first { it.status == Status.PLAYING && it.current?.item?.id == d.id }
             player.repeat(Repeat.ALL)
             player.state.first { it.repeat == Repeat.ALL }
 
-            player.remove(player.queue.value.entries[2].id)
+            player.remove(player.queue.value.entries[3].id)
             player.state.first { it.status == Status.PLAYING && it.current?.item?.id == a.id }
             assertEquals(0, player.queue.value.current)
 
             player.repeat(Repeat.OFF)
-            player.jump(player.queue.value.entries[1].id)
-            player.state.first { it.status == Status.PLAYING && it.current?.item?.id == b.id }
+            player.jump(player.queue.value.entries[2].id)
+            player.state.first { it.status == Status.PLAYING && it.current?.item?.id == c.id }
             sound.emit(SoundEvent.Moved(sound.loads.last().load, 0, 45_000, true))
             player.state.first { it.clock.positionMs == 45_000L }
 
-            player.remove(player.queue.value.entries[1].id)
-            player.state.first { it.current?.item?.id == a.id && it.status == Status.PAUSED }
+            player.remove(player.queue.value.entries[2].id)
+            player.state.first { it.current?.item?.id == b.id && it.status == Status.PAUSED }
             assertEquals(0L, player.state.value.clock.positionMs)
         }
 
@@ -333,6 +336,7 @@ class QueueTest {
         runCurrent()
         assertEquals(0, player.queue.value.current)
         assertEquals(a.id, player.state.value.current?.item?.id)
+        assertEquals(Status.PAUSED, player.state.value.status)
         assertEquals(0, opener.calls.value.size)
         assertEquals(0, sound.loads.size)
 

@@ -3,6 +3,7 @@ package org.vehicoule.engine.playback
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
@@ -281,6 +282,7 @@ class TransportTest {
             val load2 = sound.awaitLoads(2).last()
             assertTrue(load2.load > load1)
             assertEquals(15_000L, load2.startMs)
+            assertFalse(load2.play)
             assertTrue(sound.seeks.isEmpty())
         }
 

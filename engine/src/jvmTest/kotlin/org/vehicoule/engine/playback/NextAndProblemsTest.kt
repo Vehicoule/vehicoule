@@ -455,13 +455,18 @@ class NextAndProblemsTest {
             val harness2 = PlaybackHarness()
             try {
                 val player2 = harness2.run { player(sound = FakeSound(), opener = opener2) }
+                player2.restored()
                 player2.repeat(Repeat.ALL)
                 player2.play(listOf(track("x1"), track("x2"), track("x3")))
                 player2.state.first {
                     it.status == Status.PAUSED && it.problem == Problem.PLUGIN_FAILED
                 }
                 runCurrent()
-                assertEquals(3, opener2.calls.value.map { it.item }.distinct().size)
+                assertEquals(Repeat.ALL, player2.state.value.repeat)
+                assertEquals(
+                    listOf("x1", "x2", "x3"),
+                    opener2.calls.value.map { it.item.value },
+                )
             } finally {
                 harness2.close()
             }

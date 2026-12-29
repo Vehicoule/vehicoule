@@ -182,9 +182,8 @@ class PlayTrackingTest {
             sound.emit(SoundEvent.Moved(load1, 0, i * 2_000L, true))
             runCurrent()
         }
-        val callsBeforeEnd = sound.calls.value.size
         sound.emit(SoundEvent.Ended(load1, 0))
-        sound.calls.first { it.size > callsBeforeEnd }
+        sound.awaitLoads(2)
 
         val activeLoad = sound.loads.last().load
         val activeSeek = sound.seeks.lastOrNull()?.seek ?: 0L
@@ -253,6 +252,9 @@ class PlayTrackingTest {
                     harness.readMarks().find { it.itemId == item.id.value }?.finishedAtMs,
                     "expected $kind to be marked finished at 95%",
                 )
+                val done = harness.readProgress().first { it.itemId == item.id.value }
+                assertEquals(0L, done.positionMs)
+                assertEquals(0.0, done.fraction)
             }
         }
 }
