@@ -1,6 +1,8 @@
 package org.vehicoule.engine
 
 import kotlinx.coroutines.flow.Flow
+import org.vehicoule.api.Answer
+import org.vehicoule.api.ItemId
 import org.vehicoule.api.Problem
 
 /**
@@ -11,8 +13,11 @@ class Device(val http: Http, val folders: Folders, val sound: Sound)
 
 /** Checks nothing: the engine already decided that this address may be contacted. */
 interface Http {
-    /** Follows no redirect and never repeats by itself. Throws [HttpFailed]. */
-    suspend fun <T> send(request: Request, read: suspend (Reply) -> T): T
+    /**
+     * Follows no redirect and never repeats by itself. Every status is a [Reply]; throws
+     * [HttpFailed] when there is none. The caller closes the reply, read to the end or not.
+     */
+    suspend fun send(request: Request): Reply
 }
 
 class Request(
@@ -23,14 +28,23 @@ class Request(
     val timeoutMs: Long = 15_000,
 )
 
-class Reply(val status: Int, val headers: Map<String, String>, val body: Bytes)
+interface Reply : AutoCloseable {
+    val status: Int
 
-/** Read piece by piece. Null at the end. */
-interface Bytes {
-    suspend fun next(): ByteArray?
+    /** Names in lower case. */
+    val headers: Map<String, String>
+
+    /** Another piece of the body, null at the end. Throws [HttpFailed] when it is cut. */
+    suspend fun read(): ByteArray?
 }
 
-class HttpFailed(val offline: Boolean, cause: Throwable? = null) : Exception(cause)
+class HttpFailed(val reason: Reason, cause: Throwable? = null) : Exception(cause) {
+    enum class Reason {
+        OFFLINE,
+        TIMEOUT,
+        FAILED,
+    }
+}
 
 /** The folders the user picked. */
 interface Folders {
@@ -118,4 +132,13 @@ sealed interface SoundEvent {
 
     /** The prepared one took over by itself. */
     data class Started(override val load: Long) : SoundEvent
+}
+
+/** Where to play an item from, now. */
+class Playable(val media: Media, val expiresAtMs: Long? = null)
+
+/** Finds it: a download, a file, then the plugins. */
+internal fun interface Opener {
+    /** [fresh]: the last address stopped working, ask for another. */
+    suspend fun open(item: ItemId, fresh: Boolean): Answer<Playable>
 }

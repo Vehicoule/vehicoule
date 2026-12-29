@@ -1,0 +1,20 @@
+creatorsOf:
+SELECT * FROM creator WHERE item_id IN ? ORDER BY item_id, position;
+
+hasCreators:
+SELECT count(*) > 0 FROM creator WHERE item_id = ?;
+
+addCreator:
+INSERT INTO creator(item_id, position, name, person_id) VALUES (?, ?, ?, ?);
+
+clearCreators:
+DELETE FROM creator WHERE item_id = ?;
+
+codesOf:
+SELECT * FROM code WHERE item_id IN ?;
+
+addCode:
+INSERT OR IGNORE INTO code(item_id, name, value) VALUES (?, ?, ?);
+
+clearCodes:
+DELETE FROM code WHERE item_id = ?;

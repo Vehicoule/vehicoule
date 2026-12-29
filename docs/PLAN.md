@@ -3,7 +3,7 @@
 One step at a time. The owner tries each result before the next one starts. This is an order, not a list of versions: the scope is
 whole from the start.
 
-**Now:** step 2, block 1 is built and waits for the owner to try it. Then blocks 2, 3 and 4. Change this line when that changes.
+**Now:** step 2, blocks 2, 3 and 4 are being built together. Then the owner tries them. Change this line when that changes.
 
 | Step | Finished when |
 | --- | --- |

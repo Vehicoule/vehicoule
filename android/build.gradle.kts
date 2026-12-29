@@ -58,6 +58,8 @@ dependencies {
     implementation(projects.app)
     implementation(projects.engine)
     implementation(libs.activity.compose)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.session)
     androidTestImplementation(kotlin("test"))
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.junit)

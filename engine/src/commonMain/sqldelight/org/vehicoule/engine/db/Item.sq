@@ -1,10 +1,37 @@
-insertItem:
-INSERT INTO item(id, universe, kind, title, sort_title) VALUES (:id, :universe, :kind, :title, :sortTitle);
+exists:
+SELECT count(*) > 0 FROM item WHERE id = ?;
+
+items:
+SELECT * FROM item WHERE id IN ?;
+
+put:
+INSERT INTO item(id, universe, kind, title, sort_title) VALUES (:id, :universe, :kind, :title, :sortTitle)
+ON CONFLICT(id) DO UPDATE SET universe = :universe, kind = :kind, title = :title, sort_title = :sortTitle,
+    section = NULL, parent_id = NULL, parent_title = NULL, number = NULL, group_number = NULL, count = NULL, year = NULL,
+    duration_ms = NULL, explicit = NULL, cover = NULL, cover_small = NULL;
+
+fill:
+UPDATE item SET
+    section = coalesce(section, :section),
+    parent_id = coalesce(parent_id, :parentId),
+    parent_title = coalesce(parent_title, :parentTitle),
+    number = coalesce(number, :number),
+    group_number = coalesce(group_number, :group),
+    count = coalesce(count, :count),
+    year = coalesce(year, :year),
+    duration_ms = coalesce(duration_ms, :duration),
+    explicit = coalesce(explicit, :explicit),
+    cover_small = CASE WHEN cover IS NULL THEN :coverSmall ELSE cover_small END,
+    cover = coalesce(cover, :cover)
+WHERE id = :id;
 
 -- rowid goes last: SQLDelight does not count it as a column and crashes on a parameter after it.
-indexItem:
+index:
 INSERT INTO item_search(creators, title, parent, rowid)
 SELECT :creators, title, coalesce(parent_title, ''), pk FROM item WHERE id = :id;
+
+unindex:
+DELETE FROM item_search WHERE rowid = (SELECT pk FROM item WHERE id = ?);
 
 -- `words` is an FTS5 query, never what the user typed.
 searchTitles:
@@ -16,5 +43,5 @@ ORDER BY rank LIMIT :limit;
 titles:
 SELECT title FROM item ORDER BY sort_title, id;
 
-deleteItem:
-DELETE FROM item WHERE id = :id;
+delete:
+DELETE FROM item WHERE id = ?;

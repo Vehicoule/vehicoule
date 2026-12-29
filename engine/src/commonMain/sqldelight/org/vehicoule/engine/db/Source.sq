@@ -1,0 +1,11 @@
+itemOf:
+SELECT item_id FROM source WHERE plugin_id = ? AND external_id = ?;
+
+of:
+SELECT * FROM source WHERE item_id = ?;
+
+put:
+INSERT INTO source(plugin_id, external_id, item_id, decided_by) VALUES (?, ?, ?, ?);
+
+clear:
+DELETE FROM source WHERE item_id = ?;

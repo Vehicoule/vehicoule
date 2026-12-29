@@ -2,6 +2,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.android.lint) // refuses what Android 9 does not have
     alias(libs.plugins.sqldelight)
 }
@@ -18,10 +19,13 @@ kotlin {
             api(projects.api)
             implementation(libs.sqlite.bundled)
             implementation(libs.quickjs)
+            implementation(libs.serialization.json)
         }
+        jvmMain.dependencies { implementation(libs.okhttp) }
         jvmTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.coroutines.test)
+            implementation(libs.okhttp.mockwebserver)
         }
     }
 }
