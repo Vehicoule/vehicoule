@@ -45,10 +45,7 @@ SELECT
     coalesce((SELECT group_concat(name, ';') FROM creator WHERE item_id = f.item_id), '') AS artists
 FROM file f
 JOIN item i ON i.id = f.item_id
-WHERE f.folder IN :folders OR f.folder IS NULL
-   OR (f.missing = 1 AND EXISTS (
-       SELECT 1 FROM folder WHERE location = f.folder AND problem IS NULL
-   ));
+WHERE f.folder IN :folders OR f.folder IS NULL OR f.missing = 1;
 
 putFile:
 INSERT OR REPLACE INTO file(location, folder, item_id, bytes, modified_at_ms, missing)
@@ -56,6 +53,11 @@ VALUES (:location, :folder, :itemId, :bytes, :modifiedAt, 0);
 
 setFileMissing:
 UPDATE file SET missing = :missing WHERE location = :location AND item_id = :itemId;
+
+-- Another song took its place. Kept like those of removed folders, in case it comes back.
+setFileAside:
+UPDATE OR REPLACE file SET location = location || char(10) || item_id, folder = NULL
+WHERE location = :location AND item_id != :itemId;
 
 deleteFileIfItem:
 DELETE FROM file WHERE location = :location AND item_id = :itemId;

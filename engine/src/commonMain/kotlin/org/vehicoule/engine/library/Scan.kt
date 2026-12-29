@@ -89,12 +89,9 @@ internal class Scan(
         val gone =
             known.values.filter { file ->
                 val root = owners[file.folder] ?: file.folder
+                // One already missing stays so, even if its folder cannot be read now.
                 file.location !in present &&
-                    when {
-                        root == null -> true
-                        root in targets -> listings[root]?.complete == true
-                        else -> file.missing
-                    }
+                    (root == null || file.missing || listings[root]?.complete == true)
             }
         val children = listings.keys.flatMap { replacements[it].orEmpty() }
         val complete = listings.filterValues { it.complete }.keys

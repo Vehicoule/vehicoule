@@ -15,7 +15,10 @@ import kotlinx.coroutines.withContext
 import org.vehicoule.engine.Database
 import org.vehicoule.engine.Folders
 
-/** One worker takes the requests waiting at the start of each pass. */
+/**
+ * One worker takes the requests waiting at the start of each pass. A pass looks at every folder,
+ * even for one more: only then does a song that moved into it keep its item.
+ */
 internal class ScanCoordinator(
     private val database: Database,
     private val device: Folders,
@@ -27,7 +30,7 @@ internal class ScanCoordinator(
     val scanning = active.asStateFlow()
 
     private val additions = linkedMapOf<String, String>()
-    private var scanAllExcept: Set<String>? = null
+    private var except = emptySet<String>()
     private val waiting = mutableSetOf<String>()
     private var current: CompletableDeferred<Unit>? = null
     private val removed = mutableSetOf<String>()
@@ -52,15 +55,17 @@ internal class ScanCoordinator(
     private suspend fun enqueue(location: String?, name: String) {
         lock
             .withLock {
-                if (location == null) scanAllExcept = waiting.toSet()
-                else if (waiting.any { device.contains(it, location) }) {
+                if (location != null && waiting.any { device.contains(it, location) }) {
                     if (location in waiting)
                         database.use {
                             if (folderQueries.folderExists(location).executeAsOne())
                                 folderQueries.putFolder(location, name)
                         }
                     return@withLock checkNotNull(current)
-                } else additions[location] = name
+                }
+                if (location != null) additions[location] = name
+                // Those that the current pass will still look at.
+                except = waiting.toSet()
                 pending
                     ?: CompletableDeferred<Unit>().also {
                         pending = it
@@ -72,7 +77,7 @@ internal class ScanCoordinator(
 
     private suspend fun runLoop() {
         var requested = emptyMap<String, String>()
-        var except: Set<String>? = null
+        var skipped = emptySet<String>()
         try {
             while (true) {
                 val job = lock.withLock {
@@ -86,9 +91,9 @@ internal class ScanCoordinator(
                         }
                         pending = null
                         requested = additions.toMap()
-                        except = scanAllExcept
+                        skipped = except
                         additions.clear()
-                        scanAllExcept = null
+                        except = emptySet()
                     } else {
                         // Removal interrupted a pass. Finish the other folders for its callers.
                         requested = requested - removed
@@ -97,7 +102,7 @@ internal class ScanCoordinator(
                     scope
                         .launch {
                             try {
-                                scan(requested, except)
+                                scan(requested, skipped)
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (_: Exception) {
@@ -123,7 +128,7 @@ internal class ScanCoordinator(
         }
     }
 
-    private suspend fun scan(requested: Map<String, String>, except: Set<String>?) {
+    private suspend fun scan(requested: Map<String, String>, skipped: Set<String>) {
         val targets = linkedSetOf<String>()
         val replacements = linkedMapOf<String, List<String>>()
         database.use {
@@ -146,7 +151,7 @@ internal class ScanCoordinator(
                 if (location !in roots) roots += location
                 targets += location
             }
-            if (except != null) targets += roots - except
+            targets += roots - skipped
         }
         if (targets.isEmpty()) return
         val pass = Scan(database, device, now, requested, replacements)

@@ -68,13 +68,14 @@ internal fun Tables.storeSongs(
     now: Long,
     affected: MutableSet<String> = mutableSetOf(),
 ) {
+    for ((song, old) in matches) {
+        if (old.location != song.file.location)
+            folderQueries.deleteFileIfItem(old.location, old.itemId)
+    }
     for (song in songs) {
         val file = song.file
         val tags = song.tags
         val matched = matches[song]
-        if (matched != null && matched.location != file.location) {
-            folderQueries.deleteFileIfItem(matched.location, matched.itemId)
-        }
         val creators = resolveCreators(folderItems, splitArtists(tags.artist))
         val album =
             song.album?.let {
@@ -108,6 +109,7 @@ internal fun Tables.storeSongs(
         if (matched != null) rewrite(id, item) else keep(item)
         // New, or back with a folder that had been removed.
         if (matched?.folder == null) libraryQueries.markSaved(id.value, now)
+        folderQueries.setFileAside(file.location, id.value)
         folderQueries.putFile(file.location, song.root, id.value, file.bytes, file.modifiedAtMs)
     }
     for (album in affected) recomputeAlbum(album)
