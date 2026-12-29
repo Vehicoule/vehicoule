@@ -122,12 +122,12 @@ CREATE TABLE file (
 );
 CREATE INDEX file_item   ON file(item_id);
 CREATE INDEX file_folder ON file(folder);
--- Which album a group of files belongs to.
-CREATE TABLE folder_album (
+-- The albums and artists that a scan made, so that the next file finds them.
+CREATE TABLE folder_item (
     key     TEXT PRIMARY KEY NOT NULL,
     item_id TEXT NOT NULL REFERENCES item(id) ON DELETE CASCADE
 ) WITHOUT ROWID;
-CREATE INDEX folder_album_item ON folder_album(item_id);
+CREATE INDEX folder_item_item ON folder_item(item_id);
 
 CREATE TABLE download (
     item_id       TEXT    PRIMARY KEY NOT NULL REFERENCES item(id) ON DELETE RESTRICT, -- the files go first

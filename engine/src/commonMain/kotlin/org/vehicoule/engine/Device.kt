@@ -2,6 +2,7 @@ package org.vehicoule.engine
 
 import kotlinx.coroutines.flow.Flow
 import org.vehicoule.api.Answer
+import org.vehicoule.api.Cover
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Problem
 
@@ -11,7 +12,10 @@ import org.vehicoule.api.Problem
  */
 class Device(val http: Http, val folders: Folders, val sound: Sound)
 
-/** Checks nothing: the engine already decided that this address may be contacted. */
+/**
+ * The engine already decided that this address may be contacted. The adapter only refuses private
+ * network addresses, known once the name is resolved.
+ */
 interface Http {
     /**
      * Follows no redirect and never repeats by itself. Every status is a [Reply]; throws
@@ -42,6 +46,8 @@ class HttpFailed(val reason: Reason, cause: Throwable? = null) : Exception(cause
     enum class Reason {
         OFFLINE,
         TIMEOUT,
+        /** An address that must not be contacted. */
+        BLOCKED,
         FAILED,
     }
 }
@@ -53,8 +59,11 @@ interface Folders {
 
     suspend fun tags(file: FoundFile): Tags
 
-    /** The picture inside the file, or the one lying next to it. */
-    suspend fun picture(file: FoundFile): ByteArray?
+    /**
+     * The picture inside the file, or the one lying next to it, kept in the app's own folder in two
+     * sizes. The same picture always gives the same address, `cover:` and a name.
+     */
+    suspend fun cover(file: FoundFile): Cover?
 }
 
 class FolderLost(cause: Throwable? = null) : Exception(cause)
@@ -104,10 +113,12 @@ interface Sound {
     fun stop()
 }
 
+/** With [http], the bytes are only read through it: it knows which addresses are allowed. */
 class Media(
     val location: String,
     val headers: Map<String, String> = emptyMap(),
     val mime: String? = null,
+    val http: Http? = null,
 )
 
 sealed interface SoundEvent {
