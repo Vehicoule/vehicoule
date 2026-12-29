@@ -34,6 +34,25 @@ import org.vehicoule.engine.Tags
 
 class DiskFoldersTest {
     @Test
+    fun containsFollowsPathsAndLinks() = runBlocking {
+        withTempDirs { root, covers ->
+            val jazz = File(root, "Music/Jazz").apply { mkdirs() }
+            val music = jazz.parentFile
+            val other = File(root, "Music 2").apply { mkdirs() }
+            val link = File(root, "link")
+            Files.createSymbolicLink(link.toPath(), jazz.toPath())
+            val folders = DiskFolders(covers)
+            assertTrue(folders.contains(music.path, music.path))
+            assertTrue(folders.contains(music.path, jazz.path))
+            assertTrue(folders.contains(music.path, link.path))
+            assertFalse(folders.contains(jazz.path, music.path))
+            assertFalse(folders.contains(music.path, other.path))
+            // An unplugged drive.
+            assertTrue(folders.contains("/gone/drive", "/gone/drive/Jazz"))
+        }
+    }
+
+    @Test
     fun listWalksAudioIgnoresHiddenAndHandlesSymlinkLoops() = runBlocking {
         withTempDirs { root, covers ->
             val sub = File(root, "Album").apply { mkdirs() }

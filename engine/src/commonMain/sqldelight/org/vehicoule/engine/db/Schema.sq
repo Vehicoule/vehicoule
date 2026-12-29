@@ -114,7 +114,7 @@ CREATE TABLE folder (
 );
 CREATE TABLE file (
     location       TEXT    PRIMARY KEY NOT NULL,
-    folder         TEXT    NOT NULL REFERENCES folder(location) ON DELETE CASCADE,
+    folder         TEXT    REFERENCES folder(location) ON DELETE SET NULL, -- NULL: removed, kept to know the song again
     item_id        TEXT    NOT NULL REFERENCES item(id) ON DELETE CASCADE,
     bytes          INTEGER NOT NULL,
     modified_at_ms INTEGER NOT NULL,

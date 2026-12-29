@@ -62,6 +62,9 @@ internal class FakeFolders : Folders {
     var onTags: (suspend (file: FoundFile, call: Int) -> Unit)? = null
     var onCover: (suspend (file: FoundFile) -> Unit)? = null
 
+    override fun contains(outer: String, inner: String): Boolean =
+        inner == outer || inner.startsWith("$outer/")
+
     fun put(
         folder: String,
         path: String,

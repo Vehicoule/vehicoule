@@ -1,12 +1,7 @@
 package org.vehicoule.desktop
 
-import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
-import java.io.InputStream
-import java.io.RandomAccessFile
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.InvalidPathException
@@ -14,7 +9,6 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
-import java.util.Base64
 import java.util.HexFormat
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -60,6 +54,17 @@ class DiskFolders(private val covers: File) : Folders {
 
     init {
         for (logger in QuietJaudiotaggerLoggers) logger.level = Level.OFF
+    }
+
+    override fun contains(outer: String, inner: String): Boolean = runCatching {
+        realPath(inner).startsWith(realPath(outer))
+    }
+        .getOrDefault(false)
+
+    /** Through links when it is there, as written when its drive is not. */
+    private fun realPath(folder: String): Path {
+        val path = Path.of(folder).toAbsolutePath().normalize()
+        return runCatching { path.toRealPath() }.getOrDefault(path)
     }
 
     override suspend fun list(folder: String): Listing =
@@ -366,7 +371,7 @@ class DiskFolders(private val covers: File) : Folders {
     }
 }
 
-private const val MAX_COVER_BYTES = 16 shl 20
+internal const val MAX_COVER_BYTES = 16 shl 20
 private const val MAX_PIXELS = 64_000_000L
 private const val MAX_ASPECT_RATIO = 16L
 private const val LARGE_SHORT_SIDE = 1_080
@@ -374,9 +379,6 @@ private const val SMALL_SHORT_SIDE = 256
 private const val JPEG_QUALITY = 88
 private const val OPAQUE_BLACK = 0xFF000000.toInt()
 private const val OPUS_SAMPLE_RATE_HZ = 48_000L
-private const val OGG_TAIL_WINDOW_BYTES = 65_536L
-private const val MAX_FLAC_HEADER_FIELD = 65_536
-private const val MAX_FLAC_PICTURE_BASE64_CHARS = ((MAX_COVER_BYTES + 65_536) / 3) * 4 + 1_048_576
 
 private val AudioExtensions = setOf("mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "wav")
 private val CoverExtensions = setOf("jpg", "jpeg", "png", "webp")
@@ -438,62 +440,4 @@ private fun targetSize(w: Int, h: Int, maxShortSide: Int): Pair<Int, Int> {
     val longSide =
         ((max(w, h).toLong() * maxShortSide + shortSide / 2) / shortSide).toInt().coerceAtLeast(1)
     return if (w <= h) maxShortSide to longSide else longSide to maxShortSide
-}
-
-private const val OGG_MAGIC_LE = 0x5367674F // "OggS" in little-endian
-
-/** Reads the final Ogg granule position from the file tail to avoid scanning whole Opus streams. */
-private fun readLastOggGranulePosition(file: File, expectedSerial: Int): Long? = runCatching {
-    RandomAccessFile(file, "r").use { raf ->
-        val len = raf.length()
-        if (len < 27L) return null
-        val windowSize = min(len, OGG_TAIL_WINDOW_BYTES).toInt()
-        val buf = ByteArray(windowSize)
-        raf.seek(len - windowSize)
-        raf.readFully(buf)
-        val bb = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN)
-        for (i in (windowSize - 27) downTo 0) {
-            if (bb.getInt(i) != OGG_MAGIC_LE || buf[i + 4] != 0.toByte()) continue
-            val tableEnd = i + 27 + (buf[i + 26].toInt() and 0xFF)
-            if (tableEnd > windowSize) continue
-            var payloadLen = 0
-            for (s in (i + 27) until tableEnd) payloadLen += buf[s].toInt() and 0xFF
-            if (tableEnd + payloadLen <= windowSize && bb.getInt(i + 14) == expectedSerial) {
-                val granule = bb.getLong(i + 6)
-                if (granule >= 0L) return granule
-            }
-        }
-        null
-    }
-}
-    .getOrNull()
-
-/** Validates header lengths of a base64 FLAC picture block before allocating the image bytes. */
-internal fun decodeFlacPictureBlockBase64(base64: String): ByteArray? {
-    if (base64.isEmpty() || base64.length > MAX_FLAC_PICTURE_BASE64_CHARS) return null
-    val ascii =
-        object : InputStream() {
-            var pos = 0
-
-            override fun read(): Int =
-                if (pos >= base64.length) -1
-                else base64[pos++].code.let { if (it <= 0x7F) it else '?'.code }
-        }
-    return runCatching {
-        Base64.getMimeDecoder().wrap(ascii).use { decoded ->
-            val data = DataInputStream(decoded)
-            data.readInt() // picture type
-            val mimeLen = data.readInt()
-            if (mimeLen !in 0..MAX_FLAC_HEADER_FIELD) return null
-            data.skipNBytes(mimeLen.toLong())
-            val descLen = data.readInt()
-            if (descLen !in 0..MAX_FLAC_HEADER_FIELD) return null
-            data.skipNBytes(descLen.toLong())
-            repeat(4) { data.readInt() } // width, height, color depth, indexed colors
-            val dataLen = data.readInt()
-            if (dataLen !in 1..MAX_COVER_BYTES) return null
-            ByteArray(dataLen).also { data.readFully(it) }
-        }
-    }
-        .getOrNull()
 }

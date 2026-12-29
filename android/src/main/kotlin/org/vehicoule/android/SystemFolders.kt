@@ -44,6 +44,12 @@ import org.vehicoule.engine.FoundFile
 import org.vehicoule.engine.Listing
 import org.vehicoule.engine.Tags
 
+private const val STORAGE = "com.android.externalstorage.documents"
+
+/** Written `volume:path`, with an empty path for the whole volume. */
+internal fun storageContains(outer: String, inner: String): Boolean =
+    inner == outer || inner.startsWith(if (outer.endsWith(":")) outer else "$outer/")
+
 /**
  * Picked folders read through SAF, tags via [MediaMetadataRetriever], covers via [ImageDecoder].
  */
@@ -51,6 +57,21 @@ class SystemFolders(context: Context, private val covers: File) : Folders {
     private val resolver = context.contentResolver
     // Remembered while listing so cover() avoids re-querying the folder for every track.
     private val siblingCovers = ConcurrentHashMap<String, List<String>>()
+
+    override fun contains(outer: String, inner: String): Boolean {
+        if (outer == inner) return true
+        val (outerTree, innerTree) = outer.toUri() to inner.toUri()
+        // Only the system's own storage writes paths in its document numbers.
+        if (outerTree.authority != STORAGE || innerTree.authority != STORAGE) return false
+        return try {
+            storageContains(
+                DocumentsContract.getTreeDocumentId(outerTree),
+                DocumentsContract.getTreeDocumentId(innerTree),
+            )
+        } catch (_: IllegalArgumentException) {
+            false
+        }
+    }
 
     override suspend fun list(folder: String): Listing =
         withContext(Dispatchers.IO) {
