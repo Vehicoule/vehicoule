@@ -135,6 +135,15 @@ UI -> Engine.player -> rules (state + event -> new state + actions) -> Media3 or
 - One owner of sound for the three universes.
 - On Android the engine lives with the application, not with a screen, so sound survives closing the app.
 
+## Network
+
+One client for plugins, media and covers.
+
+- HTTPS only, and never a private address, checked after the name is resolved. So no proxy: it would resolve the names itself.
+- Once a server has answered in IPv4 or IPv6, the others are asked the same way, because a media address is often tied to the IP that
+  asked for it. When no connection can be made any more, both are tried again.
+- No cookies, no automatic retry, and each redirect goes through the same checks.
+
 ## Android limits
 
 Read in Google's documentation on 2026-12-29.

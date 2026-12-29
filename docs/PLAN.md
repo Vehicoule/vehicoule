@@ -3,7 +3,7 @@
 One step at a time. The owner tries each result before the next one starts. This is an order, not a list of versions: the scope is
 whole from the start.
 
-**Now:** step 2, blocks 2, 3 and 4 are being built together. Then the owner tries them. Change this line when that changes.
+**Now:** step 2, blocks 2, 3 and 4 are built and being reviewed. Then the owner tries them. Change this line when that changes.
 
 | Step | Finished when |
 | --- | --- |
@@ -57,6 +57,8 @@ One lead agent and helpers.
 
 - The Mac player exists from block 3, in its smallest form, so that the player interface is not made for Android alone.
 - Removing the current track moves to the next one.
+- The Mac app uses the libmpv of the build tools until block 8, which ships it inside the app.
+- Until block 5, online search is plain: nothing is merged, and radio answers that it is unavailable.
 - Plugin signatures are checked with a test key.
 - The matching rules are tested here with made-up cases. The real lists of titles hold provider data: they stay in the private
   repository and are run from there.
