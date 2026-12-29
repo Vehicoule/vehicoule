@@ -286,4 +286,49 @@ class InterruptionsTest {
         player.flush()
         assertEquals(1, harness.database.use { playQueries.plays().executeAsList().size })
     }
+
+    @Test
+    fun `a late playing does not undo a pause, even when the sound then fails`() = runTest {
+        val sound = FakeSound()
+        val player = harness.run { player(sound = sound) }
+        player.play(listOf(track("a")))
+        val load = sound.awaitLoads(1).last().load
+        sound.emit(SoundEvent.Moved(load, 0, 1_000, true))
+        player.state.first { it.status == Status.PLAYING }
+
+        player.pause()
+        player.state.first { it.status == Status.PAUSED }
+        sound.emit(SoundEvent.Moved(load, 0, 1_050, true))
+        sound.emit(SoundEvent.Failed(load, Problem.UNAVAILABLE, expired = false))
+        val retried = sound.awaitLoads(2).last()
+
+        assertEquals(false, retried.play)
+        assertEquals(Status.PAUSED, player.state.value.status)
+    }
+
+    @Test
+    fun `a late pause does not undo a resume when the sound then fails`() = runTest {
+        val sound = FakeSound()
+        val player = harness.run { player(sound = sound) }
+        player.play(listOf(track("a")))
+        val load = sound.awaitLoads(1).last().load
+        sound.emit(SoundEvent.Moved(load, 0, 1_000, true))
+        player.state.first { it.status == Status.PLAYING }
+
+        player.resume()
+        sound.emit(SoundEvent.Moved(load, 0, 1_050, false))
+        sound.emit(SoundEvent.Failed(load, Problem.UNAVAILABLE, expired = false))
+
+        assertEquals(true, sound.awaitLoads(2).last().play)
+    }
+
+    @Test
+    fun `a seek past the end stops at the end`() = runTest {
+        val sound = FakeSound()
+        val player = harness.run { player(sound = sound) }
+        player.play(listOf(track("a", durationMs = 40_000)))
+        sound.awaitLoads(1)
+        player.seek(90_000)
+        assertEquals(40_000, sound.awaitSeeks(1).last().positionMs)
+    }
 }

@@ -124,6 +124,7 @@ jobs:
           retention-days: 7
 
   # The only check `main` asks for: green when all the others are, or were not needed.
+  # A job that never got a machine is "abandoned": only the good words count.
   result:
     name: Result
     needs: [changes, check, windows, android, mac]
@@ -133,6 +134,6 @@ jobs:
     steps:
       - run: |
           echo "$RESULTS"
-          ! echo "$RESULTS" | grep -qE 'failure|cancelled'
+          ! echo "$RESULTS" | tr ' ' '\n' | grep -qvxE 'success|skipped'
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
