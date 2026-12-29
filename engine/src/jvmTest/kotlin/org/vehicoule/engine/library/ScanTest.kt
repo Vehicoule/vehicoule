@@ -13,6 +13,7 @@ import kotlinx.coroutines.runBlocking
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Codes
 import org.vehicoule.api.Cover
+import org.vehicoule.api.FolderState
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Shelf
@@ -23,6 +24,29 @@ class ScanTest {
     private val env = LibraryFixture()
 
     @AfterTest fun clean() = env.close()
+
+    @Test
+    fun `a write that fails makes the folder FAILED, and the next scan repairs it`() = runBlocking {
+        env.exec("CREATE TRIGGER full BEFORE INSERT ON file BEGIN SELECT RAISE(ABORT, 'full'); END")
+        env.device.put("/m", "1.mp3", Tags("One", durationMs = 100_000))
+        env.library.addFolder("/m", "Music")
+        env.library.folders.await { it.singleOrNull()?.state == FolderState.FAILED }
+
+        env.exec("DROP TRIGGER full")
+        env.library.scan()
+        val repaired = env.library.folders.await { it.single().state == FolderState.READY }
+        assertEquals(1, repaired.single().files)
+    }
+
+    @Test
+    fun `a scan asked while the last one ends is really done`() = runBlocking {
+        env.library.addFolder("/m", "Music")
+        repeat(500) {
+            env.device.listCalls.set(0)
+            env.library.scan()
+            assertEquals(1, env.device.listCalls.get(), "scan $it")
+        }
+    }
 
     @Test
     fun `a new file creates a saved track with random ID, tags, split artists and name fallback`() =
@@ -364,7 +388,7 @@ class ScanTest {
         )
         assertEquals(
             Answer.Failed(Problem.NOT_FOUND),
-            FileOpener(env.database).open(item.id, false),
+            FileOpener(env.database).open(item, false),
         )
         assertEquals(0, env.library.folders.await { it.singleOrNull()?.files == 0 }.single().files)
     }

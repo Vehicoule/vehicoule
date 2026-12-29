@@ -21,6 +21,7 @@ import org.vehicoule.engine.codes
 import org.vehicoule.engine.db.Tables
 import org.vehicoule.engine.fold
 import org.vehicoule.engine.items
+import org.vehicoule.engine.known
 
 private const val SuggestedWindowMs = 30L * 86_400_000L
 private const val SuggestedMinItems = 10
@@ -225,10 +226,7 @@ internal fun Tables.readHistory(universe: Universe): List<Played> {
 }
 
 internal fun Tables.readDetails(item: Item): Details {
-    val id =
-        item.source?.let { sourceQueries.itemOf(it.plugin, it.id).executeAsOneOrNull() }
-            ?: item.id.value
-    val stored = items(listOf(ItemId(id))).singleOrNull() ?: return Details(item)
+    val stored = items(listOfNotNull(known(item))).singleOrNull() ?: return Details(item)
     return when (stored.kind) {
         Kind.ALBUM -> {
             val trackIds = libraryQueries.albumTracks(stored.id.value).executeAsList().map(::ItemId)

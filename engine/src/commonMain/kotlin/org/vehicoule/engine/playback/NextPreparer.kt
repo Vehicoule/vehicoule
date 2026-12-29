@@ -110,7 +110,7 @@ internal class NextPreparer(
         job = scope.launch {
             val answer =
                 try {
-                    opener.open(target.item.id, fresh)
+                    opener.open(target.item, fresh)
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
                     Answer.Failed(Problem.PLUGIN_FAILED)

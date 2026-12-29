@@ -236,7 +236,7 @@ class ListsAndHistoryTest {
         env.library.removeFolder("/no/such/folder")
         assertEquals(
             Answer.Failed(Problem.NOT_FOUND),
-            FileOpener(env.database).open(missingItem, false),
+            FileOpener(env.database).open(track("missing-item"), false),
         )
 
         // The real list was left intact.

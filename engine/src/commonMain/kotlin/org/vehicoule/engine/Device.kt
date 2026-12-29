@@ -3,7 +3,7 @@ package org.vehicoule.engine
 import kotlinx.coroutines.flow.Flow
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Cover
-import org.vehicoule.api.ItemId
+import org.vehicoule.api.Item
 import org.vehicoule.api.Problem
 
 /**
@@ -151,5 +151,5 @@ class Playable(val media: Media, val expiresAtMs: Long? = null)
 /** Finds it: a download, a file, then the plugins. */
 internal fun interface Opener {
     /** [fresh]: the last address stopped working, ask for another. */
-    suspend fun open(item: ItemId, fresh: Boolean): Answer<Playable>
+    suspend fun open(item: Item, fresh: Boolean): Answer<Playable>
 }

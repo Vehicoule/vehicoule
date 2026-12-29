@@ -1,12 +1,14 @@
 package org.vehicoule.app
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.ListItem
@@ -14,70 +16,182 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlin.time.measureTimedValue
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import org.vehicoule.api.Answer
 import org.vehicoule.api.Engine
+import org.vehicoule.api.Found
+import org.vehicoule.api.Item
+import org.vehicoule.api.ItemId
+import org.vehicoule.api.Kind
 import org.vehicoule.api.Player
 import org.vehicoule.api.Shelf
 import org.vehicoule.api.Status
 import org.vehicoule.api.Universe
 import org.vehicoule.design.VehicouleTheme
 
+/** What the test page asks the system. Null when the user changed their mind. */
+class Pickers(
+    val folder: suspend () -> Pair<String, String>?,
+    val file: suspend () -> ByteArray?,
+)
+
 /**
  * Not a screen of the app: bare buttons to try the engine by hand while it is built. Each block
  * adds its own; step 3 replaces it.
  */
 @Composable
-fun TestPage(engine: Engine, checks: Map<String, suspend () -> String>) = VehicouleTheme {
+fun TestPage(
+    engine: Engine,
+    pick: Pickers,
+    checks: Map<String, suspend () -> String>,
+) = VehicouleTheme {
     val scope = rememberCoroutineScope()
-    val shelf = remember(engine) { engine.library.shelf(Shelf.SAVED, Universe.MUSIC) }
-    val items by shelf.collectAsState(emptyList())
+    val shelf = remember(engine) { engine.library.shelf(Shelf.SAVED, Universe.MUSIC, trackOnly) }
+    val saved by shelf.collectAsState(emptyList())
     val marks by engine.library.marks.collectAsState()
+    val folders by engine.library.folders.collectAsState()
+    val plugins by engine.plugins.installed.collectAsState()
     val results = remember { mutableStateMapOf<String, String>() }
-    LaunchedEffect(checks) { runChecks(checks) { name, result -> results[name] = result } }
+    var said by remember { mutableStateOf("") }
+    var text by remember { mutableStateOf("") }
+    var here by remember { mutableStateOf(emptyList<Item>()) }
+    var hereTime by remember { mutableStateOf("") }
+    var online by remember { mutableStateOf(Found()) }
+
+    LaunchedEffect(text) {
+        val (found, time) = measureTimedValue { engine.library.search(text, Universe.MUSIC, 20) }
+        here = found
+        hereTime = if (text.isBlank()) "" else " ($time)"
+    }
 
     Surface(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.safeDrawingPadding()) {
-            item { Title("This device") }
-            items(checks.keys.toList()) { name ->
-                ListItem(supportingContent = { Text(results[name] ?: "…") }) { Text(name) }
-            }
-            item { Title("Player (demo, no sound yet)") }
+            item { Title("Player") }
             item { Playing(engine.player) }
-            item { Title("Library (demo)") }
-            items(items, key = { it.id.value }) { item ->
-                val liked = item.id in marks.liked
-                ListItem(
-                    supportingContent = { Text(item.creators.joinToString { it.name }) },
-                    trailingContent = {
-                        Row {
-                            TextButton({ scope.launch { engine.library.like(item, !liked) } }) {
-                                Text(if (liked) "Liked" else "Like")
-                            }
-                            TextButton({ engine.player.play(items, items.indexOf(item)) }) {
-                                Text("Play")
+
+            item { Title("Folders") }
+            item {
+                Buttons {
+                    Button({
+                        scope.launch {
+                            pick.folder()?.let { (at, name) -> engine.library.addFolder(at, name) }
+                        }
+                    }) {
+                        Text("Add a folder")
+                    }
+                    TextButton({ scope.launch { engine.library.scan() } }) { Text("Scan again") }
+                }
+            }
+            items(folders, key = { "folder ${it.location}" }) { folder ->
+                Line(folder.name, "${folder.state}, ${folder.files} files") {
+                    TextButton({
+                        scope.launch { engine.library.removeFolder(folder.location) }
+                    }) {
+                        Text("Remove")
+                    }
+                }
+            }
+
+            item { Title("Plugins") }
+            item {
+                Buttons {
+                    Button({
+                        scope.launch { pick.file()?.let { said = install(engine, it) } }
+                    }) {
+                        Text("Install from a file")
+                    }
+                    Text(said)
+                }
+            }
+            items(plugins, key = { "plugin ${it.info.id}" }) { plugin ->
+                val state = if (plugin.failing) "failing" else "fine"
+                Line("${plugin.info.name} ${plugin.info.version}", state) {
+                    TextButton({ scope.launch { engine.plugins.remove(plugin.info.id) } }) {
+                        Text("Remove")
+                    }
+                }
+            }
+
+            item { Title("Search") }
+            item {
+                TextField(
+                    text,
+                    { text = it },
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    label = { Text("Title, artist or album") },
+                    singleLine = true,
+                )
+            }
+            item {
+                Buttons {
+                    Button({
+                        scope.launch {
+                            engine.online.search(text, Universe.MUSIC, trackOnly).collect {
+                                online = it
                             }
                         }
-                    },
-                ) {
-                    Text(item.title)
+                    }) {
+                        Text("Search with the plugins")
+                    }
+                    if (online.loading) Text("Searching…")
+                    online.problems.forEach { Text("${it.plugin}: ${it.problem}") }
+                }
+            }
+            tracks("online", online.list.items, marks.liked, engine, scope)
+            if (text.isNotBlank()) {
+                item { Title("In the library$hereTime") }
+                tracks("found", here, marks.liked, engine, scope)
+            }
+
+            item { Title("Saved: ${saved.size}") }
+            tracks("saved", saved, marks.liked, engine, scope)
+
+            item { Title("This device") }
+            items(checks.keys.toList()) { name ->
+                Line(name, results[name] ?: "Not run")
+            }
+            item {
+                Buttons {
+                    TextButton({
+                        scope.launch {
+                            runChecks(checks) { name, result -> results[name] = result }
+                        }
+                    }) {
+                        Text("Run the checks")
+                    }
                 }
             }
         }
     }
 }
+
+private val trackOnly = setOf(Kind.TRACK)
+
+private suspend fun install(engine: Engine, file: ByteArray): String =
+    when (val read = engine.plugins.read(file)) {
+        is Answer.Failed -> "${read.problem}"
+        is Answer.Ok ->
+            when (val done = engine.plugins.install(read.value)) {
+                is Answer.Failed -> "${done.problem}"
+                is Answer.Ok -> "Installed. It may contact ${read.value.info.hosts.joinToString()}"
+            }
+    }
 
 /** Runs them one by one and says whether all of them passed. */
 suspend fun runChecks(
@@ -93,36 +207,74 @@ suspend fun runChecks(
     return passed
 }
 
+private fun LazyListScope.tracks(
+    where: String,
+    items: List<Item>,
+    liked: Set<ItemId>,
+    engine: Engine,
+    scope: CoroutineScope,
+) =
+    items(items.size, key = { "$where ${items[it].id.value}" }) { index ->
+        val item = items[index]
+        val isLiked = item.id in liked
+        Line(item.title, item.creators.joinToString { it.name }) {
+            Row {
+                TextButton({ scope.launch { engine.library.like(item, !isLiked) } }) {
+                    Text(if (isLiked) "Liked" else "Like")
+                }
+                TextButton({ engine.player.play(items, index) }) { Text("Play") }
+            }
+        }
+    }
+
 @Composable
 private fun Playing(player: Player) {
     val state by player.state.collectAsState()
+    val queue by player.queue.collectAsState()
     var position by remember { mutableLongStateOf(0) }
     LaunchedEffect(state.clock) {
         do withFrameMillis { position = state.clock.now() } while (state.clock.speed != 0f)
     }
-    ListItem(
-        supportingContent = {
-            Text("${state.status}  ${position / 1000} / ${(state.durationMs ?: 0) / 1000} s")
-        },
-    ) {
-        Text(state.current?.item?.title ?: "Nothing")
-    }
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        Arrangement.spacedBy(8.dp),
-        Alignment.CenterVertically,
-    ) {
+    Line(
+        state.current?.item?.title ?: "Nothing",
+        listOfNotNull(
+                state.status.name,
+                "${position / 1000} / ${(state.durationMs ?: 0) / 1000} s",
+                "${queue.current + 1} of ${queue.entries.size}",
+                state.problem?.name,
+            )
+            .joinToString(", "),
+    )
+    val playing = state.status == Status.PLAYING || state.status == Status.LOADING
+    Buttons {
         TextButton(player::previous) { Text("Previous") }
         Button(
-            { if (state.status == Status.PLAYING) player.pause() else player.resume() },
+            { if (playing) player.pause() else player.resume() },
             enabled = state.current != null,
         ) {
-            Text(if (state.status == Status.PLAYING) "Pause" else "Play")
+            Text(if (playing) "Pause" else "Play")
         }
         TextButton(player::next) { Text("Next") }
+        TextButton({ player.seek(position + 30_000) }) { Text("+30 s") }
+        TextButton({ player.shuffle(!state.shuffled) }) {
+            Text(if (state.shuffled) "Shuffled" else "Shuffle")
+        }
         TextButton(player::stop) { Text("Stop") }
     }
 }
+
+@Composable
+private fun Line(title: String, detail: String, actions: @Composable (() -> Unit)? = null) =
+    ListItem(supportingContent = { Text(detail) }, trailingContent = actions) { Text(title) }
+
+@Composable
+private fun Buttons(content: @Composable () -> Unit) =
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        Arrangement.spacedBy(8.dp),
+    ) {
+        content()
+    }
 
 @Composable
 private fun Title(text: String) =

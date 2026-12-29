@@ -104,6 +104,7 @@ internal class ScanCoordinator(
     }
 
     private suspend fun runLoop() {
+        var idle = false
         val batchAllWaiters = ArrayList<CompletableDeferred<Unit>>()
         val batchFolderWaiters = HashMap<String, List<CompletableDeferred<Unit>>>()
         try {
@@ -115,6 +116,7 @@ internal class ScanCoordinator(
                 lock.withLock {
                     if (!pendingAll && pendingFolders.isEmpty()) {
                         workerRunning = false
+                        idle = true
                         return
                     }
                     doAll = pendingAll
@@ -141,24 +143,28 @@ internal class ScanCoordinator(
                 for (w in batchAllWaiters) w.complete(Unit)
             }
         } finally {
-            withContext(NonCancellable) {
-                _scanning.value = null
-                val leftover = ArrayList<CompletableDeferred<Unit>>()
-                leftover += batchAllWaiters
-                for (list in batchFolderWaiters.values) leftover += list
-                lock.withLock {
-                    activeFolder = null
-                    activeJob = null
-                    workerRunning = false
-                    leftover += waitingAll
-                    waitingAll.clear()
-                    for (list in waitingFolders.values) leftover += list
-                    waitingFolders.clear()
-                    pendingAll = false
-                    pendingFolders.clear()
+            // Stopped in the middle: nobody may wait forever. When idle, whoever asks from now on
+            // has
+            // another worker, and must not be touched.
+            if (!idle)
+                withContext(NonCancellable) {
+                    _scanning.value = null
+                    val leftover = ArrayList<CompletableDeferred<Unit>>()
+                    leftover += batchAllWaiters
+                    for (list in batchFolderWaiters.values) leftover += list
+                    lock.withLock {
+                        activeFolder = null
+                        activeJob = null
+                        workerRunning = false
+                        leftover += waitingAll
+                        waitingAll.clear()
+                        for (list in waitingFolders.values) leftover += list
+                        waitingFolders.clear()
+                        pendingAll = false
+                        pendingFolders.clear()
+                    }
+                    for (w in leftover) w.complete(Unit)
                 }
-                for (w in leftover) w.complete(Unit)
-            }
         }
     }
 

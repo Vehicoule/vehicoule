@@ -163,11 +163,11 @@ internal class FakeOpener(
     val calls: StateFlow<List<OpenCall>> = _calls.asStateFlow()
     val cancelled: StateFlow<List<OpenCall>> = _cancelled.asStateFlow()
 
-    override suspend fun open(item: ItemId, fresh: Boolean): Answer<Playable> {
-        val call = OpenCall(item, fresh)
+    override suspend fun open(item: Item, fresh: Boolean): Answer<Playable> {
+        val call = OpenCall(item.id, fresh)
         _calls.update { it + call }
         return try {
-            handler(item, fresh)
+            handler(item.id, fresh)
         } catch (e: CancellationException) {
             _cancelled.update { it + call }
             throw e

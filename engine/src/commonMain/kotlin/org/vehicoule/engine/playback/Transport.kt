@@ -195,12 +195,11 @@ internal class Transport(
 
         val token = ++openToken
         val entryId = cur.id
-        val itemId = cur.item.id
         host.clearPrepCooldown(entryId)
         openJob = scope.launch {
             val answer =
                 try {
-                    opener.open(itemId, fresh)
+                    opener.open(cur.item, fresh)
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
                     Answer.Failed(Problem.PLUGIN_FAILED)

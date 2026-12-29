@@ -17,7 +17,6 @@ import kotlinx.coroutines.withTimeout
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Creator
 import org.vehicoule.api.Details
-import org.vehicoule.api.ItemId
 import org.vehicoule.api.Parent
 import org.vehicoule.api.Problem
 import org.vehicoule.engine.Playable
@@ -227,17 +226,16 @@ class DetailsAndOpenerTest {
             val opener = FileOpener(env.database)
 
             for (fresh in listOf(false, true)) {
-                val ok = assertIs<Answer.Ok<Playable>>(opener.open(present.id, fresh))
+                val ok = assertIs<Answer.Ok<Playable>>(opener.open(present, fresh))
                 assertEquals("/ok/present.mp3", ok.value.media.location)
                 assertNull(ok.value.media.http)
                 assertNull(ok.value.expiresAtMs)
             }
 
-            val mixedOk = assertIs<Answer.Ok<Playable>>(opener.open(mixed.id, false))
+            val mixedOk = assertIs<Answer.Ok<Playable>>(opener.open(mixed, false))
             assertEquals("/ok/mixed-good.mp3", mixedOk.value.media.location)
 
-            for (unavailable in
-                listOf(missing.id, lost.id, failed.id, bare.id, ItemId("unknown"))) {
+            for (unavailable in listOf(missing, lost, failed, bare, track("unknown"))) {
                 assertEquals(Answer.Failed(Problem.NOT_FOUND), opener.open(unavailable, false))
             }
         }
