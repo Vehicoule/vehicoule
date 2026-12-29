@@ -7,7 +7,7 @@ The studies about plugins and matching name providers, so they stay in the priva
 
 ## Sources
 
-On the owner's Mac, read-only: never build in them, change them or delete them. File names below are unique in each:
+On the owner's Mac, in `Developer/backup` (V1 is in `Documents`), read-only: never build in them, change them or delete them. File names below are unique in each:
 `find <root> -name <file>`.
 
 | Name | Folder | Language |
