@@ -19,6 +19,7 @@ dependencies {
     implementation(libs.vorbis.java)
     implementation(projects.app)
     implementation(projects.engine)
+    testImplementation(kotlin("test"))
 }
 
 nucleus.application {
