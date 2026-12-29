@@ -1,7 +1,9 @@
 package org.vehicoule.desktop
 
 import java.lang.foreign.Arena
+import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.JAVA_BYTE
+import java.lang.reflect.Method
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -9,7 +11,6 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -41,7 +42,7 @@ class MpvStreamsTest {
             )
         val entry = MpvStreams.register(playerId, media, Job())
         try {
-            val session = MpvStreams.StreamSession(entry)
+            val session = StreamSession(entry)
             assertTrue(session.openInitial())
             assertEquals(1024L, session.size())
             assertEquals(1, requests.size)
@@ -69,7 +70,7 @@ class MpvStreamsTest {
                 windowSize = 8 * 1024,
             )
         try {
-            val session = MpvStreams.StreamSession(entry)
+            val session = StreamSession(entry)
             assertTrue(session.openInitial())
             assertEquals(1, requests.size)
 
@@ -150,7 +151,7 @@ class MpvStreamsTest {
                     Job(),
                 )
             try {
-                val session = MpvStreams.StreamSession(entry)
+                val session = StreamSession(entry)
                 assertFalse(session.openInitial())
                 assertEquals(expected, entry.failure(), "status=$status")
                 session.close()
@@ -159,21 +160,143 @@ class MpvStreamsTest {
             }
         }
 
-        val playerId = MpvStreams.newPlayerId()
-        val offlineHttp = fakeHttp { throw HttpFailed(HttpFailed.Reason.OFFLINE) }
-        val entry =
-            MpvStreams.register(
-                playerId,
-                Media("https://example.invalid/offline", http = offlineHttp),
-                Job(),
+        val failures =
+            listOf(
+                HttpFailed.Reason.OFFLINE to StreamFailure(Problem.OFFLINE, expired = false),
+                HttpFailed.Reason.BLOCKED to StreamFailure(Problem.UNAVAILABLE, expired = true),
+                HttpFailed.Reason.TIMEOUT to StreamFailure(Problem.UNAVAILABLE, expired = false),
             )
+        for ((reason, expected) in failures) {
+            withStream(fakeHttp { throw HttpFailed(reason) }) { entry, session ->
+                assertFalse(session.openInitial())
+                assertEquals(expected, entry.failure(), "reason=$reason")
+            }
+        }
+    }
+
+    private fun withStream(
+        http: Http,
+        block: (StreamEntry, StreamSession) -> Unit,
+    ) {
+        val playerId = MpvStreams.newPlayerId()
         try {
-            val session = MpvStreams.StreamSession(entry)
-            assertFalse(session.openInitial())
-            assertEquals(StreamFailure(Problem.OFFLINE, expired = false), entry.failure())
-            session.close()
+            val media = Media("https://example.invalid/song", http = http)
+            val entry = MpvStreams.register(playerId, media, Job())
+            StreamSession(entry).use { block(entry, it) }
         } finally {
             MpvStreams.removePlayer(playerId)
+        }
+    }
+
+    private fun StreamSession.readAll(): List<Byte> =
+        Arena.ofConfined().use { arena ->
+            val buffer = arena.allocate(16)
+            buildList {
+                while (true) {
+                    val n = read(buffer, 16)
+                    assertTrue(n >= 0, "read failed after $size bytes")
+                    if (n == 0L) break
+                    for (i in 0 until n) add(buffer.get(JAVA_BYTE, i))
+                }
+            }
+        }
+
+    @Test
+    fun `short parts are joined until the announced size`() {
+        val data = ByteArray(30) { it.toByte() }
+        // The second server sends more than it said.
+        for (extra in listOf(0, 3)) {
+            val ranges = mutableListOf<String?>()
+            val http = fakeHttp { request ->
+                val range = request.headers["Range"].also { ranges += it }!!
+                val from = range.filter(Char::isDigit).toInt()
+                val pieces = mutableListOf(data.copyOfRange(from, minOf(from + 10 + extra, 30)))
+                reply(206, mapOf("content-range" to "bytes $from-${from + 9}/30")) {
+                    pieces.removeFirstOrNull()
+                }
+            }
+            withStream(http) { entry, session ->
+                assertTrue(session.openInitial())
+                assertEquals(data.toList(), session.readAll())
+                assertEquals(listOf<String?>("bytes=0-", "bytes=10-", "bytes=20-"), ranges)
+                assertEquals(null, entry.failure())
+            }
+        }
+    }
+
+    @Test
+    fun `parts of an unknown size are read until the server has no more`() {
+        val data = ByteArray(30) { it.toByte() }
+        for (end in listOf(mapOf("content-range" to "bytes */30"), emptyMap())) {
+            val http = fakeHttp { request ->
+                val from = request.headers["Range"]!!.filter(Char::isDigit).toInt()
+                if (from >= 30) return@fakeHttp reply(416, end)
+                val pieces = mutableListOf(data.copyOfRange(from, from + 10))
+                reply(206, mapOf("content-range" to "bytes $from-${from + 9}/*")) {
+                    pieces.removeFirstOrNull()
+                }
+            }
+            withStream(http) { entry, session ->
+                assertTrue(session.openInitial())
+                assertEquals(data.toList(), session.readAll())
+                assertEquals(null, entry.failure())
+            }
+        }
+    }
+
+    @Test
+    fun `cancelling never waits for an answer to close, which closes once`() {
+        val closes = java.util.concurrent.atomic.AtomicInteger()
+        val http = fakeHttp {
+            reply(
+                206,
+                mapOf("content-range" to "bytes 0-9/10"),
+                onClose = {
+                    closes.incrementAndGet()
+                    Thread.sleep(300)
+                },
+            )
+        }
+        withStream(http) { entry, session ->
+            assertTrue(session.openInitial())
+            val start = System.nanoTime()
+            entry.cancel()
+            assertTrue(System.nanoTime() - start < 100_000_000L)
+            session.close()
+            session.close()
+            assertEquals(1, closes.get())
+        }
+    }
+
+    @Test
+    fun `a part shorter than its own range is a cut`() {
+        val http = fakeHttp {
+            val pieces = mutableListOf(ByteArray(5))
+            reply(206, mapOf("content-range" to "bytes 0-9/30")) { pieces.removeFirstOrNull() }
+        }
+        withStream(http) { entry, session ->
+            assertTrue(session.openInitial())
+            Arena.ofConfined().use { arena ->
+                val buffer = arena.allocate(16)
+                assertEquals(5, session.read(buffer, 16))
+                assertEquals(-1, session.read(buffer, 16))
+            }
+            assertEquals(StreamFailure(Problem.UNAVAILABLE, expired = false), entry.failure())
+        }
+    }
+
+    @Test
+    fun `an answer that arrives while opening is cancelled is closed`() {
+        lateinit var opening: StreamEntry
+        var closed = false
+        val http = fakeHttp {
+            opening.cancel()
+            reply(206, mapOf("content-range" to "bytes 0-9/10"), onClose = { closed = true })
+        }
+        withStream(http) { entry, session ->
+            opening = entry
+            assertFalse(session.openInitial())
+            assertTrue(closed)
         }
     }
 
@@ -202,7 +325,7 @@ class MpvStreamsTest {
                 Job(),
             )
         try {
-            val session = MpvStreams.StreamSession(entry)
+            val session = StreamSession(entry)
             entry.attach(session)
             assertTrue(session.openInitial())
 
@@ -232,76 +355,38 @@ class MpvStreamsTest {
     }
 
     @Test
-    fun reachabilityMetadataCoversAllStreamUpcalls() {
-        val stream =
-            MpvStreams::class
-                .java
-                .classLoader
-                .getResourceAsStream(
-                    "META-INF/native-image/org.vehicoule/mpv/reachability-metadata.json",
-                )
-        assertNotNull(stream, "reachability-metadata.json missing on classpath")
-        val text = stream.bufferedReader().use { it.readText() }
-        for (method in listOf("onOpen", "onRead", "onSeek", "onSize", "onClose", "onCancel")) {
-            assertTrue("\"$method\"" in text, "missing upcall metadata for $method")
+    fun `the native app knows every callback`() {
+        val path = "META-INF/native-image/org.vehicoule/mpv/reachability-metadata.json"
+        val json = javaClass.classLoader.getResource(path)!!.readText()
+        val callbacks =
+            MpvStreams::class.java.declaredMethods.filter { it.name.matches(Regex("on[A-Z]\\w+")) }
+        assertEquals(6, callbacks.size)
+        assertEquals(emptyList(), callbacks.filterNot { it.isDirectUpcallIn(json) })
+        // Its name alone, in the other lists, is not enough.
+        for (method in callbacks) {
+            val without =
+                json
+                    .replaceAfter("directUpcalls", "")
+                    .plus(
+                        json
+                            .substringAfter("directUpcalls")
+                            .replace("\"${method.name}\"", "\"other\""),
+                    )
+            assertEquals(listOf(method), callbacks.filterNot { it.isDirectUpcallIn(without) })
         }
     }
-}
 
-internal fun fakeHttp(block: suspend (Request) -> Reply): Http =
-    object : Http {
-        override suspend fun send(request: Request): Reply = block(request)
-    }
-
-internal class RangeHttp(
-    private val data: ByteArray,
-    private val chunkSize: Int = 16 * 1024,
-    private val requests: MutableList<Request>? = null,
-) : Http {
-    private val rangeRegex = Regex("""bytes=(\d+)-(\d*)""")
-
-    override suspend fun send(request: Request): Reply {
-        requests?.add(request)
-        val range = request.headers["Range"]?.let { rangeRegex.matchEntire(it.trim()) }
-        val start = range?.groupValues?.get(1)?.toLongOrNull() ?: 0L
-        if (start >= data.size.toLong()) {
-            return object : Reply {
-                override val status = 416
-                override val headers = mapOf("content-range" to "bytes */${data.size}")
-
-                override suspend fun read(): ByteArray? = null
-
-                override fun close() = Unit
+    private fun Method.isDirectUpcallIn(json: String): Boolean {
+        fun Class<*>.c() =
+            when (this) {
+                MemorySegment::class.java -> "void*"
+                Long::class.java -> "longlong"
+                else -> name
             }
-        }
-        val end =
-            range
-                ?.groupValues
-                ?.get(2)
-                ?.takeIf { it.isNotEmpty() }
-                ?.toLongOrNull()
-                ?.coerceAtMost(
-                    data.size - 1L,
-                ) ?: (data.size - 1L)
-        return object : Reply {
-            override val status = 206
-            override val headers =
-                mapOf(
-                    "content-range" to "bytes $start-$end/${data.size}",
-                    "content-length" to "${end - start + 1}",
-                )
-            private var cursor = start.toInt()
-            private val limit = (end + 1L).toInt()
-
-            override suspend fun read(): ByteArray? {
-                if (cursor >= limit) return null
-                val next = minOf(cursor + chunkSize, limit)
-                val out = data.copyOfRange(cursor, next)
-                cursor = next
-                return out
-            }
-
-            override fun close() = Unit
-        }
+        val types = parameterTypes.joinToString(",") { "\"${it.c()}\"" }
+        val entry =
+            """{"class":"${declaringClass.name}","method":"$name",""" +
+                """"returnType":"${returnType.c()}","parameterTypes":[$types]}"""
+        return entry in json.filterNot(Char::isWhitespace).substringAfter("\"directUpcalls\":[")
     }
 }

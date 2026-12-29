@@ -5,12 +5,13 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import org.vehicoule.api.Problem
 import org.vehicoule.engine.Media
 import org.vehicoule.engine.Sound
@@ -28,57 +29,50 @@ internal constructor(
 
     constructor(scope: CoroutineScope) : this(scope, audioOutput = null)
 
-    private val _events = MutableSharedFlow<SoundEvent>(extraBufferCapacity = 1024)
-    override val events: Flow<SoundEvent> = _events.asSharedFlow()
+    private val _events = Channel<SoundEvent>(Channel.UNLIMITED)
+    override val events: Flow<SoundEvent> = _events.receiveAsFlow()
 
-    internal val playerId = MpvStreams.newPlayerId()
+    private val playerId = MpvStreams.newPlayerId()
     private val streamsJob = SupervisorJob(scope.coroutineContext[Job])
     private val closed = AtomicBoolean(false)
-    private val running = AtomicBoolean(false)
     private val stateLock = Any()
     private var latestLoadSeq = 0L
     private var currentEntryId = -1L
     private var loadedEntryId = -1L
-    private var preparedEntryId: Long? = null
+    private var preparedEntryId = -1L
     private val entries = HashMap<Long, TrackEntry>()
     private var completedSeek = 0L
     private var inFlightSeek: Long? = null
     private var seekStartedInMpv = false
     private var waitingSeek: PendingSeek? = null
-    @Volatile private var mpvHandle: MemorySegment = MemorySegment.NULL
-    @Volatile private var eventThread: Thread? = null
+    /** The last place told or asked: mpv has none while its last sounds are heard. */
+    private var knownMs = 0L
+    /** Set while the prepared one is being opened: the end of the track before, not told yet. */
+    private var endedBefore: SoundEvent.Ended? = null
 
-    private val commandExecutor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "mpv-cmd").apply { isDaemon = true }
+    private val commandExecutor = Executors.newSingleThreadExecutor {
+        thread(false, true, name = "mpv-cmd") { it.run() }
     }
+    // Only for the command thread, which creates mpv and destroys it.
+    private var mpvHandle: MemorySegment = MemorySegment.NULL
+    private var eventThread: Thread? = null
 
-    private class TrackEntry(
-        val load: Long,
-        val stream: MpvStreams.StreamEntry?,
-        var prepared: Boolean,
-    )
+    private class TrackEntry(val load: Long, val seq: Long, val stream: StreamEntry?)
 
-    private data class PendingSeek(val seek: Long, val positionMs: Long, val loadSeq: Long)
+    private class PendingSeek(val seek: Long, val positionMs: Long)
 
     init {
-        enqueue { quietly { ensureMpv() } }
+        enqueue { ensureMpv() }
     }
 
     override fun load(load: Long, media: Media, startMs: Long, play: Boolean) {
-        if (closed.get()) return
-        val seq = locked {
-            waitingSeek = null
-            entries.values.forEach { it.stream?.let { s -> MpvStreams.cancel(s.id) } }
-            ++latestLoadSeq
-        }
-        val clamped = startMs.coerceAtLeast(0L)
-        enqueue { if (seq == locked { latestLoadSeq }) loadTrack(seq, load, media, clamped, play) }
+        val seq = supersede()
+        enqueue { loadTrack(seq, load, media, startMs.coerceAtLeast(0L), play) }
     }
 
     override fun prepare(load: Long, media: Media?) {
-        if (closed.get()) return
         val seq = locked { latestLoadSeq }
-        enqueue { if (seq == locked { latestLoadSeq }) prepareTrack(seq, load, media) }
+        enqueue { prepareTrack(seq, load, media) }
     }
 
     override fun play() = enqueue { Mpv.setPaused(mpvHandle, false) }
@@ -86,184 +80,193 @@ internal constructor(
     override fun pause() = enqueue { Mpv.setPaused(mpvHandle, true) }
 
     override fun seek(seek: Long, positionMs: Long) {
-        if (closed.get()) return
-        locked { waitingSeek = PendingSeek(seek, positionMs.coerceAtLeast(0L), latestLoadSeq) }
+        locked { waitingSeek = PendingSeek(seek, positionMs.coerceAtLeast(0L)) }
         enqueue { dispatchSeek() }
     }
 
     override fun stop() {
-        if (closed.get()) return
-        locked {
-            latestLoadSeq++
-            waitingSeek = null
-            entries.values.forEach { it.stream?.let { s -> MpvStreams.cancel(s.id) } }
-        }
+        supersede()
         enqueue { stopNative() }
     }
 
-    /** Order when closing: stop the event thread, then destroy mpv, then free callbacks. */
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         MpvStreams.cancelPlayer(playerId)
         streamsJob.cancel()
+        commandExecutor.execute(::destroy)
         commandExecutor.shutdown()
-        quietly { commandExecutor.awaitTermination(5, TimeUnit.SECONDS) }
+        try {
+            commandExecutor.awaitTermination(5, TimeUnit.SECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+    }
 
-        running.set(false)
-        val mpv = mpvHandle
-        mpvHandle = MemorySegment.NULL
-        val thread = eventThread
-        eventThread = null
-        if (mpv != MemorySegment.NULL) {
-            quietly { Mpv.wakeup(mpv) }
-            if (thread != null && Thread.currentThread() !== thread) quietly { thread.join(5_000) }
-            quietly { Mpv.terminate(mpv) }
+    /**
+     * After the last command, so nothing is created behind it. The event thread first: it still
+     * reads from mpv. Then mpv, then the streams it calls. However long that takes: [close] stops
+     * waiting, not this.
+     */
+    private fun destroy() {
+        if (mpvHandle != MemorySegment.NULL) {
+            quietly { Mpv.wakeup(mpvHandle) }
+            eventThread?.join()
+            quietly { Mpv.terminate(mpvHandle) }
         }
         MpvStreams.removePlayer(playerId)
     }
 
     private inline fun <T> locked(block: () -> T): T = synchronized(stateLock, block)
 
-    private fun resetTrackLocked(entryId: Long, clearWaiting: Boolean = true) {
+    /** What was asked before no longer counts. Unblocks mpv if it waits for the network. */
+    private fun supersede(): Long = locked {
+        waitingSeek = null
+        endedBefore = null
+        entries.values.forEach { it.stream?.cancel() }
+        ++latestLoadSeq
+    }
+
+    /** The waiting seek stays: it was asked after what brings us here. */
+    private fun resetTrackLocked(entryId: Long) {
         currentEntryId = entryId
         loadedEntryId = -1L
         completedSeek = 0L
+        knownMs = 0L
         inFlightSeek = null
         seekStartedInMpv = false
-        if (clearWaiting) waitingSeek = null
+    }
+
+    private fun forgetTracksLocked() {
+        entries.values.forEach { track -> track.stream?.let { MpvStreams.unregister(it.id) } }
+        entries.clear()
+        preparedEntryId = -1L
+        resetTrackLocked(-1L)
+    }
+
+    /** The prepared one is no longer wanted, or not before a seek: the track before just ends. */
+    private fun cancelTakeover(): Boolean {
+        locked {
+            val ended = endedBefore ?: return false
+            endedBefore = null
+            waitingSeek = null
+            forgetTracksLocked()
+            emit(ended)
+        }
+        enqueue { if (locked { entries.isEmpty() }) Mpv.stop(mpvHandle) }
+        return true
     }
 
     private fun enqueue(block: () -> Unit) {
-        if (closed.get()) return
         try {
             commandExecutor.execute { if (!closed.get()) quietly(block) }
-        } catch (_: RejectedExecutionException) {}
+        } catch (_: RejectedExecutionException) {
+            // Closed.
+        }
     }
 
     private fun ensureMpv(): MemorySegment {
-        val existing = mpvHandle
-        if (existing != MemorySegment.NULL) return existing
+        if (mpvHandle != MemorySegment.NULL) return mpvHandle
         val handle = Mpv.openPlayer(playerId, audioOutput)
         mpvHandle = handle
-        running.set(true)
-        eventThread =
-            Thread({ EventLoop(handle).run() }, "mpv-events").apply {
-                isDaemon = true
-                start()
-            }
+        eventThread = thread(isDaemon = true, name = "mpv-events") { EventLoop(handle).run() }
         return handle
     }
 
-    private fun registerStream(media: Media) =
-        if (media.http != null) MpvStreams.register(playerId, media, streamsJob, streamWindowSize)
-        else null
+    /** Null when mpv refuses it. */
+    private fun openLocked(
+        seq: Long,
+        load: Long,
+        media: Media,
+        mode: String,
+        startMs: Long = 0L,
+    ): Long? {
+        val stream =
+            if (media.http == null) null
+            else MpvStreams.register(playerId, media, streamsJob, streamWindowSize)
+        val uri = stream?.uri ?: media.location
+        val id = Mpv.loadfile(mpvHandle, uri, mode, remote = stream != null, startMs)
+        if (id != null) entries[id] = TrackEntry(load, seq, stream)
+        else stream?.let { MpvStreams.unregister(it.id) }
+        return id
+    }
 
     private fun loadTrack(seq: Long, load: Long, media: Media, startMs: Long, play: Boolean) {
-        Mpv.rejectMedia(media)?.let {
-            stopNative()
-            return emit(SoundEvent.Failed(load, it, expired = false))
-        }
-        val mpv =
-            try {
-                ensureMpv()
-            } catch (_: Throwable) {
-                return emit(SoundEvent.Failed(load, Problem.UNAVAILABLE, expired = false))
-            }
-        Mpv.setFlag(mpv, "pause", !play)
-
-        val stale = mutableListOf<String>()
-        var registered: MpvStreams.StreamEntry? = null
-        val entryId = locked {
-            if (closed.get() || seq != latestLoadSeq) return@locked null
-            val stream = registerStream(media)
-            val id =
-                Mpv.loadfile(mpv, stream?.uri ?: media.location, "replace", stream != null, startMs)
-            if (id == null) {
-                stream?.let { stale += it.id }
-                return@locked -1L
-            }
-            entries.keys.toList().forEach { oldId ->
-                if (oldId != id) entries.remove(oldId)?.stream?.let { stale += it.id }
-            }
-            entries[id] = TrackEntry(load, stream, prepared = false)
-            preparedEntryId = null
-            resetTrackLocked(id, clearWaiting = waitingSeek?.loadSeq != seq)
-            registered = stream
-            id
-        }
-        stale.forEach(MpvStreams::unregister)
-        if (entryId == null) return
-        if (entryId < 0L) return emit(SoundEvent.Failed(load, Problem.UNAVAILABLE, expired = false))
-        if (seq != locked { latestLoadSeq }) registered?.let { MpvStreams.cancel(it.id) }
-        Mpv.wakeup(mpv)
+        if (seq != locked { latestLoadSeq }) return
+        val rejected = Mpv.rejectMedia(media)
+        val opened =
+            rejected == null &&
+                try {
+                    val mpv = ensureMpv()
+                    locked {
+                        if (seq != latestLoadSeq) return
+                        forgetTracksLocked()
+                        if (!play) Mpv.setFlag(mpv, "pause", true)
+                        val id = openLocked(seq, load, media, "replace", startMs)
+                        // Only now, or the track before would wake.
+                        if (id != null && play) Mpv.setFlag(mpv, "pause", false)
+                        currentEntryId = id ?: -1L
+                        knownMs = startMs
+                        id != null
+                    }
+                } catch (_: Throwable) {
+                    false
+                }
+        if (opened) return Mpv.wakeup(mpvHandle)
+        stopNative()
+        emit(SoundEvent.Failed(load, rejected ?: Problem.UNAVAILABLE, expired = false))
     }
 
     private fun prepareTrack(seq: Long, load: Long, media: Media?) {
-        val mpv = mpvHandle
-        if (mpv == MemorySegment.NULL) return
-        locked {
-                val oldId = preparedEntryId.also { preparedEntryId = null }
-                if (oldId != null && entries[oldId]?.prepared == true)
-                    entries.remove(oldId)?.stream?.id
-                else null
-            }
-            ?.let(MpvStreams::unregister)
-        Mpv.command(mpv, "playlist-clear")
-        if (media == null || Mpv.rejectMedia(media) != null) return
-
-        var orphan: String? = null
-        locked {
-            if (closed.get() || seq != latestLoadSeq || currentEntryId < 0L) return@locked
-            val stream = registerStream(media)
-            val id = Mpv.loadfile(mpv, stream?.uri ?: media.location, "append", stream != null)
-            if (id == null) orphan = stream?.id
-            else {
-                entries[id] = TrackEntry(load, stream, prepared = true)
-                preparedEntryId = id
-            }
+        if (mpvHandle == MemorySegment.NULL || seq != locked { latestLoadSeq }) return
+        if (cancelTakeover()) return
+        val rejected = media?.let(Mpv::rejectMedia)
+        val refused = locked {
+            entries.remove(preparedEntryId)?.stream?.let { MpvStreams.unregister(it.id) }
+            preparedEntryId = -1L
+            Mpv.command(mpvHandle, "playlist-clear")
+            if (media == null || seq != latestLoadSeq || currentEntryId < 0L) return
+            // It also plays if the track before has just ended.
+            val id = if (rejected == null) openLocked(seq, load, media, "append-play") else null
+            preparedEntryId = id ?: -1L
+            id == null
         }
-        if (orphan != null) MpvStreams.unregister(orphan)
+        if (refused) emit(SoundEvent.Failed(load, rejected ?: Problem.UNAVAILABLE, expired = false))
     }
 
     private fun dispatchSeek() {
-        val mpv = mpvHandle
-        if (mpv == MemorySegment.NULL) return
+        if (locked { waitingSeek != null } && cancelTakeover()) return
         val next = locked {
-            if (inFlightSeek != null || currentEntryId < 0L || loadedEntryId != currentEntryId)
-                return
-            val pending = waitingSeek?.also { waitingSeek = null } ?: return
-            if (pending.loadSeq != latestLoadSeq) return
+            val track = entries[currentEntryId]
+            if (track?.seq != latestLoadSeq || loadedEntryId != currentEntryId) return
+            if (inFlightSeek != null) return
+            val pending = waitingSeek ?: return
+            waitingSeek = null
             inFlightSeek = pending.seek
+            knownMs = pending.positionMs
             seekStartedInMpv = false
             pending
         }
-        if (Mpv.seekAbsolute(mpv, next.positionMs) < 0) {
+        if (Mpv.seekAbsolute(mpvHandle, next.positionMs) < 0) {
+            // mpv refuses while the track ends: its Ended then carries an older number.
             locked {
-                if (inFlightSeek == next.seek) {
-                    inFlightSeek = null
-                    seekStartedInMpv = false
-                }
+                if (inFlightSeek != next.seek || loadedEntryId < 0L) return@locked
+                inFlightSeek = null
+                if (waitingSeek == null) waitingSeek = next
             }
-        } else Mpv.wakeup(mpv)
+        }
+        Mpv.wakeup(mpvHandle)
     }
 
     private fun stopNative() {
-        val stale = locked {
-            entries.values
-                .mapNotNull { it.stream?.id }
-                .also {
-                    entries.clear()
-                    preparedEntryId = null
-                    resetTrackLocked(-1L)
-                }
-        }
-        stale.forEach(MpvStreams::unregister)
+        locked { forgetTracksLocked() }
         Mpv.stop(mpvHandle)
     }
 
     private inner class EventLoop(private val mpv: MemorySegment) {
         private var activeEntryId = -1L
         private var activeLoad = -1L
+        /** The prepared one is being opened: nobody knows yet. */
+        private var takingOver = false
         private var restarted = false
         private var paused = false
         private var pausedForCache = false
@@ -274,11 +277,11 @@ internal constructor(
         private var stalled = false
 
         fun run() {
-            while (running.get()) {
+            while (!closed.get()) {
                 val timeout =
                     if (!isActivelyPlaying()) Mpv.WAIT_FOREVER
                     else
-                        ((lastMovedNs + POLL_INTERVAL_NS) - System.nanoTime()).coerceAtLeast(
+                        (lastMovedNs + POLL_INTERVAL_NS - System.nanoTime()).coerceAtLeast(
                             10_000_000L,
                         ) / 1e9
                 when (val ev = Mpv.nextEvent(mpv, timeout)) {
@@ -299,14 +302,19 @@ internal constructor(
             }
         }
 
+        /** Open, and not replaced since. */
+        private fun isOpen() = locked {
+            activeEntryId >= 0L && activeEntryId == currentEntryId && activeEntryId == loadedEntryId
+        }
+
         private fun isActivelyPlaying() =
-            activeEntryId >= 0L && restarted && !paused && !pausedForCache && !seekPending()
+            restarted && !paused && !pausedForCache && isOpen() && !seekPending()
 
         private fun seekPending() = locked { inFlightSeek != null || waitingSeek != null }
 
-        private fun resetActive(entryId: Long = -1L, load: Long = -1L) {
-            activeEntryId = entryId
-            activeLoad = load
+        private fun resetActive() {
+            activeEntryId = -1L
+            activeLoad = -1L
             restarted = false
             emittedLengthMs = null
             lastPlaying = null
@@ -316,8 +324,7 @@ internal constructor(
         }
 
         private fun emitLength(seconds: Double?) {
-            if (activeEntryId < 0L || seconds == null || !seconds.isFinite() || seconds <= 0.0)
-                return
+            if (seconds == null || !seconds.isFinite() || seconds <= 0.0 || !isOpen()) return
             val ms = (seconds * 1000.0).toLong()
             if (ms > 0L && ms != emittedLengthMs) {
                 emittedLengthMs = ms
@@ -326,10 +333,14 @@ internal constructor(
         }
 
         private fun emitMoved(seek: Long, playing: Boolean) {
+            lastMovedNs = System.nanoTime()
+            val nowMs = Mpv.timePosMs(mpv)
+            val positionMs = locked {
+                (nowMs ?: knownMs).also { if (inFlightSeek == null) knownMs = it }
+            }
             lastPlaying = playing
             lastMovedSeek = seek
-            lastMovedNs = System.nanoTime()
-            emit(SoundEvent.Moved(activeLoad, seek, Mpv.timePosMs(mpv), playing))
+            emit(SoundEvent.Moved(activeLoad, seek, positionMs, playing))
         }
 
         private fun emitStalled() {
@@ -340,71 +351,76 @@ internal constructor(
         }
 
         private fun onStartFile(entryId: Long) {
-            var startedPrepared = false
-            val load = locked {
-                val entry = entries[entryId] ?: return@locked null
-                if (entry.prepared) {
-                    entry.prepared = false
-                    if (preparedEntryId == entryId) preparedEntryId = null
+            resetActive()
+            takingOver = false
+            val entry = locked {
+                if (entryId == preparedEntryId) {
+                    preparedEntryId = -1L
                     resetTrackLocked(entryId)
-                    startedPrepared = true
+                    takingOver = true
                 }
-                entry.load
+                entries[entryId]
             }
-            resetActive(if (load == null) -1L else entryId, load ?: -1L)
-            if (load == null) return
+            if (entry == null) {
+                // Forgotten too late, or replaced.
+                tellEndedBefore()
+                return stopUnknown()
+            }
+            activeEntryId = entryId
+            activeLoad = entry.load
             paused = Mpv.flag(mpv, "pause") ?: false
             pausedForCache = Mpv.flag(mpv, "paused-for-cache") ?: false
-            if (startedPrepared) emit(SoundEvent.Started(load))
+        }
+
+        private fun tellEndedBefore() = locked {
+            endedBefore?.let(::emit)
+            endedBefore = null
+        }
+
+        /** When mpv plays something that is none of ours, like what follows a track that failed. */
+        private fun stopUnknown() {
+            locked {
+                if (currentEntryId in entries) return
+                forgetTracksLocked()
+            }
+            enqueue { if (locked { entries.isEmpty() }) Mpv.stop(mpvHandle) }
         }
 
         private fun onFileLoaded() {
-            if (activeEntryId < 0L) return
-            emitLength(Mpv.double(mpv, "duration"))
-            if (
-                locked {
-                    activeEntryId == currentEntryId &&
-                        run {
-                            loadedEntryId = activeEntryId
-                            waitingSeek != null && inFlightSeek == null
-                        }
-                }
-            ) {
-                return enqueue { dispatchSeek() }
+            locked {
+                if (activeEntryId < 0L || activeEntryId != currentEntryId) return
+                // Asked for the track before.
+                if (waitingSeek != null && cancelTakeover()) return
+                loadedEntryId = activeEntryId
+                endedBefore = null
             }
+            if (takingOver) emit(SoundEvent.Started(activeLoad))
+            takingOver = false
+            emitLength(Mpv.double(mpv, "duration"))
+            if (locked { waitingSeek != null }) return enqueue { dispatchSeek() }
             paused = Mpv.flag(mpv, "pause") ?: paused
             if (paused && lastPlaying != false) emitMoved(locked { completedSeek }, playing = false)
         }
 
         private fun onPlaybackRestart() {
-            if (activeEntryId < 0L) return
+            if (!isOpen()) return
             restarted = true
             emitLength(Mpv.double(mpv, "duration"))
-            var dispatchNext = false
-            var suppress = false
-            val seek = locked {
-                if (inFlightSeek != null && !seekStartedInMpv) suppress = true
-                else {
-                    inFlightSeek?.let {
-                        completedSeek = it
-                        inFlightSeek = null
-                        seekStartedInMpv = false
-                    }
-                    if (waitingSeek != null) {
-                        dispatchNext = true
-                        suppress = true
-                    }
-                }
-                completedSeek
+            val another = locked {
+                // Not yet the one that was asked.
+                if (inFlightSeek != null && !seekStartedInMpv) return
+                completedSeek = inFlightSeek ?: completedSeek
+                inFlightSeek = null
+                seekStartedInMpv = false
+                waitingSeek != null
             }
-            if (dispatchNext) enqueue { dispatchSeek() }
-            if (suppress) return
+            if (another) return enqueue { dispatchSeek() }
             paused = Mpv.flag(mpv, "pause") ?: paused
             pausedForCache = Mpv.flag(mpv, "paused-for-cache") ?: pausedForCache
             if (pausedForCache && !paused) emitStalled()
             else {
                 stalled = false
-                emitMoved(seek, playing = !paused)
+                emitMoved(locked { completedSeek }, playing = !paused)
             }
         }
 
@@ -412,9 +428,7 @@ internal constructor(
             if (value == null) return
             if (id == Mpv.PROP_PAUSE) {
                 paused = value
-                val ready =
-                    activeEntryId >= 0L && (restarted || locked { loadedEntryId == activeEntryId })
-                if (!ready || seekPending()) return
+                if (!isOpen() || seekPending()) return
                 val seek = locked { completedSeek }
                 when {
                     paused -> {
@@ -427,7 +441,7 @@ internal constructor(
                 }
             } else if (id == Mpv.PROP_PAUSED_FOR_CACHE) {
                 pausedForCache = value
-                if (activeEntryId < 0L || paused) return
+                if (!isOpen() || paused) return
                 if (pausedForCache) emitStalled()
                 else if (stalled) {
                     stalled = false
@@ -438,47 +452,49 @@ internal constructor(
         }
 
         private fun onEndFile(ev: Mpv.Event.EndFile) {
-            var entry: TrackEntry? = null
-            var hasPrepared = false
-            var endedSeek = 0L
-            locked {
-                entry = entries.remove(ev.entryId)
-                if (preparedEntryId == ev.entryId) preparedEntryId = null
-                hasPrepared = preparedEntryId != null
-                endedSeek =
-                    if (inFlightSeek != null && seekStartedInMpv && waitingSeek == null)
-                        inFlightSeek!!
-                    else completedSeek
-                if (ev.entryId == currentEntryId && !hasPrepared) resetTrackLocked(-1L)
-            }
-            entry?.stream?.let { MpvStreams.unregister(it.id) }
             if (ev.entryId == activeEntryId) resetActive()
-            val finished = entry ?: return
-            val failure = finished.stream?.failure()
-            fun fail(problem: Problem, expired: Boolean = false, forceStop: Boolean = false) {
-                if (hasPrepared || forceStop) enqueue { stopNative() }
-                emit(SoundEvent.Failed(finished.load, problem, expired))
-            }
-            when (ev.reason) {
-                Mpv.END_EOF ->
-                    if (failure != null) fail(failure.problem, failure.expired)
-                    else if (!hasPrepared) emit(SoundEvent.Ended(finished.load, endedSeek))
-                Mpv.END_ERROR ->
-                    if (!(failure == null && finished.stream?.isCancelled == true)) {
-                        fail(failure?.problem ?: Problem.UNAVAILABLE, failure?.expired ?: false)
+            var endedSeek = 0L
+            var followed = false
+            var seekLost = false
+            val entry =
+                locked {
+                    seekLost = waitingSeek != null || inFlightSeek != null && !seekStartedInMpv
+                    endedSeek =
+                        inFlightSeek?.takeIf { seekStartedInMpv && waitingSeek == null }
+                            ?: completedSeek
+                    followed = preparedEntryId >= 0L
+                    if (ev.entryId == currentEntryId) {
+                        loadedEntryId = -1L
+                        if (!followed) resetTrackLocked(-1L)
                     }
-                Mpv.END_REDIRECT -> fail(Problem.UNAVAILABLE, forceStop = true)
+                    entries.remove(ev.entryId)
+                } ?: return
+            val stream = entry.stream
+            // Before it is unregistered, which cancels it too.
+            val replaced = stream?.isCancelled == true
+            val failure = stream?.failure()
+            stream?.let { MpvStreams.unregister(it.id) }
+            if (replaced || ev.reason !in Mpv.ENDED_BY_ITSELF) return
+            if (ev.reason == Mpv.END_EOF && failure == null) {
+                locked {
+                    if (entry.seq != latestLoadSeq) return
+                    endedBefore = SoundEvent.Ended(entry.load, endedSeek)
+                }
+                if (!followed) tellEndedBefore() else if (seekLost) cancelTakeover()
+                return
             }
+            stopUnknown()
+            val why = failure ?: StreamFailure(Problem.UNAVAILABLE, expired = false)
+            emit(SoundEvent.Failed(entry.load, why.problem, why.expired))
+            tellEndedBefore()
         }
     }
 
     private fun emit(event: SoundEvent) {
-        _events.tryEmit(event)
+        _events.trySend(event)
     }
 
-    internal fun entryCountForTest() = locked { entries.size }
-
-    internal fun streamEntryCountForTest() = MpvStreams.entryCountForTest(playerId)
-
-    internal fun streamSessionCountForTest() = MpvStreams.sessionCountForTest(playerId)
+    /** Tracks, streams, open streams. */
+    internal fun countsForTest() =
+        listOf(locked { entries.size }) + MpvStreams.countsForTest(playerId)
 }

@@ -1,15 +1,10 @@
 package org.vehicoule.desktop
 
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import kotlin.math.PI
-import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -19,10 +14,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.vehicoule.api.Problem
 import org.vehicoule.engine.Http
 import org.vehicoule.engine.HttpFailed
@@ -32,65 +25,6 @@ import org.vehicoule.engine.Request
 import org.vehicoule.engine.SoundEvent
 
 class MpvSoundTest {
-
-    private fun withPlayer(
-        windowSize: Int = MpvStreams.DEFAULT_WINDOW_SIZE,
-        block: suspend (MpvSound, EventLog) -> Unit,
-    ) = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val sound = MpvSound(scope, audioOutput = "null", streamWindowSize = windowSize)
-        val log = EventLog()
-        val collector = launch(Dispatchers.Default) { sound.events.collect { log.add(it) } }
-        try {
-            block(sound, log)
-        } finally {
-            sound.close()
-            collector.cancel()
-            scope.cancel()
-        }
-    }
-
-    private fun tempWav(durationMs: Int, freqHz: Double = 440.0): File {
-        val file = Files.createTempFile("vehicoule-test-", ".wav").toFile()
-        file.deleteOnExit()
-        file.writeBytes(wavBytes(durationMs, freqHz))
-        return file
-    }
-
-    private fun wavBytes(
-        durationMs: Int,
-        freqHz: Double = 440.0,
-        sampleRate: Int = 22_050,
-        channels: Int = 1,
-    ): ByteArray {
-        val bitsPerSample = 16
-        val samples = (sampleRate * durationMs) / 1000
-        val dataSize = samples * channels * (bitsPerSample / 8)
-        val out = ByteArrayOutputStream(44 + dataSize)
-        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
-        header.put("RIFF".toByteArray(Charsets.US_ASCII))
-        header.putInt(36 + dataSize)
-        header.put("WAVE".toByteArray(Charsets.US_ASCII))
-        header.put("fmt ".toByteArray(Charsets.US_ASCII))
-        header.putInt(16)
-        header.putShort(1)
-        header.putShort(channels.toShort())
-        header.putInt(sampleRate)
-        header.putInt(sampleRate * channels * (bitsPerSample / 8))
-        header.putShort((channels * (bitsPerSample / 8)).toShort())
-        header.putShort(bitsPerSample.toShort())
-        header.put("data".toByteArray(Charsets.US_ASCII))
-        header.putInt(dataSize)
-        out.write(header.array())
-
-        val pcm = ByteBuffer.allocate(dataSize).order(ByteOrder.LITTLE_ENDIAN)
-        for (i in 0 until samples) {
-            val v = (sin(2.0 * PI * freqHz * i / sampleRate) * 8000.0).toInt().toShort()
-            repeat(channels) { pcm.putShort(v) }
-        }
-        out.write(pcm.array())
-        return out.toByteArray()
-    }
 
     @Test
     fun localLoadPauseResumeLengthPeriodicTicksAndSpeedBudget() = withPlayer { sound, log ->
@@ -395,8 +329,7 @@ class MpvSoundTest {
             sound.close()
             val closeMs = (System.nanoTime() - closeStartNs) / 1_000_000L
             assertTrue(closeMs < 1_500L, "close() while reading took ${closeMs}ms")
-            assertEquals(0, sound.streamEntryCountForTest())
-            assertEquals(0, sound.streamSessionCountForTest())
+            assertEquals(listOf(0, 0), sound.countsForTest().drop(1))
         } finally {
             sound.close()
             collector.cancel()
@@ -422,41 +355,8 @@ class MpvSoundTest {
             log.await<SoundEvent.Moved> { it.load == i && it.playing }
         }
 
-        assertTrue(sound.entryCountForTest() <= 2, "entries leaked: ${sound.entryCountForTest()}")
-        assertEquals(0, sound.streamEntryCountForTest())
-        assertEquals(0, sound.streamSessionCountForTest())
+        val (tracks, streams, open) = sound.countsForTest()
+        assertTrue(tracks <= 2, "$tracks tracks left")
+        assertEquals(0 to 0, streams to open)
     }
-}
-
-internal class EventLog {
-    private val items = CopyOnWriteArrayList<SoundEvent>()
-    private var cursor = 0
-
-    fun add(event: SoundEvent) {
-        items.add(event)
-    }
-
-    fun all(): List<SoundEvent> = items.toList()
-
-    suspend inline fun <reified T : SoundEvent> await(
-        timeoutMs: Long = 5_000L,
-        crossinline match: (T) -> Boolean,
-    ): T =
-        try {
-            withTimeout(timeoutMs) {
-                while (true) {
-                    while (cursor < items.size) {
-                        val ev = items[cursor++]
-                        if (ev is T && match(ev)) return@withTimeout ev
-                    }
-                    delay(5)
-                }
-                @Suppress("UNREACHABLE_CODE") error("unreachable")
-            }
-        } catch (t: Throwable) {
-            throw AssertionError(
-                "Timed out waiting for ${T::class.simpleName}; seen=${items.toList()}",
-                t,
-            )
-        }
 }

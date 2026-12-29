@@ -43,6 +43,7 @@ internal object Mpv {
     const val END_EOF = 0
     const val END_ERROR = 4
     const val END_REDIRECT = 5
+    val ENDED_BY_ITSELF = listOf(END_EOF, END_ERROR, END_REDIRECT)
 
     const val PROP_PAUSE = 1L
     const val PROP_PAUSED_FOR_CACHE = 2L
@@ -406,10 +407,10 @@ internal object Mpv {
 
     fun seconds(ms: Long): String = String.format(Locale.US, "%.3f", ms / 1000.0)
 
-    fun timePosMs(mpv: MemorySegment): Long =
+    fun timePosMs(mpv: MemorySegment): Long? =
         double(mpv, "time-pos")
             ?.takeIf { it.isFinite() }
-            ?.let { (it * 1000.0).toLong().coerceAtLeast(0L) } ?: 0L
+            ?.let { (it * 1000.0).toLong().coerceAtLeast(0L) }
 
     fun setPaused(mpv: MemorySegment, paused: Boolean) {
         if (mpv == MemorySegment.NULL) return
