@@ -37,8 +37,12 @@ internal class Phone {
     fun open() {
         val context = instrumentation.context
         val start = assertNotNull(context.packageManager.getLaunchIntentForPackage(APP))
-        context.startActivity(start.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        find(By.pkg(APP).scrollable(true))
+        start.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val app = By.pkg(APP).scrollable(true)
+        context.startActivity(start)
+        // A phone in the middle of its very first start can close what it just opened.
+        if (device.wait(Until.hasObject(app), WAIT_MS) != true) context.startActivity(start)
+        find(app)
     }
 
     fun home() {
