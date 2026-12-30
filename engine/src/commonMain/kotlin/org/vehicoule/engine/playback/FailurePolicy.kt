@@ -52,9 +52,12 @@ internal class FailurePolicy {
         if (cur != null) failedEntryIds += cur.id
         consecutiveFailures++
         // As if the user pressed next: repeating a track that cannot play leads nowhere.
-        val nextIdx = queue.nextIndex(manual = true) ?: return null
-        val nextEntry = queue.entries[nextIdx]
-        val stopAuto = consecutiveFailures >= 5 || nextEntry.id in failedEntryIds
-        return if (stopAuto) null else nextIdx
+        if (consecutiveFailures >= 5) return null
+        var index = queue.current
+        repeat(queue.entries.size) {
+            index = queue.copy(current = index).nextIndex(manual = true) ?: return null
+            if (queue.entries[index].id !in failedEntryIds) return index
+        }
+        return null
     }
 }

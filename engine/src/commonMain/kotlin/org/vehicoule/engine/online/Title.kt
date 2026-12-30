@@ -180,6 +180,7 @@ private val otherRecording =
 private val emptyWords = setOf("version", "ver", "the")
 private val neutral =
     Regex(
-        """(?:(?:19|20)\d\d )?(?:digitally |digital )?remaster(?:ed)?(?: (?:19|20)\d\d)?""" +
-            """|deluxe(?: edition)?|explicit|clean|(?:album|single) ver(?:sion)?|original mix|official (?:music )?(?:audio|video)""",
+        """(?:(?:19|20)\d\d )?(?:digitally |digital )?remaster(?:ed)?(?: (?:19|20)\d\d)?(?: ver(?:sion)?| edition)?""" +
+            """|deluxe(?: edition| ver(?:sion)?)?|(?:explicit|clean|album|single) ver(?:sion)?|explicit|clean""" +
+            """|original mix|official (?:music |lyrics? )?(?:audio|video)""",
     )

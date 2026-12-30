@@ -21,6 +21,7 @@ internal class NextPreparer(
     private val sound: Sound,
     private val scope: CoroutineScope,
     private val now: () -> Long,
+    private val elapsed: () -> Long,
     private val nextLoadId: () -> Long,
     private val runSound: (() -> Unit) -> Unit,
     private val onResult: (token: Long, entryId: EntryId, answer: Answer<Playable>) -> Unit,
@@ -45,7 +46,7 @@ internal class NextPreparer(
 
     fun onFailed(load: Long) {
         if (load != preparedLoad) return
-        preparedEntryId?.let { cooldownUntil[it] = now() + 10_000L }
+        preparedEntryId?.let { cooldownUntil[it] = elapsed() + 10_000L }
         clear()
     }
 
@@ -73,7 +74,7 @@ internal class NextPreparer(
         return entryId to playable
     }
 
-    fun refresh(target: Entry?, remainingMs: Long?) {
+    fun refresh(target: Entry?, remainingMs: Long?, playing: Boolean) {
         if (target == null) {
             clear()
             return
@@ -87,18 +88,19 @@ internal class NextPreparer(
             inFlightEntryId = null
             token++
         }
+        if (!playing) return
         val nowMs = now()
         if (preparedEntryId == target.id) {
             val exp = preparedPlayable?.expiresAtMs
             if (exp != null && exp <= nowMs) {
                 clear()
-                cooldownUntil[target.id] = nowMs + 10_000L
+                cooldownUntil[target.id] = elapsed() + 10_000L
             }
             return
         }
         if (inFlightEntryId == target.id) return
         val cooldown = cooldownUntil[target.id]
-        if (cooldown != null && nowMs < cooldown) return
+        if (cooldown != null && elapsed() < cooldown) return
 
         var fresh = false
         if (deferredEntryId == target.id) {
@@ -136,12 +138,12 @@ internal class NextPreparer(
 
         val nowMs = now()
         when (answer) {
-            is Answer.Failed -> cooldownUntil[entryId] = nowMs + 10_000L
+            is Answer.Failed -> cooldownUntil[entryId] = elapsed() + 10_000L
             is Answer.Ok -> {
                 val playable = answer.value
                 val expires = playable.expiresAtMs
                 if (expires != null && expires <= nowMs) {
-                    cooldownUntil[entryId] = nowMs + 10_000L
+                    cooldownUntil[entryId] = elapsed() + 10_000L
                     deferredEntryId = entryId
                     deferredExpiresAtMs = expires
                     return

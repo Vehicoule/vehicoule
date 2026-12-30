@@ -3,8 +3,10 @@ package org.vehicoule.engine.playback
 import app.cash.sqldelight.db.QueryResult
 import java.io.File
 import java.nio.file.Files
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
 import kotlin.random.Random
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
+import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.TestScope
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Codes
@@ -245,7 +248,11 @@ internal class PlaybackHarness(val baseNowMs: Long = 1_700_000_000_000L) {
         radio: Radio = FakeRadio(),
         now: () -> Long = { baseNowMs },
         random: Random = Random(42),
-    ): QueuePlayer = QueuePlayer(database, opener, radio, sound, scope, now, random)
+    ): QueuePlayer {
+        val dispatcher = scope.coroutineContext[ContinuationInterceptor] as? TestDispatcher
+        val timeSource = dispatcher?.scheduler?.timeSource ?: TimeSource.Monotonic
+        return QueuePlayer(database, opener, radio, sound, scope, now, random, timeSource)
+    }
 
     fun TestScope.player(
         sound: Sound = FakeSound(autoStart = true),
@@ -254,12 +261,11 @@ internal class PlaybackHarness(val baseNowMs: Long = 1_700_000_000_000L) {
         random: Random = Random(42),
         scope: CoroutineScope = childScope(backgroundScope.coroutineContext),
     ): QueuePlayer =
-        QueuePlayer(
-            database,
+        player(
+            scope,
+            sound,
             opener,
             radio,
-            sound,
-            scope,
             now = { baseNowMs + testScheduler.currentTime },
             random = random,
         )

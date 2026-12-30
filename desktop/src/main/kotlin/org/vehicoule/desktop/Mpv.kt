@@ -187,6 +187,16 @@ internal object Mpv {
         }
     }
 
+    /** Run after the last command. The event thread still reads mpv, and mpv calls the streams. */
+    fun closePlayer(handle: MemorySegment, eventThread: Thread?, playerId: Long) {
+        if (handle != MemorySegment.NULL) {
+            quietly { wakeup(handle) }
+            eventThread?.join()
+            quietly { terminate(handle) }
+        }
+        MpvStreams.removePlayer(playerId)
+    }
+
     fun create(): MemorySegment =
         synchronized(createLock) {
             Arena.ofConfined().use { arena ->

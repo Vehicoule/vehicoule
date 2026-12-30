@@ -65,16 +65,6 @@ internal data class FailureInfo(val problem: Problem, val expired: Boolean = fal
 
 internal fun parseLoadId(mediaId: String?): Long? = mediaId?.toLongOrNull()
 
-internal fun mapHttpStatusError(status: Int): FailureInfo =
-    when (status) {
-        401,
-        403,
-        410 -> FailureInfo(Problem.UNAVAILABLE, expired = true)
-        429 -> FailureInfo(Problem.TOO_MANY_REQUESTS)
-        404 -> FailureInfo(Problem.NOT_FOUND)
-        else -> FailureInfo(Problem.UNAVAILABLE)
-    }
-
 internal fun mapPlaybackErrorCode(errorCode: Int): FailureInfo =
     when (errorCode) {
         PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> FailureInfo(Problem.NOT_FOUND)
@@ -89,6 +79,8 @@ internal fun mapPlaybackError(error: Throwable): FailureInfo {
         when (cause) {
             is InvalidResponseCodeException -> return mapHttpStatusError(cause.responseCode)
             is HttpStatusIoException -> return mapHttpStatusError(cause.status)
+            is InvalidRangeException,
+            is java.io.EOFException -> return FailureInfo(Problem.UNAVAILABLE)
             is HttpFailed ->
                 return when (cause.reason) {
                     HttpFailed.Reason.OFFLINE -> FailureInfo(Problem.OFFLINE)
@@ -128,6 +120,8 @@ internal fun isRetryableLoadError(error: Throwable): Boolean =
             }
         }
 
+internal fun shouldPrepare(play: Boolean, released: Boolean) = play || !released
+
 internal class TrackEvents {
     private val events = Channel<SoundEvent>(Channel.UNLIMITED)
     val flow = events.receiveAsFlow()
@@ -158,6 +152,14 @@ internal class TrackEvents {
         }
     }
 
+    fun bufferingIntent(load: Long, position: Long, playWhenReady: Boolean, reason: Int) {
+        when (reason) {
+            Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY,
+            Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS ->
+                moved(load, position, false, playWhenReady)
+        }
+    }
+
     fun moved(load: Long, positionMs: Long, playing: Boolean, playWhenReady: Boolean) {
         if (load == this.load && (playing || !playWhenReady))
             send(SoundEvent.Moved(load, seek, positionMs.coerceAtLeast(0L), playing))
@@ -172,10 +174,10 @@ class Media3Sound(context: Context, private val scope: CoroutineScope) : Sound {
     private val registry = MediaRegistry()
     private val track = TrackEvents()
     override val events = track.flow
-
     private val commands = Channel<() -> Unit>(Channel.UNLIMITED)
 
     // Main thread only below this line.
+    private var released = false
     private var exo: ExoPlayer? = null
     private var tickerJob: Job? = null
 
@@ -196,10 +198,9 @@ class Media3Sound(context: Context, private val scope: CoroutineScope) : Sound {
     internal fun releaseAudio() {
         commands.trySend {
             stopTicker()
-            exo?.run {
-                pause()
-                stop()
-            }
+            released = true
+            exo?.pause()
+            exo?.stop()
         }
     }
 
@@ -209,9 +210,10 @@ class Media3Sound(context: Context, private val scope: CoroutineScope) : Sound {
             stopTicker()
             registry.clear()
             track.reset(load)
-            val item = buildMediaItem(load, media)
-            player.setMediaItem(item, startMs.coerceAtLeast(0L))
+            player.setMediaItem(buildMediaItem(load, media), startMs.coerceAtLeast(0L))
             player.playWhenReady = play && PlaybackService.start(appContext)
+            if (!shouldPrepare(player.playWhenReady, released)) return@trySend
+            released = false
             player.prepare()
         }
     }
@@ -231,6 +233,7 @@ class Media3Sound(context: Context, private val scope: CoroutineScope) : Sound {
             val player = requirePlayerOnMain()
             val load = track.load ?: return@trySend
             if (!PlaybackService.start(appContext)) return@trySend
+            released = false
             if (player.playbackState == Player.STATE_IDLE) player.prepare()
             player.play()
             if (player.playWhenReady && !player.isPlaying) track.send(SoundEvent.Stalled(load))
@@ -255,11 +258,9 @@ class Media3Sound(context: Context, private val scope: CoroutineScope) : Sound {
             stopTicker()
             registry.clear()
             track.reset(null)
-            exo?.run {
-                playWhenReady = false
-                stop()
-                clearMediaItems()
-            }
+            exo?.pause()
+            exo?.stop()
+            exo?.clearMediaItems()
         }
     }
 
@@ -286,9 +287,8 @@ class Media3Sound(context: Context, private val scope: CoroutineScope) : Sound {
             player.removeMediaItems(next, player.mediaItemCount)
     }
 
-    private fun Player.reportPosition(load: Long, position: Long = currentPosition) {
+    private fun Player.reportPosition(load: Long, position: Long = currentPosition) =
         track.moved(load, position, isPlaying, playWhenReady)
-    }
 
     private fun startTicker(player: Player) {
         stopTicker()
@@ -322,6 +322,13 @@ class Media3Sound(context: Context, private val scope: CoroutineScope) : Sound {
             track.duration(nextLoad, player.duration)
             if (!player.isPlaying && player.playWhenReady) track.send(SoundEvent.Stalled(nextLoad))
             else player.reportPosition(nextLoad)
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            val player = exo ?: return
+            val load = player.currentItemLoad() ?: return
+            if (player.playbackState == Player.STATE_BUFFERING)
+                track.bufferingIntent(load, player.currentPosition, playWhenReady, reason)
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -422,10 +429,9 @@ class Media3Sound(context: Context, private val scope: CoroutineScope) : Sound {
         return loadIdAt(tl, tl.getPeriod(idx, Timeline.Period()).windowIndex)
     }
 
-    private fun loadIdAt(timeline: Timeline, windowIndex: Int): Long? =
-        if (windowIndex in 0 until timeline.windowCount) {
-            timeline.getWindow(windowIndex, Timeline.Window()).mediaItem.loadId()
-        } else null
+    private fun loadIdAt(timeline: Timeline, index: Int): Long? =
+        if (index !in 0 until timeline.windowCount) null
+        else timeline.getWindow(index, Timeline.Window()).mediaItem.loadId()
 
     private fun Player.currentItemLoad(): Long? =
         currentMediaItem?.loadId()?.takeIf { it == track.load }
@@ -480,11 +486,7 @@ private fun buildAudioExoPlayer(context: Context, registry: MediaRegistry): ExoP
             .setBufferDurationsMs(15_000, 50_000, 150, 2_000)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
-    val attrs =
-        AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-            .build()
+    val attrs = AudioAttributes.Builder().setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
     return ExoPlayer.Builder(context, renderers)
         .setMediaSourceFactory(source)
         .setLoadControl(loadControl)
