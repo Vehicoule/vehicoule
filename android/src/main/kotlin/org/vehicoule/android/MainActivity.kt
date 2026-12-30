@@ -1,6 +1,7 @@
 package org.vehicoule.android
 
 import android.app.Application
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -9,18 +10,23 @@ import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree
+import androidx.core.content.FileProvider
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.vehicoule.api.Engine
 import org.vehicoule.api.Player
+import org.vehicoule.app.IncomingInbox
 import org.vehicoule.app.Pickers
 import org.vehicoule.app.TestPage
 import org.vehicoule.engine.Device
@@ -32,6 +38,7 @@ import org.vehicoule.engine.localEngine
 /** Holds the engine, so that it outlives the screens. */
 class App : Application(), PlaybackHost {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var incomingJob: Job? = null
     override val coversDir by lazy { File(filesDir, "covers") }
     override val sound by lazy { Media3Sound(this, MainScope()) }
     private val local by lazy {
@@ -48,24 +55,65 @@ class App : Application(), PlaybackHost {
 
     val checks by lazy { deviceChecks(cacheDir) }
 
+    val incoming = IncomingInbox()
+
     override suspend fun restored() = local.restored()
 
     override suspend fun flush() = local.flush()
 
-    fun save() = scope.launch { flush() }
+    fun save() {
+        scope.launch { flush() }
+    }
+
+    /** Reads an incoming link or `.vehicoule` intent off the main thread and hands it to the UI. */
+    fun openIntent(intent: Intent?) {
+        if (intent == null || !isIncomingViewIntent(intent.action, intent.flags)) return
+        val snapshot = Intent(intent)
+        incomingJob?.cancel()
+        incomingJob =
+            scope.launch(Dispatchers.IO) {
+                readIncoming(snapshot) { contentResolver.openInputStream(it) }?.let(incoming::offer)
+            }
+    }
 }
 
 class MainActivity : ComponentActivity() {
     private var folder = CompletableDeferred<Uri?>()
     private var file = CompletableDeferred<Uri?>()
+    private var saveTarget = CompletableDeferred<Uri?>()
     private val askFolder = registerForActivityResult(OpenDocumentTree()) { folder.complete(it) }
     private val askFile = registerForActivityResult(OpenDocument()) { file.complete(it) }
+    private val askSave =
+        registerForActivityResult(CreateDocument("application/octet-stream")) {
+            saveTarget.complete(it)
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val app = application as App
-        setContent { TestPage(app.engine, Pickers(::pickFolder, ::pickFile), app.checks) }
+        // Handle the launch intent only on a fresh start, never again after a rotation.
+        if (savedInstanceState == null) app.openIntent(intent)
+        setContent {
+            TestPage(
+                app.engine,
+                Pickers(
+                    folder = ::pickFolder,
+                    file = ::pickFile,
+                    shareLink = ::shareLink,
+                    shareFile = ::shareFile,
+                    saveFile = ::saveFile,
+                    incoming = app.incoming,
+                ),
+                app.checks,
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        (application as App).openIntent(intent)
     }
 
     override fun onStop() {
@@ -91,6 +139,50 @@ class MainActivity : ComponentActivity() {
         val uri = file.await() ?: return null
         return withContext(Dispatchers.IO) {
             contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        }
+    }
+
+    private fun shareLink(url: String) {
+        val send =
+            Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, url)
+            }
+        startActivity(Intent.createChooser(send, null))
+    }
+
+    private suspend fun shareFile(name: String, bytes: ByteArray) {
+        val shared =
+            withContext(Dispatchers.IO) {
+                try {
+                    writeSharedFile(cacheDir, name, bytes)
+                } catch (_: IOException) {
+                    null
+                }
+            } ?: return
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", shared)
+        val send =
+            Intent(Intent.ACTION_SEND).apply {
+                type = "application/octet-stream"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newRawUri(shared.name, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        startActivity(Intent.createChooser(send, shared.name))
+    }
+
+    private suspend fun saveFile(name: String, bytes: ByteArray): Boolean {
+        saveTarget = CompletableDeferred()
+        askSave.launch(name)
+        val uri = saveTarget.await() ?: return false
+        return withContext(Dispatchers.IO) {
+            try {
+                contentResolver.openOutputStream(uri)?.use { it.write(bytes) } != null
+            } catch (_: IOException) {
+                false
+            } catch (_: SecurityException) {
+                false
+            }
         }
     }
 }
