@@ -2,6 +2,8 @@ package org.vehicoule.android
 
 import android.Manifest
 import android.app.Application
+import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -12,21 +14,31 @@ import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.vehicoule.api.Engine
 import org.vehicoule.api.Player
+import org.vehicoule.app.Incoming
+import org.vehicoule.app.IncomingInbox
 import org.vehicoule.app.Pickers
 import org.vehicoule.app.TestPage
 import org.vehicoule.engine.Device
@@ -41,6 +53,7 @@ private const val KEY_ASKED_NOTIFICATIONS = "asked_post_notifications"
 /** Holds the engine, so that it outlives the screens. */
 class App : Application(), PlaybackHost {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var incomingJob: Job? = null
     private val visible = MutableStateFlow(false)
     private var startedActivities = 0
 
@@ -51,7 +64,8 @@ class App : Application(), PlaybackHost {
     private val local by lazy {
         val downloads = DiskFiles(File(filesDir, "downloads")) { "${Uri.fromFile(it)}" }
         val folders = SystemFolders(this, coversDir)
-        val device = Device(OkHttp(), SystemNetwork(this), folders, downloads, sound)
+        val backups = DiskFiles(File(filesDir, "backups"))
+        val device = Device(OkHttp(), SystemNetwork(this), folders, downloads, sound, backups)
         localEngine(filesDir, device, scope).also { engine ->
             scope.launch(Dispatchers.Main) {
                 downloadJobs.watch(engine.downloads, engine.settings.values, visible)
@@ -66,6 +80,8 @@ class App : Application(), PlaybackHost {
 
     val checks by lazy { deviceChecks(cacheDir) }
 
+    val incoming = IncomingInbox()
+
     fun activityStarted(started: Boolean) {
         startedActivities += if (started) 1 else -1
         visible.value = startedActivities > 0
@@ -75,24 +91,90 @@ class App : Application(), PlaybackHost {
 
     override suspend fun flush() = local.flush()
 
-    fun save() = scope.launch { flush() }
+    fun save() {
+        scope.launch { flush() }
+    }
+
+    /** Reads an incoming link or `.vehicoule` intent off the main thread and hands it to the UI. */
+    fun openIntent(intent: Intent?) {
+        if (intent == null || !isIncomingViewIntent(intent.action, intent.flags)) return
+        val snapshot = Intent(intent)
+        incomingJob?.cancel()
+        incomingJob =
+            scope.launch(Dispatchers.Main.immediate) {
+                // Return to the main thread before publishing. A newer intent cancels this
+                // delivery.
+                readDocument {
+                        readIncoming(snapshot, packageName, contentResolver::openInputStream)
+                    }
+                    ?.let(incoming::offer)
+            }
+    }
 
     fun addFolder(picked: Pair<String, String>) = scope.launch {
         engine.library.addFolder(picked.first, picked.second)
+    }
+
+    // On disk while its place is picked: Android may stop the app behind the picker.
+    private val toSave by lazy { File(noBackupFilesDir, "to-save") }
+    private val saving = Mutex()
+
+    suspend fun prepareSave(bytes: ByteArray): Boolean = saving.withLock {
+        withContext(Dispatchers.IO) {
+            try {
+                toSave.writeBytes(bytes)
+                true
+            } catch (_: IOException) {
+                false
+            }
+        }
+    }
+
+    /**
+     * Whatever becomes of the screen, and before another save can take the file: hence the start.
+     */
+    fun finishSave(uri: Uri, saved: CompletableDeferred<Boolean>?) =
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val done = saving.withLock { write(uri) }
+            saved?.complete(done)
+        }
+
+    private suspend fun write(uri: Uri): Boolean {
+        if (!externalDocument(uri.scheme, uri.authority, packageName)) return false
+        return withContext(Dispatchers.IO) {
+            try {
+                toSave.inputStream().use { from ->
+                    // "w" alone may keep the end of a longer file.
+                    contentResolver.openOutputStream(uri, "wt")?.use { from.copyTo(it) } != null
+                }
+            } catch (_: IOException) {
+                false
+            } catch (_: RuntimeException) {
+                // Whatever the app that holds the file answers.
+                false
+            } finally {
+                toSave.delete()
+            }
+        }
     }
 }
 
 class MainActivity : ComponentActivity() {
     private var folder: CompletableDeferred<Uri?>? = null
-    private var file = CompletableDeferred<Uri?>()
+    private var file: CompletableDeferred<Uri?>? = null
+    private var saved: CompletableDeferred<Boolean>? = null
     private val askFolder =
         registerForActivityResult(OpenDocumentTree()) { uri ->
             val waiting = folder
             if (waiting != null) waiting.complete(uri)
             // Android stopped the app behind the picker: this is a new screen, where nobody waits.
-            else if (uri != null) (application as App).addFolder(keep(uri))
+            else if (uri != null) keep(uri)?.let((application as App)::addFolder)
         }
-    private val askFile = registerForActivityResult(OpenDocument()) { file.complete(it) }
+    private val askFile = registerForActivityResult(OpenDocument()) { file?.complete(it) }
+    private val askSave =
+        registerForActivityResult(CreateDocument("application/octet-stream")) { uri ->
+            if (uri != null) (application as App).finishSave(uri, saved) else saved?.complete(false)
+        }
     // Refused, nothing else changes: downloads continue and UIDT still registers in Task Manager.
     private val askNotifications =
         registerForActivityResult(RequestPermission()) { granted ->
@@ -103,9 +185,30 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val app = application as App
+        // Handle the launch intent only on a fresh start, never again after a rotation.
+        if (savedInstanceState == null) app.openIntent(intent)
         setContent {
-            TestPage(app.engine, Pickers(::pickFolder, ::pickFile), app.checks, ::onDownload)
+            TestPage(
+                app.engine,
+                Pickers(
+                    folder = ::pickFolder,
+                    file = { pickFile(MAX_INCOMING_BYTES) },
+                    backupFile = { pickFile(200 shl 20) },
+                    shareLink = ::shareLink,
+                    shareFile = ::shareFile,
+                    saveFile = ::saveFile,
+                    incoming = app.incoming,
+                ),
+                app.checks,
+                ::onDownload,
+            )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        (application as App).openIntent(intent)
     }
 
     override fun onStart() {
@@ -133,27 +236,82 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun pickFolder(): Pair<String, String>? {
+        if (folder?.isActive == true) return null
         val answer = CompletableDeferred<Uri?>()
         folder = answer
         // Android 9 opens on "Recent" otherwise, where no folder can be seen.
         val music = "primary:${Environment.DIRECTORY_MUSIC}"
-        askFolder.launch(DocumentsContract.buildDocumentUri(STORAGE, music))
+        if (!askFolder.opens(DocumentsContract.buildDocumentUri(STORAGE, music)))
+            answer.complete(null)
         return answer.await()?.let(::keep)
     }
 
-    private fun keep(uri: Uri): Pair<String, String> {
-        // Or the folder is lost when the phone restarts.
-        contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    private fun keep(uri: Uri): Pair<String, String>? {
+        try {
+            // Or the folder is lost when the phone restarts.
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) {
+            return null
+        }
         val name = DocumentsContract.getTreeDocumentId(uri).substringAfterLast('/')
         return "$uri" to name.substringAfterLast(':').ifEmpty { "Storage" }
     }
 
-    private suspend fun pickFile(): ByteArray? {
-        file = CompletableDeferred()
-        askFile.launch(arrayOf("*/*"))
-        val uri = file.await() ?: return null
-        return withContext(Dispatchers.IO) {
-            contentResolver.openInputStream(uri)?.use { it.readBytes() }
+    private suspend fun pickFile(limit: Int): ByteArray? {
+        if (file?.isActive == true) return null
+        val answer = CompletableDeferred<Uri?>()
+        file = answer
+        if (!askFile.opens(arrayOf("*/*"))) answer.complete(null)
+        val uri = answer.await() ?: return null
+        val result = readDocument {
+            readFileUri(uri, packageName, contentResolver::openInputStream, limit)
         }
+        return (result as? Incoming.File)?.bytes
     }
+
+    private fun shareLink(url: String) {
+        val send =
+            Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, url)
+            }
+        startActivity(Intent.createChooser(send, null))
+    }
+
+    private suspend fun shareFile(name: String, bytes: ByteArray) {
+        val shared =
+            withContext(Dispatchers.IO) {
+                try {
+                    writeSharedFile(cacheDir, name, bytes)
+                } catch (_: IOException) {
+                    null
+                }
+            } ?: return
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", shared)
+        val send =
+            Intent(Intent.ACTION_SEND).apply {
+                type = "application/octet-stream"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newRawUri(shared.name, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        startActivity(Intent.createChooser(send, shared.name))
+    }
+
+    private suspend fun saveFile(name: String, bytes: ByteArray): Boolean {
+        if (saved?.isActive == true) return false
+        val answer = CompletableDeferred<Boolean>()
+        saved = answer
+        if (!(application as App).prepareSave(bytes) || !askSave.opens(name)) answer.complete(false)
+        return answer.await()
+    }
+
+    /** False when no app of this phone can answer. */
+    private fun <T> ActivityResultLauncher<T>.opens(input: T): Boolean =
+        try {
+            launch(input)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        }
 }

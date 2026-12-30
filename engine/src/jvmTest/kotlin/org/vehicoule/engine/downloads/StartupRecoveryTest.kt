@@ -30,25 +30,6 @@ import org.vehicoule.engine.plugins.sha256Hex
 
 class StartupRecoveryTest {
     @Test
-    fun `cleanup never deletes a safety copy or one still being written`() = downloadsTest {
-        val copy = "backup-100-1.json.gz"
-        val pending = "backup-pending.tmp"
-        val bytes = original("library", 51)
-        kill()
-        disk.write(copy).use { it.write(bytes) }
-        boot()
-        storage(51)
-        val song = item()
-        downloads.start(song)
-        done(song.id)
-        disk.write(pending).use { it.write(bytes) }
-        downloads.remove(setOf(song.id))
-        storage(102)
-        assertContentEquals(bytes, disk.read(copy))
-        assertContentEquals(bytes, disk.read(pending))
-    }
-
-    @Test
     fun `a successful restart cleans only unknown files and continues a running item`() =
         downloadsTest {
             val address = "$SITE/kept-cover"

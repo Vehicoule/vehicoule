@@ -77,7 +77,7 @@ source    item -> a file, or a plugin and its ID there
 ## Matching
 
 Plugins return candidates; only the engine decides. Public codes first, then normalised title, creators and duration.
-Result: sure, doubtful, or none. Doubtful asks the user, and the answer is remembered.
+Result: sure, doubtful, or none. Doubtful asks the user, and the answer is remembered. Candidate keys include every sure match.
 It runs when an item is opened, and in the background after a change of provider. Tested on V1's 306 tracks and its held-out set.
 A wrong automatic match is worse than a question: target under 1 % wrong. Two items may have the same source. An item found
 again keeps its ID; one that joined another leaves its ID behind, which leads to the other for ever.
@@ -166,14 +166,14 @@ Read in Google's documentation on 2026-12-29.
 ## Links
 
 `https://vehicoule.github.io/#1` followed by the description format in compact JSON, deflated, in base64url. The `1` is the
-version of the format. One track takes about 120 characters, a list of 50 about 1,400. Above 2,000 the same content goes in a
-`.vehicoule` file. The page has a button to `vehicoule://open#1...`; the app opens https links by itself once it is signed.
+format version. Read up to 4,096 encoded characters, 1,000 items and 1 MB inflated. Send links up to 2,000 characters.
+Larger shares use a `.vehicoule` file (root `"v":1`, 10,000 items, 5 MB). The page opens `vehicoule://open#1...`. Direct https waits for signing.
 
 ## Downloads
 
 - Temporary file, check the end of the response, sync, save the digest, rename. Size alone never proves a transfer finished.
 - Resume only if the remote file is unchanged. Two at once. A long file is asked for in pieces of 10 MB: some servers slow longer
-  answers down to the speed of playback.
+  answers down to the speed of playback. Without a strong ETag or a date, it is asked for again whole.
 - Five tries, further and further apart. A timeout counts. Losing the network waits without resetting the delay.
 - A group shows waiting or running work first, then paused, failed or done. Removing a song skips its list entries until they go.
 - Separate picture and sound stay two files: both players can play them together. Segmented streams keep their segments.
@@ -195,7 +195,7 @@ version of the format. One track takes about 120 characters, a list of 50 about 
 - Lists receive light rows only: ID, title, creators, duration, cover.
 - Schema changes are migrations, tested from every earlier version.
 - A backup is one compressed JSON file, in the description format. It holds no path, no address of a file and no key of a catalogue.
-  Before restoring, the engine saves the current state in its own folder and keeps the last three.
+  Before restoring, finish any scan and save the current state outside downloads. Keep the last three copies.
 
 ## Performance
 

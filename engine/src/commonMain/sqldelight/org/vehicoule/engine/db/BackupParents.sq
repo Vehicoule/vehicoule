@@ -1,0 +1,107 @@
+-- Joining restored albums and artists with those of present local files.
+
+-- Start with restored so an empty table costs nothing, even in a large library.
+anyRestoredParents:
+SELECT 1
+FROM restored r
+CROSS JOIN item i ON i.id = r.item_id
+WHERE i.kind IN ('album', 'person')
+LIMIT 1;
+
+clearPresentRestoredAlbums:
+DELETE FROM restored
+WHERE item_id IN (
+    SELECT r.item_id
+    FROM restored r
+    JOIN item i ON i.id = r.item_id
+    WHERE i.kind = 'album'
+      AND EXISTS (
+          SELECT 1
+          FROM item child
+          JOIN file f ON f.item_id = child.id
+          WHERE child.parent_id = r.item_id
+            AND f.folder IS NOT NULL
+            AND f.missing = 0
+      )
+);
+
+clearPresentRestoredPersons:
+DELETE FROM restored
+WHERE item_id IN (
+    SELECT r.item_id
+    FROM restored r
+    JOIN item i ON i.id = r.item_id
+    WHERE i.kind = 'person'
+      AND (
+          EXISTS (
+              SELECT 1
+              FROM creator c
+              JOIN file f ON f.item_id = c.item_id
+              WHERE c.person_id = r.item_id
+                AND f.folder IS NOT NULL
+                AND f.missing = 0
+          )
+          OR EXISTS (
+              SELECT 1
+              FROM creator c
+              JOIN item child ON child.parent_id = c.item_id
+              JOIN file f ON f.item_id = child.id
+              WHERE c.person_id = r.item_id
+                AND f.folder IS NOT NULL
+                AND f.missing = 0
+          )
+      )
+);
+
+restoredParents:
+SELECT i.id, i.universe, i.kind, i.title
+FROM restored r
+JOIN item i ON i.id = r.item_id
+WHERE i.kind IN ('album', 'person');
+
+restoredAlbumCreators:
+SELECT c.item_id, c.name
+FROM restored r
+JOIN item i ON i.id = r.item_id
+JOIN creator c ON c.item_id = i.id
+WHERE i.kind = 'album'
+ORDER BY c.item_id, c.position;
+
+localAlbums:
+SELECT a.id, a.universe, a.title
+FROM item a
+WHERE a.kind = 'album'
+  AND a.id IN (
+      SELECT t.parent_id
+      FROM file f
+      JOIN item t ON t.id = f.item_id
+      WHERE f.folder IS NOT NULL AND f.missing = 0 AND t.parent_id IS NOT NULL
+  );
+
+localAlbumCreators:
+SELECT c.item_id, c.name
+FROM creator c
+WHERE c.item_id IN (
+    SELECT t.parent_id
+    FROM file f
+    JOIN item t ON t.id = f.item_id
+    WHERE f.folder IS NOT NULL AND f.missing = 0 AND t.parent_id IS NOT NULL
+)
+ORDER BY c.item_id, c.position;
+
+localPersons:
+SELECT p.id, p.universe, p.title
+FROM item p
+WHERE p.kind = 'person'
+  AND p.id IN (
+      SELECT c.person_id
+      FROM file f
+      JOIN creator c ON c.item_id = f.item_id
+      WHERE f.folder IS NOT NULL AND f.missing = 0 AND c.person_id IS NOT NULL
+      UNION
+      SELECT c.person_id
+      FROM file f
+      JOIN item t ON t.id = f.item_id
+      JOIN creator c ON c.item_id = t.parent_id
+      WHERE f.folder IS NOT NULL AND f.missing = 0 AND c.person_id IS NOT NULL
+  );

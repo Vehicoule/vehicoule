@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import org.vehicoule.engine.db.Tables
 
@@ -17,6 +18,8 @@ import org.vehicoule.engine.db.Tables
  * can never mix.
  */
 class Database(private val path: String) {
+    // A restore must see all batches of a scan before deciding that a file is unique.
+    internal val scanOrRestore = Mutex()
     private val oneAtATime = Dispatchers.IO.limitedParallelism(1)
     private val writes = MutableStateFlow(emptyMap<String, Long>())
 

@@ -26,6 +26,7 @@ import org.vehicoule.engine.plugins.LocalPlugins
 import org.vehicoule.engine.plugins.Locale
 import org.vehicoule.engine.plugins.PluginRunner
 import org.vehicoule.engine.plugins.Signatures
+import org.vehicoule.engine.sharing.Sharer
 
 /** Puts the parts together. Everything runs in [scope], which lives as long as the app. */
 class LocalEngine
@@ -48,6 +49,7 @@ internal constructor(
             device.folders,
             scope,
             OnlineLibrary(database, localPlugins, runner, finder, scope),
+            Sharer(database, localPlugins, runner),
             now,
         )
     private val localOnline =
@@ -83,7 +85,7 @@ internal constructor(
             now,
         )
     override val player: Player = queue
-    override val settings: Settings = LocalSettings(database, scope)
+    override val settings: Settings = LocalSettings(database, scope, device.backups, now)
 
     init {
         Rematch(database, localPlugins, runner, finder, device.network.connection, now).start(scope)

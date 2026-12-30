@@ -1,6 +1,9 @@
 package org.vehicoule.engine.library
 
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -11,6 +14,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withContext
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Details
 import org.vehicoule.api.Entry
@@ -35,6 +39,7 @@ import org.vehicoule.engine.Folders
 import org.vehicoule.engine.clearPlays
 import org.vehicoule.engine.keep
 import org.vehicoule.engine.online.OnlineLibrary
+import org.vehicoule.engine.sharing.Sharer
 
 /** The library. All of it works without [online]. [now] is in milliseconds since 1970. */
 internal class LocalLibrary(
@@ -42,6 +47,7 @@ internal class LocalLibrary(
     private val device: Folders,
     private val scope: CoroutineScope,
     private val online: OnlineLibrary? = null,
+    private val sharer: Sharer = Sharer(database, plugins = null, runner = null),
     private val now: () -> Long,
 ) : Library {
     private val searchGate = SearchGate()
@@ -106,18 +112,23 @@ internal class LocalLibrary(
         var position = 0L
         var loaded = -1L
         var previous = Marks()
+        var rest = TimeSource.Monotonic.markNow()
         val entries =
             database.watch("item", "mark", "file", "folder", "download", "source", "plugin") {
                 ++revision
             }
         combine(entries, database.watch("progress") { ++position }) { version, _ ->
+                // A scan writes hundreds of times in a row, and this reads the whole library.
+                if (version != loaded && database.scanOrRestore.isLocked) delay(-rest.elapsedNow())
                 database.use {
+                    val start = TimeSource.Monotonic.markNow()
                     val progress = readProgress()
                     // A reset may be the first notification of a simultaneous finish. Read both
                     // together, just as when a new item and its availability first appear.
                     if (version != loaded || previous.progress.keys.any { it !in progress }) {
                         previous = readMarks().copy(unavailable = readUnavailable())
                         loaded = version
+                        rest = TimeSource.Monotonic.markNow() + start.elapsedNow() * 4
                     }
                     previous.copy(progress = progress).also { previous = it }
                 }
@@ -240,12 +251,15 @@ internal class LocalLibrary(
         online?.answer(item, choice)
     }
 
-    // Block 7.
-    override suspend fun share(item: Item): Answer<Shared> = TODO()
+    override suspend fun share(item: Item): Answer<Shared> =
+        withContext(Dispatchers.Default) { sharer.share(item) }
 
-    override suspend fun shareList(list: ItemId): Answer<Shared> = TODO()
+    override suspend fun shareList(list: ItemId): Answer<Shared> =
+        withContext(Dispatchers.Default) { sharer.shareList(list) }
 
-    override suspend fun receive(link: String): Answer<Received> = TODO()
+    override suspend fun receive(link: String): Answer<Received> =
+        withContext(Dispatchers.Default) { sharer.receive(link) }
 
-    override suspend fun receive(file: ByteArray): Answer<Received> = TODO()
+    override suspend fun receive(file: ByteArray): Answer<Received> =
+        withContext(Dispatchers.Default) { sharer.receive(file) }
 }

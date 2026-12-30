@@ -42,5 +42,8 @@ nucleus.application {
         buildArgs.addAll("--enable-native-access=ALL-UNNAMED")
         macOS { minimumSystemVersion = "14.0" }
     }
-    nativeDistributions { packageName = "Vehicoule" }
+    nativeDistributions {
+        packageName = "Vehicoule"
+        protocol("org.vehicoule", "vehicoule")
+    }
 }

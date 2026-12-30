@@ -258,4 +258,5 @@ private fun equalCode(a: String?, b: String?): Boolean {
     return code.isNotEmpty() && code.equals(b.filter(Char::isLetterOrDigit), ignoreCase = true)
 }
 
-private val partKinds = setOf(Kind.SEASON, Kind.EPISODE, Kind.CHAPTER)
+/** Told by their place in another item, more than by their own title. */
+internal val partKinds = setOf(Kind.SEASON, Kind.EPISODE, Kind.CHAPTER)

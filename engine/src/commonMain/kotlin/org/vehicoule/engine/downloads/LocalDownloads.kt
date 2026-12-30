@@ -388,12 +388,6 @@ internal class LocalDownloads(
         val covers = unlessFull { database.use { downloadsQueries.covers().executeAsList() } }
         if (covers != null)
             for (name in others.keys - covers.mapTo(HashSet(), ::coverName)) {
-                // Safety copies, including one being written, belong to restore.
-                if (
-                    name == "backup-pending.tmp" ||
-                        name.startsWith("backup-") && name.endsWith(".json.gz")
-                )
-                    continue
                 quietly {
                     files.delete(name)
                     others.remove(name)

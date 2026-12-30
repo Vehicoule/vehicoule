@@ -75,6 +75,24 @@ class ReleaseTest {
         phone.player("PLAYING, .* 1 of 2")
     }
 
+    @Test
+    fun aBackupSavedWhileTheAppWasStoppedIsWritten() {
+        fun files(more: String = "") =
+            phone.shell("find /sdcard/ -name vehicoule-backup* $more").lines().count { it != "" }
+        val before = files()
+        phone.saveBackupStopped()
+        val end = System.currentTimeMillis() + 10_000
+        while (files("-size 0") > 0 && System.currentTimeMillis() < end) Thread.sleep(200)
+        assertEquals(0, files("-size 0"), "an empty file passes for a backup")
+        assertEquals(before + 1, files())
+        val read = phone.shell("find /sdcard/ -name vehicoule-backup* -exec zcat {} ;")
+        assertEquals(
+            before + 1,
+            Regex("\"format\":1,").findAll(read).count(),
+            "not all can be read",
+        )
+    }
+
     private fun position(status: String) =
         phone.player("$status, (\\d+) / 60 s, 2 of 2").groupValues[1].toInt()
 

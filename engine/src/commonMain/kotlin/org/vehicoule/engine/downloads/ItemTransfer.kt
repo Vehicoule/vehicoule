@@ -122,7 +122,9 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
             else 0L
         if (!ask(part, file, http, from) && (from == 0L || !ask(part, file, http, 0))) failed()
         while (part.bytes < (part.total ?: 0)) {
-            if (!ask(part, file, http, part.bytes)) {
+            // With no sure mark of its version, only a single answer is sure to hold one file.
+            val marked = part.validator != null
+            if (!ask(part, file, http, if (marked) part.bytes else 0, inPieces = marked)) {
                 owner.forget(row, part)
                 failed()
             }
@@ -140,9 +142,10 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
         file: OpenedFile,
         http: Http,
         from: Long,
+        inPieces: Boolean = true,
     ): Boolean {
         val end = from + PIECE
-        val isPiece = end < (file.bytes ?: part.total ?: 0)
+        val isPiece = inPieces && end < (file.bytes ?: part.total ?: 0)
         val headers = buildMap {
             putAll(file.headers.filterKeys { it.lowercase() !in ownHeaders })
             put("Accept-Encoding", "identity")
@@ -169,9 +172,12 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
                 reply.status == 200 -> {
                     if ("content-range" in reply.headers) failed()
                     val expected =
-                        file.bytes ?: part.total?.takeIf { validator(reply, it) == part.validator }
+                        file.bytes
+                            ?: part.total?.takeIf {
+                                part.validator != null && validator(reply, it) == part.validator
+                            }
                     if (expected != null && length != null && expected != length) failed()
-                    save(part, reply, 0, length ?: file.bytes ?: part.total)
+                    save(part, reply, 0, length ?: expected)
                     true
                 }
                 reply.status == 206 -> {

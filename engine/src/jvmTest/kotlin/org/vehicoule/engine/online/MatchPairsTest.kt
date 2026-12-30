@@ -14,6 +14,7 @@ import org.vehicoule.engine.Match.DOUBTFUL
 import org.vehicoule.engine.Match.NONE
 import org.vehicoule.engine.Match.SURE
 import org.vehicoule.engine.compare
+import org.vehicoule.engine.sharing.candidateKeys
 
 internal data class MatchPairCase(val label: String, val a: Item, val b: Item, val expected: Match)
 
@@ -25,6 +26,9 @@ internal fun assertSymmetricPairs(cases: List<MatchPairCase>) {
     for (item in cases) {
         val forward = compare(item.a, item.b)
         val reverse = compare(item.b, item.a)
+        if (forward == Match.SURE && candidateKeys(item.a).none { it in candidateKeys(item.b) }) {
+            failures += "${item.label}: sure, but without a key in common"
+        }
         if (forward != item.expected) {
             failures += "${item.label} (a,b): expected ${item.expected}, got $forward"
         }

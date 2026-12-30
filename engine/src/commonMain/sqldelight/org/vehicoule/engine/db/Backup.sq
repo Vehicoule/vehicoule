@@ -1,0 +1,203 @@
+-- Queries for sharing, backup, restore and joining restored items with local files.
+
+-- Sharing.
+
+listInfo:
+SELECT id, universe, title
+FROM user_list
+WHERE id = :id;
+
+listEntryCount:
+SELECT count(*)
+FROM user_list_entry
+WHERE list_id = :listId;
+
+candidateTitles:
+SELECT id, kind, title, parent_title, number FROM item ORDER BY id;
+
+candidateCodes:
+SELECT item_id, name, value FROM code ORDER BY item_id;
+
+-- Backup export.
+
+touchedIds:
+SELECT item_id FROM mark WHERE coalesce(saved_at_ms, liked_at_ms, finished_at_ms) IS NOT NULL
+UNION SELECT item_id FROM play
+UNION SELECT item_id FROM progress
+UNION SELECT item_id FROM user_list_entry
+ORDER BY item_id;
+
+backupSources:
+SELECT item_id, plugin_id, external_id, decided_by FROM source ORDER BY item_id, plugin_id, external_id;
+
+allMarks:
+SELECT item_id, saved_at_ms, liked_at_ms, finished_at_ms
+FROM mark
+WHERE coalesce(saved_at_ms, liked_at_ms, finished_at_ms) IS NOT NULL
+ORDER BY item_id;
+
+allProgress:
+SELECT item_id, position_ms, place, fraction, updated_at_ms
+FROM progress
+ORDER BY item_id;
+
+allPlays:
+SELECT item_id, started_at_ms, played_ms
+FROM play
+ORDER BY started_at_ms, item_id;
+
+allLists:
+SELECT id, universe, title, created_at_ms, updated_at_ms
+FROM user_list
+ORDER BY created_at_ms, id;
+
+allListEntries:
+SELECT id, list_id, item_id, added_at_ms
+FROM user_list_entry
+ORDER BY list_id, position, id;
+
+allRefused:
+SELECT item_id, plugin_id, checked_at_ms FROM unmatched WHERE refused = 1 ORDER BY item_id, plugin_id;
+
+backupPlugins:
+SELECT p.id, p.catalogue, p.enabled, p.position, v.manifest
+FROM plugin p
+JOIN plugin_version v ON v.plugin_id = p.id AND v.version = p.version
+ORDER BY p.position ASC, p.id ASC;
+
+catalogueUrls:
+SELECT url
+FROM catalogue
+ORDER BY rowid ASC;
+
+-- Restore.
+
+allItemIds:
+SELECT id, universe, kind FROM item;
+
+allFileItemIds:
+SELECT DISTINCT item_id FROM file;
+
+allMergedRows:
+SELECT id, item_id FROM merged;
+
+allEntryIds:
+SELECT id, list_id, item_id FROM user_list_entry;
+
+listMaxPositions:
+SELECT list_id, max(position) AS max_pos
+FROM user_list_entry
+GROUP BY list_id;
+
+insertRestoredItem:
+INSERT INTO item(
+    id, universe, kind, section, title, sort_title, parent_title,
+    number, group_number, count, year, duration_ms, explicit, cover, cover_small
+) VALUES (
+    :id, :universe, :kind, :section, :title, :sortTitle, :parentTitle,
+    :number, :group, :count, :year, :durationMs, :explicit, :cover, :coverSmall
+);
+
+insertSourceIgnore:
+INSERT OR IGNORE INTO source(plugin_id, external_id, item_id, decided_by)
+VALUES (:pluginId, :externalId, :itemId, :decidedBy);
+
+mergeMark:
+INSERT INTO mark(item_id, saved_at_ms, liked_at_ms, finished_at_ms)
+VALUES (:itemId, :savedAt, :likedAt, :finishedAt)
+ON CONFLICT(item_id) DO UPDATE SET
+    saved_at_ms = min(coalesce(saved_at_ms, excluded.saved_at_ms), coalesce(excluded.saved_at_ms, saved_at_ms)),
+    liked_at_ms = min(coalesce(liked_at_ms, excluded.liked_at_ms), coalesce(excluded.liked_at_ms, liked_at_ms)),
+    finished_at_ms = min(coalesce(finished_at_ms, excluded.finished_at_ms), coalesce(excluded.finished_at_ms, finished_at_ms));
+
+mergeProgress:
+INSERT INTO progress(item_id, position_ms, place, fraction, updated_at_ms)
+VALUES (:itemId, :positionMs, :place, :fraction, :updatedAtMs)
+ON CONFLICT(item_id) DO UPDATE SET
+    position_ms = excluded.position_ms,
+    place = excluded.place,
+    fraction = excluded.fraction,
+    updated_at_ms = excluded.updated_at_ms
+WHERE excluded.updated_at_ms > updated_at_ms;
+
+insertPlayIgnore:
+INSERT OR IGNORE INTO play(item_id, started_at_ms, played_ms)
+VALUES (:itemId, :startedAtMs, :playedMs);
+
+insertListIgnore:
+INSERT OR IGNORE INTO user_list(id, universe, title, created_at_ms, updated_at_ms)
+VALUES (:id, :universe, :title, :createdAtMs, :updatedAtMs);
+
+insertEntryIgnore:
+INSERT OR IGNORE INTO user_list_entry(id, list_id, item_id, position, added_at_ms)
+VALUES (:id, :listId, :itemId, :position, :addedAtMs);
+
+mergeRefused:
+INSERT INTO unmatched(item_id, plugin_id, choices, refused, checked_at_ms)
+VALUES (:itemId, :pluginId, NULL, 1, :checkedAtMs)
+ON CONFLICT(item_id, plugin_id) DO UPDATE SET
+    choices = NULL,
+    refused = 1,
+    checked_at_ms = max(checked_at_ms, excluded.checked_at_ms)
+WHERE refused = 0;
+
+insertMergedIgnore:
+INSERT OR IGNORE INTO merged(id, item_id)
+VALUES (:id, :itemId);
+
+insertRestoredIgnore:
+INSERT OR IGNORE INTO restored(item_id)
+VALUES (:itemId);
+
+-- Joining restored items with local files (rule 14).
+
+restoredTracks:
+SELECT r.item_id FROM restored r JOIN item i ON i.id = r.item_id WHERE i.kind = 'track';
+
+presentTracks:
+SELECT DISTINCT f.item_id FROM file f JOIN item i ON i.id = f.item_id
+WHERE f.folder IS NOT NULL AND f.missing = 0 AND i.kind = 'track';
+
+isRestored:
+SELECT count(*) > 0
+FROM restored
+WHERE item_id = :itemId;
+
+deleteRestored:
+DELETE FROM restored
+WHERE item_id = :itemId;
+
+parentOf:
+SELECT parent_id
+FROM item
+WHERE id = :id;
+
+takePlace:
+UPDATE item SET
+    parent_id = (SELECT f.parent_id FROM item f WHERE f.id = :old),
+    parent_title = (SELECT f.parent_title FROM item f WHERE f.id = :old),
+    number = (SELECT f.number FROM item f WHERE f.id = :old),
+    group_number = (SELECT f.group_number FROM item f WHERE f.id = :old)
+WHERE id = :new;
+
+-- The length is what a renamed file is known again by.
+takeDuration:
+UPDATE item SET duration_ms = coalesce((SELECT f.duration_ms FROM item f WHERE f.id = :old), duration_ms)
+WHERE id = :new;
+
+dropCreators:
+DELETE FROM creator WHERE item_id = :id;
+
+takeCreators:
+UPDATE creator SET item_id = :new WHERE item_id = :old;
+
+moveRefused:
+INSERT INTO unmatched(item_id, plugin_id, choices, refused, checked_at_ms)
+SELECT :new, plugin_id, NULL, 1, checked_at_ms
+FROM unmatched
+WHERE item_id = :old AND refused = 1
+ON CONFLICT(item_id, plugin_id) DO UPDATE SET
+    choices = NULL,
+    refused = 1,
+    checked_at_ms = max(checked_at_ms, excluded.checked_at_ms)
+WHERE refused = 0;

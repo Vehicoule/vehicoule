@@ -49,6 +49,11 @@ import org.vehicoule.design.VehicouleTheme
 class Pickers(
     val folder: suspend () -> Pair<String, String>?,
     val file: suspend () -> ByteArray?,
+    val shareLink: suspend (String) -> Unit = {},
+    val shareFile: suspend (name: String, bytes: ByteArray) -> Unit = { _, _ -> },
+    val saveFile: suspend (name: String, bytes: ByteArray) -> Boolean = { _, _ -> false },
+    val incoming: IncomingInbox = IncomingInbox(),
+    val backupFile: suspend () -> ByteArray? = file,
 )
 
 /**
@@ -74,6 +79,7 @@ fun TestPage(
     var here by remember { mutableStateOf(emptyList<Item>()) }
     var hereTime by remember { mutableStateOf("") }
     var online by remember { mutableStateOf(Found()) }
+    val sharing = rememberSharingView(engine, pick)
 
     val trial = remember(engine) { OnlineTrial(engine, scope) }
 
@@ -163,6 +169,7 @@ fun TestPage(
                 tracks("found", here, marks.liked, engine, scope)
             }
 
+            sharingAndBackup(sharing, saved, scope)
             onlineSection(trial, marks.liked)
 
             item { Title("Saved: ${saved.size}") }

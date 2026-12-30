@@ -5,6 +5,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import org.vehicoule.api.Cover
 import org.vehicoule.engine.Database
@@ -13,6 +14,7 @@ import org.vehicoule.engine.Folders
 import org.vehicoule.engine.FoundFile
 import org.vehicoule.engine.Listing
 import org.vehicoule.engine.Tags
+import org.vehicoule.engine.backup.joinRestoredAfterScan
 
 private const val BatchSize = 64
 
@@ -31,7 +33,10 @@ internal class Scan(
     private val albumCovers = mutableSetOf<String>()
     private val deferred = mutableListOf<ScannedSong>()
 
-    suspend fun run(targets: Set<String>, scanning: suspend (String) -> Unit) {
+    suspend fun run(targets: Set<String>, scanning: suspend (String) -> Unit) =
+        database.scanOrRestore.withLock { scan(targets, scanning) }
+
+    private suspend fun scan(targets: Set<String>, scanning: suspend (String) -> Unit) {
         for (root in targets) {
             scanning(root)
             listRoot(root)
@@ -124,6 +129,7 @@ internal class Scan(
                 storeSongs(deferred, matches, folderItems, now(), albums)
             }
         }
+        joinRestoredAfterScan(database)
     }
 
     private suspend fun listRoot(root: String) {

@@ -65,6 +65,19 @@ internal class Title(text: String, creators: List<Creator> = emptyList()) {
     }
 }
 
+/**
+ * Each [Title.core] that [title] may have, whoever made it: two titles without one in common are
+ * never surely the same. Lets a whole library be sorted out from its titles alone.
+ */
+internal fun possibleCores(title: String): Set<String> {
+    val raw = plain(title)
+    val work = withoutRepeat(raw)
+    // Let Title strip the creator itself. Parsing the suffix alone can strip a repeated work twice.
+    val afterName =
+        dashes.find(work)?.let { Title(title, listOf(Creator(work.take(it.range.first)))).core }
+    return setOfNotNull(words(raw).joinToString(" "), Title(title).core, afterName)
+}
+
 /** Lower case, without accents, single spaces. */
 internal fun plain(text: String): String =
     decompose(text).filterNot(::isOptional).lowercase().replace(spaces, " ").trim()
