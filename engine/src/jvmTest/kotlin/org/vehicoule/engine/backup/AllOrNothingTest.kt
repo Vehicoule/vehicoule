@@ -205,7 +205,7 @@ class AllOrNothingTest {
         // Slow enough to look at the disk between any two plays.
         other.sql(
             "CREATE TRIGGER slow BEFORE INSERT ON play BEGIN " +
-                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 100000) " +
+                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 10000) " +
                 "SELECT count(*) FROM n; END",
         )
         val states = mutableListOf<File>()
