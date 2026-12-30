@@ -2,5 +2,66 @@ package org.vehicoule.engine.online
 
 import org.vehicoule.api.Lyrics
 
+private const val MaxBytes = 256 * 1024
+private const val MaxLines = 4_096
+private const val MaxWords = 65_536
+private const val MaxOffsetMs = 3_600_000L
+
+/** `[01:23.45]`, only where it is read: a bracket further in the line belongs to the words. */
+private val lineTime = Regex(" *\\[(\\d{1,4}):([0-5]?\\d)(?:\\.(\\d{1,3}))?\\]")
+private val wordTime = Regex("<(\\d{1,4}):([0-5]?\\d)(?:\\.(\\d{1,3}))?>")
+private val offsetTag = Regex("^\\s*\\[offset: *([+-]?\\d{1,9}) *\\]", RegexOption.IGNORE_CASE)
+
 /** Parses LRC text into timed lines, or returns null when no valid line remains. */
-internal fun parseLrc(text: String): Lyrics.Synced? = TODO()
+internal fun parseLrc(text: String): Lyrics.Synced? {
+    if (text.length > MaxBytes || text.encodeToByteArray().size > MaxBytes) return null
+    val source = text.removePrefix("\ufeff").lines()
+    val offset =
+        source
+            .firstNotNullOfOrNull { offsetTag.find(it)?.groupValues?.get(1)?.toLongOrNull() }
+            ?.takeIf { it in -MaxOffsetMs..MaxOffsetMs } ?: 0L
+    val lines = mutableListOf<Lyrics.Line>()
+    var words = 0
+    reading@ for (line in source) {
+        val times = mutableListOf<Long>()
+        var at = 0
+        while (true) {
+            val time = lineTime.matchAt(line, at) ?: break
+            times += time.ms()
+            at = time.range.last + 1
+        }
+        if (times.isEmpty()) continue
+        val (said, timed) = timedWords(line.substring(at))
+        for (time in times) {
+            words += timed.size
+            if (lines.size == MaxLines || words > MaxWords) break@reading
+            // The words are timed for the first place of the line: they move with it.
+            val move = time - times.first() - offset
+            lines +=
+                Lyrics.Line(
+                    (time - offset).coerceAtLeast(0),
+                    said,
+                    timed.map { it.copy(startMs = (it.startMs + move).coerceAtLeast(0)) },
+                )
+        }
+    }
+    if (lines.all { it.text.isEmpty() }) return null
+    return Lyrics.Synced(lines.sortedBy { it.startMs })
+}
+
+/** The text without its times, and its words when they have some. */
+private fun timedWords(text: String): Pair<String, List<Lyrics.Word>> {
+    val times = wordTime.findAll(text).toList()
+    val words = times.mapIndexedNotNull { i, time ->
+        val end = times.getOrNull(i + 1)?.range?.first ?: text.length
+        val word = text.substring(time.range.last + 1, end)
+        // An empty one only says when the last word ends.
+        if (word.isBlank()) null else Lyrics.Word(time.ms(), word)
+    }
+    return wordTime.replace(text, "").trim() to words
+}
+
+private fun MatchResult.ms(): Long {
+    val (minutes, seconds, fraction) = destructured
+    return minutes.toLong() * 60_000 + seconds.toLong() * 1_000 + fraction.padEnd(3, '0').toLong()
+}
