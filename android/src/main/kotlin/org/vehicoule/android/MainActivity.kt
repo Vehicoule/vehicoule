@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.vehicoule.api.Engine
 import org.vehicoule.api.Player
+import org.vehicoule.app.Incoming
 import org.vehicoule.app.IncomingInbox
 import org.vehicoule.app.Pickers
 import org.vehicoule.app.TestPage
@@ -72,8 +73,13 @@ class App : Application(), PlaybackHost {
         val snapshot = Intent(intent)
         incomingJob?.cancel()
         incomingJob =
-            scope.launch(Dispatchers.IO) {
-                readIncoming(snapshot) { contentResolver.openInputStream(it) }?.let(incoming::offer)
+            scope.launch(Dispatchers.Main.immediate) {
+                // Return to the main thread before publishing. A newer intent cancels this
+                // delivery.
+                readDocument {
+                        readIncoming(snapshot, packageName, contentResolver::openInputStream)
+                    }
+                    ?.let(incoming::offer)
             }
     }
 }
@@ -100,7 +106,8 @@ class MainActivity : ComponentActivity() {
                 app.engine,
                 Pickers(
                     folder = ::pickFolder,
-                    file = ::pickFile,
+                    file = { pickFile(MAX_INCOMING_BYTES) },
+                    backupFile = { pickFile(200 shl 20) },
                     shareLink = ::shareLink,
                     shareFile = ::shareFile,
                     saveFile = ::saveFile,
@@ -134,13 +141,14 @@ class MainActivity : ComponentActivity() {
         return "$uri" to name.substringAfterLast(':').ifEmpty { "Storage" }
     }
 
-    private suspend fun pickFile(): ByteArray? {
+    private suspend fun pickFile(limit: Int): ByteArray? {
         file = CompletableDeferred()
         askFile.launch(arrayOf("*/*"))
         val uri = file.await() ?: return null
-        return withContext(Dispatchers.IO) {
-            contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        val result = readDocument {
+            readFileUri(uri, packageName, contentResolver::openInputStream, limit)
         }
+        return (result as? Incoming.File)?.bytes
     }
 
     private fun shareLink(url: String) {
@@ -176,6 +184,7 @@ class MainActivity : ComponentActivity() {
         saveTarget = CompletableDeferred()
         askSave.launch(name)
         val uri = saveTarget.await() ?: return false
+        if (!externalDocument(uri.scheme, uri.authority, packageName)) return false
         return withContext(Dispatchers.IO) {
             try {
                 contentResolver.openOutputStream(uri)?.use { it.write(bytes) } != null

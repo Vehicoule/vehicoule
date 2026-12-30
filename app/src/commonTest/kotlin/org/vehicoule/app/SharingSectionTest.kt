@@ -217,6 +217,23 @@ class SharingSectionTest {
     }
 
     @Test
+    fun aCancelledSecondPickCannotRestoreThePreviousFile() = runTest {
+        val engine = FakeEngine()
+        var bytes: ByteArray? = engine.backupBytes
+        val pick =
+            Pickers(folder = { null }, file = { error("wrong picker") }, backupFile = { bytes })
+        val state = SharingState(engine, pick)
+        state.readBackup()
+        assertTrue(state.ui.value.hasBackupFile)
+        bytes = null
+        state.readBackup()
+        state.restoreBackup()
+        assertNull(engine.lastRestored)
+        assertFalse(state.ui.value.hasBackupFile)
+        assertNull(state.ui.value.backupSummary)
+    }
+
+    @Test
     fun failedReadBackupClearsPreviousSummaryAndDisablesRestore() = runTest {
         val engine = FakeEngine(readBackupResult = Answer.Failed(Problem.UNAVAILABLE))
         val pick = Pickers(folder = { null }, file = { byteArrayOf(1, 2) })

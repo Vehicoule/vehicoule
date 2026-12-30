@@ -53,6 +53,7 @@ class Pickers(
     val shareFile: suspend (name: String, bytes: ByteArray) -> Unit = { _, _ -> },
     val saveFile: suspend (name: String, bytes: ByteArray) -> Boolean = { _, _ -> false },
     val incoming: IncomingInbox = IncomingInbox(),
+    val backupFile: suspend () -> ByteArray? = file,
 )
 
 /**
