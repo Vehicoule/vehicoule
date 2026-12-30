@@ -1,13 +1,27 @@
 package org.vehicoule.engine
 
 import java.net.InetAddress
+import java.net.SocketException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 
 class OkHttpRoutesTest {
+    @Test
+    fun `unreachable socket errors are offline only without a network`() = runBlocking {
+        for (connected in listOf(false, true)) {
+            val expected = if (connected) HttpFailed.Reason.FAILED else HttpFailed.Reason.OFFLINE
+            OkHttp(true, { throw SocketException("Network unreachable") }, { connected }).use {
+                val failure =
+                    assertFailsWith<HttpFailed> { it.send(Request("https://up.example/")) }
+                assertEquals(expected, failure.reason)
+            }
+        }
+    }
+
     @Test
     fun `an address that does not answer gives way to the next one`() = runBlocking {
         MockWebServer().use { server ->

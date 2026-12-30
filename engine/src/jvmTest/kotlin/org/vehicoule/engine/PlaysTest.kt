@@ -36,8 +36,9 @@ class PlaysTest {
         val plays = database.use {
             itemQueries.put(item.value, "music", "track", "Song", "song")
             recordPlay(item, 1_000, 30_000)
-            clearPlays(50_000)
-            recordPlay(item, 1_000, 90_000)
+            val before = historyGeneration()
+            clearPlays()
+            recordPlay(item, 1_000, 90_000, before)
             recordPlay(item, 60_000, 30_000)
             playQueries.plays().executeAsList().map { it.started_at_ms }
         }

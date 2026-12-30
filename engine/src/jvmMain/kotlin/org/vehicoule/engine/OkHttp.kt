@@ -228,15 +228,9 @@ internal constructor(
                 is BlockedAddressException -> return HttpFailed(HttpFailed.Reason.BLOCKED, error)
                 is SocketTimeoutException,
                 is InterruptedIOException -> return HttpFailed(HttpFailed.Reason.TIMEOUT, error)
-                is NoRouteToHostException -> return HttpFailed(HttpFailed.Reason.OFFLINE, error)
-                is SocketException -> {
-                    if (cur.isUnreachable()) return HttpFailed(HttpFailed.Reason.OFFLINE, error)
-                }
-                is UnknownHostException -> {
-                    val reason =
-                        if (!hasNetwork()) HttpFailed.Reason.OFFLINE else HttpFailed.Reason.FAILED
-                    return HttpFailed(reason, error)
-                }
+                is NoRouteToHostException,
+                is UnknownHostException -> return routeFailure(error)
+                is SocketException -> if (cur.isUnreachable()) return routeFailure(error)
             }
             val next = cur.cause
             if (next === cur) break
@@ -245,6 +239,9 @@ internal constructor(
         }
         return HttpFailed(HttpFailed.Reason.FAILED, error)
     }
+
+    private fun routeFailure(error: Throwable) =
+        HttpFailed(if (hasNetwork()) HttpFailed.Reason.FAILED else HttpFailed.Reason.OFFLINE, error)
 
     private inner class OkHttpReply(
         private val call: Call,

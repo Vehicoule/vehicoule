@@ -20,6 +20,7 @@ import org.vehicoule.api.EntryId
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Universe
+import org.vehicoule.engine.historyGeneration
 import org.vehicoule.engine.keep
 import org.vehicoule.engine.recordPlay
 
@@ -274,13 +275,13 @@ class ListsAndHistoryTest {
             }
             assertEquals(1, env.library.history(Universe.MUSIC).first().size)
 
-            env.clock = 5_000L
+            val before = env.database.use { historyGeneration() }
             env.library.clearHistory()
             assertEquals(emptyList(), env.library.history(Universe.MUSIC).first())
 
             // A late play that started before clearHistory must stay out.
             env.database.use {
-                recordPlay(song.id, 2_000L, 90_000L)
+                recordPlay(song.id, 2_000L, 90_000L, before)
                 recordPlay(song.id, 6_000L, 60_000L)
             }
             assertEquals(

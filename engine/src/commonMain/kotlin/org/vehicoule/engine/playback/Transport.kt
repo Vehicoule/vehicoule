@@ -65,7 +65,7 @@ internal class Transport(
 
     private val failures = FailurePolicy()
     val startGate = StartGate()
-    val tracker = PlayTracker()
+    val tracker = PlayTracker(store)
 
     fun nextLoadId(): Long = ++nextLoadId
 
@@ -115,16 +115,21 @@ internal class Transport(
         currentExpiresAtMs = null
     }
 
-    fun clearActivePlayback(newStatus: Status, posMs: Long = 0L, stopSound: Boolean = false) {
+    fun clearActivePlayback(
+        newStatus: Status,
+        posMs: Long = 0L,
+        stopSound: Boolean = false,
+        saved: LoadedSession? = null,
+    ) {
         val item = host.playQueue.currentEntry?.item
         cancelOpen()
         resetLoad()
         wantPlay = false
         startGate.clear()
         status = newStatus
-        durationMs = item?.durationMs
-        setClock(posMs, 0f)
-        tracker.reset(item)
+        durationMs = saved?.durationMs ?: item?.durationMs
+        setClock(saved?.positionMs ?: posMs, 0f)
+        tracker.reset(item, saved?.listen)
         if (stopSound) runSound { sound.stop() }
     }
 
@@ -164,7 +169,7 @@ internal class Transport(
         if (resetRetries) failures.resetRetries()
         if (resetTracker) tracker.reset(cur.item) else tracker.onGap()
         startGate.clear()
-        durationMs = cur.item.durationMs
+        if (resetTracker) durationMs = cur.item.durationMs
         status = if (play) Status.LOADING else Status.PAUSED
         setClock(openingStartMs, 0f)
         host.publish()

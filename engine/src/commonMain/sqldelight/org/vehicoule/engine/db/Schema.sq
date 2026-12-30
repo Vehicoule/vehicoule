@@ -184,7 +184,12 @@ CREATE TABLE session (
     position_ms   INTEGER NOT NULL,
     ended         INTEGER NOT NULL,                -- starts again from zero
     shuffled      INTEGER NOT NULL,
-    repeat        TEXT    NOT NULL                 -- off | all | one
+    repeat        TEXT    NOT NULL,                -- off | all | one
+    duration_ms         INTEGER,
+    started_at_ms       INTEGER,
+    heard_ms            INTEGER,
+    recorded_ms         INTEGER,
+    history_generation  INTEGER
 );
 CREATE TABLE queue_entry (
     id                TEXT    PRIMARY KEY NOT NULL,
