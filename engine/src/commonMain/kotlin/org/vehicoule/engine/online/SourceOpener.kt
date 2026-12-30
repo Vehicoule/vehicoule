@@ -1,19 +1,24 @@
 package org.vehicoule.engine.online
 
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.vehicoule.api.Ability
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Item
 import org.vehicoule.api.Problem
-import org.vehicoule.engine.Database
 import org.vehicoule.engine.Http
 import org.vehicoule.engine.Media
 import org.vehicoule.engine.Opener
 import org.vehicoule.engine.Playable
-import org.vehicoule.engine.known
 import org.vehicoule.engine.plugins.GuardedHttp
 import org.vehicoule.engine.plugins.LocalPlugins
 import org.vehicoule.engine.plugins.Opened
 import org.vehicoule.engine.plugins.OpenedFile
+import org.vehicoule.engine.plugins.Plugin
 import org.vehicoule.engine.plugins.PluginRunner
 import org.vehicoule.engine.plugins.Role
 
@@ -43,35 +48,76 @@ internal data class OpenedBy(val opened: Opened, val http: Http)
 
 /** Playing and downloading both start here. */
 internal class PluginOpener(
-    private val database: Database,
     private val plugins: LocalPlugins,
     private val runner: PluginRunner,
+    private val finder: Finder,
     private val http: Http,
 ) {
-    /** The first that has the item and gives something [usable], in the user's order. */
+    /**
+     * The first that has the item and gives something [usable], in the user's order. The item is
+     * looked for in those that do not know it yet. What is doubtful is never opened. A plugin that
+     * goes away meanwhile is passed over; what it opened before keeps working.
+     */
     suspend fun open(
         item: Item,
         background: Boolean = false,
         usable: (Opened) -> Boolean,
     ): Answer<OpenedBy> {
-        val sources =
-            database
-                .use {
-                    known(item)?.let { sourceQueries.of(it.value).executeAsList() }.orEmpty()
-                }
-                .associate { it.plugin_id to it.external_id } +
-                listOfNotNull(item.source).associate { it.plugin to it.id }
-        var problem = if (sources.isEmpty()) Problem.NOT_FOUND else Problem.UNAVAILABLE
+        var problem = Problem.NOT_FOUND
         for (plugin in plugins.able(item.universe, Ability.OPEN)) {
-            val id = sources[plugin.id] ?: continue
-            when (val answer = runner.open(plugin, id, item.kind, background)) {
-                is Answer.Failed -> problem = answer.problem
-                is Answer.Ok ->
-                    if (usable(answer.value))
-                        return Answer.Ok(OpenedBy(answer.value, GuardedHttp(http, plugin.hosts)))
-            }
+            val answer = whileThere(plugin) { open(item, plugin, background, usable) } ?: continue
+            if (answer is Answer.Ok) return answer
+            // Not having it is no failure: the one before says more.
+            if (answer is Answer.Failed && answer.problem != Problem.NOT_FOUND)
+                problem = answer.problem
         }
         return Answer.Failed(problem)
+    }
+
+    private suspend fun open(
+        item: Item,
+        plugin: Plugin,
+        background: Boolean,
+        usable: (Opened) -> Boolean,
+    ): Answer<OpenedBy> {
+        val id =
+            when (val found = finder.find(item, plugin, background, touched = true)) {
+                is Answer.Failed -> return found
+                is Answer.Ok -> found.value
+            }
+        return when (val answer = runner.open(plugin, id, item.kind, background)) {
+            is Answer.Failed -> answer
+            is Answer.Ok ->
+                if (usable(answer.value))
+                    Answer.Ok(OpenedBy(answer.value, GuardedHttp(http, plugin.hosts)))
+                else Answer.Failed(Problem.UNAVAILABLE)
+        }
+    }
+
+    /**
+     * Null when the user removes or disables [plugin] before the end: [block] then stops at once.
+     */
+    private suspend fun <T : Any> whileThere(plugin: Plugin, block: suspend () -> T): T? {
+        val isThere = plugins.isThere(plugin.id)
+        if (!isThere.first()) return null
+        val answer = coroutineScope {
+            val work = async { block() }
+            val watch = launch {
+                isThere.first { !it }
+                work.cancel()
+            }
+            try {
+                work.await()
+            } catch (e: CancellationException) {
+                // The caller itself may be the one who stops.
+                ensureActive()
+                null
+            } finally {
+                watch.cancel()
+            }
+        }
+        // Both may have come at the same time.
+        return answer?.takeIf { isThere.first() }
     }
 }
 

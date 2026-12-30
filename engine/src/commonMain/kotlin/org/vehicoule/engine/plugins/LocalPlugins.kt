@@ -7,6 +7,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -79,6 +80,17 @@ internal class LocalPlugins(
             .mapNotNull { loadPlugin(it.info.id) }
     }
 
+    /** What the enabled ones say about themselves, in the user's order. Reads no code. */
+    suspend fun enabled(): List<PluginInfo> = database.use {
+        loadStoredPlugins().filter { it.enabled }.map { it.info }
+    }
+
+    /** Whether [id] is installed and enabled, now and after each change. */
+    fun isThere(id: String): Flow<Boolean> =
+        database.watch("plugin") {
+            pluginQueries.pluginRow(id).executeAsOneOrNull()?.enabled == 1L
+        }
+
     /** Null when it is not installed or not enabled. */
     suspend fun plugin(id: String): Plugin? = database.use { loadPlugin(id) }
 
@@ -87,7 +99,13 @@ internal class LocalPlugins(
         val manifest = parseManifest(row.manifest)
         if (row.enabled == 0L || manifest == null) return null
         // Of the version in use, which the user accepted when it was installed.
-        return Plugin(row.id, row.code.decodeToString(), manifest.hosts)
+        return Plugin(
+            row.id,
+            row.code.decodeToString(),
+            manifest.hosts,
+            manifest.version,
+            manifest.abilities,
+        )
     }
 
     override suspend fun addCatalogue(url: String): Answer<Catalogue> {
@@ -207,7 +225,11 @@ internal class LocalPlugins(
 
     override suspend fun remove(id: String) =
         withPluginLock(id) {
-            database.use { pluginQueries.deletePlugin(id) }
+            database.use {
+                pluginQueries.deletePlugin(id)
+                onlineQueries.forgetNotRefused(id)
+                onlineQueries.forgetPages(id)
+            }
             pendingUpdates.update { it - id }
             runner.clearState(id)
             refresh()
@@ -354,6 +376,9 @@ internal class LocalPlugins(
                 pluginQueries.updatePlugin(version.toLong(), hostsJson, id)
             }
             pluginQueries.putVersion(id, version.toLong(), code.manifestJson, code.bytes, sha256)
+            onlineQueries.forgetNotFound(id)
+            onlineQueries.forgetPages(id)
+            if (Ability.LYRICS in manifest.abilities) onlineQueries.forgetNoLyrics()
             val previous = existing?.version
             if (previous != null && previous != version.toLong()) {
                 pluginQueries.pruneVersionsKeepTwo(id, version.toLong(), previous)

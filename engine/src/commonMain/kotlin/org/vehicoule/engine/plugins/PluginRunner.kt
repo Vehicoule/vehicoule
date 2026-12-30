@@ -11,6 +11,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +23,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import org.vehicoule.api.Ability
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Details
 import org.vehicoule.api.Item
@@ -40,7 +42,13 @@ import org.vehicoule.engine.withScript
 internal data class Locale(val language: String, val region: String)
 
 /** One plugin as it is run: its code, and the hosts the user accepted. */
-internal class Plugin(val id: String, val code: String, val hosts: List<String>)
+internal class Plugin(
+    val id: String,
+    val code: String,
+    val hosts: List<String>,
+    val version: Int = 0,
+    val abilities: Set<Ability> = emptySet(),
+)
 
 internal data class SearchQuery(
     val text: String,
@@ -139,6 +147,11 @@ internal class PluginRunner(
         rateLimitedUntil.update { it - pluginId }
     }
 
+    /** Returns once [plugin] may be asked again, at once when it never said to slow down. */
+    suspend fun awaitReady(plugin: String) {
+        rateLimitedUntil.value[plugin]?.let { delay(-it.elapsedNow()) }
+    }
+
     /** What the plugin says about itself, as JSON. Null when it does not start. */
     suspend fun manifest(code: String): String? =
         gate
@@ -160,12 +173,14 @@ internal class PluginRunner(
             }
             ?.takeIf { it.isNotEmpty() }
 
+    /** With [isWanted] false when its turn comes, the plugin is not asked. */
     suspend fun search(
         plugin: Plugin,
         query: SearchQuery,
         background: Boolean = false,
+        isWanted: () -> Boolean = { true },
     ): Answer<ItemList> =
-        call(plugin, "search", searchQueryJson(query), background) { json ->
+        call(plugin, "search", searchQueryJson(query), background, isWanted) { json ->
             parseItemList(json, plugin)?.let { Answer.Ok(it) }
                 ?: Answer.Failed(Problem.PLUGIN_FAILED)
         }
@@ -239,6 +254,7 @@ internal class PluginRunner(
         method: String,
         arg: JsonObject,
         background: Boolean,
+        isWanted: () -> Boolean = { true },
         parse: (JsonElement) -> Answer<T>,
     ): Answer<T> {
         if (plugin.id in stuck.value) return Answer.Failed(Problem.PLUGIN_FAILED)
@@ -251,6 +267,7 @@ internal class PluginRunner(
                 if (plugin.id in stuck.value) return@withSlot Answer.Failed(Problem.PLUGIN_FAILED)
                 if (isRateLimited(plugin.id))
                     return@withSlot Answer.Failed(Problem.TOO_MANY_REQUESTS)
+                if (!isWanted()) return@withSlot Answer.Failed(Problem.UNAVAILABLE)
                 runInSandbox(plugin, method, arg, isCurrent, parse)
             } ?: return Answer.Failed(Problem.UNAVAILABLE)
         if (isCurrent()) recordOutcome(plugin.id, answer)
