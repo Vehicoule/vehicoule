@@ -268,4 +268,65 @@ class SharedListsTest {
             }
         }
     }
+
+    @Test
+    fun `a shared file carries version 1 and lists over ten thousand items or five megabytes are refused`() =
+        runBlocking {
+            phone.run {
+                val small = library.createList(Universe.MUSIC, "Small", noise(2))
+                val link = assertIs<Shared.Link>(library.shareList(small).ok())
+                assertFalse("v" in Json.parseToJsonElement(link.text()).jsonObject)
+
+                val medium = library.createList(Universe.MUSIC, "Medium", noise(100))
+                val file = assertIs<Shared.File>(library.shareList(medium).ok())
+                val root = Json.parseToJsonElement(file.text()).jsonObject
+                assertEquals("1", root["v"]?.jsonPrimitive?.content)
+                assertFalse(root["v"]?.jsonPrimitive?.isString ?: true)
+            }
+            // Seed a list of 1,500 entries (over link cap, within file cap).
+            val largeList = ItemId("large-file")
+            phone.sql("INSERT INTO user_list VALUES (?, 'music', 'Large', 1, 1)", largeList.value)
+            phone.sql(
+                "INSERT INTO item(id, universe, kind, title, sort_title) VALUES ('s1', 'music', 'track', 'One', 'one')",
+            )
+            phone.sql(
+                "WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 1499) " +
+                    "INSERT INTO user_list_entry(id, list_id, item_id, position, added_at_ms) " +
+                    "SELECT 'm-' || i, ?, 's1', i, 1 FROM n",
+                largeList.value,
+            )
+            // Seed a list of 10,001 entries (over 10,000-item file cap).
+            val overItems = ItemId("over-items")
+            phone.sql(
+                "INSERT INTO user_list VALUES (?, 'music', 'Too many', 1, 1)",
+                overItems.value,
+            )
+            phone.sql(
+                "WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 10000) " +
+                    "INSERT INTO user_list_entry(id, list_id, item_id, position, added_at_ms) " +
+                    "SELECT 'e-' || i, ?, 's1', i, 1 FROM n",
+                overItems.value,
+            )
+            // Seed a list of 6,000 entries with 950-char titles (> 5 MB JSON).
+            val overBytes = ItemId("over-bytes")
+            val longTitle = "x".repeat(950)
+            phone.sql("INSERT INTO user_list VALUES (?, 'music', 'Too big', 1, 1)", overBytes.value)
+            phone.sql(
+                "INSERT INTO item(id, universe, kind, title, sort_title) VALUES ('big', 'music', 'track', ?, ?)",
+                longTitle,
+                longTitle,
+            )
+            phone.sql(
+                "WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 5999) " +
+                    "INSERT INTO user_list_entry(id, list_id, item_id, position, added_at_ms) " +
+                    "SELECT 'b-' || i, ?, 'big', i, 1 FROM n",
+                overBytes.value,
+            )
+            phone.run {
+                val largeFile = assertIs<Shared.File>(library.shareList(largeList).ok())
+                assertEquals(1_500, library.receive(largeFile.bytes).ok().items.size)
+                assertIs<Answer.Failed>(library.shareList(overItems))
+                assertIs<Answer.Failed>(library.shareList(overBytes))
+            }
+        }
 }

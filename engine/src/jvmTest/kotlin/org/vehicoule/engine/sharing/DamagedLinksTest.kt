@@ -247,13 +247,44 @@ class DamagedLinksTest {
         phone.run {
             assertEquals("x", library.receive(linkOf(json(900_000))).ok().items.single().title)
             refuses(linkOf(json(1_100_000)))
-            for (file in
-                listOf(
-                    json(1_100_000).encodeToByteArray(),
-                    deflated(json(1_100_000).encodeToByteArray()),
-                )) assertIs<Answer.Failed>(library.receive(file))
         }
     }
+
+    @Test
+    fun `a file requires version 1, holds up to ten thousand items and five megabytes`() =
+        runBlocking {
+            fun listFile(count: Int, version: String? = "1"): String {
+                val prefix = if (version == null) "" else "\"v\":$version,"
+                return List(count) { """{"u":"m","k":"t","t":"$it"}""" }
+                    .joinToString(",", "{$prefix\"t\":\"x\",\"e\":[", "]}")
+            }
+            fun paddedFile(size: Int) =
+                """{"v":1,"u":"m","k":"t","t":"x","zz":"${"a".repeat(size)}"}"""
+
+            phone.run {
+                for (badVersion in listOf(null, "0", "2", "-1", "\"1\"", "null")) {
+                    val bytes = listFile(1, badVersion).encodeToByteArray()
+                    for (file in listOf(bytes, deflated(bytes))) {
+                        assertIs<Answer.Failed>(library.receive(file), "v=$badVersion")
+                    }
+                }
+                val bigOk = paddedFile(4_500_000).encodeToByteArray()
+                for (file in listOf(bigOk, deflated(bigOk))) {
+                    assertEquals("x", library.receive(file).ok().items.single().title)
+                }
+                val tooBig = paddedFile(5_300_000).encodeToByteArray()
+                for (file in listOf(tooBig, deflated(tooBig))) {
+                    assertIs<Answer.Failed>(library.receive(file))
+                }
+                val tenThousand = listFile(10_000).encodeToByteArray()
+                assertEquals(10_000, library.receive(tenThousand).ok().items.size)
+                assertEquals(10_000, library.receive(deflated(tenThousand)).ok().items.size)
+                val tooMany = listFile(10_001).encodeToByteArray()
+                for (file in listOf(tooMany, deflated(tooMany))) {
+                    assertIs<Answer.Failed>(library.receive(file))
+                }
+            }
+        }
 
     @Test
     fun `a bomb is stopped while it inflates`() = runBlocking {

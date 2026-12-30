@@ -103,4 +103,40 @@ class LinkExamplesTest {
             assertEquals(Codes(isrc = "ZZNOR2600001"), item.codes)
         }
     }
+
+    @Test
+    fun `explicit is written as z 1 or 0 and left out when unknown`() = runBlocking {
+        phone.run {
+            val base = Item(ItemId("exp"), Universe.MUSIC, Kind.TRACK, "Explicit test")
+            val yes = library.share(base.copy(explicit = true)).ok()
+            val no = library.share(base.copy(explicit = false)).ok()
+            val unknown = library.share(base.copy(explicit = null)).ok()
+
+            val yesJson = Json.parseToJsonElement(yes.text())
+            val noJson = Json.parseToJsonElement(no.text())
+            val unknownJson = Json.parseToJsonElement(unknown.text())
+            assertEquals(
+                Json.parseToJsonElement("""{"u":"m","k":"t","t":"Explicit test","z":1}"""),
+                yesJson,
+            )
+            assertEquals(
+                Json.parseToJsonElement("""{"u":"m","k":"t","t":"Explicit test","z":0}"""),
+                noJson,
+            )
+            assertEquals(
+                Json.parseToJsonElement("""{"u":"m","k":"t","t":"Explicit test"}"""),
+                unknownJson,
+            )
+            assertEquals(true, receive(yes).items.single().explicit)
+            assertEquals(false, receive(no).items.single().explicit)
+            assertEquals(null, receive(unknown).items.single().explicit)
+            for (bad in listOf("2", "-1", "\"1\"", "true", "null")) {
+                val parsed =
+                    library
+                        .receive(linkOf("""{"u":"m","k":"t","t":"Explicit test","z":$bad}"""))
+                        .ok()
+                assertEquals(null, parsed.items.single().explicit, "z=$bad")
+            }
+        }
+    }
 }

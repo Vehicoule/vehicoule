@@ -34,16 +34,22 @@ import org.vehicoule.engine.Database
 import org.vehicoule.engine.Folders
 import org.vehicoule.engine.clearPlays
 import org.vehicoule.engine.keep
+import org.vehicoule.engine.plugins.LocalPlugins
+import org.vehicoule.engine.plugins.PluginRunner
+import org.vehicoule.engine.sharing.Sharer
 
 /** Everything in the library that needs no network. [now] is in milliseconds since 1970. */
 internal class LocalLibrary(
     private val database: Database,
     private val device: Folders,
     private val scope: CoroutineScope,
+    plugins: LocalPlugins? = null,
+    runner: PluginRunner? = null,
     private val now: () -> Long,
 ) : Library {
     private val searchGate = SearchGate()
     private val scanner = ScanCoordinator(database, device, scope, now)
+    private val sharer = Sharer(database, plugins, runner)
 
     override fun shelf(
         shelf: Shelf,
@@ -235,12 +241,11 @@ internal class LocalLibrary(
 
     override suspend fun answer(item: ItemId, choice: Item?): Unit = TODO()
 
-    // Block 7.
-    override suspend fun share(item: Item): Answer<Shared> = TODO()
+    override suspend fun share(item: Item): Answer<Shared> = sharer.share(item)
 
-    override suspend fun shareList(list: ItemId): Answer<Shared> = TODO()
+    override suspend fun shareList(list: ItemId): Answer<Shared> = sharer.shareList(list)
 
-    override suspend fun receive(link: String): Answer<Received> = TODO()
+    override suspend fun receive(link: String): Answer<Received> = sharer.receive(link)
 
-    override suspend fun receive(file: ByteArray): Answer<Received> = TODO()
+    override suspend fun receive(file: ByteArray): Answer<Received> = sharer.receive(file)
 }
