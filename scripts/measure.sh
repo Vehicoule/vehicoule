@@ -1,0 +1,57 @@
+#!/bin/sh
+# Start time, smoothness and memory of the release app, on one phone: `sh scripts/measure.sh <serial>`,
+# then scroll by hand until it ends. The rest of the table of ARCHITECTURE.md is behind "Measure the speed", on the test page.
+set -eu
+serial=${1:?give the serial shown by adb devices}
+seconds=${2:-20}
+app=org.vehicoule
+phone() { adb -s "$serial" shell "$@"; }
+
+model=$(phone getprop ro.product.model)
+case $model in
+  25113PN0EG | sdk_*) echo "$model, Android $(phone getprop ro.build.version.release)" ;;
+  *) echo "$model is not the phone of the budgets, nor an emulator" && exit 1 ;;
+esac
+
+starts=""
+for _ in 1 2 3 4 5; do
+  phone am force-stop $app
+  sleep 1
+  starts="$starts $(phone am start -W -n $app/.android.MainActivity | sed -n 's/^TotalTime: //p')"
+done
+echo "Start, app closed before: $starts ms"
+sleep 2
+phone dumpsys gfxinfo $app reset >/dev/null
+frames=$(mktemp)
+trap 'rm -f "$frames"' EXIT
+echo "Scroll for $seconds seconds"
+end=$(($(date +%s) + seconds))
+# The phone only remembers the last 120 frames.
+while [ "$(date +%s)" -lt "$end" ]; do
+  phone dumpsys gfxinfo $app framestats | grep -E '^[0-9]+,([0-9-]+,){10}' >>"$frames" || true
+done
+# Flags, FrameTimelineVsyncId, IntendedVsync, Vsync, ... : their order changes, so read the names.
+names=$(phone dumpsys gfxinfo $app framestats | grep -m1 '^Flags,')
+sort -u "$frames" | awk -F, -v names="$names" '
+  function at(list, count, share) { return list[int((count - 1) * share) + 1] }
+  function sorted(list, count,  i, j, x) {
+    for (i = 2; i <= count; i++) {
+      x = list[i]
+      for (j = i - 1; j > 0 && list[j] > x; j--) list[j + 1] = list[j]
+      list[j + 1] = x
+    }
+  }
+  BEGIN { n = split(names, name, ","); for (i = 1; i <= n; i++) col[name[i]] = i }
+  $1 == 0 && $col["FrameCompleted"] > 0 {
+    count++
+    ui[count] = ($col["SyncQueued"] - $col["HandleInputStart"]) / 1e6
+    all[count] = ($col["FrameCompleted"] - $col["HandleInputStart"]) / 1e6
+  }
+  END {
+    if (count < 100) { print "Only " count + 0 " frames: scroll more"; exit 1 }
+    sorted(ui, count); sorted(all, count)
+    printf "%d frames\n", count
+    printf "UI thread:   half %.1f ms, 99 %% %.1f ms (budget 2)\n", at(ui, count, .5), at(ui, count, .99)
+    printf "Whole frame: half %.1f ms, 99 %% %.1f ms (budget 8.3)\n", at(all, count, .5), at(all, count, .99)
+  }'
+phone dumpsys meminfo $app | awk '$1 == "TOTAL" { printf "Memory: %d MB\n", $2 / 1024; exit }'

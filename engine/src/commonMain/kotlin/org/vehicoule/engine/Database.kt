@@ -2,6 +2,7 @@ package org.vehicoule.engine
 
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
@@ -23,8 +24,13 @@ class Database(private val path: String) {
     private val oneAtATime = Dispatchers.IO.limitedParallelism(1)
     private val writes = MutableStateFlow(emptyMap<String, Long>())
 
-    /** Opened by the first call. Only touched from [oneAtATime]. */
-    private var driver: SqlDriver? = null
+    /** Opened by the first call. Only changed from [oneAtATime]. */
+    @Volatile private var driver: SqlDriver? = null
+
+    private val besideWrites = Dispatchers.IO.limitedParallelism(1)
+
+    /** Only touched from [besideWrites]. */
+    private var reader: SqlDriver? = null
 
     /** A transaction, all or nothing. */
     internal suspend fun <T> use(block: Tables.() -> T): T =
@@ -32,6 +38,16 @@ class Database(private val path: String) {
             val tables = Tables(driver ?: open().also { driver = it })
             tables.transactionWithResult { tables.block() }
         }
+
+    /** Sees what is written so far, and never waits for a write. */
+    internal suspend fun <T> read(block: Tables.() -> T): T {
+        // Only the writer creates or updates the tables.
+        if (driver == null) use {}
+        return withContext(besideWrites) {
+            val tables = Tables(reader ?: openReader().also { reader = it })
+            tables.transactionWithResult { tables.block() }
+        }
+    }
 
     /**
      * Asks now, then again after each write to one of [tables]. Two quick writes may give one
@@ -44,11 +60,29 @@ class Database(private val path: String) {
             .map { use(query) }
             .distinctUntilChanged()
 
-    suspend fun close() =
+    suspend fun close() {
+        withContext(besideWrites) {
+            reader?.close()
+            reader = null
+        }
         withContext(oneAtATime) {
             driver?.close()
             driver = null
         }
+    }
+
+    private fun openReader(): SqlDriver {
+        val reader = SqliteDriver(path, begin = "BEGIN") {}
+        try {
+            for (setting in listOf("query_only = ON", "busy_timeout = 5000")) reader.number(
+                "PRAGMA $setting",
+            )
+        } catch (e: Throwable) {
+            reader.close()
+            throw e
+        }
+        return reader
+    }
 
     private fun open(): SqlDriver {
         val driver =

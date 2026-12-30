@@ -186,7 +186,7 @@ Larger shares use a `.vehicoule` file (root `"v":1`, 10,000 items, 5 MB). The pa
 
 ## Data
 
-- One SQLite file, one writer. The UI thread never touches it. The schema is `Schema.sq`, with its reasons.
+- One SQLite file (`Schema.sq`), one writer. A search reads beside it and never waits. The UI thread never touches the file.
 - What the user did is in its own tables, so refreshing an item cannot erase it.
 - A song keeps its likes and history when its file moves or is renamed, and when its folder is removed then added again. One case
   cannot be told from a copy, and counts as a new song: a file moved while the folder it was in is unplugged.

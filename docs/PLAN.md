@@ -3,8 +3,8 @@
 One step at a time. The owner tries each result before the next one starts. This is an order, not a list of versions: the scope is
 whole from the start.
 
-**Now:** step 2, blocks 5, 6 and 7 together, then block 8. The owner tried blocks 1 to 4 on the phone. Change this line when that
-changes.
+**Now:** step 2, block 8. Blocks 5, 6 and 7 are merged; the owner has only tried blocks 1 to 4 on the phone. Change this line when
+that changes.
 
 | Step | Finished when |
 | --- | --- |
@@ -58,10 +58,9 @@ One lead agent and helpers.
 
 - The Mac player exists from block 3, in its smallest form, so that the player interface is not made for Android alone.
 - Removing the current track moves to the next one.
-- The Mac app uses the libmpv of the build tools until block 8, which ships it inside the app.
+- The Mac app ships its own libmpv.
 - Segmented streams (HLS, DASH) are not downloaded before step 4, when a real provider needs it: they answer that they are unavailable.
 - A provider may refuse the app on some connections. The app does not work around it: block 5 moves on to another provider.
-- On the Mac, two online tracks in a row have a short gap: the next one is opened when the first ends. Looked at again in block 8.
 - Plugin signatures are checked with a test key.
 - The matching rules are tested here with made-up cases. The real lists of titles hold provider data: they stay in the private
   repository and are run from there.
@@ -72,7 +71,7 @@ Nobody chooses these alone. Each is proposed to the owner before the block that 
 
 - Step 3: the screens listed as not drawn in `UI.md`.
 - Steps 4 and 5: which providers.
-- Before a first release: how the app is distributed and signed.
+- Before a first release: how the app is distributed and signed. The Mac app must also carry the licences of libmpv and its libraries.
 - Before a first release: where users download our plugins, whose repository is private, who signs the catalogue and where the key is
   kept. Today the catalogue only has a SHA-256 per plugin.
 

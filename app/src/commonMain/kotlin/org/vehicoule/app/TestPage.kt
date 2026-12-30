@@ -66,6 +66,7 @@ fun TestPage(
     pick: Pickers,
     checks: Map<String, suspend () -> String>,
     onDownload: () -> Unit = {},
+    speed: Map<String, suspend () -> String> = emptyMap(),
 ) = VehicouleTheme {
     val scope = rememberCoroutineScope()
     val shelf = remember(engine) { engine.library.shelf(Shelf.SAVED, Universe.MUSIC, trackOnly) }
@@ -74,6 +75,7 @@ fun TestPage(
     val folders by engine.library.folders.collectAsState()
     val plugins by engine.plugins.installed.collectAsState()
     val results = remember { mutableStateMapOf<String, String>() }
+    val measured = remember { mutableStateMapOf<String, String>() }
     var said by remember { mutableStateOf("") }
     var text by remember { mutableStateOf("") }
     var here by remember { mutableStateOf(emptyList<Item>()) }
@@ -190,8 +192,18 @@ fun TestPage(
                     }) {
                         Text("Run the checks")
                     }
+                    TextButton({
+                        scope.launch {
+                            val all = speed + ("Player" to { playerSpeed(engine) })
+                            for (name in all.keys) measured[name] = "Measuring"
+                            runChecks(all) { name, result -> measured[name] = result }
+                        }
+                    }) {
+                        Text("Measure the speed")
+                    }
                 }
             }
+            items(measured.keys.toList()) { Line(it, measured[it].orEmpty()) }
         }
     }
 }

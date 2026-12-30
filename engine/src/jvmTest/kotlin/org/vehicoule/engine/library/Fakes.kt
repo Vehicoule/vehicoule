@@ -314,10 +314,11 @@ internal class LibraryFixture {
 internal suspend fun <T> Flow<T>.await(timeoutMs: Long = 5_000, match: (T) -> Boolean): T =
     withTimeout(timeoutMs) { first(match) }
 
-internal class CountingDriver(private val inner: SqlDriver, private val onQuery: (String) -> Unit) :
-    SqlDriver by inner {
-    val queries = CopyOnWriteArrayList<String>()
-
+internal class CountingDriver(
+    val inner: SqlDriver,
+    private val queries: MutableList<String>,
+    private val onQuery: (String) -> Unit,
+) : SqlDriver by inner {
     override fun <R> executeQuery(
         identifier: Int?,
         sql: String,
@@ -335,19 +336,23 @@ internal suspend fun <T> Database.countQueries(
     onQuery: (String) -> Unit = {},
     block: suspend () -> T,
 ): Pair<T, List<String>> {
-    use {}
-    val field = Database::class.java.getDeclaredField("driver").apply { isAccessible = true }
-    lateinit var original: SqlDriver
-    lateinit var counting: CountingDriver
-    use {
-        original = checkNotNull(field.get(this@countQueries) as SqlDriver?)
-        counting = CountingDriver(original, onQuery)
-        field.set(this@countQueries, counting)
+    val queries = CopyOnWriteArrayList<String>()
+    fun swap(name: String, change: (SqlDriver) -> SqlDriver) {
+        val field = Database::class.java.getDeclaredField(name).apply { isAccessible = true }
+        field.set(this, change(checkNotNull(field.get(this) as SqlDriver?)))
     }
+    fun count(driver: SqlDriver) = CountingDriver(driver, queries, onQuery)
+    fun stop(driver: SqlDriver) = (driver as CountingDriver).inner
+    // Each connection is only touched from its own turn, once it is open.
+    use {}
+    read {}
+    use { swap("driver", ::count) }
+    read { swap("reader", ::count) }
     return try {
-        block() to counting.queries.toList()
+        block() to queries.toList()
     } finally {
-        use { field.set(this@countQueries, original) }
+        use { swap("driver", ::stop) }
+        read { swap("reader", ::stop) }
     }
 }
 

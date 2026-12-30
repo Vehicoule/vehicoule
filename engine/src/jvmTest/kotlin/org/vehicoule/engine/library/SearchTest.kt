@@ -6,10 +6,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -224,6 +226,39 @@ class SearchTest {
         for ((word, found) in results) {
             assertTrue(found.size == 1 && found.single().id.value == "id-$word", "word=$word")
         }
+    }
+
+    @Test
+    fun `a search never waits for a long write, and sees it once it is done`() = runBlocking {
+        val before = track("t1", "Amber one")
+        val after = track("t2", "Amber two")
+        env.database.use { keep(before) }
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val writing =
+            async(Dispatchers.IO) {
+                env.database.use {
+                    keep(after)
+                    started.complete(Unit)
+                    runBlocking { finish.await() }
+                }
+            }
+        started.await()
+        // A wait for the writer cannot be cancelled: let it end, or this test never would.
+        val giveUp = launch {
+            delay(5_000)
+            finish.complete(Unit)
+        }
+        val found = env.library.search("amber", Universe.MUSIC)
+        giveUp.cancel()
+        finish.complete(Unit)
+        writing.await()
+
+        assertEquals(listOf(before.id), found.map { it.id })
+        assertEquals(
+            listOf(before.id, after.id),
+            env.library.search("amber", Universe.MUSIC).map { it.id },
+        )
     }
 
     @Test

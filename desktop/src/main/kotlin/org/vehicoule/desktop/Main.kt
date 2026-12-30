@@ -23,15 +23,18 @@ import org.vehicoule.engine.MachineNetwork
 import org.vehicoule.engine.OkHttp
 import org.vehicoule.engine.deviceChecks
 import org.vehicoule.engine.localEngine
+import org.vehicoule.engine.speedChecks
 
 private const val MAX_DESKTOP_LINK_BYTES = 4096 + "vehicoule://open#1".length
 
-/** `--check` runs the device checks without a window. */
+/** `--check` runs the device checks without a window, and `--speed` the measures. */
 fun main(args: Array<String>) {
     val temporary = File(System.getProperty("java.io.tmpdir"))
     val checks = deviceChecks(temporary) + desktopChecks(temporary)
-    if ("--check" in args) {
-        val passed = runBlocking { runChecks(checks) { name, result -> println("$name: $result") } }
+    val speed = speedChecks(temporary)
+    val asked = if ("--check" in args) checks else speed.takeIf { "--speed" in args }
+    if (asked != null) {
+        val passed = runBlocking { runChecks(asked) { name, result -> println("$name: $result") } }
         exitProcess(if (passed) 0 else 1)
     }
     val folder = File(System.getProperty("user.home"), "Library/Application Support/Vehicoule")
@@ -71,6 +74,7 @@ fun main(args: Array<String>) {
                     incoming = incoming,
                 ),
                 checks,
+                speed = speed,
             )
         }
     }

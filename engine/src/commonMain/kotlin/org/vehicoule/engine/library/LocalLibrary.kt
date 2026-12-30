@@ -96,7 +96,7 @@ internal class LocalLibrary(
 
     override suspend fun search(text: String, universe: Universe, limit: Int): List<Item> {
         if (text.isBlank() || limit <= 0) return emptyList()
-        return searchGate.run { database.use { searchLibrary(text, universe, limit) } }
+        return searchGate.run { database.read { searchLibrary(text, universe, limit) } }
     }
 
     override fun details(item: Item): Flow<Details> {
