@@ -68,6 +68,13 @@ class ReleaseTest {
         phone.player("PLAYING, .* 2 of 2")
     }
 
+    @Test
+    fun aFolderPickedWhileTheAppWasStoppedIsNotLost() {
+        phone.addSongs("First", "Second", stopped = true)
+        phone.press("Play", line = "First")
+        phone.player("PLAYING, .* 1 of 2")
+    }
+
     private fun position(status: String) =
         phone.player("$status, (\\d+) / 60 s, 2 of 2").groupValues[1].toInt()
 

@@ -76,12 +76,22 @@ class App : Application(), PlaybackHost {
     override suspend fun flush() = local.flush()
 
     fun save() = scope.launch { flush() }
+
+    fun addFolder(picked: Pair<String, String>) = scope.launch {
+        engine.library.addFolder(picked.first, picked.second)
+    }
 }
 
 class MainActivity : ComponentActivity() {
-    private var folder = CompletableDeferred<Uri?>()
+    private var folder: CompletableDeferred<Uri?>? = null
     private var file = CompletableDeferred<Uri?>()
-    private val askFolder = registerForActivityResult(OpenDocumentTree()) { folder.complete(it) }
+    private val askFolder =
+        registerForActivityResult(OpenDocumentTree()) { uri ->
+            val waiting = folder
+            if (waiting != null) waiting.complete(uri)
+            // Android stopped the app behind the picker: this is a new screen, where nobody waits.
+            else if (uri != null) (application as App).addFolder(keep(uri))
+        }
     private val askFile = registerForActivityResult(OpenDocument()) { file.complete(it) }
     // Refused, nothing else changes: downloads continue and UIDT still registers in Task Manager.
     private val askNotifications =
@@ -123,11 +133,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun pickFolder(): Pair<String, String>? {
-        folder = CompletableDeferred()
+        val answer = CompletableDeferred<Uri?>()
+        folder = answer
         // Android 9 opens on "Recent" otherwise, where no folder can be seen.
         val music = "primary:${Environment.DIRECTORY_MUSIC}"
         askFolder.launch(DocumentsContract.buildDocumentUri(STORAGE, music))
-        val uri = folder.await() ?: return null
+        return answer.await()?.let(::keep)
+    }
+
+    private fun keep(uri: Uri): Pair<String, String> {
         // Or the folder is lost when the phone restarts.
         contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         val name = DocumentsContract.getTreeDocumentId(uri).substringAfterLast('/')
