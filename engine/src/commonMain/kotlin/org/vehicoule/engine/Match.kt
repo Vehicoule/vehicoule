@@ -115,7 +115,7 @@ internal fun choose(wanted: Item, candidates: List<Item>): Choice {
     val written = wanted.parent?.title?.let(::plain)
     val order =
         compareBy<Described>(
-            { it.item.explicit != wanted.explicit },
+            { explicitGap(wanted, it.item) },
             { written != null && it.item.parent?.title?.let(::plain) != written },
             { wanted.parent != null && it.album?.core != one.album?.core },
             { gap(wanted, it.item) ?: Long.MAX_VALUE },
@@ -148,6 +148,14 @@ internal fun choose(wanted: Item, candidates: List<Item>): Choice {
     }
     return Choice.Doubtful(best.map { it.item })
 }
+
+/** Most plugins only say it of the explicit ones: unknown is closer to clean. */
+private fun explicitGap(a: Item, b: Item) =
+    when {
+        a.explicit == b.explicit -> 0
+        (a.explicit == true) != (b.explicit == true) -> 2
+        else -> 1
+    }
 
 private fun titles(x: Title, y: Title): Match =
     when {
@@ -187,13 +195,13 @@ private fun performance(a: Described, b: Described): Match {
                 x.remixers.isEmpty() &&
                 !(b.people.containsAll(x.guests) && a.people.containsAll(y.guests)) ||
             // "(Live)" does not say where, but its album does.
-            "live" in x.versions &&
-                x.others.isEmpty() &&
-                a.album != null &&
-                b.album != null &&
-                a.album?.words != b.album?.words
+            "live" in x.versions && x.others.isEmpty() && areOtherNights(a.album, b.album)
     return if (isOther) Match.DOUBTFUL else Match.SURE
 }
+
+/** Whether the album says "(Live)" as well changes nothing. */
+private fun areOtherNights(a: Title?, b: Title?) =
+    a != null && b != null && (a.core != b.core || a.others != b.others)
 
 /** A season, an episode or a chapter: its place says more than its title. */
 private fun parts(a: Described, b: Described): Match {

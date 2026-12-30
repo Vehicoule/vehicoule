@@ -6,6 +6,7 @@ import org.vehicoule.api.Parent
 import org.vehicoule.engine.Choice
 import org.vehicoule.engine.Match.DOUBTFUL
 import org.vehicoule.engine.Match.NONE
+import org.vehicoule.engine.Match.SURE
 import org.vehicoule.engine.choose
 import org.vehicoule.engine.compare
 
@@ -48,6 +49,30 @@ class RecordingTest {
                     DOUBTFUL,
                 ),
                 pairCase(
+                    "same night, whether the album says live or not",
+                    track("Glass (Live)").copy(parent = Parent("Arc Night")),
+                    track("Glass (Live)").copy(parent = Parent("Arc Night (Live)")),
+                    SURE,
+                ),
+                pairCase(
+                    "same album title, other places",
+                    track("Glass (Live)").copy(parent = Parent("Arc Night (Live in Rome)")),
+                    track("Glass (Live)").copy(parent = Parent("Arc Night (Live in Oslo)")),
+                    DOUBTFUL,
+                ),
+                pairCase(
+                    "new master, however it is said",
+                    track("Glass (2004 Remastered Version)"),
+                    track("Glass"),
+                    SURE,
+                ),
+                pairCase(
+                    "version of the album",
+                    track("Glass (Explicit Version)"),
+                    track("Glass"),
+                    SURE,
+                ),
+                pairCase(
                     "different keys",
                     track("Prelude in C# Minor"),
                     track("Prelude in C Minor"),
@@ -81,12 +106,20 @@ class RecordingTest {
                     "duo and member",
                     sampleTrack("Intro", by + "Rill"),
                     track("Intro"),
-                    org.vehicoule.engine.Match.SURE,
+                    SURE,
                 ),
                 pairCase("different parts", track("Dusk Pt. 2"), track("Dusk Pt. 3"), NONE),
                 pairCase("another script", track("朝星 - Dawn Star"), track("Dawn Star"), DOUBTFUL),
             ),
         )
+    }
+
+    @Test
+    fun `an explicit version never replaces one that says nothing`() {
+        val wanted = sampleTrack("Interlude").copy(explicit = false)
+        val unknown = wanted.copy(durationMs = 201_000, explicit = null)
+        val explicit = wanted.copy(explicit = true)
+        assertEquals(Choice.Sure(unknown), choose(wanted, listOf(explicit, unknown)))
     }
 
     @Test
