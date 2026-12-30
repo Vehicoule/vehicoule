@@ -13,6 +13,7 @@ import org.vehicoule.engine.Folders
 import org.vehicoule.engine.FoundFile
 import org.vehicoule.engine.Listing
 import org.vehicoule.engine.Tags
+import org.vehicoule.engine.backup.joinRestoredAfterScan
 
 private const val BatchSize = 64
 
@@ -130,6 +131,7 @@ internal class Scan(
                 storeSongs(deferred, matches, folderItems, now(), albums)
             }
         }
+        joinRestoredAfterScan(database)
     }
 
     private suspend fun read(

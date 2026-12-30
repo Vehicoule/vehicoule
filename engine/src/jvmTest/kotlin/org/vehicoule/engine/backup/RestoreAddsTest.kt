@@ -97,6 +97,24 @@ class RestoreAddsTest {
     }
 
     @Test
+    fun `restoring brings back plays older than the last history clear`() = runBlocking {
+        val backup =
+            backupOf({ library.like(song, true) }) {
+                it.play(song.id, 1_000)
+            }
+        phone.run { library.like(song, true) }
+        phone.play(song.id, 2_000)
+        phone.run {
+            library.clearHistory()
+            assertEquals(emptyList(), library.history(Universe.MUSIC).first())
+            restore(backup)
+            val history = library.history(Universe.MUSIC).first()
+            assertEquals(listOf(1_000L), history.map { it.atMs })
+            assertEquals(listOf(song.id), history.map { it.item.id })
+        }
+    }
+
+    @Test
     fun `a list that exists keeps its title and its order, and what is missing goes last`() =
         runBlocking {
             val songs = (0..4).map { online("t$it", "Song $it") }

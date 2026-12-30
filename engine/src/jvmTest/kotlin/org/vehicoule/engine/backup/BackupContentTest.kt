@@ -89,6 +89,25 @@ class BackupContentTest {
         }
     }
 
+    @Test
+    fun `explicit flag round trips through backup and restore`() = runBlocking {
+        val yes = online("e1", "Yes").copy(explicit = true)
+        val no = online("e2", "No").copy(explicit = false)
+        val unknown = online("e3", "Unknown").copy(explicit = null)
+        lateinit var backup: ByteArray
+        phone.run {
+            library.save(listOf(yes, no, unknown), true)
+            backup = settings.backup()
+        }
+        other.run {
+            assertEquals(Answer.Ok(Unit), settings.restore(backup))
+            val byId = tracks().associateBy { it.id }
+            assertEquals(true, byId.getValue(yes.id).explicit)
+            assertEquals(false, byId.getValue(no.id).explicit)
+            assertEquals(null, byId.getValue(unknown.id).explicit)
+        }
+    }
+
     private fun objects(json: JsonElement): List<JsonObject> =
         when (json) {
             is JsonObject -> listOf(json) + json.values.flatMap(::objects)

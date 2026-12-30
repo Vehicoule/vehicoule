@@ -163,6 +163,43 @@ class LocalFilesTest {
     }
 
     @Test
+    fun `two restored songs that are both surely one file join neither`() = runBlocking {
+        val north = online("t1", "Lumière")
+        val south = online("77", "Lumiere", 202_000, plugin = "south")
+        val backup = backupOf(north, south)
+        val fileTags = Tags("Lumière", "Ana Ferreira", durationMs = 201_000)
+        // File scanned first, then restore.
+        phone.run {
+            val file = scan(fileTags).single()
+            restore(backup)
+            assertEquals(emptyList(), phone.rows("SELECT id FROM merged"))
+            assertEquals(
+                setOf(north.id.value, south.id.value),
+                phone.rows("SELECT item_id FROM restored").toSet(),
+            )
+            assertEquals(setOf(north.id, south.id), tracks(Shelf.LIKED).map { it.id }.toSet())
+            assertEquals(listOf(file.id.value), phone.rows("SELECT item_id FROM file"))
+        }
+        // Restore first, then file scanned.
+        val second = Phone()
+        try {
+            second.run { restore(backup) }
+            second.folders.put("/m", "1.mp3", fileTags, bytes = 1_000L)
+            second.run {
+                library.addFolder("/m", "Music")
+                assertEquals(emptyList(), second.rows("SELECT id FROM merged"))
+                assertEquals(
+                    setOf(north.id.value, south.id.value),
+                    second.rows("SELECT item_id FROM restored").toSet(),
+                )
+                assertEquals(setOf(north.id, south.id), tracks(Shelf.LIKED).map { it.id }.toSet())
+            }
+        } finally {
+            second.close()
+        }
+    }
+
+    @Test
     fun `a restored song with a download keeps its ID and gets the file`() = runBlocking {
         val backup = backupOf(song)
         phone.run { restore(backup) }

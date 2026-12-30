@@ -47,12 +47,13 @@ internal constructor(
             now,
         )
 
-    override val library: Library = LocalLibrary(database, device.folders, scope, now)
+    override val library: Library =
+        LocalLibrary(database, device.folders, scope, localPlugins, runner, now)
     override val player: Player = queue
     override val online: Online = LocalOnline(localPlugins, runner)
     override val plugins: Plugins = localPlugins
     override val downloads: Downloads = LocalDownloads()
-    override val settings: Settings = LocalSettings(database, scope)
+    override val settings: Settings = LocalSettings(database, scope, device.files, now)
 
     /** Returns once the queue of the last time is back, or once it is known that there is none. */
     suspend fun restored() = queue.restored()

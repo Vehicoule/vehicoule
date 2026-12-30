@@ -8,9 +8,11 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Universe
+import org.vehicoule.engine.Database
 import org.vehicoule.engine.LocalEngine
 import org.vehicoule.engine.Tags
 import org.vehicoule.engine.library.track
+import org.vehicoule.engine.merge
 import org.vehicoule.engine.sharing.Phone
 import org.vehicoule.engine.sharing.assertSameContent
 import org.vehicoule.engine.sharing.ok
@@ -136,13 +138,15 @@ class RestoreTwiceTest {
         phone.play(south.id, 1_000)
         phone.play(south.id, 2_000)
         val backup = phone.backup()
-        // As a file does when it is recognised as both.
-        other.folders.put("/m", "1.mp3", Tags("Lumière", "Ana Ferreira", durationMs = 201_000))
-        other.run {
-            restore(backup)
-            library.addFolder("/m", "Music")
-            restore(backup)
+        other.run { restore(backup) }
+        val db = Database(other.library.path)
+        try {
+            assertTrue(db.use { merge(north.id, south.id) })
+        } finally {
+            db.close()
         }
+        assertEquals(listOf("1"), other.rows("SELECT count(*) FROM item"))
+        other.run { restore(backup) }
         other.assertNothingMore(backup)
         val entries = other.whatTheUserHas().getValue("entries")
         assertEquals(2, entries.size)
