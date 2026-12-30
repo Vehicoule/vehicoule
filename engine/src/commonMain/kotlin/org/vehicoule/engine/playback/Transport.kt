@@ -18,30 +18,6 @@ import org.vehicoule.engine.Playable
 import org.vehicoule.engine.Sound
 import org.vehicoule.engine.SoundEvent
 
-internal interface TransportHost {
-    val playQueue: PlayQueue
-
-    fun post(block: () -> Unit)
-
-    fun publish()
-
-    fun persistSession(includeProgress: Boolean, explicitPosMs: Long? = null)
-
-    fun clearPrep()
-
-    fun onPreparedFailed(load: Long)
-
-    fun clearPrepCooldown(entryId: EntryId)
-
-    fun refreshPrep(explicitPosMs: Long? = null)
-
-    fun advanceTo(index: Int)
-
-    fun onTrackEnded(endPos: Long)
-
-    fun onStarted(load: Long)
-}
-
 /**
  * Owns opening, loading, seeking, clock interpolation, sound-event fencing, start-gate filtering,
  * and play/progress tracking for the active entry.
@@ -52,6 +28,7 @@ internal class Transport(
     private val store: SessionStore,
     private val scope: CoroutineScope,
     private val now: () -> Long,
+    private val elapsed: () -> Long,
     private val host: TransportHost,
 ) {
     var status: Status = Status.STOPPED
@@ -59,7 +36,7 @@ internal class Transport(
     var problem: Problem? = null
 
     private var clockAnchorPosMs = 0L
-    private var clockAnchorNowMs = now()
+    private var clockAnchorNowMs = elapsed()
     private var clockSpeed = 0f
     var clockValue: Clock = Clock()
         private set
@@ -72,6 +49,7 @@ internal class Transport(
 
     private var nextSeekId = 0L
     private var expectedSeek = 0L
+    private var pendingSeekMs: Long? = null
     var wantPlay = false
         private set
 
@@ -94,12 +72,12 @@ internal class Transport(
     fun resetFailures() = failures.resetConsecutive()
 
     fun markSavedNow() {
-        lastPosSaveNowMs = now()
+        lastPosSaveNowMs = elapsed()
     }
 
     fun currentPositionMs(): Long =
         if (clockSpeed == 0f) clockAnchorPosMs
-        else (clockAnchorPosMs + (now() - clockAnchorNowMs)).coerceAtLeast(0L)
+        else (clockAnchorPosMs + (elapsed() - clockAnchorNowMs)).coerceAtLeast(0L)
 
     fun remainingMs(explicitPosMs: Long? = null): Long? {
         val dur = durationMs ?: return null
@@ -109,7 +87,7 @@ internal class Transport(
     fun setClock(positionMs: Long, speed: Float) {
         val pos = positionMs.coerceAtLeast(0L)
         clockAnchorPosMs = pos
-        clockAnchorNowMs = now()
+        clockAnchorNowMs = elapsed()
         clockSpeed = speed
         clockValue = Clock(pos, TimeSource.Monotonic.markNow(), speed)
     }
@@ -133,6 +111,7 @@ internal class Transport(
 
     private fun resetLoad() {
         activeLoad = 0L
+        pendingSeekMs = null
         currentExpiresAtMs = null
     }
 
@@ -281,7 +260,6 @@ internal class Transport(
         retryJob?.cancel()
         status = Status.PAUSED
         setClock(currentPositionMs(), 0f)
-        tracker.onGap()
         startGate.interrupt()
         // Even while opening: the track before still sounds.
         runSound { sound.pause() }
@@ -310,6 +288,7 @@ internal class Transport(
             else -> {
                 val seekId = ++nextSeekId
                 expectedSeek = seekId
+                pendingSeekMs = pos
                 setClock(pos, 0f)
                 host.publish()
                 if (!runSound { sound.seek(seekId, pos) })
@@ -336,7 +315,16 @@ internal class Transport(
 
     fun onSoundEvent(event: SoundEvent) {
         when (event) {
-            is SoundEvent.Started -> host.onStarted(event.load)
+            is SoundEvent.Started -> {
+                if (activeLoad == 0L || event.load <= activeLoad || event.load > nextLoadId) return
+                val target = pendingSeekMs
+                // Seeking to the end can start the next track without a final position sample.
+                if (target != null && target != durationMs) {
+                    return beginOpen(target, wantPlay, resetTracker = false)
+                }
+                pendingSeekMs = null
+                host.onStarted(event.load)
+            }
             is SoundEvent.Moved -> onMoved(event)
             is SoundEvent.Length -> {
                 if (event.load != activeLoad || event.durationMs <= 0L) return
@@ -363,8 +351,7 @@ internal class Transport(
         }
     }
 
-    fun endedInto(load: Long) {
-        if (activeLoad == 0L || load <= activeLoad || load > nextLoadId) return
+    fun endedInto() {
         runSound { sound.pause() }
         finish()
     }
@@ -384,11 +371,12 @@ internal class Transport(
 
     private fun onMoved(event: SoundEvent.Moved) {
         if (event.load != activeLoad || event.seek < expectedSeek) return
+        pendingSeekMs = null
         if (event.playing) {
             if (asked == false) return
             asked = null
         }
-        val nowMs = now()
+        val nowMs = elapsed()
         if (!startGate.accept(event.positionMs, event.playing, nowMs)) return
 
         val prevStatus = status
@@ -413,19 +401,20 @@ internal class Transport(
         }
         host.publish()
 
+        if (
+            tracker.onSample(event.positionMs, event.playing, durationMs, now(), store::submitSide)
+        ) {
+            failures.resetRetries()
+        }
         if (newStatus == Status.PLAYING) {
-            if (tracker.onPlayingSample(event.positionMs, durationMs, nowMs, store::submitSide)) {
-                failures.resetRetries()
-            }
-            if (abs(nowMs - lastPosSaveNowMs) >= 1_000L) {
+            if (nowMs - lastPosSaveNowMs >= 1_000L) {
                 // The library reads its marks again after each change of progress: less often.
-                val withProgress = abs(nowMs - lastProgressSaveNowMs) >= 5_000L
+                val withProgress = nowMs - lastProgressSaveNowMs >= 5_000L
                 if (withProgress) lastProgressSaveNowMs = nowMs
                 host.persistSession(withProgress, explicitPosMs = event.positionMs)
             }
             host.refreshPrep(explicitPosMs = event.positionMs)
         } else if (prevStatus == Status.PLAYING && newStatus == Status.PAUSED) {
-            tracker.onGap()
             host.persistSession(includeProgress = true, explicitPosMs = event.positionMs)
         }
     }

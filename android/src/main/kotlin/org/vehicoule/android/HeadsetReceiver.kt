@@ -13,6 +13,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
+internal const val HEADSET_START = "org.vehicoule.HEADSET_START"
 private const val RESTORE_TIMEOUT_MS = 8_000L
 
 internal fun isMediaButtonAction(action: String?): Boolean = action == Intent.ACTION_MEDIA_BUTTON
@@ -33,6 +34,11 @@ internal suspend fun canResume(
  */
 @OptIn(UnstableApi::class)
 class HeadsetReceiver : MediaButtonReceiver() {
+
+    override fun shouldStartForegroundService(context: Context, intent: Intent): Boolean {
+        intent.putExtra(HEADSET_START, true)
+        return true
+    }
 
     override fun onReceive(context: Context, intent: Intent?) {
         if (!isMediaButtonAction(intent?.action)) return

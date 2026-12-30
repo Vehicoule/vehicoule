@@ -24,6 +24,51 @@ import org.vehicoule.engine.Request
 class MpvStreamsTest {
 
     @Test
+    fun `a server without ranges supports forward and backward seeks outside the window`() {
+        val ranges = mutableListOf<String?>()
+        val size = MpvStreams.DEFAULT_WINDOW_SIZE + 100
+        val http = fakeHttp {
+            ranges += it.headers["Range"]
+            var from = 0
+            reply(200, mapOf("content-length" to "$size")) {
+                if (from == size) null
+                else ByteArray(minOf(4096, size - from)) { (from++ % 251).toByte() }
+            }
+        }
+        withStream(http) { _, session ->
+            assertTrue(session.openInitial())
+            assertEquals(0L, session.seek(0))
+            Arena.ofConfined().use { arena ->
+                val buffer = arena.allocate(1)
+                for (offset in listOf(size - 5L, 7L)) {
+                    assertEquals(offset, session.seek(offset))
+                    assertEquals(1L, session.read(buffer, 1))
+                    assertEquals((offset % 251).toByte(), buffer.get(JAVA_BYTE, 0))
+                }
+            }
+            assertEquals(listOf<String?>("bytes=0-", "bytes=0-"), ranges)
+        }
+    }
+
+    @Test
+    fun `a rejected range before the announced end fails without shrinking the file`() {
+        val http = fakeHttp {
+            if (it.headers["Range"] != "bytes=0-") return@fakeHttp reply(416)
+            reply(206, mapOf("content-range" to "bytes 0-9/30")) { ByteArray(10) }
+        }
+        withStream(http) { entry, session ->
+            assertTrue(session.openInitial())
+            Arena.ofConfined().use { arena ->
+                val buffer = arena.allocate(10)
+                assertEquals(10L, session.read(buffer, 10))
+                assertEquals(-1L, session.read(buffer, 10))
+            }
+            assertEquals(30L, session.size())
+            assertEquals(StreamFailure(Problem.UNAVAILABLE, expired = false), entry.failure())
+        }
+    }
+
+    @Test
     fun headersAlwaysIncludeRangeFromZeroIdentityAndMediaHeaders() {
         val requests = CopyOnWriteArrayList<Request>()
         val data = ByteArray(1024) { (it % 251).toByte() }
