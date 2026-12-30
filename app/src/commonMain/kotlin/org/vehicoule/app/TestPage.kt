@@ -75,6 +75,8 @@ fun TestPage(
     var hereTime by remember { mutableStateOf("") }
     var online by remember { mutableStateOf(Found()) }
 
+    val trial = remember(engine) { OnlineTrial(engine, scope) }
+
     LaunchedEffect(text) {
         val (found, time) = measureTimedValue { engine.library.search(text, Universe.MUSIC, 20) }
         here = found
@@ -160,6 +162,8 @@ fun TestPage(
                 item { Title("In the library$hereTime") }
                 tracks("found", here, marks.liked, engine, scope)
             }
+
+            onlineSection(trial, marks.liked)
 
             item { Title("Saved: ${saved.size}") }
             tracks("saved", saved, marks.liked, engine, scope)

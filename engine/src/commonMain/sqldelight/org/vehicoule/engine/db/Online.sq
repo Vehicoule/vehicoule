@@ -1,0 +1,105 @@
+-- Where items were found again, what was not, and what the plugins said lately.
+
+-- What the user said first, then where it comes from.
+sourceIn:
+SELECT external_id FROM source WHERE item_id = ? AND plugin_id = ?
+ORDER BY decided_by = 'user' DESC, decided_by = 'origin' DESC LIMIT 1;
+
+-- The first one of each place is the one of `Source.itemOf`.
+itemsOf:
+SELECT external_id, item_id FROM source WHERE plugin_id = :plugin AND external_id IN :places
+ORDER BY decided_by = 'origin' DESC, item_id;
+
+addSource:
+INSERT OR IGNORE INTO source(plugin_id, external_id, item_id, decided_by) VALUES (?, ?, ?, ?);
+
+forgetFound:
+DELETE FROM source WHERE item_id = ? AND plugin_id = ? AND decided_by != 'origin';
+
+hasContent:
+SELECT EXISTS (SELECT 1 FROM item WHERE parent_id = :item) OR EXISTS (SELECT 1 FROM creator WHERE person_id = :item)
+    OR EXISTS (SELECT 1 FROM file WHERE item_id = :item AND folder IS NOT NULL);
+
+sourcesOf:
+SELECT item_id, plugin_id FROM source WHERE item_id IN ?;
+
+unmatchedIn:
+SELECT choices, refused, checked_at_ms FROM unmatched WHERE item_id = ? AND plugin_id = ?;
+
+putUnmatched:
+INSERT OR REPLACE INTO unmatched(item_id, plugin_id, choices, checked_at_ms) VALUES (?, ?, ?, ?);
+
+settle:
+DELETE FROM unmatched WHERE item_id = ? AND plugin_id = ?;
+
+-- Only what the user saw: a disabled plugin does not ask.
+refuse:
+UPDATE unmatched SET refused = 1
+WHERE item_id = ? AND choices IS NOT NULL AND plugin_id IN (SELECT id FROM plugin WHERE enabled != 0);
+
+doubtful:
+SELECT u.item_id, u.plugin_id, u.choices
+FROM unmatched u
+JOIN plugin p ON p.id = u.plugin_id
+WHERE u.refused = 0 AND u.choices IS NOT NULL AND p.enabled != 0
+  AND NOT EXISTS (
+      SELECT 1 FROM file f JOIN folder fo ON fo.location = f.folder
+      WHERE f.item_id = u.item_id AND f.missing = 0 AND fo.problem IS NULL
+  )
+  AND NOT EXISTS (SELECT 1 FROM download d WHERE d.item_id = u.item_id AND d.status = 'done')
+ORDER BY u.item_id, p.position, p.id;
+
+forgetNotFound:
+DELETE FROM unmatched WHERE plugin_id = ? AND refused = 0 AND choices IS NULL;
+
+forgetNotRefused:
+DELETE FROM unmatched WHERE plugin_id = ? AND refused = 0;
+
+-- What the user did something with, that nothing opens, and that a plugin was not asked about yet.
+lost:
+SELECT i.id
+FROM item i
+WHERE i.universe = :universe
+  AND i.kind IN ('track', 'film', 'episode', 'book', 'chapter')
+  AND (
+      EXISTS (
+          SELECT 1 FROM mark m WHERE m.item_id = i.id
+            AND (m.saved_at_ms IS NOT NULL OR m.liked_at_ms IS NOT NULL OR m.finished_at_ms IS NOT NULL)
+      )
+      OR EXISTS (SELECT 1 FROM user_list_entry e WHERE e.item_id = i.id)
+      OR EXISTS (SELECT 1 FROM play p WHERE p.item_id = i.id)
+      OR EXISTS (SELECT 1 FROM progress g WHERE g.item_id = i.id)
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM file f JOIN folder fo ON fo.location = f.folder
+      WHERE f.item_id = i.id AND f.missing = 0 AND fo.problem IS NULL
+  )
+  AND NOT EXISTS (SELECT 1 FROM download d WHERE d.item_id = i.id AND d.status = 'done')
+  AND NOT EXISTS (SELECT 1 FROM source s WHERE s.item_id = i.id AND s.plugin_id IN :openers)
+  AND (
+      SELECT count(*) FROM unmatched u
+      WHERE u.item_id = i.id AND u.plugin_id IN :searchers
+        AND (u.refused != 0 OR u.choices IS NOT NULL OR u.checked_at_ms > :since)
+  ) < :searcherCount
+ORDER BY i.pk;
+
+pageOf:
+SELECT content, expires_at_ms FROM page WHERE plugin_id = ? AND place = ?;
+
+putPage:
+INSERT OR REPLACE INTO page(plugin_id, place, content, expires_at_ms) VALUES (?, ?, ?, ?);
+
+forgetOldPages:
+DELETE FROM page WHERE expires_at_ms < ?;
+
+forgetPages:
+DELETE FROM page WHERE plugin_id = ?;
+
+lyricsOf:
+SELECT synced, plain, instrumental, fetched_at_ms FROM lyrics WHERE item_id = ?;
+
+putLyrics:
+INSERT OR REPLACE INTO lyrics(item_id, synced, plain, instrumental, fetched_at_ms) VALUES (?, ?, ?, ?, ?);
+
+forgetNoLyrics:
+DELETE FROM lyrics WHERE synced IS NULL AND plain IS NULL AND instrumental = 0;
