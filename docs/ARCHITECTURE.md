@@ -71,13 +71,13 @@ source    item -> a file, or a plugin and its ID there
   ID there (a name-based UUID); from a file, it is random, so a new file at an old path never inherits its likes.
 - Likes, lists, history and progress point to the item, never to a source.
 - To open an item, the engine takes the first that works: download, local file, plugins in the user's order.
+- Removing or disabling a plugin stops what is still opening through it, and the next is tried. What already plays goes on.
 - **One description format** (kind, title, creators, duration, codes) serves matching, sharing, backup, and sync later.
 
 ## Matching
 
 Plugins return candidates; only the engine decides. Public codes first, then normalised title, creators and duration.
 Result: sure, doubtful, or none. Doubtful asks the user, and the answer is remembered.
-
 It runs when an item is opened, and in the background after a change of provider. Tested on V1's 306 tracks and its held-out set.
 A wrong automatic match is worse than a question: target under 1 % wrong. Two items may have the same source. An item found
 again keeps its ID; one that joined another leaves its ID behind, which leads to the other for ever.

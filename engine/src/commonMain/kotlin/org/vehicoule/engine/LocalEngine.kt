@@ -1,21 +1,25 @@
 package org.vehicoule.engine
 
 import kotlinx.coroutines.CoroutineScope
-import org.vehicoule.api.Answer
 import org.vehicoule.api.Downloads
 import org.vehicoule.api.Engine
+import org.vehicoule.api.ItemId
 import org.vehicoule.api.Library
 import org.vehicoule.api.Online
 import org.vehicoule.api.Player
 import org.vehicoule.api.Plugins
-import org.vehicoule.api.Problem
 import org.vehicoule.api.Settings
 import org.vehicoule.engine.backup.LocalSettings
 import org.vehicoule.engine.downloads.LocalDownloads
 import org.vehicoule.engine.library.FileOpener
 import org.vehicoule.engine.library.LocalLibrary
+import org.vehicoule.engine.online.Finder
 import org.vehicoule.engine.online.LocalOnline
+import org.vehicoule.engine.online.OnlineLibrary
+import org.vehicoule.engine.online.Pages
 import org.vehicoule.engine.online.PluginOpener
+import org.vehicoule.engine.online.Rematch
+import org.vehicoule.engine.online.SongLyrics
 import org.vehicoule.engine.online.SourceOpener
 import org.vehicoule.engine.playback.QueuePlayer
 import org.vehicoule.engine.plugins.LocalPlugins
@@ -36,23 +40,47 @@ internal constructor(
     private val runner = PluginRunner(device.http, locale)
     private val localPlugins =
         LocalPlugins(database, device.http, runner, signatures, ours = null, scope)
-    private val opener = PluginOpener(database, localPlugins, runner, device.http)
-    private val queue =
+    private val finder = Finder(database, runner, now)
+    private val opener = PluginOpener(localPlugins, runner, finder, device.http)
+    private val localOnline =
+        LocalOnline(
+            database,
+            localPlugins,
+            runner,
+            finder,
+            Pages(database, localPlugins, runner, locale, now),
+            SongLyrics(database, localPlugins, runner, now),
+        )
+    private val queue: QueuePlayer =
         QueuePlayer(
             database,
             SourceOpener(FileOpener(database), opener),
-            { _, _ -> Answer.Failed(Problem.UNAVAILABLE) },
+            { id, next -> localOnline.radio(inQueue(id), next) },
             device.sound,
             scope,
             now,
         )
 
-    override val library: Library = LocalLibrary(database, device.folders, scope, now)
+    override val library: Library =
+        LocalLibrary(
+            database,
+            device.folders,
+            scope,
+            OnlineLibrary(database, localPlugins, runner, finder, scope),
+            now,
+        )
     override val player: Player = queue
-    override val online: Online = LocalOnline(localPlugins, runner)
+    override val online: Online = localOnline
     override val plugins: Plugins = localPlugins
     override val downloads: Downloads = LocalDownloads()
     override val settings: Settings = LocalSettings(database, scope)
+
+    init {
+        Rematch(database, localPlugins, runner, finder, device.network.connection, now).start(scope)
+    }
+
+    private fun inQueue(id: ItemId) =
+        queue.queue.value.entries.firstOrNull { it.item.id == id }?.item
 
     /** Returns once the queue of the last time is back, or once it is known that there is none. */
     suspend fun restored() = queue.restored()

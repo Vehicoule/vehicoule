@@ -1,0 +1,196 @@
+package org.vehicoule.engine.online
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.serialization.json.Json
+import org.vehicoule.api.Ability
+import org.vehicoule.api.Answer
+import org.vehicoule.api.Details
+import org.vehicoule.api.Item
+import org.vehicoule.api.ItemId
+import org.vehicoule.api.Kind
+import org.vehicoule.api.Problem
+import org.vehicoule.api.Question
+import org.vehicoule.api.Source
+import org.vehicoule.engine.Database
+import org.vehicoule.engine.items
+import org.vehicoule.engine.known
+import org.vehicoule.engine.plugins.LocalPlugins
+import org.vehicoule.engine.plugins.Plugin
+import org.vehicoule.engine.plugins.PluginRunner
+import org.vehicoule.engine.plugins.parseItemList
+
+/** What `open` is for. The others are opened by looking inside. */
+internal val playable = setOf(Kind.TRACK, Kind.FILM, Kind.EPISODE, Kind.BOOK, Kind.CHAPTER)
+
+/** What the library asks the plugins: the content of an item, and what only the user can tell. */
+internal class OnlineLibrary(
+    private val database: Database,
+    private val plugins: LocalPlugins,
+    private val runner: PluginRunner,
+    private val finder: Finder,
+    scope: CoroutineScope,
+) {
+    val questions: StateFlow<List<Question>> = run {
+        var changes = 0
+        database
+            .watch("unmatched", "plugin", "source", "file", "folder", "download") { ++changes }
+            .map { ask() }
+            .stateIn(scope, SharingStarted.Eagerly, emptyList())
+    }
+
+    private suspend fun ask(): List<Question> {
+        val enabled = database.use { plugins.enabled(this) }.associateBy { it.id }
+        val rows = database.use { onlineQueries.doubtful().executeAsList() }.groupBy { it.item_id }
+        return rows.keys.chunked(100).flatMap { ids ->
+            val lost = database.use {
+                val sources = onlineQueries.sourcesOf(ids).executeAsList().groupBy { it.item_id }
+                items(ids.map(::ItemId)).filter { item ->
+                    val ability = if (item.kind in playable) Ability.OPEN else Ability.DETAILS
+                    sources[item.id.value].orEmpty().none {
+                        val info = enabled[it.plugin_id]
+                        info != null && item.universe in info.universes && ability in info.abilities
+                    }
+                }
+            }
+            lost.mapNotNull { item ->
+                val choices =
+                    rows.getValue(item.id.value).flatMap { row ->
+                        val hosts = enabled[row.plugin_id]?.hosts.orEmpty()
+                        choices(row.choices.orEmpty(), Plugin(row.plugin_id, "", hosts))
+                    }
+                if (choices.isEmpty()) null else Question(item, choices)
+            }
+        }
+    }
+
+    private fun choices(json: String, plugin: Plugin): List<Item> = runCatching {
+        parseItemList(Json.parseToJsonElement(json), plugin)
+    }
+        .getOrNull()
+        ?.items
+        .orEmpty()
+
+    suspend fun answer(item: ItemId, choice: Item?): Unit = database.use {
+        val id =
+            item.value.takeIf { itemQueries.exists(it).executeAsOne() }
+                ?: mergeQueries.mergedInto(item.value).executeAsOneOrNull()
+                ?: return@use
+        if (choice == null) {
+            onlineQueries.refuse(id)
+            return@use
+        }
+        val (plugin, place) = choice.source ?: return@use
+        val pending = onlineQueries.unmatchedIn(id, plugin).executeAsOneOrNull()
+        if (pending == null) {
+            // A choice shown before reinstallation can still replace an automatic match.
+            val sources = sourceQueries.of(id).executeAsList()
+            if (sources.none { it.plugin_id == plugin && it.decided_by == "match" }) return@use
+        } else {
+            if (pending.refused != 0L) return@use
+            val offered = choices(pending.choices ?: return@use, Plugin(plugin, "", emptyList()))
+            if (offered.none { it.source == choice.source }) return@use
+        }
+        onlineQueries.forgetFound(id, plugin)
+        onlineQueries.addSource(plugin, place, id, "user")
+        onlineQueries.settle(id, plugin)
+    }
+
+    /** Keep the local identity even when another item shares this plugin source. */
+    fun details(item: Item, local: Flow<Details>): Flow<Details> =
+        combine(local, remote(item)) { here, there ->
+            when {
+                there == null -> here
+                there.loading || there.problem != null ->
+                    here.copy(loading = there.loading, problem = there.problem)
+                else -> {
+                    val identity = here.item
+                    val remote =
+                        there.item.copy(
+                            id = identity.id,
+                            source = identity.source,
+                            cover = there.item.cover ?: identity.cover,
+                        )
+                    val content = there.content.takeIf { it.items.isNotEmpty() || it.next != null }
+                    there.copy(
+                        item = remote,
+                        content = content ?: here.content,
+                        rows = there.rows.ifEmpty { here.rows },
+                    )
+                }
+            }
+        }
+
+    private fun remote(item: Item): Flow<Details?> = flow {
+        val places = database.use {
+            val id = known(item)
+            val sources = id?.let { sourceQueries.of(it.value).executeAsList() }.orEmpty()
+            val plugins = sources.map { it.plugin_id } + listOfNotNull(item.source?.plugin)
+            val hasContent = id != null && onlineQueries.hasContent(id.value).executeAsOne()
+            plugins.takeIf { it.isNotEmpty() || item.kind in withContent && !hasContent }
+        }
+        if (places == null) {
+            emit(null)
+            return@flow
+        }
+        emit(Details(item, loading = true))
+        val able = plugins.able(item.universe, Ability.DETAILS)
+        val preferred = able.filter { it.id in places }.ifEmpty { able }
+        val result =
+            finder.first(item, preferred) { plugin, id ->
+                val asked = item.copy(source = Source(plugin.id, id))
+                when (val answer = runner.details(plugin, asked)) {
+                    is Answer.Failed -> answer
+                    is Answer.Ok -> {
+                        val given = answer.value.item
+                        if (
+                            given.source != asked.source ||
+                                given.kind != item.kind ||
+                                given.universe != item.universe
+                        )
+                            Answer.Failed(Problem.PLUGIN_FAILED)
+                        else Answer.Ok(ours(answer.value, plugin))
+                    }
+                }
+            }
+        emit(
+            when (result) {
+                is Answer.Ok -> result.value
+                is Answer.Failed -> Details(item, problem = result.problem)
+            },
+        )
+    }
+
+    private suspend fun ours(given: Details, plugin: Plugin): Details {
+        val item = given.item
+        val more =
+            Ask(
+                Ask.What.CONTENT,
+                item.universe,
+                kinds = setOf(item.kind),
+                id = checkNotNull(item.source).id,
+            )
+        val content =
+            given.content.items.filter { it.belongsTo(item.universe) && it.inside(item.kind) }
+        return database.use {
+            given.copy(
+                item = inLibrary(listOf(item)).single(),
+                content =
+                    given.content.copy(
+                        items = inLibrary(content),
+                        next = more.next(plugin, given.content.next),
+                    ),
+                rows = rowsInLibrary(given.rows.inUniverse(item.universe)),
+            )
+        }
+    }
+
+    private val withContent =
+        setOf(Kind.ALBUM, Kind.PLAYLIST, Kind.SERIES, Kind.SEASON, Kind.BOOK, Kind.PERSON)
+}

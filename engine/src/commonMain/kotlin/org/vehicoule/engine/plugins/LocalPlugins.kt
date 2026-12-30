@@ -79,6 +79,18 @@ internal class LocalPlugins(
             .mapNotNull { loadPlugin(it.info.id) }
     }
 
+    /** What the enabled ones say about themselves, in the user's order. Reads no code. */
+    fun enabled(tables: Tables): List<PluginInfo> =
+        tables.loadStoredPlugins().filter { it.enabled }.map { it.info }
+
+    /** A reorder or a change to an unrelated plugin need not restart a library scan. */
+    fun openers() =
+        database.watch("plugin", "plugin_version") {
+            loadStoredPlugins()
+                .filter { it.enabled && Ability.OPEN in it.info.abilities }
+                .associate { it.info.id to runner.generation(it.info.id) }
+        }
+
     /** Null when it is not installed or not enabled. */
     suspend fun plugin(id: String): Plugin? = database.use { loadPlugin(id) }
 
@@ -87,7 +99,13 @@ internal class LocalPlugins(
         val manifest = parseManifest(row.manifest)
         if (row.enabled == 0L || manifest == null) return null
         // Of the version in use, which the user accepted when it was installed.
-        return Plugin(row.id, row.code.decodeToString(), manifest.hosts)
+        return Plugin(
+            row.id,
+            row.code.decodeToString(),
+            manifest.hosts,
+            runner.generation(id),
+            manifest.abilities,
+        )
     }
 
     override suspend fun addCatalogue(url: String): Answer<Catalogue> {
@@ -207,14 +225,23 @@ internal class LocalPlugins(
 
     override suspend fun remove(id: String) =
         withPluginLock(id) {
-            database.use { pluginQueries.deletePlugin(id) }
+            database.use {
+                pluginQueries.deletePlugin(id)
+                onlineQueries.forgetNotRefused(id)
+                onlineQueries.forgetPages(id)
+                runner.clearState(id)
+            }
             pendingUpdates.update { it - id }
-            runner.clearState(id)
             refresh()
         }
 
     override suspend fun enable(id: String, enabled: Boolean) {
-        database.use { pluginQueries.setEnabled(if (enabled) 1L else 0L, id) }
+        database.use {
+            val row = pluginQueries.pluginRow(id).executeAsOneOrNull() ?: return@use
+            if ((row.enabled != 0L) == enabled) return@use
+            pluginQueries.setEnabled(if (enabled) 1L else 0L, id)
+            if (!enabled) runner.invalidate(id)
+        }
         refresh()
     }
 
@@ -330,7 +357,6 @@ internal class LocalPlugins(
                 return@withContext Answer.Failed(Problem.NO_SPACE)
             }
             pendingUpdates.update { it - manifest.id }
-            runner.clearState(manifest.id)
             refresh()
             Answer.Ok(Unit)
         }
@@ -354,6 +380,10 @@ internal class LocalPlugins(
                 pluginQueries.updatePlugin(version.toLong(), hostsJson, id)
             }
             pluginQueries.putVersion(id, version.toLong(), code.manifestJson, code.bytes, sha256)
+            onlineQueries.forgetNotFound(id)
+            onlineQueries.forgetPages(id)
+            if (Ability.LYRICS in manifest.abilities) onlineQueries.forgetNoLyrics()
+            runner.clearState(id)
             val previous = existing?.version
             if (previous != null && previous != version.toLong()) {
                 pluginQueries.pruneVersionsKeepTwo(id, version.toLong(), previous)
