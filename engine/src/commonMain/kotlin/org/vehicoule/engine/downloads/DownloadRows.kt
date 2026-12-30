@@ -145,6 +145,7 @@ internal fun Tables.release(ids: Set<ItemId>) {
         downloadsQueries.skipEntries(id)
         downloadsQueries.release(id)
         downloadsQueries.releaseGroup(id)
+        downloadsQueries.forgetSkips(id)
     }
 }
 
@@ -153,19 +154,13 @@ internal fun Tables.release(ids: Set<ItemId>) {
  * so it can be done again after a crash.
  */
 internal fun Tables.follow(now: Long) {
-    for ((owner, item) in downloadsQueries.joined().executeAsList()) {
-        downloadsQueries.add(item, now)
-        downloadsQueries.addReason(item, owner)
+    downloadsQueries.run {
+        addMembers(now)
+        addListReasons()
+        removeListReasons()
+        removeEmptyGroups()
+        removeUnwanted()
     }
-    for ((item, owner) in downloadsQueries.left().executeAsList()) downloadsQueries.removeReason(
-        item,
-        owner,
-    )
-    for (owner in downloadsQueries.emptyGroups().executeAsList()) downloadsQueries.releaseGroup(
-        owner,
-    )
-    for (item in downloadsQueries.unwanted().executeAsList()) downloadsQueries.remove(item)
-    downloadsQueries.forgetSkips()
 }
 
 internal fun Tables.writeParts(row: Row, parts: List<Part>) {

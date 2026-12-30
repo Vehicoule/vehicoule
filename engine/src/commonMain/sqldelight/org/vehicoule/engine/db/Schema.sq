@@ -164,6 +164,10 @@ CREATE TABLE download_file (
 CREATE TABLE download_group (
     owner_id TEXT PRIMARY KEY NOT NULL             -- an item or a user_list
 ) WITHOUT ROWID;
+-- A song removed from a downloaded list stays out until that entry goes.
+CREATE TABLE download_skip (
+    entry_id TEXT PRIMARY KEY NOT NULL REFERENCES user_list_entry(id) ON DELETE CASCADE
+) WITHOUT ROWID;
 -- Why a file is kept: the track, an album, a list. None left: the file can go.
 CREATE TABLE download_reason (
     item_id  TEXT NOT NULL REFERENCES download(item_id) ON DELETE CASCADE,

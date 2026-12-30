@@ -85,7 +85,12 @@ class DatabaseTest {
 
     @Test
     fun `an older library becomes the same as a new one and keeps its content`() = runBlocking {
-        val path = File(folder, "older.db").path
+        assertEquals(3L, Tables.Schema.version)
+        for (version in 1..2) migrate(version)
+    }
+
+    private suspend fun migrate(version: Int) {
+        val path = File(folder, "older-$version.db").path
         val schema = checkNotNull(javaClass.getResource("/schema-1.sql")).readText()
         SqliteDriver(path) {}
             .use { driver ->
@@ -97,12 +102,50 @@ class DatabaseTest {
                     0,
                 )
                 driver.execute(null, "INSERT INTO source VALUES ('north', 't1', '1', 'origin')", 0)
+                if (version == 2) {
+                    Tables.Schema.migrate(driver, 1, 2)
+                    driver.execute(null, "INSERT INTO user_list VALUES ('l','music','Bay',1,1)", 0)
+                    driver.execute(null, "INSERT INTO user_list_entry VALUES ('e','l','1',0,1)", 0)
+                    driver.execute(
+                        null,
+                        "INSERT INTO setting VALUES ('download_skip:e',''),('download_skip:gone',''),('theme','dark')",
+                        0,
+                    )
+                }
             }
-        setVersion(path, 1)
+        setVersion(path, version)
         val older = Database(path)
         older.use {
             assertEquals(listOf("Song 1"), titles())
             assertEquals("1", sourceQueries.itemOf("north", "t1").executeAsOne())
+        }
+        if (version == 2) {
+            fun skips() =
+                SqliteDriver(path) {}
+                    .use { driver ->
+                        driver
+                            .executeQuery(
+                                null,
+                                "SELECT count(*) FROM download_skip",
+                                { cursor ->
+                                    check(cursor.next().value)
+                                    QueryResult.Value(cursor.getLong(0))
+                                },
+                                0,
+                            )
+                            .value
+                    }
+            assertEquals(1L, skips())
+            older.use {
+                assertEquals(null, settingQueries.setting("download_skip:e").executeAsOneOrNull())
+                assertEquals(
+                    null,
+                    settingQueries.setting("download_skip:gone").executeAsOneOrNull(),
+                )
+                assertEquals("dark", settingQueries.setting("theme").executeAsOne())
+                listsQueries.deleteList("l")
+            }
+            assertEquals(0L, skips())
         }
         older.close()
         titles()

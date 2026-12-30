@@ -8,6 +8,25 @@ import org.vehicoule.api.Universe
 
 class CompleteListTest {
     @Test
+    fun `a skipped copy does not keep a song when a later copy leaves`() = downloadsTest {
+        val song = item()
+        val list = library.createList(Universe.MUSIC, "Copies", listOf(song))
+        downloads.startList(list)
+        done(list)
+        downloads.remove(setOf(song.id))
+        gone(setOf(song.id))
+        library.addToList(list, listOf(song))
+        done(song.id)
+        library.removeFromList(setOf(library.entries(list).first().last().id))
+        gone(setOf(song.id))
+        storage(0)
+        downloads.remove(setOf(list))
+        downloads.startList(list)
+        done(song.id)
+        onlyFile(original(song.title))
+    }
+
+    @Test
     fun `an empty downloaded list still follows additions after restart and after emptying`() =
         downloadsTest {
             val list = library.createList(Universe.MUSIC, "Soundings")

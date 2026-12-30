@@ -1,0 +1,6 @@
+CREATE TABLE download_skip (
+    entry_id TEXT PRIMARY KEY NOT NULL REFERENCES user_list_entry(id) ON DELETE CASCADE
+) WITHOUT ROWID;
+INSERT INTO download_skip(entry_id)
+SELECT e.id FROM user_list_entry e JOIN setting s ON s.name = 'download_skip:' || e.id;
+DELETE FROM setting WHERE name GLOB 'download_skip:*';
