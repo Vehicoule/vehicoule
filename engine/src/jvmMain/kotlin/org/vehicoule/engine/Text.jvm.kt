@@ -2,7 +2,8 @@ package org.vehicoule.engine
 
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.CharBuffer
 import java.security.MessageDigest
 import java.text.Normalizer
 import java.util.zip.DataFormatException
@@ -11,6 +12,11 @@ import java.util.zip.DeflaterOutputStream
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import java.util.zip.Inflater
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
+import org.vehicoule.engine.backup.BackupSnapshot
+import org.vehicoule.engine.sharing.exchangeJson
 
 internal actual fun decompose(text: String): String =
     Normalizer.normalize(text, Normalizer.Form.NFKD)
@@ -56,32 +62,40 @@ internal actual fun inflateRaw(bytes: ByteArray, maxBytes: Int): ByteArray? {
     }
 }
 
-internal actual fun gzip(bytes: ByteArray): ByteArray {
+@OptIn(ExperimentalSerializationApi::class)
+internal actual fun gzip(snapshot: BackupSnapshot): ByteArray {
     val out = ByteArrayOutputStream()
-    GZIPOutputStream(out).use { it.write(bytes) }
+    GZIPOutputStream(out).use { exchangeJson.encodeToStream(snapshot, it) }
     return out.toByteArray()
 }
 
-internal actual fun gunzip(bytes: ByteArray, maxBytes: Int): ByteArray? {
-    if (bytes.size < 18 || maxBytes < 0) return null
-    if (bytes[0] != 0x1f.toByte() || bytes[1] != 0x8b.toByte()) return null
-    val chunks = ArrayList<ByteArray>()
-    var total = 0
-    val scratch = ByteArray(64 * 1024)
-    return try {
-        GZIPInputStream(ByteArrayInputStream(bytes)).use { input ->
-            while (true) {
-                val count = input.read(scratch)
-                if (count < 0) break
-                if (count > maxBytes - total) return null
-                chunks += scratch.copyOf(count)
-                total += count
+// Count even whitespace, without keeping the inflated bytes or a second copy as a String.
+@OptIn(ExperimentalSerializationApi::class)
+internal actual fun gunzip(bytes: ByteArray, maxBytes: Int): BackupSnapshot? {
+    if (bytes.size < 18) return null
+    val stream =
+        object : GZIPInputStream(ByteArrayInputStream(bytes)) {
+            private var left = maxBytes
+            // decodeFromStream replaces malformed UTF-8. Never silently change an ID.
+            private val utf8 = Charsets.UTF_8.newDecoder()
+            private val pending = ByteBuffer.allocate(8192)
+            private val chars = CharBuffer.allocate(pending.capacity())
+
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                val n = super.read(buffer, offset, minOf(length, left + 1, pending.remaining()))
+                require(n <= left)
+                if (n > 0) {
+                    left -= n
+                    pending.put(buffer, offset, n)
+                }
+                pending.flip()
+                chars.clear()
+                require(utf8.decode(pending, chars, n < 0).isUnderflow)
+                pending.compact()
+                return n
             }
         }
-        joinChunks(chunks, total)
-    } catch (_: IOException) {
-        null
-    }
+    return stream.use { exchangeJson.decodeFromStream<BackupSnapshot>(it) }
 }
 
 private fun joinChunks(chunks: List<ByteArray>, total: Int): ByteArray {

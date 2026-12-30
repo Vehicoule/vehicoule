@@ -53,7 +53,7 @@ internal constructor(
     override val online: Online = LocalOnline(localPlugins, runner)
     override val plugins: Plugins = localPlugins
     override val downloads: Downloads = LocalDownloads()
-    override val settings: Settings = LocalSettings(database, scope, device.files, now)
+    override val settings: Settings = LocalSettings(database, scope, device.backups, now)
 
     /** Returns once the queue of the last time is back, or once it is known that there is none. */
     suspend fun restored() = queue.restored()

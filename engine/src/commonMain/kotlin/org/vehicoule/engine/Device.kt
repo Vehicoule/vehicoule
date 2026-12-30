@@ -17,6 +17,8 @@ class Device(
     val folders: Folders,
     val files: OwnFiles,
     val sound: Sound,
+    /** Separate from downloads. A device without this folder cannot restore. */
+    val backups: OwnFiles? = null,
 )
 
 /** What connects the device now. */

@@ -3,6 +3,7 @@ package org.vehicoule.engine.backup
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
@@ -100,6 +101,65 @@ class RestoreTwiceTest {
     }
 
     @Test
+    fun `two separate items found at one source stay separate in both orders`() = runBlocking {
+        phone.run {
+            library.createList(Universe.MUSIC, "Pair", listOf(track("a", "One"), track("b", "Two")))
+        }
+        for (id in listOf("a", "b")) phone.sql(
+            "INSERT INTO source VALUES ('north','same',?,'match')",
+            id,
+        )
+        val backup = phone.backup()
+        other.run { restore(backup) }
+        assertSameContent(phone.whatTheUserHas(), other.whatTheUserHas())
+        other.assertNothingMore(backup)
+        val back = other.backup()
+        phone.run { restore(back) }
+        assertSameContent(other.whatTheUserHas(), phone.whatTheUserHas())
+    }
+
+    @Test
+    fun `an existing ID wins over a conflicting source without taking it from its owner`() =
+        runBlocking {
+            phone.run { library.like(track("a", "One"), true) }
+            phone.sql("INSERT INTO source VALUES ('north','claimed','a','origin')")
+            val backup = phone.backup()
+            other.run {
+                library.save(listOf(track("a", "Mine"), track("b", "Owner")), true)
+                other.sql("INSERT INTO source VALUES ('north','claimed','b','match')")
+                restore(backup)
+                assertEquals(
+                    listOf("a"),
+                    other.rows("SELECT item_id FROM mark WHERE liked_at_ms IS NOT NULL"),
+                )
+                assertEquals(listOf("b"), other.rows("SELECT item_id FROM source"))
+            }
+            other.assertNothingMore(backup)
+        }
+
+    @Test
+    fun `a local entry ID cannot be reused for another list or another item`() = runBlocking {
+        phone.run {
+            library.createList(Universe.MUSIC, "First", listOf(track("one", "One")))
+            library.createList(Universe.MUSIC, "Second", listOf(track("two", "Two")))
+        }
+        val original = phone.backup()
+        other.run { restore(original) }
+        val before = other.dump()
+        for (field in listOf("item_id", "list_id")) {
+            phone.sql(
+                "UPDATE user_list_entry SET $field = (SELECT $field FROM user_list_entry WHERE item_id = 'two') WHERE item_id = 'one'",
+            )
+            val bad = phone.backup()
+            other.run { assertIs<Answer.Failed>(settings.restore(bad)) }
+            assertSameContent(before, other.dump())
+            phone.sql(
+                "UPDATE user_list_entry SET item_id = 'one' WHERE list_id = (SELECT id FROM user_list WHERE title = 'First')",
+            )
+        }
+    }
+
+    @Test
     fun `after items joined files of the device`() = runBlocking {
         phone.fill()
         val backup = phone.backup()
@@ -155,6 +215,37 @@ class RestoreTwiceTest {
             other.rows("SELECT DISTINCT started_at_ms FROM play").sorted(),
         )
     }
+
+    @Test
+    fun `backups from before and after a join preserve local entries in either order`() =
+        runBlocking {
+            val a = online("a", "One")
+            val b = online("b", "Two")
+            phone.run { library.createList(Universe.MUSIC, "Pair", listOf(a, b)) }
+            val before = phone.backup()
+            val db = Database(phone.library.path)
+            try {
+                assertTrue(db.use { merge(a.id, b.id) })
+            } finally {
+                db.close()
+            }
+            val after = phone.backup()
+            for ((first, second) in listOf(before to after, after to before)) {
+                val target = Phone()
+                try {
+                    target.run {
+                        restore(first)
+                        val entries = target.whatTheUserHas().getValue("entries")
+                        restore(second)
+                        assertEquals(entries, target.whatTheUserHas().getValue("entries"))
+                    }
+                    target.assertNothingMore(first)
+                    target.assertNothingMore(second)
+                } finally {
+                    target.close()
+                }
+            }
+        }
 
     @Test
     fun `there and back again`() = runBlocking {

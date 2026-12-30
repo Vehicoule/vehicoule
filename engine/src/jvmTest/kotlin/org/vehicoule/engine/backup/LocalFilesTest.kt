@@ -4,6 +4,9 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.vehicoule.api.Answer
@@ -11,8 +14,10 @@ import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Shelf
 import org.vehicoule.api.Universe
+import org.vehicoule.engine.Database
 import org.vehicoule.engine.LocalEngine
 import org.vehicoule.engine.Tags
+import org.vehicoule.engine.library.Scan
 import org.vehicoule.engine.library.await
 import org.vehicoule.engine.sharing.Phone
 import org.vehicoule.engine.sharing.assertSameContent
@@ -70,6 +75,45 @@ class LocalFilesTest {
         // It waits for no other file.
         assertEquals(emptyList(), phone.rows("SELECT item_id FROM restored"))
     }
+
+    @Test
+    fun `a restore between scan batches cannot join the first of two identical files`() =
+        runBlocking {
+            val backup = backupOf(song)
+            val db = Database(phone.library.path)
+            try {
+                db.use { folderQueries.putFolder("/m", "Music") }
+                repeat(65) {
+                    phone.folders.put("/m", "$it.mp3", if (it % 64 == 0) sure else doubtful)
+                }
+                val paused = CompletableDeferred<Unit>()
+                val resume = CompletableDeferred<Unit>()
+                phone.folders.onTags = { _, call ->
+                    if (call == 65) {
+                        paused.complete(Unit)
+                        resume.await()
+                    }
+                }
+                val scan = async {
+                    Scan(db, phone.folders, System::currentTimeMillis, emptyMap(), emptyMap()).run(
+                        setOf("/m"),
+                    ) {}
+                }
+                paused.await()
+                val store = BackupStore(db, phone.backups, System::currentTimeMillis)
+                val restore = async(start = CoroutineStart.UNDISPATCHED) { store.restore(backup) }
+                try {
+                    assertEquals(0, phone.backups.steps)
+                } finally {
+                    resume.complete(Unit)
+                }
+                scan.await()
+                assertEquals(Answer.Ok(Unit), restore.await())
+                assertEquals(emptyList(), phone.rows("SELECT id FROM merged"))
+            } finally {
+                db.close()
+            }
+        }
 
     @Test
     fun `at once for a file that was already scanned`() = runBlocking {

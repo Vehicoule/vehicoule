@@ -160,7 +160,10 @@ internal class SharingState(private val engine: Engine, private val pick: Picker
     }
 
     suspend fun readBackup() {
-        val bytes = pick.file() ?: return
+        // A cancelled or failed picker must not leave the previous file ready to restore.
+        backupBytes = null
+        _ui.update { it.copy(backupSummary = null, hasBackupFile = false, backupStatus = "") }
+        val bytes = pick.backupFile() ?: return
         when (val read = engine.settings.readBackup(bytes)) {
             is Answer.Ok -> {
                 backupBytes = bytes

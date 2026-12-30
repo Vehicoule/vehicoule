@@ -12,74 +12,23 @@ SELECT count(*)
 FROM user_list_entry
 WHERE list_id = :listId;
 
-itemIdsByTitle:
-SELECT id
-FROM item
-WHERE universe = :universe
-  AND kind = :kind
-  AND sort_title = :sortTitle
-ORDER BY id;
+candidateTitles:
+SELECT id, title FROM item ORDER BY id;
 
-itemIdsByCode:
-SELECT c.item_id
-FROM code c
-JOIN item i ON i.id = c.item_id
-WHERE c.name = :name
-  AND lower(c.value) = lower(:value)
-  AND i.universe = :universe
-  AND i.kind = :kind
-ORDER BY c.item_id;
+candidateCodes:
+SELECT item_id, name, value FROM code ORDER BY item_id;
 
 -- Backup export.
 
-touchedItems:
-WITH touched(item_id) AS (
-    SELECT item_id FROM mark WHERE coalesce(saved_at_ms, liked_at_ms, finished_at_ms) IS NOT NULL
-    UNION SELECT item_id FROM play
-    UNION SELECT item_id FROM progress
-    UNION SELECT item_id FROM user_list_entry
-)
-SELECT i.id, i.universe, i.kind, i.section, i.title, i.parent_title, i.number,
-       i.group_number, i.count, i.year, i.duration_ms, i.explicit, i.cover, i.cover_small
-FROM item i
-JOIN touched t ON t.item_id = i.id
-ORDER BY i.id;
+touchedIds:
+SELECT item_id FROM mark WHERE coalesce(saved_at_ms, liked_at_ms, finished_at_ms) IS NOT NULL
+UNION SELECT item_id FROM play
+UNION SELECT item_id FROM progress
+UNION SELECT item_id FROM user_list_entry
+ORDER BY item_id;
 
-touchedCreators:
-WITH touched(item_id) AS (
-    SELECT item_id FROM mark WHERE coalesce(saved_at_ms, liked_at_ms, finished_at_ms) IS NOT NULL
-    UNION SELECT item_id FROM play
-    UNION SELECT item_id FROM progress
-    UNION SELECT item_id FROM user_list_entry
-)
-SELECT c.item_id, c.name
-FROM creator c
-JOIN touched t ON t.item_id = c.item_id
-ORDER BY c.item_id, c.position;
-
-touchedCodes:
-WITH touched(item_id) AS (
-    SELECT item_id FROM mark WHERE coalesce(saved_at_ms, liked_at_ms, finished_at_ms) IS NOT NULL
-    UNION SELECT item_id FROM play
-    UNION SELECT item_id FROM progress
-    UNION SELECT item_id FROM user_list_entry
-)
-SELECT c.item_id, c.name, c.value
-FROM code c
-JOIN touched t ON t.item_id = c.item_id
-ORDER BY c.item_id, c.name;
-
-touchedSources:
-WITH touched(item_id) AS (
-    SELECT item_id FROM mark WHERE coalesce(saved_at_ms, liked_at_ms, finished_at_ms) IS NOT NULL
-    UNION SELECT item_id FROM play
-    UNION SELECT item_id FROM progress
-    UNION SELECT item_id FROM user_list_entry
-)
-SELECT s.item_id, s.plugin_id, s.external_id, s.decided_by
-FROM source s
-JOIN touched t ON t.item_id = s.item_id
-ORDER BY s.item_id, s.plugin_id, s.external_id;
+backupSources:
+SELECT item_id, plugin_id, external_id, decided_by FROM source ORDER BY item_id, plugin_id, external_id;
 
 allMarks:
 SELECT item_id, saved_at_ms, liked_at_ms, finished_at_ms
@@ -108,29 +57,7 @@ FROM user_list_entry
 ORDER BY list_id, position, id;
 
 allRefused:
-WITH touched(item_id) AS (
-    SELECT item_id FROM mark WHERE coalesce(saved_at_ms, liked_at_ms, finished_at_ms) IS NOT NULL
-    UNION SELECT item_id FROM play
-    UNION SELECT item_id FROM progress
-    UNION SELECT item_id FROM user_list_entry
-)
-SELECT u.item_id, u.plugin_id, u.checked_at_ms
-FROM unmatched u
-JOIN touched t ON t.item_id = u.item_id
-WHERE u.refused = 1
-ORDER BY u.item_id, u.plugin_id;
-
-allMerged:
-WITH touched(item_id) AS (
-    SELECT item_id FROM mark WHERE coalesce(saved_at_ms, liked_at_ms, finished_at_ms) IS NOT NULL
-    UNION SELECT item_id FROM play
-    UNION SELECT item_id FROM progress
-    UNION SELECT item_id FROM user_list_entry
-)
-SELECT m.id, m.item_id
-FROM merged m
-JOIN touched t ON t.item_id = m.item_id
-ORDER BY m.id;
+SELECT item_id, plugin_id, checked_at_ms FROM unmatched WHERE refused = 1 ORDER BY item_id, plugin_id;
 
 backupPlugins:
 SELECT p.id, p.catalogue, p.enabled, p.position, v.manifest
@@ -146,7 +73,7 @@ ORDER BY rowid ASC;
 -- Restore.
 
 allItemIds:
-SELECT id FROM item;
+SELECT id, universe, kind FROM item;
 
 allFileItemIds:
 SELECT DISTINCT item_id FROM file;
@@ -154,13 +81,8 @@ SELECT DISTINCT item_id FROM file;
 allMergedRows:
 SELECT id, item_id FROM merged;
 
-allSourceRows:
-SELECT plugin_id, external_id, item_id, decided_by
-FROM source
-ORDER BY decided_by = 'origin' DESC, item_id;
-
 allEntryIds:
-SELECT id FROM user_list_entry;
+SELECT id, list_id, item_id FROM user_list_entry;
 
 listMaxPositions:
 SELECT list_id, max(position) AS max_pos
@@ -229,60 +151,12 @@ VALUES (:itemId);
 
 -- Joining restored items with local files (rule 14).
 
-anyRestoredOfKinds:
-SELECT 1
-FROM restored r
-JOIN item i ON i.id = r.item_id
-WHERE i.kind IN :kinds
-LIMIT 1;
+restoredTracks:
+SELECT r.item_id FROM restored r JOIN item i ON i.id = r.item_id WHERE i.kind = 'track';
 
-restoredItemsOfKinds:
-SELECT i.id, i.universe, i.kind, i.section, i.title, i.sort_title, i.parent_title,
-       i.number, i.group_number, i.count, i.year, i.duration_ms, i.explicit
-FROM restored r
-JOIN item i ON i.id = r.item_id
-WHERE i.kind IN :kinds;
-
-restoredCreatorsOfKinds:
-SELECT c.item_id, c.name
-FROM restored r
-JOIN item i ON i.id = r.item_id
-JOIN creator c ON c.item_id = i.id
-WHERE i.kind IN :kinds
-ORDER BY c.item_id, c.position;
-
-restoredCodesOfKinds:
-SELECT c.item_id, c.name, c.value
-FROM restored r
-JOIN item i ON i.id = r.item_id
-JOIN code c ON c.item_id = i.id
-WHERE i.kind IN :kinds;
-
-presentFileItemsOfKinds:
-SELECT DISTINCT i.id, i.universe, i.kind, i.section, i.title, i.sort_title, i.parent_title,
-       i.number, i.group_number, i.count, i.year, i.duration_ms, i.explicit
-FROM file f
-JOIN item i ON i.id = f.item_id
-WHERE f.folder IS NOT NULL AND f.missing = 0 AND i.kind IN :kinds;
-
-presentFileCreatorsOfKinds:
-SELECT c.item_id, c.name
-FROM creator c
-WHERE c.item_id IN (
-    SELECT f.item_id FROM file f
-    JOIN item i ON i.id = f.item_id
-    WHERE f.folder IS NOT NULL AND f.missing = 0 AND i.kind IN :kinds
-)
-ORDER BY c.item_id, c.position;
-
-presentFileCodesOfKinds:
-SELECT c.item_id, c.name, c.value
-FROM code c
-WHERE c.item_id IN (
-    SELECT f.item_id FROM file f
-    JOIN item i ON i.id = f.item_id
-    WHERE f.folder IS NOT NULL AND f.missing = 0 AND i.kind IN :kinds
-);
+presentTracks:
+SELECT DISTINCT f.item_id FROM file f JOIN item i ON i.id = f.item_id
+WHERE f.folder IS NOT NULL AND f.missing = 0 AND i.kind = 'track';
 
 isRestored:
 SELECT count(*) > 0

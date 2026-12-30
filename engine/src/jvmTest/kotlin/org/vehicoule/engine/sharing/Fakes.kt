@@ -45,7 +45,8 @@ internal class Phone {
     val folder: File = Files.createTempDirectory("vehicoule-phone").toFile()
     val http = FakeHttp()
     val folders = FakeFolders()
-    val files = FragileFiles(DiskFiles(File(folder, "own")))
+    val downloads = DiskFiles(File(folder, "downloads"))
+    val backups = FragileFiles(DiskFiles(File(folder, "backups")))
     val library = File(folder, "library.db")
 
     suspend fun run(timeoutMs: Long = 15_000, block: suspend LocalEngine.(FakeSound) -> Unit) {
@@ -53,7 +54,7 @@ internal class Phone {
         try {
             withTimeout(timeoutMs) {
                 val sound = FakeSound(autoStart = true)
-                val device = Device(http, FakeNetwork(), folders, files, sound)
+                val device = Device(http, FakeNetwork(), folders, downloads, sound, backups)
                 val engine = localEngine(folder, device, scope)
                 engine.restored()
                 engine.block(sound)

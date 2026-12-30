@@ -24,7 +24,7 @@ import org.vehicoule.engine.OkHttp
 import org.vehicoule.engine.deviceChecks
 import org.vehicoule.engine.localEngine
 
-private const val MAX_DESKTOP_LINK_BYTES = 2 * 1024 * 1024
+private const val MAX_DESKTOP_LINK_BYTES = 4096 + "vehicoule://open#1".length
 
 /** `--check` runs the device checks without a window. */
 fun main(args: Array<String>) {
@@ -43,6 +43,7 @@ fun main(args: Array<String>) {
             DiskFolders(File(folder, "covers")),
             DiskFiles(File(folder, "downloads")),
             MpvSound(scope),
+            DiskFiles(File(folder, "backups")),
         )
     val engine = localEngine(folder, device, scope)
     val incoming = IncomingInbox()
@@ -79,8 +80,8 @@ internal fun classifyDesktopUri(uri: URI, maxBytes: Int = MAX_DESKTOP_LINK_BYTES
     if (!uri.scheme.equals("vehicoule", ignoreCase = true)) return null
     if (!uri.host.equals("open", ignoreCase = true)) return null
     val raw = uri.toString()
-    if (raw.toByteArray(Charsets.UTF_8).size > maxBytes) {
-        return Incoming.Failed("Link exceeds 2 MB limit")
+    if (raw.length > maxBytes || raw.toByteArray(Charsets.UTF_8).size > maxBytes) {
+        return Incoming.Failed("Link too long")
     }
     return Incoming.Link(raw)
 }
@@ -97,7 +98,16 @@ internal fun safeMacFileName(raw: String): String =
 
 private suspend fun pickFolder() = choose("folder")?.let { it.path to it.name }
 
-private suspend fun pickFile() = choose("file")?.readBytes()
+private suspend fun pickFile(): ByteArray? {
+    val file = choose("file") ?: return null
+    return withContext(Dispatchers.IO) {
+        try {
+            file.takeIf { it.isFile && it.length() <= (200L shl 20) }?.readBytes()
+        } catch (_: IOException) {
+            null
+        }
+    }
+}
 
 private suspend fun copyLink(url: String) {
     withContext(Dispatchers.IO) {

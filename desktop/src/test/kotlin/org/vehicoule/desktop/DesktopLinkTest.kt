@@ -25,6 +25,13 @@ class DesktopLinkTest {
     }
 
     @Test
+    fun desktopAndWebAcceptTheSameMaximumCode() {
+        fun link(n: Int) = URI("vehicoule://open#1" + "a".repeat(n))
+        assertIs<Incoming.Link>(classifyDesktopUri(link(4096)))
+        assertIs<Incoming.Failed>(classifyDesktopUri(link(4097)))
+    }
+
+    @Test
     fun sanitizesMacDefaultFileName() {
         assertEquals("backup.json.gz", safeMacFileName("../../backup.json.gz"))
         assertEquals("ab", safeMacFileName("a:b\n"))

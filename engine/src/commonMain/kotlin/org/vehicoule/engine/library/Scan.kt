@@ -5,6 +5,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import org.vehicoule.api.Cover
 import org.vehicoule.engine.Database
@@ -32,7 +33,10 @@ internal class Scan(
     private val albumCovers = mutableSetOf<String>()
     private val deferred = mutableListOf<ScannedSong>()
 
-    suspend fun run(targets: Set<String>, scanning: suspend (String) -> Unit) {
+    suspend fun run(targets: Set<String>, scanning: suspend (String) -> Unit) =
+        database.scanOrRestore.withLock { scan(targets, scanning) }
+
+    private suspend fun scan(targets: Set<String>, scanning: suspend (String) -> Unit) {
         for (root in targets) {
             scanning(root)
             try {

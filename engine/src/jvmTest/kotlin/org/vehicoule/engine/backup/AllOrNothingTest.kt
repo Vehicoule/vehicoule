@@ -10,14 +10,18 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.vehicoule.api.Answer
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Universe
+import org.vehicoule.engine.Database
 import org.vehicoule.engine.DiskFull
 import org.vehicoule.engine.LocalEngine
+import org.vehicoule.engine.SqliteDriver
 import org.vehicoule.engine.sharing.Phone
 import org.vehicoule.engine.sharing.assertSameContent
 import org.vehicoule.engine.sharing.dumpOf
@@ -36,7 +40,98 @@ class AllOrNothingTest {
 
     private val copyName = Regex("backup-.+\\.json\\.gz")
 
-    private suspend fun copies() = other.files.list().keys.filter(copyName::matches)
+    private suspend fun copies() = other.backups.list().keys.filter(copyName::matches)
+
+    @Test
+    fun `cleaning downloads cannot count or erase a safety copy`() = runBlocking {
+        val backup = filled()
+        other.run {
+            own()
+            other.downloads.write("track").use { it.write(byteArrayOf(1)) }
+            assertEquals(Answer.Ok(Unit), settings.restore(backup))
+            assertEquals(mapOf("track" to 1L), other.downloads.list())
+            other.downloads.delete("track")
+            val copy = checkNotNull(other.backups.read(copies().single()))
+            assertEquals(1, settings.readBackup(copy).ok().lists)
+        }
+    }
+
+    @Test
+    fun `a stopped clock still keeps three distinct copies and never writes to downloads`() =
+        runBlocking {
+            val db = Database(other.library.path)
+            try {
+                val store = BackupStore(db, other.backups) { 123L }
+                val empty = store.backup()
+                assertIs<Answer.Failed>(BackupStore(db, null) { 123L }.restore(empty))
+                repeat(5) { assertEquals(Answer.Ok(Unit), store.restore(empty)) }
+                assertEquals(
+                    setOf("backup-125.json.gz", "backup-126.json.gz", "backup-127.json.gz"),
+                    copies().toSet(),
+                )
+                assertEquals(emptyMap(), other.downloads.list())
+            } finally {
+                db.close()
+            }
+        }
+
+    @Test
+    fun `cancellation inside the write transaction rolls back and keeps a whole copy`() =
+        runBlocking {
+            val backup = filled()
+            other.run { own() }
+            other.sql(
+                "CREATE TRIGGER slow BEFORE INSERT ON item BEGIN " +
+                    "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 100000) SELECT count(*) FROM n; END",
+            )
+            val before = other.dump()
+            val db = Database(other.library.path)
+            try {
+                val store = BackupStore(db, other.backups, System::currentTimeMillis)
+                SqliteDriver(other.library.path) {}
+                    .use { probe ->
+                        val job = async(Dispatchers.Default) { store.restore(backup) }
+                        while (job.isActive && copies().isEmpty()) yield()
+                        // This is the only writer after the copy has been renamed.
+                        while (job.isActive) {
+                            try {
+                                probe.execute(null, "BEGIN IMMEDIATE", 0)
+                            } catch (_: RuntimeException) {
+                                break
+                            }
+                            probe.execute(null, "ROLLBACK", 0)
+                            yield()
+                        }
+                        assertTrue(job.isActive)
+                        job.cancelAndJoin()
+                    }
+                assertSameContent(before, other.dump())
+                assertEquals(
+                    1,
+                    store
+                        .readBackup(checkNotNull(other.backups.read(copies().single())))
+                        .ok()
+                        .lists,
+                )
+            } finally {
+                db.close()
+            }
+        }
+
+    @Test
+    fun `an unreadable local snapshot cannot replace a good safety copy`() = runBlocking {
+        val backup = filled()
+        other.run {
+            own()
+            assertEquals(Answer.Ok(Unit), settings.restore(settings.backup()))
+            val good = copies()
+            other.sql("UPDATE item SET title = char(1)")
+            val before = other.dump()
+            assertIs<Answer.Failed>(settings.restore(backup))
+            assertSameContent(before, other.dump())
+            assertEquals(good, copies())
+        }
+    }
 
     private suspend fun filled(): ByteArray {
         phone.fill()
@@ -61,7 +156,7 @@ class AllOrNothingTest {
             val before = other.whatTheUserHas()
             assertEquals(Answer.Ok(Unit), settings.restore(backup))
             assertNotEquals(before, other.whatTheUserHas())
-            val copy = checkNotNull(other.files.read(copies().single()))
+            val copy = checkNotNull(other.backups.read(copies().single()))
             assertEquals(1, settings.readBackup(copy).ok().lists)
             // It is a real backup: another device gets the old state from it.
             val third = Phone()
@@ -78,7 +173,7 @@ class AllOrNothingTest {
     fun `the last three are kept, and no other file is touched`() = runBlocking {
         val backup = filled()
         other.run {
-            for (name in listOf("song.webm", "backup.txt")) other.files.write(name).use {
+            for (name in listOf("song.webm", "backup.txt")) other.backups.write(name).use {
                 it.write(byteArrayOf(1, 2, 3))
             }
             repeat(6) { n ->
@@ -87,11 +182,11 @@ class AllOrNothingTest {
             }
             val lists =
                 copies().map {
-                    settings.readBackup(checkNotNull(other.files.read(it))).ok().lists
+                    settings.readBackup(checkNotNull(other.backups.read(it))).ok().lists
                 }
             // Each is one list richer, plus the two that the first restore brought.
             assertEquals(listOf(6, 7, 8), lists.sorted())
-            val rest = other.files.list().filterKeys { !copyName.matches(it) }
+            val rest = other.backups.list().filterKeys { !copyName.matches(it) }
             assertEquals(mapOf("song.webm" to 3L, "backup.txt" to 3L), rest)
         }
     }
@@ -108,7 +203,7 @@ class AllOrNothingTest {
             for (step in listOf("open", "write", "sync", "rename")) {
                 var reached = false
                 for (error in listOf(DiskFull(), IOException("broken"))) {
-                    other.files.onStep = {
+                    other.backups.onStep = {
                         if (it == step) {
                             reached = true
                             throw error
@@ -116,12 +211,12 @@ class AllOrNothingTest {
                     }
                     val answer = assertIs<Answer.Failed>(settings.restore(backup), step)
                     if (error is DiskFull) assertEquals(Problem.NO_SPACE, answer.problem, step)
-                    other.files.heal()
+                    other.backups.heal()
                     assertSameContent(before, other.dump(), step)
                     // No half copy that looks like a whole one, and the earlier one is still there.
                     assertEquals(copies, copies().toSet(), step)
                     for (name in copies()) assertIs<Answer.Ok<*>>(
-                        settings.readBackup(checkNotNull(other.files.read(name))),
+                        settings.readBackup(checkNotNull(other.backups.read(name))),
                     )
                 }
                 assertTrue(reached, "the copy is made without '$step'")
@@ -140,11 +235,11 @@ class AllOrNothingTest {
             val before = other.whatTheUserHas()
             lateinit var answer: Answer<Unit>
             other.run {
-                other.files.heal()
-                other.files.cutAt = cut++
+                other.backups.heal()
+                other.backups.cutAt = cut++
                 answer = settings.restore(backup)
-                interrupted = other.files.isCut
-                other.files.heal()
+                interrupted = other.backups.isCut
+                other.backups.heal()
             }
             // The next start finds the old library or the whole new one, and copies that are whole.
             if (answer is Answer.Failed)
@@ -152,14 +247,14 @@ class AllOrNothingTest {
             else assertTrue(other.whatTheUserHas().getValue("lists").size == 3, "step $cut")
             other.run {
                 for (name in copies()) assertIs<Answer.Ok<*>>(
-                    settings.readBackup(checkNotNull(other.files.read(name))),
+                    settings.readBackup(checkNotNull(other.backups.read(name))),
                     name,
                 )
             }
         }
         assertTrue(cut > 4, "the copy took ${cut - 1} steps")
         // The first restore without a cut leaves nothing half written behind.
-        assertEquals(copies().toSet(), other.files.list().keys)
+        assertEquals(copies().toSet(), other.backups.list().keys)
     }
 
     @Test
