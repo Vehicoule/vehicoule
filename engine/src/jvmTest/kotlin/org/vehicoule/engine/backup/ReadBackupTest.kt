@@ -1,0 +1,203 @@
+package org.vehicoule.engine.backup
+
+import java.util.zip.GZIPInputStream
+import kotlin.random.Random
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import org.vehicoule.api.Answer
+import org.vehicoule.api.BackupPlugin
+import org.vehicoule.api.Universe
+import org.vehicoule.engine.LocalEngine
+import org.vehicoule.engine.seeds
+import org.vehicoule.engine.sharing.Phone
+import org.vehicoule.engine.sharing.assertSameContent
+import org.vehicoule.engine.sharing.deflated
+import org.vehicoule.engine.sharing.example
+import org.vehicoule.engine.sharing.ok
+import org.vehicoule.engine.sharing.text
+
+/** Rules 9 and 13: what a backup says before anything is done with it, and what is refused. */
+class ReadBackupTest {
+    private val phone = Phone()
+    private val other = Phone()
+
+    @AfterTest
+    fun clean() {
+        phone.close()
+        other.close()
+    }
+
+    private suspend fun filled(): ByteArray {
+        phone.fill()
+        lateinit var backup: ByteArray
+        phone.run { backup = settings.backup() }
+        return backup
+    }
+
+    /** Neither reads it nor lets it in, and nothing moves. */
+    private suspend fun LocalEngine.refuses(file: ByteArray, name: String) {
+        val before = other.dump()
+        assertIs<Answer.Failed>(settings.readBackup(file), name)
+        assertIs<Answer.Failed>(settings.restore(file), name)
+        assertSameContent(before, other.dump(), name)
+    }
+
+    @Test
+    fun `it says when it was made and what it holds, and changes nothing`() = runBlocking {
+        phone.fill()
+        lateinit var backup: ByteArray
+        val start = System.currentTimeMillis()
+        phone.run { backup = settings.backup() }
+        val end = System.currentTimeMillis()
+        val items = phone.whatTheUserHas().getValue("items").size
+        phone.http.clearRecorded()
+        other.run {
+            val before = other.dump()
+            val summary = settings.readBackup(backup).ok()
+            assertTrue(summary.madeAtMs in start..end, "${summary.madeAtMs}")
+            assertEquals(items, summary.items)
+            assertEquals(2, summary.lists)
+            assertEquals(
+                listOf(
+                    BackupPlugin("south", "South", null),
+                    BackupPlugin("north", "North", CatalogueUrl),
+                ),
+                summary.plugins,
+            )
+            assertEquals(listOf(CatalogueUrl), summary.catalogues)
+            assertSameContent(before, other.dump())
+            assertEquals(emptyMap(), other.files.list())
+            assertEquals(emptyList(), other.http.requests.map { it.url })
+        }
+    }
+
+    @Test
+    fun `restoring installs no plugin, adds no catalogue and asks nobody`() = runBlocking {
+        val backup = filled()
+        other.run {
+            assertEquals(Answer.Ok(Unit), settings.restore(backup))
+            assertTrue(tracks().isNotEmpty())
+            assertEquals(emptyList(), plugins.installed.value)
+            assertEquals(emptyList(), plugins.catalogues.value)
+        }
+        val content = other.dump()
+        for (table in
+            listOf(
+                "plugin",
+                "plugin_version",
+                "catalogue",
+                "folder",
+                "file",
+                "setting",
+            )) assertEquals(emptyList(), content.getValue(table), table)
+        assertEquals(emptyList(), other.http.requests.map { it.url })
+    }
+
+    @Test
+    fun `a newer one is refused`() = runBlocking {
+        val json = Json.parseToJsonElement(gunzip(filled())).jsonObject
+        assertEquals(JsonPrimitive(1), json["format"])
+        other.run {
+            assertIs<Answer.Ok<*>>(settings.readBackup(gzip("$json")))
+            for (format in listOf("2", "99999999999", "\"1\"", "null", "-1")) refuses(
+                gzip("${JsonObject(json + ("format" to Json.parseToJsonElement(format)))}"),
+                format,
+            )
+            refuses(gzip("${JsonObject(json - "format")}"), "without a format")
+        }
+    }
+
+    @Test
+    fun `what is not a backup is refused, a shared list included`() = runBlocking {
+        phone.run {
+            val list =
+                library.createList(
+                    Universe.MUSIC,
+                    "Mine",
+                    example("playlist of fifty").items,
+                )
+            val shared = library.shareList(list).ok().text().encodeToByteArray()
+            other.run {
+                for ((name, file) in
+                    mapOf(
+                        "nothing" to ByteArray(0),
+                        "a list" to shared,
+                        "a compressed list" to deflated(shared),
+                        "a zipped list" to gzip(shared.decodeToString()),
+                        "a picture" to "\u0089PNG\r\n\u001a\n".encodeToByteArray(),
+                        "an empty zip" to gzip(""),
+                        "null" to gzip("null"),
+                        "a table" to gzip("[]"),
+                        "an empty object" to gzip("{}"),
+                        "a deep one" to gzip("[".repeat(1_000_000)),
+                        "a deep one inside" to
+                            gzip("""{"format":1,"zz":""" + "[".repeat(1_000_000)),
+                        "a header only" to gzip("").copyOf(10),
+                    )) refuses(file, name)
+            }
+        }
+    }
+
+    @Test
+    fun `one cut anywhere is refused`() = runBlocking {
+        val backup = filled()
+        other.run {
+            assertIs<Answer.Ok<*>>(settings.readBackup(backup))
+            for (size in
+                listOf(
+                    1,
+                    5,
+                    11,
+                    backup.size / 3,
+                    backup.size / 2,
+                    backup.size - 9,
+                    backup.size - 1,
+                )) refuses(backup.copyOf(size), "$size bytes")
+        }
+    }
+
+    @Test
+    fun `one damaged anywhere is refused`() = runBlocking {
+        val backup = filled()
+        val text = gunzip(backup)
+        other.run {
+            assertIs<Answer.Ok<*>>(settings.readBackup(backup))
+            for (seed in seeds(40)) {
+                val random = Random(seed)
+                val damaged = backup.copyOf()
+                val at = random.nextInt(10, damaged.size)
+                damaged[at] = (damaged[at].toInt() xor (1 shl random.nextInt(8))).toByte()
+                // A few bits mean nothing: it is then the same backup.
+                val harmless =
+                    runCatching {
+                        GZIPInputStream(damaged.inputStream()).readBytes().decodeToString()
+                    }
+                        .getOrNull() == text
+                if (!harmless) refuses(damaged, "seed $seed, byte $at")
+            }
+        }
+    }
+
+    @Test
+    fun `one that inflates over two hundred megabytes is refused`() = runBlocking {
+        val text = gunzip(filled())
+        val spaces = ByteArray(1 shl 20) { ' '.code.toByte() }
+        fun padded(megabytes: Int) = gzip { out ->
+            repeat(megabytes) { out.write(spaces) }
+            out.write(text.encodeToByteArray())
+        }
+        other.run {
+            // The spaces are not what is wrong with it.
+            assertIs<Answer.Ok<*>>(settings.readBackup(padded(10)))
+            refuses(padded(201), "201 MB")
+        }
+    }
+}
