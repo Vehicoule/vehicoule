@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_channel_name">Téléchargements</string>
+    <string name="download_notification_starting_title">Téléchargements</string>
+    <string name="download_notification_starting_text">Préparation des téléchargements…</string>
+    <string name="download_notification_running_title">Téléchargement en cours</string>
+    <string name="download_notification_running_indeterminate">En cours…</string>
+    <string name="download_notification_progress_percent">%1$d %%</string>
+    <string name="download_notification_waiting_title">Téléchargements en attente</string>
+    <string name="download_notification_waiting_wifi">En attente du Wi-Fi</string>
+    <string name="download_notification_waiting_network">En attente du réseau</string>
+    <string name="download_action_pause">Mettre en pause</string>
+</resources>

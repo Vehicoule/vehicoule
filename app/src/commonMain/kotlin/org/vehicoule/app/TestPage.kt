@@ -162,6 +162,8 @@ fun TestPage(
             item { Title("Saved: ${saved.size}") }
             tracks("saved", saved, marks.liked, engine, scope)
 
+            item { DownloadsSection(engine, online.list.items) }
+
             item { Title("This device") }
             items(checks.keys.toList()) { name ->
                 Line(name, results[name] ?: "Not run")
