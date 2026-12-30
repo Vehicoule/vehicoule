@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Vehicoule</string>
+    <string name="app_name" translatable="false">Vehicoule</string>
+    <string name="download_channel_name">Downloads</string>
+    <string name="download_notification_starting_text">Preparing downloads…</string>
+    <string name="download_notification_running_title">Downloading</string>
+    <string name="download_notification_progress_percent">%1$s · %2$d%%</string>
+    <string name="download_notification_waiting_wifi">Waiting for Wi-Fi</string>
+    <string name="download_notification_waiting_network">Waiting</string>
+    <string name="download_action_pause">Pause</string>
 </resources>
