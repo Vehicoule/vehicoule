@@ -34,6 +34,8 @@ private class Expired : Exception()
 /** One try for one item: moves its bytes, and asks [owner] for everything else. */
 internal class ItemTransfer(private val owner: LocalDownloads, private val row: Row) {
     private val files = owner.files
+    // Even a weak tag can tell us that two pieces differ. Never use it to resume.
+    private var pieceTag: String? = null
 
     /** Null once every file is whole, under its own name. */
     suspend fun run(): DownloadFailed? =
@@ -112,13 +114,19 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
     }
 
     private suspend fun fetch(part: Part, file: OpenedFile, http: Http) {
+        pieceTag = null
         // A crash at the advertised size may have hidden extra bytes or a failed last read.
         val _ = owner.book(row, part.temporary, file.bytes ?: 0)
         val from =
             if (part.validator != null && part.bytes < (part.total ?: Long.MAX_VALUE)) part.bytes
             else 0L
         if (!ask(part, file, http, from) && (from == 0L || !ask(part, file, http, 0))) failed()
-        while (part.bytes < (part.total ?: 0)) if (!ask(part, file, http, part.bytes)) failed()
+        while (part.bytes < (part.total ?: 0)) {
+            if (!ask(part, file, http, part.bytes)) {
+                owner.forget(row, part)
+                failed()
+            }
+        }
         val size = part.bytes
         if (files.size(part.temporary) != size) failed()
         owner.seal(row, part, size, files.sha256(part.temporary) ?: failed())
@@ -160,8 +168,10 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
                 encoding != null && !encoding.equals("identity", ignoreCase = true) -> failed()
                 reply.status == 200 -> {
                     if ("content-range" in reply.headers) failed()
-                    if (file.bytes != null && length != null && file.bytes != length) failed()
-                    save(part, reply, 0, length ?: file.bytes)
+                    val expected =
+                        file.bytes ?: part.total?.takeIf { validator(reply, it) == part.validator }
+                    if (expected != null && length != null && expected != length) failed()
+                    save(part, reply, 0, length ?: file.bytes ?: part.total)
                     true
                 }
                 reply.status == 206 -> {
@@ -173,11 +183,14 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
                         from == 0L ||
                             validator(reply, total) == part.validator &&
                                 (part.total == null || part.total == total)
-                    val isEnd = last == total - 1 || isPiece && last == end - 1 && last < total
-                    if (first != from || first > last || !isEnd || !same) return false
+                    val stop = if (isPiece) minOf(end, total) else total
+                    if (first != from || first > last || last != stop - 1 || !same) return false
+                    val tag = reply.headers["etag"]
+                    if (from > 0 && pieceTag != null && pieceTag != tag) return false
+                    pieceTag = tag
                     if (file.bytes != null && file.bytes != total) failed()
                     if (length != null && length != last - first + 1) failed()
-                    save(part, reply, from, total, last + 1)
+                    save(part, reply, from, total, stop)
                     true
                 }
                 else -> failed()
@@ -201,8 +214,9 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
                 // What was there must be gone for good before the row speaks about something else.
                 if (part.bytes > 0) out.sync()
                 part.bytes = 0
-                owner.describe(row, part, validator(reply, total), total)
             }
+            if (start == 0L || part.total == null)
+                owner.describe(row, part, validator(reply, total), total)
             while (true) {
                 val piece = reply.read() ?: break
                 tooLong = stop != null && end + piece.size > stop
