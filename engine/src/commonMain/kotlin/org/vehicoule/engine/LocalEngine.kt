@@ -15,6 +15,7 @@ import org.vehicoule.engine.downloads.LocalDownloads
 import org.vehicoule.engine.library.FileOpener
 import org.vehicoule.engine.library.LocalLibrary
 import org.vehicoule.engine.online.LocalOnline
+import org.vehicoule.engine.online.PluginOpener
 import org.vehicoule.engine.online.SourceOpener
 import org.vehicoule.engine.playback.QueuePlayer
 import org.vehicoule.engine.plugins.LocalPlugins
@@ -35,10 +36,11 @@ internal constructor(
     private val runner = PluginRunner(device.http, locale)
     private val localPlugins =
         LocalPlugins(database, device.http, runner, signatures, ours = null, scope)
+    private val opener = PluginOpener(database, localPlugins, runner, device.http)
     private val queue =
         QueuePlayer(
             database,
-            SourceOpener(database, FileOpener(database), localPlugins, runner, device.http),
+            SourceOpener(FileOpener(database), opener),
             { _, _ -> Answer.Failed(Problem.UNAVAILABLE) },
             device.sound,
             scope,
