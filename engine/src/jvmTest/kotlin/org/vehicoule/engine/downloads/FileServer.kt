@@ -54,7 +54,8 @@ internal data class Transfer(val request: Request, val key: String, val number: 
     lateinit var reply: FakeReply
     val range = request.headerIgnoreCase("Range")
     val validator = request.headerIgnoreCase("If-Range")
-    val offset = range?.removePrefix("bytes=")?.removeSuffix("-")?.toIntOrNull() ?: 0
+    val offset = range?.removePrefix("bytes=")?.substringBefore('-')?.toIntOrNull() ?: 0
+    val last = range?.substringAfter('-')?.toIntOrNull()
 }
 
 /** A cut throws, whereas a short body ends normally. Both keep the original announced size. */
@@ -83,19 +84,22 @@ internal data class Response(
                     (call.validator == tag && !call.validator.startsWith("W/")) ||
                     call.validator == modified)
         val from = if (partial) call.offset else 0
+        val stop = if (partial && call.last != null) minOf(total, call.last + 1) else total
         if (from >= total) return FakeReply(416, mapOf("content-range" to "bytes */$total"))
         val headers = buildMap {
-            if (announceLength) put("content-length", (length ?: (total - from)).toString())
-            if (partial) put("content-range", contentRange ?: "bytes $from-${total - 1}/$total")
+            if (announceLength) put("content-length", (length ?: (stop - from)).toString())
+            if (partial) put("content-range", contentRange ?: "bytes $from-${stop - 1}/$total")
             if (tag != null) put("etag", tag)
             if (modified != null) put("last-modified", modified)
         }
+        // Without an end asked for, it may send more than it said.
+        val sent = if (stop < total) minOf(body.size, stop) else body.size
         var position = from
         return FakeReply(if (partial) 206 else 200, headers) {
             beforeRead(position)
             if (cut != null && position >= cut) throw HttpFailed(HttpFailed.Reason.FAILED)
-            if (position >= body.size) return@FakeReply null
-            val end = minOf(body.size, position + chunk, cut ?: Int.MAX_VALUE)
+            if (position >= sent) return@FakeReply null
+            val end = minOf(sent, position + chunk, cut ?: Int.MAX_VALUE)
             body.copyOfRange(position, end).also { position = end }
         }
     }

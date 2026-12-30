@@ -201,7 +201,7 @@ internal class DownloadFixture(val test: CoroutineScope, val clock: TestCoroutin
 
     suspend fun join(old: ItemId, new: ItemId) = database.use { merge(old, new) }
 
-    fun reader() = SqliteDriver(path) {}
+    fun reader() = SqliteDriver(path) {}.also { it.singleValue("PRAGMA busy_timeout = 5000") }
 
     suspend fun storage(bytes: Long) {
         downloads.storage.first { it.usedBytes == bytes && it.freeBytes == files.free }

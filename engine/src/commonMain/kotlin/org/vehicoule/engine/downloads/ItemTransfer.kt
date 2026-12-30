@@ -118,6 +118,7 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
             if (part.validator != null && part.bytes < (part.total ?: Long.MAX_VALUE)) part.bytes
             else 0L
         if (!ask(part, file, http, from) && (from == 0L || !ask(part, file, http, 0))) failed()
+        while (part.bytes < (part.total ?: 0)) if (!ask(part, file, http, part.bytes)) failed()
         val size = part.bytes
         if (files.size(part.temporary) != size) failed()
         owner.seal(row, part, size, files.sha256(part.temporary) ?: failed())
@@ -132,10 +133,12 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
         http: Http,
         from: Long,
     ): Boolean {
+        val end = from + PIECE
+        val isPiece = end < (file.bytes ?: part.total ?: 0)
         val headers = buildMap {
             putAll(file.headers.filterKeys { it.lowercase() !in ownHeaders })
             put("Accept-Encoding", "identity")
-            put("Range", "bytes=$from-")
+            put("Range", if (isPiece) "bytes=$from-${end - 1}" else "bytes=$from-")
             if (from > 0) part.validator?.let { put("If-Range", it) }
         }
         return http.send(Request(file.url, headers = headers)).use { reply ->
@@ -170,10 +173,11 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
                         from == 0L ||
                             validator(reply, total) == part.validator &&
                                 (part.total == null || part.total == total)
-                    if (first != from || first > last || last != total - 1 || !same) return false
+                    val isEnd = last == total - 1 || isPiece && last == end - 1 && last < total
+                    if (first != from || first > last || !isEnd || !same) return false
                     if (file.bytes != null && file.bytes != total) failed()
                     if (length != null && length != last - first + 1) failed()
-                    save(part, reply, from, total)
+                    save(part, reply, from, total, last + 1)
                     true
                 }
                 else -> failed()
@@ -181,7 +185,14 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
         }
     }
 
-    private suspend fun save(part: Part, reply: Reply, start: Long, total: Long?) {
+    /** [stop] is where this reply ends, [total] where the file does. */
+    private suspend fun save(
+        part: Part,
+        reply: Reply,
+        start: Long,
+        total: Long?,
+        stop: Long? = total,
+    ) {
         var end = start
         var allowed = room(part, start, total)
         var tooLong = false
@@ -194,7 +205,7 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
             }
             while (true) {
                 val piece = reply.read() ?: break
-                tooLong = total != null && end + piece.size > total
+                tooLong = stop != null && end + piece.size > stop
                 if (tooLong) break
                 if (piece.isEmpty()) {
                     currentCoroutineContext().ensureActive()
@@ -212,7 +223,7 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
             files.write(part.temporary).close()
             part.bytes = 0
         }
-        if (tooLong || end == 0L || total != null && end < total) failed()
+        if (tooLong || end == 0L || stop != null && end < stop) failed()
     }
 
     /** How far to write before asking again: the disk also fills from elsewhere. */
@@ -259,6 +270,8 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
         const val MAX_COVER = 5 * 1024 * 1024
         /** Booked at once when the size is unknown. */
         const val STEP = 1024L * 1024
+        /** Some servers slow down to the speed of playback for a longer answer. */
+        const val PIECE = 10L * 1024 * 1024
         val expired = setOf(401, 403, 410)
         val ownHeaders = setOf("accept-encoding", "range", "if-range")
         val contentRange = Regex("""bytes (\d+)-(\d+)/(\d+)""", RegexOption.IGNORE_CASE)

@@ -172,7 +172,8 @@ version of the format. One track takes about 120 characters, a list of 50 about 
 ## Downloads
 
 - Temporary file, check the end of the response, sync, save the digest, rename. Size alone never proves a transfer finished.
-- Resume only if the remote file is unchanged. Two at once.
+- Resume only if the remote file is unchanged. Two at once. A long file is asked for in pieces of 10 MB: some servers slow longer
+  answers down to the speed of playback.
 - Five tries, further and further apart. A timeout counts. Losing the network waits without resetting the delay.
 - A group shows waiting or running work first, then paused, failed or done. Removing a song skips its list entries until they go.
 - Separate picture and sound stay two files: both players can play them together. Segmented streams keep their segments.
