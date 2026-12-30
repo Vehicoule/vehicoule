@@ -1,0 +1,105 @@
+-- Downloads: rows, their files, and why each one is kept.
+-- An entry of a downloaded list whose item the user removed is remembered in `setting`, by the ID of the entry: without
+-- it, that item could not be told from one that just joined the list.
+
+downloads:
+SELECT item_id, status, problem FROM download ORDER BY rowid;
+
+files:
+SELECT * FROM download_file ORDER BY item_id, position;
+
+groups:
+SELECT owner_id FROM download_group;
+
+reasons:
+SELECT owner_id, item_id FROM download_reason;
+
+covers:
+SELECT DISTINCT i.cover FROM download d JOIN item i ON i.id = d.item_id
+WHERE i.kind = 'track' AND i.cover IS NOT NULL;
+
+add:
+INSERT OR IGNORE INTO download(item_id, status, updated_at_ms) VALUES (:item, 'waiting', :now);
+
+addReason:
+INSERT OR IGNORE INTO download_reason(item_id, owner_id) VALUES (:item, :owner);
+
+addGroup:
+INSERT OR IGNORE INTO download_group(owner_id) VALUES (:owner);
+
+mark:
+UPDATE download SET status = :status, problem = :problem, updated_at_ms = :now WHERE item_id = :item;
+
+clearFiles:
+DELETE FROM download_file WHERE item_id = :item;
+
+addFile:
+INSERT INTO download_file(item_id, position, name, role, mime, language, label, etag, bytes, sha256)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+describeFile:
+UPDATE download_file SET etag = :validator, bytes = :total, sha256 = :sha256
+WHERE item_id = :item AND position = :position;
+
+-- What an item no longer wanted by :owner loses. For an item, everything that wanted it.
+release:
+DELETE FROM download_reason WHERE owner_id = :id OR item_id = :id;
+
+releaseGroup:
+DELETE FROM download_group WHERE owner_id = :id;
+
+skipEntries:
+INSERT OR REPLACE INTO setting(name, value)
+SELECT 'download_skip:' || e.id, '' FROM user_list_entry e JOIN download_group g ON g.owner_id = e.list_id
+WHERE e.item_id = :item;
+
+forgetSkips:
+DELETE FROM setting WHERE name LIKE 'download_skip:%' AND substr(name, 15) NOT IN (
+    SELECT e.id FROM user_list_entry e JOIN download_group g ON g.owner_id = e.list_id
+);
+
+-- In a downloaded list, and not wanted by it yet.
+joined:
+SELECT e.list_id, e.item_id
+FROM user_list_entry e
+JOIN download_group g ON g.owner_id = e.list_id
+JOIN item i ON i.id = e.item_id
+WHERE i.kind NOT IN ('album', 'playlist', 'series', 'season', 'person')
+  AND NOT EXISTS (SELECT 1 FROM download_reason r WHERE r.item_id = e.item_id AND r.owner_id = e.list_id)
+  AND NOT EXISTS (SELECT 1 FROM setting s WHERE s.name = 'download_skip:' || e.id)
+GROUP BY e.list_id, e.item_id
+ORDER BY e.list_id, min(e.position);
+
+-- Wanted by a list that no longer has it, or that is gone.
+left:
+SELECT r.item_id, r.owner_id
+FROM download_reason r
+WHERE NOT EXISTS (SELECT 1 FROM item i WHERE i.id = r.owner_id)
+  AND NOT EXISTS (SELECT 1 FROM user_list_entry e WHERE e.list_id = r.owner_id AND e.item_id = r.item_id);
+
+removeReason:
+DELETE FROM download_reason WHERE item_id = :item AND owner_id = :owner;
+
+-- A list stays downloaded when it is empty, an album does not.
+emptyGroups:
+SELECT g.owner_id
+FROM download_group g
+WHERE NOT EXISTS (SELECT 1 FROM user_list l WHERE l.id = g.owner_id)
+  AND NOT EXISTS (SELECT 1 FROM download_reason r WHERE r.owner_id = g.owner_id);
+
+unwanted:
+SELECT d.item_id
+FROM download d
+WHERE NOT EXISTS (SELECT 1 FROM download_reason r WHERE r.item_id = d.item_id);
+
+remove:
+DELETE FROM download WHERE item_id = :item;
+
+-- What the player opens. Picture and sound apart are for step 4.
+playable:
+SELECT f.name, f.mime
+FROM download d
+JOIN download_file f ON f.item_id = d.item_id
+WHERE d.item_id = :item AND d.status = 'done' AND f.role IN ('audio', 'media')
+ORDER BY f.position
+LIMIT 1;

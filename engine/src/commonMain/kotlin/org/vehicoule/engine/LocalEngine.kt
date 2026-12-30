@@ -40,7 +40,7 @@ internal constructor(
     private val queue =
         QueuePlayer(
             database,
-            SourceOpener(FileOpener(database), opener),
+            SourceOpener(FileOpener(database, device.files), opener),
             { _, _ -> Answer.Failed(Problem.UNAVAILABLE) },
             device.sound,
             scope,
