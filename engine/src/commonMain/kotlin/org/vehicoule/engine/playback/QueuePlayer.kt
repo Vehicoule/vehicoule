@@ -1,6 +1,7 @@
 package org.vehicoule.engine.playback
 
 import kotlin.random.Random
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -28,6 +29,30 @@ import org.vehicoule.engine.Database
 import org.vehicoule.engine.Opener
 import org.vehicoule.engine.Sound
 
+internal interface TransportHost {
+    val playQueue: PlayQueue
+
+    fun post(block: () -> Unit)
+
+    fun publish()
+
+    fun persistSession(includeProgress: Boolean, explicitPosMs: Long? = null)
+
+    fun clearPrep()
+
+    fun onPreparedFailed(load: Long)
+
+    fun clearPrepCooldown(entryId: EntryId)
+
+    fun refreshPrep(explicitPosMs: Long? = null)
+
+    fun advanceTo(index: Int)
+
+    fun onTrackEnded(endPos: Long)
+
+    fun onStarted(load: Long)
+}
+
 /**
  * The queue and its rules, above whatever makes the sound. All the work happens in [scope], one
  * command at a time. [now] is in milliseconds since 1970.
@@ -40,6 +65,7 @@ internal class QueuePlayer(
     private val scope: CoroutineScope,
     private val now: () -> Long,
     private val random: Random = Random,
+    timeSource: TimeSource = TimeSource.Monotonic,
 ) : Player, TransportHost {
     private sealed interface ActorMsg {
         class Run(val block: suspend () -> Unit) : ActorMsg
@@ -55,13 +81,18 @@ internal class QueuePlayer(
     private val inbox = Channel<ActorMsg>(Channel.UNLIMITED)
     private val store = SessionStore(database, scope)
     private val restoredDone = CompletableDeferred<Unit>()
-    private val transport = Transport(opener, sound, store, scope, now, this)
+    private val origin = timeSource.markNow()
+
+    private fun elapsedMs() = origin.elapsedNow().inWholeMilliseconds
+
+    private val transport = Transport(opener, sound, store, scope, now, ::elapsedMs, this)
     private val preparer: NextPreparer =
         NextPreparer(
             opener = opener,
             sound = sound,
             scope = scope,
             now = now,
+            elapsed = ::elapsedMs,
             nextLoadId = transport::nextLoadId,
             runSound = transport::runSound,
             onResult = { token, entryId, answer ->
@@ -349,7 +380,7 @@ internal class QueuePlayer(
         val taken = preparer.takeStarted(load)
         val idx = taken?.let { playQueue.jumpIndex(it.first) } ?: -1
         // Taken back too late: the current one ended, and this one must not sound.
-        if (idx < 0 || idx != playQueue.prepareIndex(sleep)) return transport.endedInto(load)
+        if (idx < 0 || idx != playQueue.prepareIndex(sleep)) return transport.endedInto()
         val playable = taken?.second
         transport.leaveAtEnd()
         playQueue = playQueue.copy(current = idx)
@@ -395,9 +426,12 @@ internal class QueuePlayer(
     override fun clearPrepCooldown(entryId: EntryId) = preparer.clearCooldown(entryId)
 
     override fun refreshPrep(explicitPosMs: Long?) {
-        if (transport.status != Status.PLAYING) return
         val target = playQueue.prepareIndex(sleep)?.let { playQueue.entries[it] }
-        preparer.refresh(target, transport.remainingMs(explicitPosMs))
+        preparer.refresh(
+            target,
+            transport.remainingMs(explicitPosMs),
+            transport.status == Status.PLAYING,
+        )
     }
 
     override fun persistSession(includeProgress: Boolean, explicitPosMs: Long?) {

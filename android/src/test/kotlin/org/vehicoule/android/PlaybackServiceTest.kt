@@ -4,6 +4,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.vehicoule.api.Entry
 import org.vehicoule.api.EntryId
 import org.vehicoule.api.Item
@@ -15,6 +17,44 @@ import org.vehicoule.api.Status
 import org.vehicoule.api.Universe
 
 class PlaybackServiceTest {
+
+    @Test
+    fun headsetStartNeedsNotificationEvenBeforePlaybackIsVisible() {
+        assertTrue(
+            needsNotification(
+                "android.intent.action.MEDIA_BUTTON",
+                starting = false,
+                headset = true,
+            ),
+        )
+        assertFalse(
+            needsNotification(
+                "android.intent.action.MEDIA_BUTTON",
+                starting = false,
+                headset = false,
+            ),
+        )
+    }
+
+    @Test
+    fun headsetCleanupWaitsForTheEngineAndKeepsSuccessfulPlayback() = runBlocking {
+        val state = MutableStateFlow(PlayerState(status = Status.PAUSED))
+        var stops = 0
+        for (result in listOf(Status.PAUSED, Status.PLAYING)) {
+            stopIfStartFailed(
+                state,
+                {
+                    assertEquals(if (result == Status.PAUSED) 0 else 1, stops)
+                    state.value = PlayerState(status = Status.LOADING)
+                    state.value = PlayerState(status = result)
+                },
+                { false },
+            ) {
+                stops++
+            }
+            assertEquals(1, stops)
+        }
+    }
 
     @Test
     fun allowsOnlyOwnAppAndTrustedControllers() {

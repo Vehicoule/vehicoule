@@ -84,13 +84,11 @@ internal class StreamSession(val entry: StreamEntry) : AutoCloseable {
         if (isCancelled) return Mpv.ERROR_GENERIC.toLong()
         if (offset < 0L) return Mpv.ERROR_INVALID_PARAMETER.toLong()
         if (totalSize >= 0L && offset > totalSize) return Mpv.ERROR_GENERIC.toLong()
-        if (offset in windowStart..windowEnd) {
-            position = offset
-            return position
+        if (offset !in windowStart..windowEnd) {
+            // A sequential reply can only advance, so rewind it for older bytes.
+            if (seekable) resetWindow(offset) else if (offset < windowStart) resetWindow(0L)
         }
-        if (!seekable && offset != 0L && offset != totalSize) return Mpv.ERROR_UNSUPPORTED.toLong()
-        // Reopen lazily on the next read so probing seeks coalesce.
-        resetWindow(offset)
+        position = offset
         return position
     }
 
@@ -105,13 +103,14 @@ internal class StreamSession(val entry: StreamEntry) : AutoCloseable {
             when {
                 pending != null -> {
                     // No more than asked, to keep what was read before.
-                    val room = minOf(wanted, windowSize.toLong()).toInt()
+                    val remaining = if (position > windowEnd) position - windowEnd else wanted
+                    val room = minOf(remaining, windowSize.toLong()).toInt()
                     val step = minOf(pending.size - pendingPos, room)
                     appendToWindow(pending, pendingPos, step)
                     pendingPos += step
                     if (pendingPos >= pending.size) pendingChunk = null
                 }
-                reply == null -> if (!openAt(position)) return -1L
+                reply == null -> if (!openAt(windowEnd)) return -1L
                 windowEnd == expectedEnd -> endPart()
                 !readNextChunk(reply) -> return -1L
             }
@@ -166,7 +165,6 @@ internal class StreamSession(val entry: StreamEntry) : AutoCloseable {
         pendingChunk = null
         windowStart = offset
         windowEnd = offset
-        position = offset
     }
 
     private fun acceptReply(reply: Reply, canSeek: Boolean): Boolean {
@@ -243,6 +241,7 @@ internal class StreamSession(val entry: StreamEntry) : AutoCloseable {
     }
 
     private fun handleUnsatisfiable(reply: Reply, offset: Long): Boolean {
+        if (offset < totalSize) return failReply(reply, Problem.UNAVAILABLE, expired = false)
         val total =
             reply
                 .header("content-range")

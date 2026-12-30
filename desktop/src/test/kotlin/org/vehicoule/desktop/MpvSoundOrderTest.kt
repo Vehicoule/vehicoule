@@ -152,6 +152,32 @@ class MpvSoundOrderTest {
         }
 
     @Test
+    fun `the last audible position precedes the stall while the next song opens`() =
+        withPlayer { sound, log ->
+            val gate = CompletableDeferred<Unit>()
+            val slow = fakeHttp {
+                gate.await()
+                RangeHttp(wavBytes(700)).send(it)
+            }
+            sound.load(1, local(400), 0, play = true)
+            sound.prepare(2, Media(url, http = slow))
+            log.await<SoundEvent.Stalled> { it.load == 1L }
+            assertEquals(SoundEvent.Moved(1, 0, 400, true), log.of(1).dropLast(1).last())
+            assertEquals(emptyList(), log.of(2))
+            gate.complete(Unit)
+            log.await<SoundEvent.Started> { it.load == 2L }
+            assertTrue(log.of(1).none { it is SoundEvent.Ended })
+        }
+
+    @Test
+    fun `a file on the disk follows without a stall`() = withPlayer { sound, log ->
+        sound.load(1, local(400), 0, play = true)
+        sound.prepare(2, local(700))
+        log.await<SoundEvent.Started> { it.load == 2L }
+        assertTrue(log.of(1).none { it is SoundEvent.Stalled })
+    }
+
+    @Test
     fun `a prepared one starts once it is open, before any other event`() =
         withPlayer { sound, log ->
             val asked = CompletableDeferred<Unit>()

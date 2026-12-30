@@ -119,6 +119,17 @@ internal fun Tables.resolveAlbum(
     }
 }
 
+internal fun Tables.failFolder(problem: String, root: String) {
+    val previous = folderQueries.folderProblem(root).executeAsOneOrNull() ?: return
+    folderQueries.setFolderProblem(problem, root)
+    if (previous.problem == null) {
+        for (album in
+            folderQueries.albumsInFolder(root).executeAsList().filterNotNull()) recomputeAlbum(
+            album,
+        )
+    }
+}
+
 internal fun Tables.recomputeAlbum(albumId: String) {
     val stored = items(listOf(ItemId(albumId))).singleOrNull() ?: return
     if (stored.kind != Kind.ALBUM) return
