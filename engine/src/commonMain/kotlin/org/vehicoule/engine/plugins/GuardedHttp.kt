@@ -12,7 +12,9 @@ import org.vehicoule.engine.Request
 internal class GuardedHttp(private val http: Http, hosts: List<String>) : Http {
     private val patterns: List<String> = hosts.mapNotNull(::normalizeAllowedPattern)
 
-    override suspend fun send(request: Request): Reply {
+    override suspend fun send(request: Request): Reply = send(request) {}
+
+    suspend fun send(request: Request, beforeSend: suspend (Int) -> Unit): Reply {
         var current = checkUrl(request.url)
         var method = request.method
         var body = request.body
@@ -20,6 +22,7 @@ internal class GuardedHttp(private val http: Http, hosts: List<String>) : Http {
         var redirects = 0
 
         while (true) {
+            beforeSend(body?.size ?: 0)
             val reply = http.send(Request(current.raw, method, headers, body, request.timeoutMs))
             val status = reply.status
             if (status !in REDIRECT_STATUSES) return reply

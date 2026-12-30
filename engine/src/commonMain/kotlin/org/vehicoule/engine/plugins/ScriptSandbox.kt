@@ -35,7 +35,13 @@ internal val READ_MANIFEST_JS =
       const p = globalThis.__vehicoulePlugin;
       if (!p || typeof p !== "object" || !p.manifest || typeof p.manifest !== "object") return "";
       const out = JSON.stringify(p.manifest);
-      return typeof out === "string" ? out : "";
+      if (typeof out !== "string") return "";
+      const { methods } = JSON.parse(out);
+      if (!Array.isArray(methods)) return "";
+      for (const method of methods) {
+        if (typeof method !== "string" || typeof p[method] !== "function") return "";
+      }
+      return out;
     })()
     """
         .trimIndent()
@@ -104,14 +110,17 @@ internal class FetchBridge(
 ) {
     private val mutex = Mutex()
     private val semaphore = Semaphore(MAX_CONCURRENT_FETCHES)
+    // Bound input waiting for a permit separately from bytes sent and received.
+    private var inputLeft = MAX_FETCH_BYTES_PER_CALL
     private var count = 0
+    private var sends = 0
     private var bytesLeft = MAX_FETCH_BYTES_PER_CALL
     val observedErrors: MutableSet<String> = HashSet()
 
     suspend fun handle(reqJson: String): String {
         val allowed = mutex.withLock {
-            bytesLeft -= minOf(reqJson.length, bytesLeft + 1)
-            if (count >= MAX_FETCHES_PER_CALL || bytesLeft < 0) {
+            inputLeft -= minOf(reqJson.length, inputLeft + 1)
+            if (count >= MAX_FETCHES_PER_CALL || inputLeft < 0) {
                 observedErrors += "blocked"
                 false
             } else {
@@ -128,7 +137,7 @@ internal class FetchBridge(
                 }
         return semaphore.withPermit {
             try {
-                guarded.send(req).use { reply ->
+                guarded.send(req, ::reserveSend).use { reply ->
                     val bytes = readBounded(reply, MAX_FETCH_BYTES, ::take)
                     val text = bytes?.decodeToString()
                     // As JSON, a control character takes six.
@@ -166,6 +175,16 @@ internal class FetchBridge(
                 mutex.withLock { observedErrors += "blocked" }
                 errorJson("blocked")
             }
+        }
+    }
+
+    private suspend fun reserveSend(bytes: Int) {
+        mutex.withLock {
+            if (sends >= MAX_FETCHES_PER_CALL || bytes > bytesLeft) {
+                throw HttpFailed(HttpFailed.Reason.BLOCKED)
+            }
+            sends++
+            bytesLeft -= bytes
         }
     }
 

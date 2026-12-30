@@ -3,8 +3,11 @@ package org.vehicoule.engine.playback
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import org.vehicoule.api.Entry
@@ -13,6 +16,7 @@ import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Repeat
 import org.vehicoule.engine.Database
+import org.vehicoule.engine.historyGeneration
 import org.vehicoule.engine.items
 import org.vehicoule.engine.keep
 import org.vehicoule.engine.recordPlay
@@ -21,6 +25,8 @@ internal data class LoadedSession(
     val queue: PlayQueue,
     val positionMs: Long,
     val ended: Boolean,
+    val durationMs: Long?,
+    val listen: Listen?,
 )
 
 internal data class SessionSnapshot(
@@ -28,10 +34,12 @@ internal data class SessionSnapshot(
     val queue: PlayQueue,
     val positionMs: Long,
     val ended: Boolean,
+    val durationMs: Long?,
+    val listen: Listen?,
 )
 
 internal sealed interface SideWrite {
-    data class Play(val item: Item, val startedAtMs: Long, val playedMs: Long) : SideWrite
+    data class Play(val item: Item, val listen: Listen, val playedMs: Long) : SideWrite
 
     data class Progress(
         val item: Item,
@@ -48,7 +56,7 @@ internal sealed interface SideWrite {
  * session snapshots coalesce so only the newest one is written, and queue rows are written only
  * when the queue version changes.
  */
-internal class SessionStore(private val database: Database, scope: CoroutineScope) {
+internal class SessionStore(private val database: Database, private val scope: CoroutineScope) {
     private sealed interface Msg {
         data class Session(val snapshot: SessionSnapshot) : Msg
 
@@ -82,6 +90,17 @@ internal class SessionStore(private val database: Database, scope: CoroutineScop
             }
         }
     }
+
+    // Queue this read with clears immediately, without blocking the player on the database.
+    fun historyAtStart(): Deferred<Long> =
+        scope.async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+            try {
+                database.use { historyGeneration() }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                -1L
+            }
+        }
 
     fun markQueuePersisted(version: Long) {
         inbox.trySend(Msg.MarkPersisted(version))
@@ -128,15 +147,30 @@ internal class SessionStore(private val database: Database, scope: CoroutineScop
                     if (entries.isEmpty()) -1
                     else entries.indexOfFirst { it.id.value == row.entry_id }.coerceAtLeast(0)
                 val ended = row.ended != 0L
-                val duration = entries.getOrNull(currentIdx)?.item?.durationMs
-                val rawPos = if (ended) 0L else row.position_ms.coerceAtLeast(0L)
-                val resumePos =
-                    if (ended || (duration != null && duration > 0L && duration - rawPos <= 3_000L))
-                        0L
-                    else rawPos
+                val current = entries.getOrNull(currentIdx)
+                val sameEntry = current != null && current.id.value == row.entry_id
+                val duration = row.duration_ms?.takeIf { sameEntry } ?: current?.item?.durationMs
+                val rawPos = row.position_ms.coerceAtLeast(0L)
+                val restart =
+                    ended ||
+                        !sameEntry ||
+                        (duration != null && duration > 0L && duration - rawPos <= 3_000L)
+                val listen =
+                    if (restart) null
+                    else
+                        row.started_at_ms?.let {
+                            Listen(
+                                it,
+                                CompletableDeferred(row.history_generation ?: -1L),
+                                row.heard_ms ?: 0L,
+                                row.recorded_ms,
+                            )
+                        }
                 LoadedSession(
                     queue = PlayQueue(entries, currentIdx, original, repeat),
-                    positionMs = resumePos,
+                    positionMs = if (restart) 0L else rawPos,
+                    durationMs = duration,
+                    listen = listen,
                     ended = ended,
                 )
             }
@@ -193,6 +227,11 @@ internal class SessionStore(private val database: Database, scope: CoroutineScop
 
     private suspend fun write(snapshot: SessionSnapshot?, sides: List<SideWrite>) {
         try {
+            val generation = snapshot?.listen?.generation?.await()
+            val generations =
+                sides.filterIsInstance<SideWrite.Play>().associate {
+                    it.listen.generation to it.listen.generation.await()
+                }
             val wroteQueue = snapshot != null && snapshot.queueVersion != lastWrittenQueueVersion
             database.use {
                 val kept = HashMap<Item, ItemId>()
@@ -222,6 +261,11 @@ internal class SessionStore(private val database: Database, scope: CoroutineScop
                         ended = if (snapshot.ended) 1L else 0L,
                         shuffled = if (snapshot.queue.shuffled) 1L else 0L,
                         repeat = snapshot.queue.repeat.name.lowercase(),
+                        durationMs = snapshot.durationMs,
+                        startedAtMs = snapshot.listen?.startedAtMs,
+                        heardMs = snapshot.listen?.heardMs,
+                        recordedMs = snapshot.listen?.recordedMs,
+                        historyGeneration = generation,
                     )
                 }
 
@@ -229,7 +273,12 @@ internal class SessionStore(private val database: Database, scope: CoroutineScop
                     when (side) {
                         is SideWrite.Play -> {
                             val id = keptId(side.item)
-                            recordPlay(id, side.startedAtMs, side.playedMs)
+                            recordPlay(
+                                id,
+                                side.listen.startedAtMs,
+                                side.playedMs,
+                                generations.getValue(side.listen.generation),
+                            )
                         }
                         is SideWrite.Progress -> {
                             val id = keptId(side.item)

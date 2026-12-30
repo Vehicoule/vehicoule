@@ -8,10 +8,12 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -31,12 +33,13 @@ internal class ScriptTooLong : Exception()
 /**
  * A fresh JavaScript engine that reaches nothing but the functions given with [function].
  *
- * A built-in that loops in C hears no interrupt. The caller then leaves without it, and [onStuck]
- * says that a thread is lost until the app restarts.
+ * A built-in that loops in C hears no interrupt. The caller then leaves without it, and
+ * [onStopping] reports whether the deadline expired. [onStopped] says whether the thread was lost.
  */
 internal suspend fun <T> withScript(
     limits: Limits = Limits(),
-    onStuck: () -> Unit = {},
+    onStopping: (timedOut: Boolean) -> Unit = {},
+    onStopped: (stuck: Boolean) -> Unit = {},
     block: suspend Script.() -> T,
 ): T {
     val scope = CoroutineScope(Dispatchers.IO)
@@ -55,10 +58,13 @@ internal suspend fun <T> withScript(
         return withTimeoutOrNull(limits.totalMs + STUCK_MS) { Result.success(run.await()) }
             ?.getOrThrow() ?: throw ScriptTooLong()
     } finally {
-        run.cancel()
-        scope.launch {
-            delay(STUCK_MS)
-            if (!run.isCompleted) onStuck()
+        if (!run.isCompleted) {
+            onStopping(currentCoroutineContext().isActive)
+            run.cancel()
+            scope.launch {
+                withTimeoutOrNull(STUCK_MS) { run.join() }
+                onStopped(!run.isCompleted)
+            }
         }
     }
 }

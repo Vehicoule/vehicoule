@@ -368,7 +368,7 @@ internal class QueuePlayer(
             val status =
                 if (loaded.queue.entries.isEmpty()) Status.STOPPED
                 else if (loaded.ended) Status.ENDED else Status.PAUSED
-            transport.clearActivePlayback(status, posMs = loaded.positionMs)
+            transport.clearActivePlayback(status, saved = loaded)
             publish()
         }
         waiting.forEach { it() }
@@ -444,6 +444,8 @@ internal class QueuePlayer(
                 queue = playQueue,
                 positionMs = pos,
                 ended = transport.status == Status.ENDED,
+                durationMs = transport.durationMs,
+                listen = transport.tracker.snapshot(),
             ),
         )
         if (includeProgress && !transport.startGate.active) {

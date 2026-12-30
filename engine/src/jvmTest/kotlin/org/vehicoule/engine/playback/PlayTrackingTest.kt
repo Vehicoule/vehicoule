@@ -81,7 +81,7 @@ class PlayTrackingTest {
             sound.emit(SoundEvent.Moved(loadB, 0, i * 2_000L, true))
             runCurrent()
         }
-        harness.database.use { clearPlays(harness.run { nowMs() }) }
+        harness.database.use { clearPlays() }
         for (i in 11..18) {
             advanceTimeBy(2_000)
             sound.emit(SoundEvent.Moved(loadB, 0, i * 2_000L, true))

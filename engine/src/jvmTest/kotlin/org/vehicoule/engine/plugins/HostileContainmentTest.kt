@@ -7,6 +7,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -72,6 +73,45 @@ class HostileContainmentTest {
                 withTimeoutOrNull(300) { second.await() },
             )
             assertEquals(1, fake.requests.size)
+        }
+
+    @Test
+    fun `an immediate retry cannot start a second stuck worker`() =
+        runBlocking<Unit> {
+            val fake = FakeHttp { FakeReply.text("ok") }
+            val runner = PluginRunner(fake, { Locale("en", "US") }, limits)
+            val stuck = plugin("deaf", """await host.fetch("https://deaf.example/"); $deaf""")
+            val first = apart { runner.search(stuck, SearchQuery("x")) }
+            assertNotNull(withTimeoutOrNull(3_000) { first.await() }, "still running")
+            val second = apart { runner.search(stuck, SearchQuery("x")) }
+            assertEquals(
+                Answer.Failed(Problem.PLUGIN_FAILED),
+                withTimeoutOrNull(300) { second.await() },
+            )
+            assertEquals(1, fake.requests.size)
+        }
+
+    @Test
+    fun `a cancelled search can be repeated as soon as its script stops`() =
+        runBlocking<Unit> {
+            val started = CompletableDeferred<Unit>()
+            val fake = FakeHttp {
+                if (started.complete(Unit)) awaitCancellation()
+                FakeReply.text("ok")
+            }
+            val runner = PluginRunner(fake, { Locale("en", "US") })
+            val search =
+                plugin(
+                    "slow",
+                    """await host.fetch("https://slow.example/"); return { items: [] };""",
+                )
+            val first = apart { runner.search(search, SearchQuery("x")) }
+            assertNotNull(withTimeoutOrNull(3_000) { started.await() })
+            first.cancelAndJoin()
+            assertIs<Answer.Ok<*>>(
+                withTimeoutOrNull(1_000) { runner.search(search, SearchQuery("y")) },
+            )
+            assertEquals(2, fake.requests.size)
         }
 
     @Test

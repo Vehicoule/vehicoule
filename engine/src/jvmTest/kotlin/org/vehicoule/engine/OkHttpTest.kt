@@ -289,11 +289,11 @@ class OkHttpTest {
         val online = strict(resolve = { throw UnknownHostException("nx") }, hasNetwork = { true })
         assertFailed(HttpFailed.Reason.FAILED) { online.send(Request("https://x.example/")) }
 
-        val noRoute = local { socketFactory(noRouteSocketFactory()) }
-        assertFailed(HttpFailed.Reason.OFFLINE) {
-            noRoute.send(Request(server.url("/x").toString()))
-        }
-
+        var connected = true
+        val route = local(hasNetwork = { connected }) { socketFactory(noRouteSocketFactory()) }
+        assertFailed(HttpFailed.Reason.FAILED) { route.send(Request(server.url("/x").toString())) }
+        connected = false
+        assertFailed(HttpFailed.Reason.OFFLINE) { route.send(Request(server.url("/x").toString())) }
         val unusedPort = ServerSocket(0, 1, ip("127.0.0.1")).use { it.localPort }
         assertFailed(HttpFailed.Reason.FAILED) {
             localHttp.send(Request("http://127.0.0.1:$unusedPort/"))
