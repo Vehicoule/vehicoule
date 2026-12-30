@@ -3,401 +3,374 @@ package org.vehicoule.android
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.yield
 import org.vehicoule.api.Download
 import org.vehicoule.api.DownloadStatus
+import org.vehicoule.api.Downloads
+import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Preferences
+import org.vehicoule.api.Storage
+import org.vehicoule.api.Universe
+import org.vehicoule.api.UserList
 
 class DownloadJobTest {
-
-    private val trackA = ItemId("track-a")
-    private val trackB = ItemId("track-b")
-    private val listA = ItemId("list-a")
-
-    private fun dl(status: DownloadStatus, bytes: Long = 0, total: Long? = null) =
-        Download(status = status, bytes = bytes, totalBytes = total)
-
-    private suspend fun drain() = repeat(6) { yield() }
+    private val a = ItemId("track-a")
+    private val b = ItemId("track-b")
+    private val list = UserList(ItemId("list"), Universe.MUSIC, "Tides", 2, emptyList())
+    private val running = Download(DownloadStatus.RUNNING, 200, 1_000)
+    private val waiting = Download(DownloadStatus.WAITING)
+    private val wifi = Download(DownloadStatus.WAITING_FOR_WIFI, 400, 1_000)
+    private val paused = Download(DownloadStatus.PAUSED)
+    private val done = Download(DownloadStatus.DONE, 1_000, 1_000)
+    private val active = mapOf(a to running)
+    private val wifiKey = JobKey(true, false)
 
     @Test
-    fun desiredJobUsesUidtFromApi34AndOrdinaryBefore() {
-        val states = mapOf(trackA to dl(DownloadStatus.RUNNING, 200, 1_000))
-        val wifiOnly = Preferences(downloadOnMobileData = false)
-        val anyNet = Preferences(downloadOnMobileData = true)
-
-        assertEquals(
-            DownloadJobSpec(JobKey(false, JobNetwork.UNMETERED), 800L),
-            desiredDownloadJob(states, wifiOnly, sdkInt = 28),
-        )
-        assertEquals(
-            DownloadJobSpec(JobKey(false, JobNetwork.ANY), 800L),
-            desiredDownloadJob(states, anyNet, sdkInt = 33),
-        )
-        assertEquals(
-            DownloadJobSpec(JobKey(true, JobNetwork.UNMETERED), 800L),
-            desiredDownloadJob(states, wifiOnly, sdkInt = 34),
-        )
-        assertEquals(
-            DownloadJobSpec(JobKey(true, JobNetwork.ANY), 800L),
-            desiredDownloadJob(states, anyNet, sdkInt = 37),
-        )
+    fun onlyWaitingAndRunningDownloadsKeepTheJobAlive() {
+        val idle = mapOf(a to paused, b to done, list.id to Download(DownloadStatus.FAILED))
+        assertTrue(idle.values.none { it.active })
+        assertNull(estimatedRemainingBytes(idle))
+        val rows = mapOf(a to waiting, b to wifi, list.id to paused)
+        assertEquals(setOf(a, b), rows.filterValues { it.active }.keys)
+        assertEquals(600L, estimatedRemainingBytes(rows))
+        assertNull(estimatedRemainingBytes(mapOf(a to running.copy(totalBytes = null))))
+        assertNull(estimatedRemainingBytes(mapOf(a to running.copy(bytes = 1_000))))
     }
 
     @Test
-    fun desiredJobIsNullWhenOnlyInactiveStatusesExist() {
-        val inactive =
+    fun listProgressIncludesFinishedTracksExactlyOnce() {
+        fun rows(first: Download) =
             mapOf(
-                trackA to dl(DownloadStatus.PAUSED, 100, 1_000),
-                trackB to dl(DownloadStatus.DONE, 1_000, 1_000),
-                listA to dl(DownloadStatus.FAILED, 0, 500),
+                a to first,
+                b to running,
+                list.id to Download(DownloadStatus.RUNNING, first.bytes + running.bytes, 2_000),
             )
-        assertNull(desiredDownloadJob(inactive, Preferences(), sdkInt = 34))
-        assertFalse(shouldRescheduleOnStop(inactive))
-        assertEquals(emptySet(), activeDownloadIds(inactive))
-    }
-
-    @Test
-    fun activeStatusesKeepJobAliveAndEstimateRemainingBytes() {
-        val states =
-            mapOf(
-                trackA to dl(DownloadStatus.WAITING),
-                trackB to dl(DownloadStatus.WAITING_FOR_WIFI, 400, 1_000),
-                listA to dl(DownloadStatus.PAUSED, 100, 5_000),
-            )
-        assertTrue(hasActiveDownloads(states))
-        assertTrue(shouldRescheduleOnStop(states))
-        assertEquals(setOf(trackA, trackB), activeDownloadIds(states))
-        assertEquals(600L, estimatedRemainingBytes(states))
-
-        assertNull(estimatedRemainingBytes(mapOf(trackA to dl(DownloadStatus.RUNNING, 500, null))))
-        assertNull(
-            estimatedRemainingBytes(mapOf(trackA to dl(DownloadStatus.RUNNING, 1_000, 1_000))),
-        )
-    }
-
-    @Test
-    fun uidtWantedWhileInvisibleDefersUntilAppBecomesVisible() {
-        val harness = PlannerHarness(sdkInt = 34)
-        val states = mapOf(trackA to dl(DownloadStatus.WAITING, 0, 2_000))
-
-        assertEquals(JobAction.Defer, harness.planner.reconcile(states, Preferences(), false))
-        assertTrue(harness.scheduled.isEmpty())
-
-        assertIs<JobAction.Schedule>(harness.planner.reconcile(states, Preferences(), true))
-        assertEquals(1, harness.scheduled.size)
-        assertEquals(JobKey(true, JobNetwork.UNMETERED), harness.pendingKey)
-    }
-
-    @Test
-    fun ordinaryJobSchedulesEvenWhenAppIsNotVisible() {
-        val harness = PlannerHarness(sdkInt = 33)
-        val states = mapOf(trackA to dl(DownloadStatus.WAITING))
-
-        assertIs<JobAction.Schedule>(harness.planner.reconcile(states, Preferences(), false))
-        assertEquals(JobKey(false, JobNetwork.UNMETERED), harness.pendingKey)
-    }
-
-    @Test
-    fun switchingWifiToAnyNetworkReplacesWaitingJob() {
-        val harness = PlannerHarness(sdkInt = 34)
-        val waiting = mapOf(trackA to dl(DownloadStatus.WAITING_FOR_WIFI, 0, 5_000))
-
-        assertIs<JobAction.Schedule>(
-            harness.planner.reconcile(waiting, Preferences(downloadOnMobileData = false), true),
-        )
-        assertEquals(JobNetwork.UNMETERED, harness.pendingKey?.network)
-
-        val replaced =
-            harness.planner.reconcile(waiting, Preferences(downloadOnMobileData = true), true)
-        assertIs<JobAction.Schedule>(replaced)
-        assertEquals(JobNetwork.ANY, replaced.spec.key.network)
-        assertEquals(2, harness.scheduled.size)
-    }
-
-    @Test
-    fun progressTicksDoNotRescheduleRunningOrPendingJob() {
-        val harness = PlannerHarness(sdkInt = 35)
-        val prefs = Preferences(downloadOnMobileData = false)
-        val start = mapOf(trackA to dl(DownloadStatus.RUNNING, 0, 10_000))
-
-        assertIs<JobAction.Schedule>(harness.planner.reconcile(start, prefs, true))
-        harness.planner.onJobStarted(JobKey(true, JobNetwork.UNMETERED))
-
-        val mid = mapOf(trackA to dl(DownloadStatus.RUNNING, 4_000, 10_000))
-        assertEquals(JobAction.Keep, harness.planner.reconcile(mid, prefs, true))
-        assertEquals(1, harness.scheduled.size)
-        assertEquals(0, harness.cancels)
-    }
-
-    @Test
-    fun freshProcessStartDoesNotCancelRunningJobBeforeDatabaseLoads() {
-        val harness = PlannerHarness(sdkInt = 36)
-        val key = JobKey(true, JobNetwork.UNMETERED)
-        harness.pendingKey = key
-        harness.planner.onJobStarted(key)
-
-        assertEquals(JobAction.Keep, harness.planner.reconcile(emptyMap(), Preferences(), false))
-        assertEquals(0, harness.cancels)
-        assertTrue(harness.scheduled.isEmpty())
-    }
-
-    @Test
-    fun pausingAllDownloadsCancelsPendingJob() {
-        val harness = PlannerHarness(sdkInt = 34)
-        val waiting = mapOf(trackA to dl(DownloadStatus.WAITING_FOR_WIFI))
-        assertIs<JobAction.Schedule>(harness.planner.reconcile(waiting, Preferences(), true))
-
-        val paused = mapOf(trackA to dl(DownloadStatus.PAUSED))
-        assertEquals(JobAction.Cancel, harness.planner.reconcile(paused, Preferences(), true))
-        assertEquals(1, harness.cancels)
-        assertNull(harness.pendingKey)
-    }
-
-    @Test
-    fun newDownloadAskedAsJobFinishesSchedulesImmediatelyEvenBeforeSystemClearsPending() {
-        val harness = PlannerHarness(sdkInt = 34)
-        val key = JobKey(true, JobNetwork.UNMETERED)
-        val statesA = mapOf(trackA to dl(DownloadStatus.RUNNING, 900, 1_000))
-
-        assertIs<JobAction.Schedule>(harness.planner.reconcile(statesA, Preferences(), true))
-        harness.planner.onJobStarted(key)
-
-        // Job A finishes, but system_server hasn't cleared getPendingJob yet while Track B arrives.
-        harness.planner.onJobFinished()
-        val statesB =
-            mapOf(
-                trackA to dl(DownloadStatus.DONE, 1_000, 1_000),
-                trackB to dl(DownloadStatus.WAITING, 0, 3_000),
-            )
-        val action = harness.planner.reconcile(statesB, Preferences(), true)
-        assertIs<JobAction.Schedule>(action)
-        assertEquals(2, harness.scheduled.size)
-        assertEquals(3_000L, action.spec.estimatedBytes)
-    }
-
-    @Test
-    fun taskManagerKillAllowsReschedulingWhenUserReopensApp() {
-        val harness = PlannerHarness(sdkInt = 34)
-        val running = mapOf(trackA to dl(DownloadStatus.RUNNING, 250, 1_000))
-
-        assertEquals(JobAction.Defer, harness.planner.reconcile(running, Preferences(), false))
-        assertIs<JobAction.Schedule>(harness.planner.reconcile(running, Preferences(), true))
-        assertEquals(1, harness.scheduled.size)
-    }
-
-    @Test
-    fun refusedScheduleDoesNotSpamRetriesUntilVisibilityOrConfigChanges() {
-        val harness = PlannerHarness(sdkInt = 34, allowSchedule = false)
-        val s1 = mapOf(trackA to dl(DownloadStatus.RUNNING, 100, 1_000))
-        val s2 = mapOf(trackA to dl(DownloadStatus.RUNNING, 200, 1_000))
-
-        assertIs<JobAction.Schedule>(harness.planner.reconcile(s1, Preferences(), true))
-        assertEquals(JobAction.Keep, harness.planner.reconcile(s2, Preferences(), true))
-        assertEquals(1, harness.scheduled.size)
-
-        harness.allowSchedule = true
-        assertEquals(JobAction.Defer, harness.planner.reconcile(s2, Preferences(), false))
-        assertIs<JobAction.Schedule>(harness.planner.reconcile(s2, Preferences(), true))
-        assertEquals(2, harness.scheduled.size)
-    }
-
-    @Test
-    fun onStopJobWithRescheduleKeepsWaitingJobWithoutImmediateReschedule() {
-        val harness = PlannerHarness(sdkInt = 34)
-        val key = JobKey(true, JobNetwork.UNMETERED)
-        val active = mapOf(trackA to dl(DownloadStatus.WAITING))
-
-        assertIs<JobAction.Schedule>(harness.planner.reconcile(active, Preferences(), true))
-        harness.planner.onJobStarted(key)
-        harness.planner.onJobStopped(rescheduled = true)
-
-        assertEquals(JobAction.Keep, harness.planner.reconcile(active, Preferences(), true))
-        assertEquals(1, harness.scheduled.size)
-    }
-
-    @Test
-    fun notificationDescribesPhaseProgressAndPauseAction() {
+        val before = rows(running.copy(bytes = 900))
+        val after = rows(done)
+        assertEquals(900L, estimatedRemainingBytes(before))
+        assertEquals(800L, estimatedRemainingBytes(after))
+        assertEquals(55, downloadNotification(before, listOf(list)).progressPercent)
         assertEquals(
-            DownloadNotification(NotificationPhase.STARTING, null, false),
-            initialNotification(emptyMap()),
+            DownloadNotification(DownloadStatus.RUNNING, 60, "Tides"),
+            downloadNotification(after, listOf(list)),
         )
-        assertNull(downloadNotification(emptyMap()))
+    }
 
-        val running =
-            mapOf(
-                trackA to dl(DownloadStatus.RUNNING, 500, 1_000),
-                trackB to dl(DownloadStatus.WAITING, 0, 1_000),
-                listA to dl(DownloadStatus.RUNNING, 500, 2_000),
-            )
+    @Test
+    fun overlappingGroupsAreNeverSummedOrGuessedFromMatchingByteCounts() {
+        val other = list.copy(id = ItemId("other"))
+        val rows = mapOf(a to running, list.id to running, other.id to running)
+        assertEquals(800L, estimatedRemainingBytes(rows))
+        assertNull(downloadNotification(rows, listOf(list, other)).progressPercent)
+        assertNull(downloadNotification(rows).progressPercent)
+        assertNull(downloadNotification(mapOf(a to running, b to waiting)).progressPercent)
+        assertEquals(DownloadNotification(DownloadStatus.RUNNING, 20), downloadNotification(active))
         assertEquals(
-            DownloadNotification(NotificationPhase.RUNNING, 25, true),
-            downloadNotification(running),
+            DownloadNotification(DownloadStatus.WAITING_FOR_WIFI, 40, "Tides"),
+            downloadNotification(mapOf(a to waiting, b to paused, list.id to wifi), listOf(list)),
         )
         assertEquals(
-            DownloadNotification(NotificationPhase.WAITING_FOR_WIFI, null, true),
-            downloadNotification(mapOf(trackA to dl(DownloadStatus.WAITING_FOR_WIFI))),
+            DownloadNotification(DownloadStatus.WAITING),
+            downloadNotification(mapOf(a to waiting)),
         )
-        assertEquals(
-            DownloadNotification(NotificationPhase.WAITING, 30, true),
-            downloadNotification(mapOf(trackA to dl(DownloadStatus.WAITING, 300, 1_000))),
-        )
+        assertEquals(DownloadNotification(), downloadNotification(emptyMap()))
     }
 
     @Test
-    fun notificationPermissionAskedOnceFromApi33OnFirstActiveDownload() {
-        assertFalse(shouldAskNotificationPermission(32, true, false, false))
-        assertFalse(shouldAskNotificationPermission(33, false, false, false))
-        assertFalse(shouldAskNotificationPermission(33, true, true, false))
-        assertFalse(shouldAskNotificationPermission(33, true, false, true))
-        assertTrue(shouldAskNotificationPermission(33, true, false, false))
-        assertTrue(shouldAskNotificationPermission(37, true, false, false))
+    fun ordinaryJobSchedulesInBackgroundButUserInitiatedJobWaitsForVisibility() {
+        watch(userInitiated = false, foreground = false) {
+            assertEquals(JobKey(false, false) to 800L, scheduled.single())
+            mobile(true)
+            assertEquals(JobKey(false, true), pending)
+        }
+        watch(foreground = false) {
+            assertTrue(scheduled.isEmpty())
+            visible.value = true
+            assertEquals(wifiKey, pending)
+            visible.value = false
+            assertEquals(0, cancels)
+            assertEquals(1, scheduled.size)
+        }
     }
 
     @Test
-    fun progressNotificationsUpdateAtMostOncePerSecondWithTrailingDelivery() = runBlocking {
+    fun changingMobileDataReplacesBothWaitingAndRunningJobsEvenBeforeOldStopArrives() = watch {
+        states.value = mapOf(a to wifi)
+        mobile(true)
+        assertEquals(JobKey(true, true), pending)
+        start()
+        mobile(false)
+        assertEquals(wifiKey, pending)
+        mobile(true)
+        assertEquals(JobKey(true, true), pending)
+        assertTrue(planner.stopped(states.value))
+        start()
+        states.value = mapOf(a to running.copy(bytes = 700))
+        assertEquals(4, scheduled.size)
+        assertEquals(0, cancels)
+        assertEquals(0, finished)
+    }
+
+    @Test
+    fun changingNetworkWhileHiddenWaitsForTheNextVisibleWindow() = watch {
+        start()
+        visible.value = false
+        mobile(true)
+        assertEquals(wifiKey, pending)
+        visible.value = true
+        assertEquals(JobKey(true, true), pending)
+    }
+
+    @Test
+    fun stopDetachesOldRunAndLetsAndroidRetryWhenNetworkReturns() = watch {
+        start()
+        states.value = mapOf(a to waiting)
+        assertTrue(planner.stopped(states.value))
+        states.value = active
+        assertEquals(1, scheduled.size)
+        var newRunFinished = false
+        planner.started { newRunFinished = true }
+        states.value = mapOf(a to done)
+        assertTrue(newRunFinished)
+        assertEquals(0, finished)
+        assertFalse(planner.stopped(states.value))
+    }
+
+    @Test
+    fun pauseCancelsPendingJobAndStoppedRunNeverFinishesAgain() = watch {
+        start()
+        assertTrue(planner.stopped(states.value))
+        states.value = mapOf(a to paused)
+        assertNull(pending)
+        assertEquals(1, cancels)
+        assertEquals(0, finished)
+    }
+
+    @Test
+    fun requestDuringJobFinishedReplacesTheStillPendingJob() = watch {
+        planner.started {
+            finished++
+            states.value = mapOf(a to done, b to waiting.copy(totalBytes = 3_000))
+        }
+        states.value = mapOf(a to done)
+        assertEquals(1, finished)
+        assertEquals(2, scheduled.size)
+        assertEquals(wifiKey to 3_000L, scheduled.last())
+        assertEquals(0, cancels)
+    }
+
+    @Test
+    fun schedulingRefusalOrExceptionDoesNotCrashOrRetryOnProgress() {
+        for (error in
+            listOf(
+                null,
+                IllegalArgumentException(),
+                IllegalStateException(),
+                SecurityException(),
+            )) {
+            watch(foreground = false) {
+                allow = false
+                failure = error
+                visible.value = true
+                states.value = mapOf(a to running.copy(bytes = 500))
+                assertEquals(1, scheduled.size)
+                assertNull(pending)
+                failure = null
+                allow = true
+                visible.value = false
+                visible.value = true
+                assertEquals(2, scheduled.size)
+                assertEquals(wifiKey, pending)
+            }
+        }
+    }
+
+    @Test
+    fun startupDoesNotCancelAPendingJobOrForgetAStopBeforeTheFirstSnapshot() =
+        watch(cold = true) {
+            pending = wifiKey
+            visible.value = false
+            start()
+            assertTrue(planner.stopped(states.value))
+            start()
+            storage.value = Storage(freeBytes = 42)
+            assertEquals(0, finished)
+            states.value = active
+            assertEquals(0, cancels)
+            assertEquals(0, finished)
+            states.value = emptyMap()
+            assertEquals(1, finished)
+        }
+
+    @Test
+    fun emptyGraceCannotExpireBeforeTheFirstStorageMeasurement() = runBlocking {
+        val downloads = FakeDownloads()
+        val load = launch(Dispatchers.Unconfined) { downloads.awaitSnapshot(emptyGraceMs = 0) }
+        assertTrue(load.isActive)
+        downloads.storage.value = Storage(freeBytes = 42)
+        assertTrue(load.isCompleted)
+        val waiting = launch(Dispatchers.Unconfined) { FakeDownloads().awaitSnapshot() }
+        waiting.cancelAndJoin()
+        assertTrue(waiting.isCancelled)
+    }
+
+    @Test
+    fun coldPauseWaitsForRowsAndForThePauseToTakeEffect() = runBlocking {
+        val downloads = FakeDownloads()
+        val pause = launch(Dispatchers.Unconfined) { downloads.pauseActive() }
+        assertTrue(pause.isActive)
+        downloads.states.value = mapOf(a to running, b to wifi, list.id to done)
+        assertEquals(setOf(a, b), downloads.pausedIds)
+        assertTrue(pause.isActive)
+        downloads.states.value = mapOf(a to paused, b to paused, list.id to done)
+        assertTrue(pause.isCompleted)
+    }
+
+    @Test
+    fun firstDownloadConsumesThePromptEvenIfAlreadyGrantedOrLaterRevoked() {
+        for (sdk in listOf(28, 32, 33, 34, 37)) {
+            for (granted in listOf(true, false)) {
+                var asked = false
+                var count = 0
+                repeat(2) {
+                    firstDownload(sdk, asked, granted && it == 0, { asked = true }, { count++ })
+                }
+                assertEquals(sdk >= 33, asked)
+                assertEquals(if (sdk >= 33 && !granted) 1 else 0, count)
+            }
+        }
+    }
+
+    @Test
+    fun permissionGrantedAfterAnIndeterminateDownloadStartedRepostsItsNotification() = runBlocking {
+        val granted = MutableStateFlow(false)
+        val updates = MutableStateFlow(DownloadNotification(DownloadStatus.RUNNING))
+        val shown = mutableListOf<DownloadNotification>()
+        val observer =
+            launch(Dispatchers.Unconfined) {
+                collectNotifications(updates, granted, { 0L }) {
+                    if (granted.value) shown += it
+                }
+            }
+        assertTrue(shown.isEmpty())
+        granted.value = true
+        assertEquals(updates.value, shown.single())
+        observer.cancelAndJoin()
+    }
+
+    @Test
+    fun progressIsCoalescedButPhaseChangesArriveImmediately() = runBlocking {
         var now = 0L
-        var pendingWait: CompletableDeferred<Unit>? = null
-        val waits = mutableListOf<Long>()
-        val posted = mutableListOf<Pair<Long, DownloadNotification>>()
-
-        val states = MutableStateFlow<Map<ItemId, Download>>(emptyMap())
-        val initial = initialNotification(emptyMap())
+        var wait = 0L
+        var gate = CompletableDeferred<Unit>()
+        val updates = MutableStateFlow(DownloadNotification())
+        val posted = mutableListOf<DownloadNotification>()
         val collector =
-            launch(start = CoroutineStart.UNDISPATCHED) {
-                collectThrottledNotifications(
-                    states = states,
-                    initial = initial,
-                    initialPostedAtMs = now,
-                    nowMs = { now },
-                    minIntervalMs = 1_000L,
-                    waitMs = { ms ->
-                        waits += ms
-                        val gate = CompletableDeferred<Unit>()
-                        pendingWait = gate
+            launch(Dispatchers.Unconfined) {
+                collectNotifications(
+                    updates,
+                    MutableStateFlow(false),
+                    { now },
+                    {
+                        wait = it
+                        gate = CompletableDeferred()
                         gate.await()
                     },
-                    onNotification = { posted += now to it },
-                )
+                ) {
+                    posted += it
+                }
             }
-        drain()
-
-        // Phase change STARTING -> RUNNING posts immediately.
-        now = 100L
-        states.value = mapOf(trackA to dl(DownloadStatus.RUNNING, 100, 1_000))
-        drain()
+        now = 100
+        updates.value = DownloadNotification(DownloadStatus.RUNNING, 10)
+        assertEquals(10, posted.single().progressPercent)
+        now = 300
+        updates.value = DownloadNotification(DownloadStatus.RUNNING, 25)
+        assertEquals(800L, wait)
+        now = 600
+        updates.value = DownloadNotification(DownloadStatus.RUNNING, 45)
+        assertEquals(500L, wait)
         assertEquals(1, posted.size)
-        assertEquals(100L to 10, posted[0].first to posted[0].second.progressPercent)
-
-        // Rapid progress updates within 1 s coalesce without posting early.
-        now = 300L
-        states.value = mapOf(trackA to dl(DownloadStatus.RUNNING, 250, 1_000))
-        drain()
-        assertEquals(1, posted.size)
-        assertEquals(800L, waits.last())
-
-        now = 600L
-        states.value = mapOf(trackA to dl(DownloadStatus.RUNNING, 450, 1_000))
-        drain()
-        assertEquals(1, posted.size)
-        assertEquals(500L, waits.last())
-
-        // At the 1-second boundary, only the latest trailing value (45%) is posted.
-        now = 1_100L
-        pendingWait!!.complete(Unit)
-        drain()
-        assertEquals(2, posted.size)
-        assertEquals(1_100L to 45, posted[1].first to posted[1].second.progressPercent)
-
-        // Phase transition RUNNING -> WAITING_FOR_WIFI posts immediately.
-        now = 1_300L
-        states.value = mapOf(trackA to dl(DownloadStatus.WAITING_FOR_WIFI, 450, 1_000))
-        drain()
+        now = 1_100
+        gate.complete(Unit)
+        assertEquals(45, posted.last().progressPercent)
+        now = 1_300
+        updates.value = DownloadNotification(DownloadStatus.WAITING_FOR_WIFI, 45)
         assertEquals(3, posted.size)
-        assertEquals(NotificationPhase.WAITING_FOR_WIFI, posted[2].second.phase)
-
-        collector.cancel()
-        collector.join()
-        assertTrue(collector.isCancelled)
+        assertEquals(DownloadStatus.WAITING_FOR_WIFI, posted.last().phase)
+        collector.cancelAndJoin()
     }
 
-    @Test
-    fun awaitDownloadsFinishedWaitsForStartupGraceAndCancelsCleanly() = runBlocking {
-        // Case 1: Fresh process where DB loads active download before grace expires.
-        val states = MutableStateFlow<Map<ItemId, Download>>(emptyMap())
-        val grace = CompletableDeferred<Unit>()
-        var done = false
-        val job1 =
-            launch(start = CoroutineStart.UNDISPATCHED) {
-                awaitDownloadsFinished(states) { grace.await() }
-                done = true
-            }
-        drain()
-        assertFalse(done)
-        states.value = mapOf(trackA to dl(DownloadStatus.RUNNING, 10, 100))
-        drain()
-        assertFalse(done)
-        states.value = mapOf(trackA to dl(DownloadStatus.DONE, 100, 100))
-        job1.join()
-        assertTrue(done)
-
-        // Case 2: Stale job wakes up when DB has no active downloads -> finishes on grace expiry.
-        val emptyStates = MutableStateFlow<Map<ItemId, Download>>(emptyMap())
-        val grace2 = CompletableDeferred<Unit>()
-        var done2 = false
-        val job2 =
-            launch(start = CoroutineStart.UNDISPATCHED) {
-                awaitDownloadsFinished(emptyStates) { grace2.await() }
-                done2 = true
-            }
-        drain()
-        assertFalse(done2)
-        grace2.complete(Unit)
-        job2.join()
-        assertTrue(done2)
-
-        // Case 3: Cancellation (simulating onStopJob) ends promptly without leaking coroutines.
-        val stuck = MutableStateFlow(mapOf(trackA to dl(DownloadStatus.RUNNING, 0, 100)))
-        val job3 =
-            launch(start = CoroutineStart.UNDISPATCHED) {
-                awaitDownloadsFinished(stuck) { CompletableDeferred<Unit>().await() }
-            }
-        drain()
-        job3.cancel()
-        job3.join()
-        assertTrue(job3.isCancelled)
+    private fun watch(
+        userInitiated: Boolean = true,
+        foreground: Boolean = true,
+        cold: Boolean = false,
+        test: Harness.() -> Unit,
+    ) = runBlocking {
+        val h = Harness(userInitiated, foreground)
+        if (!cold) h.states.value = active
+        val observer = launch(Dispatchers.Unconfined) { h.planner.watch(h, h.settings, h.visible) }
+        try {
+            h.test()
+        } finally {
+            observer.cancelAndJoin()
+        }
     }
 
-    private class PlannerHarness(sdkInt: Int, var allowSchedule: Boolean = true) {
-        var pendingKey: JobKey? = null
-        val scheduled = mutableListOf<DownloadJobSpec>()
+    private class Harness(userInitiated: Boolean, foreground: Boolean) : FakeDownloads() {
+        val settings = MutableStateFlow(Preferences())
+        val visible = MutableStateFlow(foreground)
+        var pending: JobKey? = null
+        var finished = 0
         var cancels = 0
-
+        var allow = true
+        var failure: RuntimeException? = null
+        val scheduled = mutableListOf<Pair<JobKey, Long?>>()
         val planner =
             DownloadJobPlanner(
-                sdkInt = sdkInt,
-                pendingKey = { pendingKey },
-                schedule = { spec ->
-                    scheduled += spec
-                    if (allowSchedule) {
-                        pendingKey = spec.key
-                        true
-                    } else {
-                        false
-                    }
+                userInitiated,
+                { pending },
+                { key, bytes ->
+                    scheduled += key to bytes
+                    failure?.let { throw it }
+                    if (allow) pending = key
+                    allow
                 },
-                cancel = {
+                {
                     cancels++
-                    pendingKey = null
+                    pending = null
                 },
             )
+
+        fun mobile(enabled: Boolean) {
+            settings.value = Preferences(downloadOnMobileData = enabled)
+        }
+
+        fun start() = planner.started { finished++ }
+    }
+
+    private open class FakeDownloads : Downloads {
+        override val states = MutableStateFlow(emptyMap<ItemId, Download>())
+        override val storage = MutableStateFlow(Storage())
+        var pausedIds = emptySet<ItemId>()
+
+        override fun pause(ids: Set<ItemId>) {
+            pausedIds = ids
+        }
+
+        override fun resume(ids: Set<ItemId>) = error("Unexpected resume")
+
+        override suspend fun start(item: Item) = error("Unexpected start")
+
+        override suspend fun startList(list: ItemId) = error("Unexpected list")
+
+        override suspend fun remove(ids: Set<ItemId>) = error("Unexpected removal")
     }
 }
