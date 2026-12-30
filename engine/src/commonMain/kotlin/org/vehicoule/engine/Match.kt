@@ -28,31 +28,33 @@ internal fun compare(a: Item, b: Item): Match = compare(Described(a), Described(
 
 /** An item with its words taken apart once: it may be compared with hundreds of others. */
 internal class Described(val item: Item) {
-    private val creators = item.creators.map { plain(it.name) }
-    private val named by lazy { creators.flatMapTo(mutableSetOf(), ::names) }
-    val title by lazy { Title(item.title, named) }
+    val title by lazy { Title(item.title, item.creators) }
+    val personName = if (item.kind == Kind.PERSON) words(plain(item.title)) else emptyList()
     val album by lazy { item.parent?.let { Title(it.title) } }
-
-    /** Everybody, the guests of the title included. */
-    val people by lazy { named + title.guests }
+    val people by lazy {
+        item.creators.flatMapTo(title.guests.toMutableSet()) { names(plain(it.name)) }
+    }
 
     /**
      * Those who play. Somebody named in the title or by the album, "Composer: Work", wrote it: two
      * pianists who share a composer did not make the same recording.
      */
     val players by lazy {
-        creators
-            .filterIndexed { i, name ->
-                val last = words(name).lastOrNull().orEmpty()
-                val isAuthor = last in title.words || i > 0 && last in album?.words.orEmpty()
-                !isAuthor || last.length <= 2
-            }
-            .flatMapTo(mutableSetOf(), ::names)
-            .ifEmpty { named } + title.guests
+        if (item.creators.size < 2) people
+        else
+            item.creators
+                .map { plain(it.name) }
+                .filter { name ->
+                    val last = words(name).lastOrNull().orEmpty()
+                    val isAuthor = last in title.words || last in album?.words.orEmpty()
+                    !isAuthor || last.length <= 2
+                }
+                .flatMapTo(mutableSetOf(), ::names)
+                .ifEmpty { people } + title.guests
     }
 
     /** An opus number or a key: the composer is then among the creators, and not always named. */
-    val isWork by lazy { workMarks.containsMatchIn(title.words.joinToString(" ")) }
+    val isWork by lazy { workMarks.containsMatchIn(title.core) }
 
     private companion object {
         val workMarks =
@@ -72,24 +74,28 @@ internal fun compare(a: Described, b: Described): Match {
     }
     return when (x.kind) {
         Kind.TRACK -> {
-            val first = maxOf(length(gap(x, y)), titles(a, b))
-            if (first == Match.NONE) first else maxOf(first, people(a, b), performance(a, b))
+            val duration = length(gap(x, y))
+            if (duration == Match.NONE) return Match.NONE
+            val title = titles(a.title, b.title)
+            if (title == Match.NONE) return Match.NONE
+            val first = maxOf(duration, title, people(a, b))
+            if (first == Match.SURE) performance(a, b) else first
         }
         Kind.ALBUM,
         Kind.PLAYLIST -> {
             val count = if (same(x.count, y.count) == Match.SURE) Match.SURE else Match.DOUBTFUL
-            maxOf(count, titles(a, b), people(a, b))
+            maxOf(count, titles(a.title, b.title), people(a, b))
         }
         Kind.FILM,
-        Kind.SERIES -> maxOf(same(x.year, y.year), titles(a, b))
+        Kind.SERIES -> maxOf(same(x.year, y.year), titles(a.title, b.title))
         // Volumes often share a title and an author.
-        Kind.BOOK -> maxOf(ifKnown(x.number, y.number), titles(a, b), people(a, b))
+        Kind.BOOK -> maxOf(ifKnown(x.number, y.number), titles(a.title, b.title), people(a, b))
         Kind.SEASON,
         Kind.EPISODE,
         Kind.CHAPTER -> parts(a, b)
         Kind.PERSON -> {
-            val name = words(plain(x.title))
-            if (name.isNotEmpty() && name == words(plain(y.title))) Match.SURE else Match.NONE
+            val name = a.personName
+            if (name.isNotEmpty() && name == b.personName) Match.SURE else Match.NONE
         }
     }
 }
@@ -106,50 +112,55 @@ internal sealed interface Choice {
 /** Picks the best match for [wanted] among [candidates], breaking ties among SURE ones only. */
 internal fun choose(wanted: Item, candidates: List<Item>): Choice {
     val one = Described(wanted)
-    val album = one.album?.core
-    val written = wanted.parent?.let { plain(it.title) }
-    val judged = candidates.map { Described(it) }.groupBy { compare(one, it) }
-    fun best(match: Match) =
-        judged[match]
-            .orEmpty()
-            .sortedWith(
-                compareBy(
-                    { (it.item.explicit == true) != (wanted.explicit == true) },
-                    // The album itself before its other editions.
-                    { written == null || it.item.parent?.let { on -> plain(on.title) } != written },
-                    { album == null || it.album?.core != album },
-                    { gap(wanted, it.item) ?: Long.MAX_VALUE },
-                ),
-            )
-            .map { it.item }
-    val sure = best(Match.SURE)
-    // Two people may have the same name: only a code tells them apart.
-    val isAmbiguous = wanted.kind == Kind.PERSON && sure.size > 1
-    val chosen =
-        if (isAmbiguous) sure.singleOrNull { haveSameCode(wanted, it) } else sure.firstOrNull()
-    if (chosen != null) return Choice.Sure(chosen)
-    val doubtful = (sure + best(Match.DOUBTFUL)).take(MaxChoices)
-    return if (doubtful.isEmpty()) Choice.None else Choice.Doubtful(doubtful)
+    val written = wanted.parent?.title?.let(::plain)
+    val order =
+        compareBy<Described>(
+            { it.item.explicit != wanted.explicit },
+            { written != null && it.item.parent?.title?.let(::plain) != written },
+            { wanted.parent != null && it.album?.core != one.album?.core },
+            { gap(wanted, it.item) ?: Long.MAX_VALUE },
+        )
+    // Keep at most five, in provider order on a tie. A name alone must be unique.
+    val best = mutableListOf<Described>()
+    var grade = Match.NONE
+    var coded: Item? = null
+    var ambiguous = false
+    for (item in candidates) {
+        val next = Described(item)
+        val match = compare(one, next)
+        if (match == Match.NONE || match > grade) continue
+        if (match < grade) {
+            grade = match
+            best.clear()
+        }
+        if (wanted.kind == Kind.PERSON && match == Match.SURE && haveSameCode(wanted, item)) {
+            if (coded == null) coded = item else ambiguous = true
+        }
+        val limit = if (match == Match.SURE && wanted.kind != Kind.PERSON) 1 else MaxChoices
+        val at = best.indexOfFirst { order.compare(next, it) < 0 }
+        if (at >= 0) best.add(at, next) else if (best.size < limit) best.add(next)
+        if (best.size > limit) best.removeAt(limit)
+    }
+    if (best.isEmpty()) return Choice.None
+    if (grade == Match.SURE) {
+        if (wanted.kind != Kind.PERSON || best.size == 1) return Choice.Sure(best.first().item)
+        if (coded != null && !ambiguous) return Choice.Sure(coded)
+    }
+    return Choice.Doubtful(best.map { it.item })
 }
 
-private fun titles(a: Described, b: Described): Match {
-    val x = a.title
-    val y = b.title
-    return when {
+private fun titles(x: Title, y: Title): Match =
+    when {
         x.core.isEmpty() || y.core.isEmpty() -> Match.NONE
-        x.words == y.words -> Match.SURE
+        x.versions != y.versions -> Match.NONE
         // One title in two scripts, "幸 - Sachi", when the other only has one of them.
         x.core != y.core ->
             if (isOtherName(x.core, y) || isOtherName(y.core, x)) Match.DOUBTFUL else Match.NONE
-        x.versions != y.versions -> Match.NONE
         x.remixers != y.remixers ->
-            if (x.remixers.containsAll(y.remixers) || y.remixers.containsAll(x.remixers))
-                Match.DOUBTFUL
-            else Match.NONE
+            if (x.remixers.isEmpty() || y.remixers.isEmpty()) Match.DOUBTFUL else Match.NONE
         x.others != y.others -> Match.DOUBTFUL
         else -> Match.SURE
     }
-}
 
 private fun isOtherName(core: String, title: Title) =
     core in title.others && isLatin(core) != isLatin(title.core)
@@ -167,37 +178,36 @@ private fun people(a: Described, b: Described): Match =
 private fun performance(a: Described, b: Described): Match {
     val x = a.title
     val y = b.title
-    val versions = x.versions + y.versions
     val isOther =
         a.players.none { it in b.players } ||
-            (a.isWork || b.isWork) && !oneHoldsOther(a.players, b.players) ||
+            (a.isWork || b.isWork) && a.players != b.players ||
             x.guests.isNotEmpty() && y.guests.isNotEmpty() && x.guests.none { it in y.guests } ||
             // "(Remix)" does not say whose: its guests are all there is to know it by.
-            "remix" in versions &&
+            "remix" in x.versions &&
                 x.remixers.isEmpty() &&
                 !(b.people.containsAll(x.guests) && a.people.containsAll(y.guests)) ||
             // "(Live)" does not say where, but its album does.
-            "live" in versions &&
+            "live" in x.versions &&
                 x.others.isEmpty() &&
-                !oneHoldsOther(a.album?.words.orEmpty(), b.album?.words.orEmpty())
+                a.album != null &&
+                b.album != null &&
+                a.album?.words != b.album?.words
     return if (isOther) Match.DOUBTFUL else Match.SURE
 }
-
-private fun oneHoldsOther(a: Collection<String>, b: Collection<String>) =
-    a.containsAll(b) || b.containsAll(a)
 
 /** A season, an episode or a chapter: its place says more than its title. */
 private fun parts(a: Described, b: Described): Match {
     val x = a.item
     val y = b.item
     val numbers = maxOf(same(x.number, y.number), ifKnown(x.group, y.group))
-    val first = x.parent
-    val second = y.parent
-    if (first == null || second == null) return maxOf(Match.DOUBTFUL, numbers, titles(a, b))
+    val first = a.album
+    val second = b.album
+    if (first == null || second == null)
+        return maxOf(Match.DOUBTFUL, numbers, titles(a.title, b.title))
     return maxOf(
         numbers,
         if ((x.group == null) == (y.group == null)) Match.SURE else Match.DOUBTFUL,
-        titles(Described(x.copy(title = first.title)), Described(y.copy(title = second.title))),
+        titles(first, second),
     )
 }
 
@@ -224,18 +234,20 @@ private fun haveSameCode(a: Item, b: Item): Boolean {
     // An episode may carry the code of its series, a track the one of its album.
     if (ifKnown(a.number, b.number) == Match.NONE && a.kind in partKinds) return false
     if (ifKnown(a.group, b.group) == Match.NONE && a.kind in partKinds) return false
-    val others = codes(b.codes)
-    return codes(a.codes).any { (name, value) ->
-        val code = bare(value)
-        (codeKinds[name] ?: a.kind) == a.kind &&
-            code.isNotEmpty() &&
-            code == others[name]?.let(::bare)
-    }
+    val x = a.codes
+    val y = b.codes
+    return (a.kind == Kind.TRACK && equalCode(x.isrc, y.isrc)) ||
+        (a.kind == Kind.ALBUM && equalCode(x.upc, y.upc)) ||
+        (a.kind == Kind.BOOK && equalCode(x.isbn, y.isbn)) ||
+        equalCode(x.imdb, y.imdb) ||
+        equalCode(x.tmdb, y.tmdb) ||
+        equalCode(x.musicbrainz, y.musicbrainz)
 }
 
-private fun bare(code: String) = code.filter(Char::isLetterOrDigit).lowercase()
+private fun equalCode(a: String?, b: String?): Boolean {
+    if (a == null || b == null) return false
+    val code = a.filter(Char::isLetterOrDigit)
+    return code.isNotEmpty() && code.equals(b.filter(Char::isLetterOrDigit), ignoreCase = true)
+}
 
 private val partKinds = setOf(Kind.SEASON, Kind.EPISODE, Kind.CHAPTER)
-
-/** The others speak of any kind. */
-private val codeKinds = mapOf("isrc" to Kind.TRACK, "upc" to Kind.ALBUM, "isbn" to Kind.BOOK)

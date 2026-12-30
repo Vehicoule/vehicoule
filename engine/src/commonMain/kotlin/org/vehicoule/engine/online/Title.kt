@@ -1,44 +1,40 @@
 package org.vehicoule.engine.online
 
+import org.vehicoule.api.Creator
 import org.vehicoule.engine.decompose
 
 /**
  * A title taken apart: its [core], and what is said around it, in brackets or after a dash. What
  * changes nothing, a new master for instance, is gone.
  */
-internal class Title(text: String, creators: Set<String> = emptySet()) {
-    /** Empty when there is nothing to compare: such a title is like no other. */
+internal class Title(text: String, creators: List<Creator> = emptyList()) {
     val core: String
-
-    /** "feat.", "ft.", "with": as [names]. */
     val guests = mutableSetOf<String>()
-
-    /** Live, remix...: each makes another recording. */
     val versions = mutableSetOf<String>()
-
-    /** Whose remix it is. */
-    val remixers = mutableSetOf<String>()
-
-    /** What else is said, piece by piece. Nobody knows here what it changes. */
-    val others = mutableSetOf<String>()
-
-    /** All of it but the guests and what changes nothing, however it was written. */
+    val remixers = mutableListOf<String>()
+    val others = mutableListOf<String>()
     val words = mutableListOf<String>()
 
     init {
-        val cores = mutableListOf<String>()
-        for (piece in pieces(plain(text), creators)) {
-            val said = piece.text.split(guestWords, limit = 2)
-            if (said.size == 2) guests += names(said[1])
-            if (piece.isAround) around(said[0].trim())
-            else
-                words(said[0]).let {
-                    cores += it
-                    words += it
-                }
+        val raw = withoutRepeat(plain(text))
+        if (raw.none { it in "([{【「-–—" } && !guestWords.containsMatchIn(raw)) {
+            words += words(raw)
+            core = words.joinToString(" ")
+        } else {
+            val cores = mutableListOf<String>()
+            pieces(raw, creators) { text, around ->
+                val said = text.split(guestWords, limit = 2)
+                if (said.size == 2) guests += names(said[1])
+                if (around) around(said[0].trim())
+                else
+                    words(said[0]).let {
+                        cores += it
+                        words += it
+                    }
+            }
+            // "(Untitled)": what is around nothing is the title.
+            core = cores.ifEmpty { words }.joinToString(" ")
         }
-        // "(Untitled)": what is around nothing is the title.
-        core = cores.ifEmpty { words }.joinToString(" ")
     }
 
     private fun around(text: String) {
@@ -47,22 +43,22 @@ internal class Title(text: String, creators: Set<String> = emptySet()) {
             return
         }
         val said =
-            sameWords
-                .fold(" ${words(text).joinToString(" ")} ") { all, (from, to) ->
-                    all.replace(" $from ", " $to ")
-                }
-                .trim()
+            words(text)
+                .joinToString(" ")
+                .replace(speed, "spedup")
+                .replace(recorded, "rerecorded")
                 .split(' ')
         val changes = said.filter { it in otherRecording }
         val rest = said.filter { it !in otherRecording && it !in emptyWords }
         when {
-            said == listOf("") -> return
+            said.first().isEmpty() -> return
             changes.isNotEmpty() -> {
                 versions += changes
-                if ("remix" in changes) remixers += rest
+                if ("remix" in changes && rest.isNotEmpty()) remixers += rest.joinToString(" ")
                 else if (rest.isNotEmpty()) others += rest.joinToString(" ")
             }
-            said.first() == "from" || changesNothing(said) -> return
+            said.first() == "from" && said.size > 1 || neutral.matches(said.joinToString(" ")) ->
+                return
             else -> others += rest.ifEmpty { said }.joinToString(" ")
         }
         words += said
@@ -84,6 +80,8 @@ internal fun words(plain: String): List<String> {
         if (c.isHighSurrogate()) isPicture = c in pictures
         when {
             c in apostrophes || c.category == CharCategory.FORMAT -> Unit
+            c == '#' || c == '♯' -> out.append(" sharp ")
+            c == '♭' -> out.append(" flat ")
             c == '&' -> out.append(" and ")
             c.isSurrogate() -> out.append(if (isPicture) ' ' else c)
             c.isLetterOrDigit() || c.category in letterMarks -> out.append(c)
@@ -98,61 +96,59 @@ internal fun words(plain: String): List<String> {
  * those that are written with a comma or an ampersand.
  */
 internal fun names(plain: String): Set<String> =
-    (listOf(plain) + plain.split(collaborators) + plain.split(otherSpelling))
-        .mapTo(mutableSetOf(), ::name)
-        .apply { removeAll(nobody) }
+    (listOf(plain) + plain.split(collaborators)).mapTo(mutableSetOf(), ::name).apply {
+        removeAll(nobody)
+    }
 
 private fun name(plain: String): String {
     val words = words(plain)
     return words.drop(if (words.size > 1 && words[0] == "the") 1 else 0).joinToString("")
 }
 
-private class Piece(val text: String, val isAround: Boolean)
-
-private fun pieces(plain: String, creators: Set<String>): List<Piece> {
-    val outside = StringBuilder()
-    val out = mutableListOf<Piece>()
-    var isAfterDash = false
-    fun endOutside() {
-        " $outside ".split(dashes).forEachIndexed { i, text ->
-            if (i > 0) isAfterDash = true
-            if (text.isNotBlank()) out += Piece(text, isAfterDash)
-        }
-        outside.clear()
-    }
-    val inside = StringBuilder()
+private fun pieces(text: String, creators: List<Creator>, accept: (String, Boolean) -> Unit) {
+    val piece = StringBuilder()
+    var afterDash = false
     var depth = 0
-    for (c in withoutRepeat(plain)) {
+    fun finish() {
+        " $piece ".split(dashes).forEachIndexed { i, text ->
+            if (depth == 0 && i > 0) afterDash = true
+            if (text.isNotBlank()) accept(text.trim(), depth > 0 || afterDash)
+        }
+        piece.clear()
+    }
+    var raw = text
+    val dash = dashes.find(raw)
+    if (dash != null) {
+        val prefix = name(raw.take(dash.range.first))
+        if (creators.any { prefix in names(plain(it.name)) })
+            raw = raw.drop(dash.range.last + 1).trim()
+    }
+    for (c in raw) {
         when (c) {
             in "([{【「" -> {
-                if (depth++ == 0) endOutside() else inside.append(' ')
+                if (depth == 0) finish() else piece.append(' ')
+                depth++
             }
             in ")]}】」" ->
-                if (depth > 0 && --depth == 0) {
-                    out += Piece(inside.toString(), isAround = true)
-                    inside.clear()
-                } else if (depth > 0) inside.append(' ')
-            else -> (if (depth > 0) inside else outside).append(c)
+                if (depth > 0) {
+                    if (depth == 1) finish() else piece.append(' ')
+                    depth--
+                }
+            else -> piece.append(c)
         }
     }
-    if (depth > 0) out += Piece(inside.toString(), isAround = true)
-    endOutside()
-    // "Somebody - Title".
-    val first = out.firstOrNull() ?: return out
-    val second = out.getOrNull(1) ?: return out
-    if (first.isAround || name(first.text) !in creators) return out
-    return listOf(Piece(second.text, isAround = false)) + out.drop(2)
+    finish()
 }
 
 /** "Work : Composer: Work: Movement" says the work twice. */
 private fun withoutRepeat(plain: String): String {
-    val (work, rest) = plain.split(" : ", limit = 2).takeIf { it.size == 2 } ?: return plain
+    val split = plain.indexOf(" : ")
+    if (split < 0) return plain
+    val work = plain.take(split)
+    val rest = plain.drop(split + 3)
     fun spaced(text: String) = words(text).joinToString(" ", " ", " ")
     return if (spaced(work) in spaced(rest)) rest else plain
 }
-
-private fun changesNothing(said: List<String>) =
-    neutral.any { said.containsAll(it) } && said.all { it in besideNeutral || year.matches(it) }
 
 private fun isOptional(c: Char) =
     c in '\u0300'..'\u036f' || // accents
@@ -168,53 +164,22 @@ private const val apostrophes = "'’‘`´ʼ"
 /** The first half of an emoji. The other letters that take two are kept. */
 private val pictures = '\ud83c'..'\ud83e'
 private val dashes = Regex(" [-–—](?= )")
-private val year = Regex("(19|20)\\d\\d")
 
 private val guestWords = Regex("(?:^|(?<= ))(?:feat|ft|featuring)(?:\\.| ) ?")
 private val collaborators =
-    Regex(" ?[,&/;+] ?| (?:x|and|et|vs\\.?|with|feat\\.?|ft\\.?|featuring) ")
+    Regex(" [-–—] |[()\\[\\],&/;+]| (?:x|and|et|vs\\.?|with|feat\\.?|ft\\.?|featuring) ")
 
-/** One name in two scripts. */
-private val otherSpelling = Regex(" [-–—] |[()\\[\\]]")
 private val nobody = setOf("", "friends", "various", "variousartists", "unknownartist")
 
-private val sameWords =
-    listOf(
-        "sped up" to "spedup",
-        "speed up" to "spedup",
-        "re recorded" to "rerecorded",
-        "ver" to "version",
-    )
+private val speed = Regex("""\bspee?d up\b""")
+private val recorded = Regex("""\bre recorded\b""")
 private val otherRecording =
-    setOf(
-        "live",
-        "remix",
-        "acoustic",
-        "instrumental",
-        "karaoke",
-        "cover",
-        "tribute",
-        "demo",
-        "spedup",
-        "slowed",
-        "edit",
-        "extended",
-        "rerecorded",
-    )
-private val emptyWords = setOf("version", "the")
+    ("live remix acoustic instrumental karaoke cover tribute demo spedup slowed edit extended rerecorded")
+        .split(' ')
+        .toSet()
+private val emptyWords = setOf("version", "ver", "the")
 private val neutral =
-    listOf(
-        setOf("remaster"),
-        setOf("remastered"),
-        setOf("deluxe"),
-        setOf("explicit"),
-        setOf("clean"),
-        setOf("album", "version"),
-        setOf("single", "version"),
-        setOf("original", "mix"),
-        setOf("official", "audio"),
-        setOf("official", "video"),
+    Regex(
+        """(?:(?:19|20)\d\d )?(?:digitally |digital )?remaster(?:ed)?(?: (?:19|20)\d\d)?""" +
+            """|deluxe(?: edition)?|explicit|clean|(?:album|single) ver(?:sion)?|original mix|official (?:music )?(?:audio|video)""",
     )
-private val besideNeutral =
-    neutral.flatten().toSet() +
-        setOf("edition", "digital", "digitally", "music", "lyric", "lyrics", "the", "in", "hd")
