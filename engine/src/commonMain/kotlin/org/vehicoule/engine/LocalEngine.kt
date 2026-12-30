@@ -51,7 +51,17 @@ internal constructor(
     override val player: Player = queue
     override val online: Online = LocalOnline(localPlugins, runner)
     override val plugins: Plugins = localPlugins
-    override val downloads: Downloads = LocalDownloads()
+    override val downloads: Downloads =
+        LocalDownloads(
+            database,
+            device.files,
+            device.network,
+            library,
+            online,
+            opener,
+            scope,
+            now,
+        )
     override val settings: Settings = LocalSettings(database, scope)
 
     /** Returns once the queue of the last time is back, or once it is known that there is none. */
