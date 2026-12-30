@@ -173,16 +173,20 @@ private fun Tables.applyRestore(snapshot: BackupSnapshot, preparedItems: List<Pr
         listMaxPos[row.list_id] = row.max_pos
     }
 
-    val backupAliases = snapshot.merged.groupBy({ it.newId }, { it.oldId })
-
     fun resolveLocal(id: String): String? = if (id in localItems) id else localMerged[id]
+
+    // The other device may have joined two songs that still have separate entries here.
+    val previousOwners =
+        snapshot.merged.groupBy({ it.newId }, { resolveLocal(it.oldId) }).mapValues {
+            it.value.filterNotNull().toSet()
+        }
 
     fun findExisting(entry: BackupItem): String? {
         val id = entry.item.id.value
         resolveLocal(id)?.let {
             return it
         }
-        val aliases = backupAliases[id].orEmpty().mapNotNull(::resolveLocal).distinct()
+        val aliases = previousOwners[id].orEmpty()
         if (aliases.isNotEmpty()) return aliases.singleOrNull()
         return entry.sources
             .filter { owners[it.key] == 1 }
@@ -278,7 +282,11 @@ private fun Tables.applyRestore(snapshot: BackupSnapshot, preparedItems: List<Pr
             val targetId = resolvedIds.getValue(entry.itemId)
             val existing = localEntries[entry.id]
             if (existing != null) {
-                require(existing.list_id == list.id && existing.item_id == targetId)
+                require(existing.list_id == list.id)
+                require(
+                    existing.item_id == targetId ||
+                        existing.item_id in previousOwners[entry.itemId].orEmpty(),
+                )
             } else {
                 backupQueries.insertEntryIgnore(
                     entry.id,

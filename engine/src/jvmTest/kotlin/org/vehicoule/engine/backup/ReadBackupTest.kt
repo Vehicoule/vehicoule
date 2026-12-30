@@ -215,6 +215,19 @@ class ReadBackupTest {
     }
 
     @Test
+    fun `invalid UTF8 never becomes a different ID and split characters stay intact`() =
+        runBlocking {
+            val head = """{"format":1,"madeAtMs":1,"items":[{"id":""""
+            val tail = """","u":"m","k":"t","t":"A"}]}"""
+            val prefix = head.padStart(8191).encodeToByteArray()
+            fun file(id: ByteArray) = gzip { it.write(prefix + id + tail.encodeToByteArray()) }
+            other.run {
+                assertEquals(1, settings.readBackup(file("雨".encodeToByteArray())).ok().items)
+                refuses(file(byteArrayOf(-1)), "invalid byte")
+            }
+        }
+
+    @Test
     fun `one that inflates over two hundred megabytes is refused`() = runBlocking {
         val text = gunzip(filled())
         val spaces = ByteArray(1 shl 20) { ' '.code.toByte() }

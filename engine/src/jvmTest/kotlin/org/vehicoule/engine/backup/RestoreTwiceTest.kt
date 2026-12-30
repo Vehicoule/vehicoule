@@ -217,6 +217,37 @@ class RestoreTwiceTest {
     }
 
     @Test
+    fun `backups from before and after a join preserve local entries in either order`() =
+        runBlocking {
+            val a = online("a", "One")
+            val b = online("b", "Two")
+            phone.run { library.createList(Universe.MUSIC, "Pair", listOf(a, b)) }
+            val before = phone.backup()
+            val db = Database(phone.library.path)
+            try {
+                assertTrue(db.use { merge(a.id, b.id) })
+            } finally {
+                db.close()
+            }
+            val after = phone.backup()
+            for ((first, second) in listOf(before to after, after to before)) {
+                val target = Phone()
+                try {
+                    target.run {
+                        restore(first)
+                        val entries = target.whatTheUserHas().getValue("entries")
+                        restore(second)
+                        assertEquals(entries, target.whatTheUserHas().getValue("entries"))
+                    }
+                    target.assertNothingMore(first)
+                    target.assertNothingMore(second)
+                } finally {
+                    target.close()
+                }
+            }
+        }
+
+    @Test
     fun `there and back again`() = runBlocking {
         phone.fill()
         val there = phone.backup()

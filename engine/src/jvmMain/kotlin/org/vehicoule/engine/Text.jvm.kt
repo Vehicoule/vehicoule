@@ -2,6 +2,8 @@ package org.vehicoule.engine
 
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.CharBuffer
 import java.security.MessageDigest
 import java.text.Normalizer
 import java.util.zip.DataFormatException
@@ -73,12 +75,23 @@ internal actual fun gunzip(bytes: ByteArray, maxBytes: Int): BackupSnapshot? {
     if (bytes.size < 18) return null
     val stream =
         object : GZIPInputStream(ByteArrayInputStream(bytes)) {
-            var left = maxBytes
+            private var left = maxBytes
+            // decodeFromStream replaces malformed UTF-8. Never silently change an ID.
+            private val utf8 = Charsets.UTF_8.newDecoder()
+            private val pending = ByteBuffer.allocate(8192)
+            private val chars = CharBuffer.allocate(pending.capacity())
 
             override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-                val n = super.read(buffer, offset, minOf(length, left + 1))
+                val n = super.read(buffer, offset, minOf(length, left + 1, pending.remaining()))
                 require(n <= left)
-                if (n > 0) left -= n
+                if (n > 0) {
+                    left -= n
+                    pending.put(buffer, offset, n)
+                }
+                pending.flip()
+                chars.clear()
+                require(utf8.decode(pending, chars, n < 0).isUnderflow)
+                pending.compact()
                 return n
             }
         }
