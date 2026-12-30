@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Limited to one cache folder used only for outgoing .vehicoule shares. -->
+    <cache-path
+        name="shared"
+        path="shared/" />
+</paths>

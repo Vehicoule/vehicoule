@@ -26,7 +26,54 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+
+            <!-- No https filter yet: docs/ARCHITECTURE.md explains it waits until the app is signed. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="open"
+                    android:scheme="vehicoule" />
+            </intent-filter>
+
+            <!-- .vehicoule files opened from another app (with a MIME type). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.vehicoule" />
+                <data android:pathPattern=".*\\..*\\.vehicoule" />
+                <data android:pathPattern=".*\\..*\\..*\\.vehicoule" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.vehicoule" />
+            </intent-filter>
+
+            <!-- .vehicoule files opened without a MIME type. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:pathPattern=".*\\.vehicoule" />
+                <data android:pathPattern=".*\\..*\\.vehicoule" />
+                <data android:pathPattern=".*\\..*\\..*\\.vehicoule" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.vehicoule" />
+            </intent-filter>
         </activity>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_paths" />
+        </provider>
 
         <!-- Exported for the system, headsets and cars. PlaybackService checks who connects. -->
         <service

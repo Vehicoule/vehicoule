@@ -1,14 +1,19 @@
 package org.vehicoule.desktop
 
+import androidx.compose.runtime.DisposableEffect
 import dev.nucleusframework.application.Window
 import dev.nucleusframework.application.nucleusApplication
 import java.io.File
+import java.io.IOException
+import java.net.URI
 import kotlin.system.exitProcess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import org.vehicoule.app.Incoming
+import org.vehicoule.app.IncomingInbox
 import org.vehicoule.app.Pickers
 import org.vehicoule.app.TestPage
 import org.vehicoule.app.runChecks
@@ -18,6 +23,8 @@ import org.vehicoule.engine.MachineNetwork
 import org.vehicoule.engine.OkHttp
 import org.vehicoule.engine.deviceChecks
 import org.vehicoule.engine.localEngine
+
+private const val MAX_DESKTOP_LINK_BYTES = 2 * 1024 * 1024
 
 /** `--check` runs the device checks without a window. */
 fun main(args: Array<String>) {
@@ -38,7 +45,13 @@ fun main(args: Array<String>) {
             MpvSound(scope),
         )
     val engine = localEngine(folder, device, scope)
+    val incoming = IncomingInbox()
     nucleusApplication(args) {
+        // Nucleus buffers cold-start macOS openURLs events in TaoDeepLinkBridge until setSink runs.
+        DisposableEffect(incoming) {
+            onDeepLink { uri -> classifyDesktopUri(uri)?.let(incoming::offer) }
+            onDispose {}
+        }
         Window(
             onCloseRequest = {
                 runBlocking { engine.flush() }
@@ -46,14 +59,87 @@ fun main(args: Array<String>) {
             },
             title = "Vehicoule",
         ) {
-            TestPage(engine, Pickers(::pickFolder, ::pickFile), checks)
+            TestPage(
+                engine,
+                Pickers(
+                    folder = ::pickFolder,
+                    file = ::pickFile,
+                    shareLink = ::copyLink,
+                    shareFile = ::shareFile,
+                    saveFile = ::saveFile,
+                    incoming = incoming,
+                ),
+                checks,
+            )
         }
     }
 }
 
+internal fun classifyDesktopUri(uri: URI, maxBytes: Int = MAX_DESKTOP_LINK_BYTES): Incoming? {
+    if (!uri.scheme.equals("vehicoule", ignoreCase = true)) return null
+    if (!uri.host.equals("open", ignoreCase = true)) return null
+    val raw = uri.toString()
+    if (raw.toByteArray(Charsets.UTF_8).size > maxBytes) {
+        return Incoming.Failed("Link exceeds 2 MB limit")
+    }
+    return Incoming.Link(raw)
+}
+
+internal fun safeMacFileName(raw: String): String =
+    raw.substringAfterLast('/')
+        .substringAfterLast('\\')
+        .filter { it >= ' ' && it != ':' }
+        .trim()
+        .trimStart('.')
+        .take(80)
+        .trimEnd()
+        .ifEmpty { "vehicoule-file" }
+
 private suspend fun pickFolder() = choose("folder")?.let { it.path to it.name }
 
 private suspend fun pickFile() = choose("file")?.readBytes()
+
+private suspend fun copyLink(url: String) {
+    withContext(Dispatchers.IO) {
+        try {
+            val process = ProcessBuilder("pbcopy").start()
+            process.outputStream.use { it.write(url.toByteArray(Charsets.UTF_8)) }
+            if (process.waitFor() != 0) return@withContext
+        } catch (_: IOException) {
+            // Clipboard helper unavailable in headless environments.
+        }
+    }
+}
+
+private suspend fun shareFile(name: String, bytes: ByteArray) {
+    if (!saveFile(name, bytes)) return
+}
+
+private suspend fun saveFile(name: String, bytes: ByteArray): Boolean =
+    withContext(Dispatchers.IO) {
+        val safe = safeMacFileName(name)
+        val process =
+            ProcessBuilder(
+                    "osascript",
+                    "-e",
+                    "on run argv",
+                    "-e",
+                    "POSIX path of (choose file name default name (item 1 of argv))",
+                    "-e",
+                    "end run",
+                    "--",
+                    safe,
+                )
+                .start()
+        val path = process.inputStream.bufferedReader().readText().trim()
+        if (process.waitFor() != 0 || path.isEmpty()) return@withContext false
+        try {
+            File(path).writeBytes(bytes)
+            true
+        } catch (_: IOException) {
+            false
+        }
+    }
 
 /** The Mac's own window, through its script language: enough for a test page. */
 private suspend fun choose(what: String): File? =

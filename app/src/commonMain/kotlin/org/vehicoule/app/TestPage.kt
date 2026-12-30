@@ -49,6 +49,10 @@ import org.vehicoule.design.VehicouleTheme
 class Pickers(
     val folder: suspend () -> Pair<String, String>?,
     val file: suspend () -> ByteArray?,
+    val shareLink: suspend (String) -> Unit = {},
+    val shareFile: suspend (name: String, bytes: ByteArray) -> Unit = { _, _ -> },
+    val saveFile: suspend (name: String, bytes: ByteArray) -> Boolean = { _, _ -> false },
+    val incoming: IncomingInbox = IncomingInbox(),
 )
 
 /**
@@ -73,6 +77,7 @@ fun TestPage(
     var here by remember { mutableStateOf(emptyList<Item>()) }
     var hereTime by remember { mutableStateOf("") }
     var online by remember { mutableStateOf(Found()) }
+    val sharing = rememberSharingView(engine, pick)
 
     LaunchedEffect(text) {
         val (found, time) = measureTimedValue { engine.library.search(text, Universe.MUSIC, 20) }
@@ -158,6 +163,8 @@ fun TestPage(
                 item { Title("In the library$hereTime") }
                 tracks("found", here, marks.liked, engine, scope)
             }
+
+            sharingAndBackup(sharing, saved, scope)
 
             item { Title("Saved: ${saved.size}") }
             tracks("saved", saved, marks.liked, engine, scope)
