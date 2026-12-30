@@ -152,14 +152,13 @@ internal class StreamSession(val entry: StreamEntry) : AutoCloseable {
 
     fun cancel() {
         if (!cancelled.compareAndSet(false, true)) return
-        // This stops a read, which then closes the answer. Otherwise mpv closes the stream. Never
-        // here: closing may take time and the caller may hold a lock.
         job.cancel()
+        // mpv may keep the stream for long without reading it, and never closes it before.
+        closeActiveReply()
     }
 
     override fun close() {
         cancel()
-        closeActiveReply()
         pendingChunk = null
         window = null
     }
@@ -174,6 +173,8 @@ internal class StreamSession(val entry: StreamEntry) : AutoCloseable {
     private fun acceptReply(reply: Reply, canSeek: Boolean): Boolean {
         seekable = canSeek
         activeReply.set(reply)
+        // It may have been cancelled just before.
+        if (isCancelled) closeActiveReply()
         return true
     }
 
@@ -190,13 +191,13 @@ internal class StreamSession(val entry: StreamEntry) : AutoCloseable {
             runCancellable { arrived = entry.http.send(Request(entry.url, headers = headers)) }
         } catch (t: Throwable) {
             // It may have arrived just as the opening was cancelled.
-            arrived?.let { quietly { it.close() } }
+            arrived?.let(::drop)
             recordException(t)
             return false
         }
         val reply = arrived ?: return false
         if (isCancelled) {
-            quietly { reply.close() }
+            drop(reply)
             return false
         }
         return when (reply.status) {
@@ -213,7 +214,7 @@ internal class StreamSession(val entry: StreamEntry) : AutoCloseable {
     }
 
     private fun failReply(reply: Reply, problem: Problem, expired: Boolean): Boolean {
-        quietly { reply.close() }
+        drop(reply)
         entry.recordFailure(problem, expired)
         return false
     }
@@ -254,7 +255,7 @@ internal class StreamSession(val entry: StreamEntry) : AutoCloseable {
                 ?.groupValues
                 ?.get(1)
                 ?.toLongOrNull()
-        quietly { reply.close() }
+        drop(reply)
         // Without a size, it is the end when all before was read.
         val readAllBefore = offset > windowStart && offset == windowEnd
         if (if (total != null) offset >= total else readAllBefore) {
@@ -302,8 +303,16 @@ internal class StreamSession(val entry: StreamEntry) : AutoCloseable {
     }
 
     private fun closeActiveReply() {
-        val reply = activeReply.getAndSet(null)
-        if (reply != null) quietly { reply.close() }
+        activeReply.getAndSet(null)?.let(::drop)
+    }
+
+    /** Closing may take time, and the player would wait: never on the thread that asks. */
+    private fun drop(reply: Reply) {
+        Thread.startVirtualThread {
+            // A cancelled read may still be on its way out.
+            if (isCancelled) runBlocking { job.join() }
+            quietly { reply.close() }
+        }
     }
 
     private fun <T> runCancellable(block: suspend () -> T): T {

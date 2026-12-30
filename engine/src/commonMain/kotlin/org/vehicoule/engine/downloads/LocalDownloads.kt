@@ -74,33 +74,34 @@ internal class LocalDownloads(
     private var otherBytes = 0L
 
     // Started below: what it runs asks for `owner` itself.
-    private val owner: Job = scope.launch(start = CoroutineStart.LAZY) {
-        supervisorScope {
-            children = this
-            restore()
-            launch {
-                // Both transfers share the same four updates per second.
-                for (update in updates) {
-                    delay(250)
-                    inTurn {
-                        for (row in rows.values) if (row.job != null) row.shown = row.bytes
-                        publish()
+    private val owner: Job =
+        scope.launch(start = CoroutineStart.LAZY) {
+            supervisorScope {
+                children = this
+                restore()
+                launch {
+                    // Both transfers share the same four updates per second.
+                    for (update in updates) {
+                        delay(250)
+                        inTurn {
+                            for (row in rows.values) if (row.job != null) row.shown = row.bytes
+                            publish()
+                        }
                     }
                 }
+                launch { network.connection.collect { inTurn { settle() } } }
+                launch {
+                    database.watch("setting") { preferences() }.collect { inTurn { obey(it) } }
+                }
+                launch {
+                    var change = 0
+                    database
+                        .watch("user_list", "user_list_entry", "merged") { ++change }
+                        .collect { inTurn { rewrite {} } }
+                }
+                for (turn in turns) turn()
             }
-            launch { network.connection.collect { inTurn { settle() } } }
-            launch {
-                database.watch("setting") { preferences() }.collect { inTurn { obey(it) } }
-            }
-            launch {
-                var change = 0
-                database
-                    .watch("user_list", "user_list_entry", "merged") { ++change }
-                    .collect { inTurn { rewrite {} } }
-            }
-            for (turn in turns) turn()
         }
-    }
 
     init {
         owner.start()

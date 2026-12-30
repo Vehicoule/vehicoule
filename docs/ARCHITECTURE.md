@@ -209,8 +209,8 @@ Release build, on the Xiaomi 17, with a 20,000-track library. A step over budget
 | Next track | under 250 ms |
 | Local search, per keystroke | under 50 ms |
 
-Start time and memory get a budget after the first measurement. No live blur, no effect that needs an extra layer on every
-list row. One script runs the measurements and its result goes in the pull request. The Mac gets the same table on its own screen.
+Start time and memory get a budget after the first measurement. No live blur, no effect that needs an extra layer on every list row.
+One script measures and its result goes in the pull request; the Mac gets the same table. `baseline-prof.txt` compiles the player at install.
 
 ## Tests
 

@@ -257,6 +257,21 @@ class DatabaseTest {
             }
 
     @Test
+    fun `the first search and the first write may open the library together`() = runBlocking {
+        database.use { add("1") }
+        // Opening is a race: enough times to lose it.
+        repeat(60) {
+            database.close()
+            listOf(
+                    async(Dispatchers.IO) { database.read { titles() } },
+                    async(Dispatchers.IO) { database.use { titles() } },
+                )
+                .awaitAll()
+                .forEach { assertEquals(listOf("Song 1"), it) }
+        }
+    }
+
+    @Test
     fun `deleting an item leaves nothing in the search`() = runBlocking {
         database.use {
             add("1")

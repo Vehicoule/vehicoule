@@ -292,6 +292,7 @@ class MpvStreamsTest {
     @Test
     fun `cancelling never waits for an answer to close, which closes once`() {
         val closes = java.util.concurrent.atomic.AtomicInteger()
+        val closed = CountDownLatch(1)
         val http = fakeHttp {
             reply(
                 206,
@@ -299,6 +300,7 @@ class MpvStreamsTest {
                 onClose = {
                     closes.incrementAndGet()
                     Thread.sleep(300)
+                    closed.countDown()
                 },
             )
         }
@@ -306,9 +308,10 @@ class MpvStreamsTest {
             assertTrue(session.openInitial())
             val start = System.nanoTime()
             entry.cancel()
+            session.close()
+            session.close()
             assertTrue(System.nanoTime() - start < 100_000_000L)
-            session.close()
-            session.close()
+            assertTrue(closed.await(5, TimeUnit.SECONDS))
             assertEquals(1, closes.get())
         }
     }
@@ -333,15 +336,15 @@ class MpvStreamsTest {
     @Test
     fun `an answer that arrives while opening is cancelled is closed`() {
         lateinit var opening: StreamEntry
-        var closed = false
+        val closed = CountDownLatch(1)
         val http = fakeHttp {
             opening.cancel()
-            reply(206, mapOf("content-range" to "bytes 0-9/10"), onClose = { closed = true })
+            reply(206, mapOf("content-range" to "bytes 0-9/10"), onClose = closed::countDown)
         }
         withStream(http) { entry, session ->
             opening = entry
             assertFalse(session.openInitial())
-            assertTrue(closed)
+            assertTrue(closed.await(5, TimeUnit.SECONDS))
         }
     }
 

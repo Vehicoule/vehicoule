@@ -54,7 +54,7 @@ internal fun wavBytes(
     channels: Int = 1,
 ): ByteArray {
     val bitsPerSample = 16
-    val samples = (sampleRate * durationMs) / 1000
+    val samples = (sampleRate.toLong() * durationMs / 1000).toInt()
     val dataSize = samples * channels * (bitsPerSample / 8)
     val out = ByteArrayOutputStream(44 + dataSize)
     val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)

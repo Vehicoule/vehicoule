@@ -106,10 +106,11 @@ class Database(private val path: String) {
         // Not all of these answer with a row, but reading none is harmless.
         for (setting in
             listOf(
+                // First: the reader may be opening the same file.
+                "busy_timeout = 5000",
                 "foreign_keys = ON",
                 "journal_mode = WAL",
                 "synchronous = NORMAL",
-                "busy_timeout = 5000",
             )) driver.number("PRAGMA $setting")
         Tables(driver).transaction {
             val version = checkNotNull(driver.number("PRAGMA user_version"))
