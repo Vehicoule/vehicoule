@@ -1,5 +1,6 @@
 package org.vehicoule.engine.playback
 
+import kotlinx.coroutines.Deferred
 import org.vehicoule.api.Item
 import org.vehicoule.api.Kind
 
@@ -49,28 +50,33 @@ internal class StartGate {
     }
 }
 
+internal data class Listen(
+    val startedAtMs: Long,
+    val generation: Deferred<Long>,
+    val heardMs: Long,
+    val recordedMs: Long?,
+)
+
 /**
  * Tracks heard time for play counting (30 s heard or natural end of a shorter track), continuous
  * good-sound time for expiry-retry resets, and item progress / 95 % completion for long-form media.
  */
-internal class PlayTracker {
+internal class PlayTracker(private val store: SessionStore) {
     private var item: Item? = null
-    private var startedAtMs: Long? = null
-    private var heardMs: Long = 0L
+    private var listen: Listen? = null
     private var goodSoundMs: Long = 0L
     private var lastHeardPosMs: Long? = null
-    private var lastRecordedMs: Long = -1L
-    private var playRecorded: Boolean = false
+    private var sounded = false
     private var progressFinished: Boolean = false
 
-    fun reset(newItem: Item?) {
+    fun snapshot() = listen
+
+    fun reset(newItem: Item?, saved: Listen? = null) {
         item = newItem
-        startedAtMs = null
-        heardMs = 0L
+        listen = saved
         goodSoundMs = 0L
         lastHeardPosMs = null
-        lastRecordedMs = -1L
-        playRecorded = false
+        sounded = false
         progressFinished = false
     }
 
@@ -101,13 +107,14 @@ internal class PlayTracker {
     ): Boolean {
         val current = item ?: return false
         val prev = lastHeardPosMs
-        if (!playing && (prev == null || startedAtMs == null)) return false
-        val started = startedAtMs ?: nowMs.also { startedAtMs = it }
+        if (!playing && (prev == null || listen == null)) return false
+        sounded = true
+        var play = listen ?: Listen(nowMs, store.historyAtStart(), 0L, null)
         var resetRetries = false
         if (prev != null) {
             val delta = positionMs - prev
             if (delta in 1L..2_500L) {
-                heardMs += delta
+                play = play.copy(heardMs = play.heardMs + delta)
                 goodSoundMs += delta
                 if (goodSoundMs >= 30_000L) {
                     goodSoundMs = 0L
@@ -116,29 +123,29 @@ internal class PlayTracker {
             }
         }
         lastHeardPosMs = if (playing) positionMs else null
-        if (!playRecorded && heardMs >= 30_000L) {
-            playRecorded = true
-            lastRecordedMs = heardMs
-            emit(SideWrite.Play(current, started, heardMs))
+        if (play.recordedMs == null && play.heardMs >= 30_000L) {
+            play = play.copy(recordedMs = play.heardMs)
+            emit(SideWrite.Play(current, play, play.heardMs))
         }
+        listen = play
         checkFinished(current, positionMs, durationMs, nowMs, emit)
         return resetRetries
     }
 
     fun onLeave(naturalEnd: Boolean, durationMs: Long?, emit: (SideWrite) -> Unit) {
         val current = item ?: return
-        val started = startedAtMs ?: return
+        val play = listen ?: return
+        var heardMs = play.heardMs
         val dur = durationMs ?: current.durationMs
         val last = lastHeardPosMs
         if (naturalEnd && dur != null && last != null && dur - last in 1L..2_500L)
             heardMs += dur - last
         val shortComplete = naturalEnd && dur != null && dur in 1L..<30_000L
-        if (playRecorded || heardMs >= 30_000L || shortComplete) {
+        if (play.recordedMs != null || heardMs >= 30_000L || shortComplete) {
             val played = if (heardMs > 0L) heardMs else (dur ?: 0L)
-            if (played > 0L && played != lastRecordedMs) {
-                playRecorded = true
-                lastRecordedMs = played
-                emit(SideWrite.Play(current, started, played))
+            if (played > 0L && played != play.recordedMs) {
+                listen = play.copy(heardMs = heardMs, recordedMs = played)
+                emit(SideWrite.Play(current, play, played))
             }
         }
     }
@@ -151,7 +158,7 @@ internal class PlayTracker {
     ) {
         val current = item ?: return
         // Not before it was heard: opening a film must not put its place back to 0.
-        if (startedAtMs == null || !current.tracksProgress() || progressFinished) return
+        if (!sounded || !current.tracksProgress() || progressFinished) return
         val fraction = fraction(current, positionMs, durationMs) ?: return
         checkFinished(current, positionMs, durationMs, nowMs, emit)
         if (!progressFinished) {

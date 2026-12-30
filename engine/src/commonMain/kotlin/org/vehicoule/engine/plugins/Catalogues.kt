@@ -2,6 +2,7 @@ package org.vehicoule.engine.plugins
 
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.io.encoding.Base64
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -139,20 +140,23 @@ internal suspend fun downloadBytes(
     missingIsPluginFailed: Boolean,
 ): Answer<ByteArray> =
     try {
-        guarded.send(Request(url)).use { reply ->
-            if (reply.status != 200) {
-                val problem =
-                    when {
-                        reply.status == 429 -> Problem.TOO_MANY_REQUESTS
-                        reply.status !in setOf(404, 410) -> Problem.UNAVAILABLE
-                        missingIsPluginFailed -> Problem.PLUGIN_FAILED
-                        else -> Problem.NOT_FOUND
-                    }
-                return Answer.Failed(problem)
+        withTimeoutOrNull(60_000L) {
+            guarded.send(Request(url)).use { reply ->
+                if (reply.status != 200) {
+                    val problem =
+                        when {
+                            reply.status == 429 -> Problem.TOO_MANY_REQUESTS
+                            reply.status !in setOf(404, 410) -> Problem.UNAVAILABLE
+                            missingIsPluginFailed -> Problem.PLUGIN_FAILED
+                            else -> Problem.NOT_FOUND
+                        }
+                    return@use Answer.Failed(problem)
+                }
+                val bytes =
+                    readBounded(reply, maxBytes) ?: return@use Answer.Failed(Problem.PLUGIN_FAILED)
+                Answer.Ok(bytes)
             }
-            val bytes = readBounded(reply, maxBytes) ?: return Answer.Failed(Problem.PLUGIN_FAILED)
-            Answer.Ok(bytes)
-        }
+        } ?: Answer.Failed(Problem.UNAVAILABLE)
     } catch (e: CancellationException) {
         throw e
     } catch (e: HttpFailed) {

@@ -1,15 +1,23 @@
 readSession:
-SELECT entry_id, position_ms, ended, shuffled, repeat FROM session WHERE one = 1;
+SELECT entry_id, position_ms, ended, shuffled, repeat,
+       duration_ms, started_at_ms, heard_ms, recorded_ms, history_generation FROM session WHERE one = 1;
 
 saveSession:
-INSERT INTO session(one, entry_id, position_ms, ended, shuffled, repeat)
-VALUES (1, :entryId, :positionMs, :ended, :shuffled, :repeat)
+INSERT INTO session(one, entry_id, position_ms, ended, shuffled, repeat,
+                    duration_ms, started_at_ms, heard_ms, recorded_ms, history_generation)
+VALUES (1, :entryId, :positionMs, :ended, :shuffled, :repeat,
+        :durationMs, :startedAtMs, :heardMs, :recordedMs, :historyGeneration)
 ON CONFLICT(one) DO UPDATE SET
     entry_id = :entryId,
     position_ms = :positionMs,
     ended = :ended,
     shuffled = :shuffled,
-    repeat = :repeat;
+    repeat = :repeat,
+    duration_ms = :durationMs,
+    started_at_ms = :startedAtMs,
+    heard_ms = :heardMs,
+    recorded_ms = :recordedMs,
+    history_generation = :historyGeneration;
 
 readQueue:
 SELECT id, item_id, position, original_position FROM queue_entry ORDER BY position;

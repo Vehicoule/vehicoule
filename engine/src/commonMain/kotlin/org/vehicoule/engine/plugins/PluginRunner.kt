@@ -10,6 +10,7 @@ import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -139,6 +140,7 @@ internal class PluginRunner(
 
     /** Each one holds a thread: not a second time before the app restarts. */
     private val stuck = MutableStateFlow<Set<String>>(emptySet())
+    private val stopping = MutableStateFlow<Map<Job, Pair<String, Boolean>>>(emptyMap())
     private val _failing = MutableStateFlow<Set<String>>(emptySet())
 
     internal val failing: StateFlow<Set<String>> = _failing.asStateFlow()
@@ -164,6 +166,7 @@ internal class PluginRunner(
     internal fun clearState(pluginId: String) {
         invalidate(pluginId)
         stuck.update { it - pluginId }
+        stopping.update { pending -> pending.filterValues { it.first != pluginId } }
         _failing.update { it - pluginId }
         rateLimitedUntil.update { it - pluginId }
     }
@@ -270,6 +273,12 @@ internal class PluginRunner(
     val log: List<String>
         get() = logs.value
 
+    private suspend fun blocked(id: String): Boolean {
+        // A new search can follow a cancellation before QuickJS has finished closing.
+        val pending = stopping.first { (id to false) !in it.values }
+        return (id to true) in pending.values || id in stuck.value
+    }
+
     private suspend fun <T> call(
         plugin: Plugin,
         method: String,
@@ -278,14 +287,14 @@ internal class PluginRunner(
         isWanted: () -> Boolean = { true },
         parse: (JsonElement) -> Answer<T>,
     ): Answer<T> {
-        if (plugin.id in stuck.value) return Answer.Failed(Problem.PLUGIN_FAILED)
+        if (blocked(plugin.id)) return Answer.Failed(Problem.PLUGIN_FAILED)
         if (isRateLimited(plugin.id)) return Answer.Failed(Problem.TOO_MANY_REQUESTS)
         val round = replaced.value[plugin.id]
         val isCurrent = { replaced.value[plugin.id] == round }
         val waitMs = if (background) Long.MAX_VALUE else limits.totalMs
         val answer =
             gate.withSlot(plugin.id, background, waitMs) {
-                if (plugin.id in stuck.value) return@withSlot Answer.Failed(Problem.PLUGIN_FAILED)
+                if (blocked(plugin.id)) return@withSlot Answer.Failed(Problem.PLUGIN_FAILED)
                 if (isRateLimited(plugin.id))
                     return@withSlot Answer.Failed(Problem.TOO_MANY_REQUESTS)
                 if (!current(plugin) || !isWanted())
@@ -313,7 +322,18 @@ internal class PluginRunner(
 
         try {
             val raw =
-                withScript(limits, onStuck = { if (isCurrent()) stuck.update { it + plugin.id } }) {
+                withScript(
+                    limits,
+                    onStopping = { timedOut ->
+                        stopping.update {
+                            if (isCurrent()) it + (requestsJob to (plugin.id to timedOut)) else it
+                        }
+                    },
+                    onStopped = { lost ->
+                        if (lost) stuck.update { if (isCurrent()) it + plugin.id else it }
+                        stopping.update { it - requestsJob }
+                    },
+                ) {
                     limited {
                         js.evaluate<Any?>(plugin.code)
                         function(BRIDGE_FETCH) { args ->

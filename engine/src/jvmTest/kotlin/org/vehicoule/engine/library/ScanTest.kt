@@ -238,7 +238,11 @@ class ScanTest {
                     .first()
                     .associateBy { it.id }
             val marks =
-                env.library.marks.await { ete.id !in it.unavailable && exact.id !in it.unavailable }
+                env.library.marks.await {
+                    it.liked.containsAll(listOf(ete.id, exact.id)) &&
+                        ete.id !in it.unavailable &&
+                        exact.id !in it.unavailable
+                }
 
             assertTrue(ete.id in after)
             assertEquals(cover, after.getValue(ete.id).cover)

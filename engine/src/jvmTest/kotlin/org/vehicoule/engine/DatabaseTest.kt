@@ -85,8 +85,8 @@ class DatabaseTest {
 
     @Test
     fun `an older library becomes the same as a new one and keeps its content`() = runBlocking {
-        assertEquals(3L, Tables.Schema.version)
-        for (version in 1..2) migrate(version)
+        assertEquals(4L, Tables.Schema.version)
+        for (version in 1..3) migrate(version)
     }
 
     private suspend fun migrate(version: Int) {
@@ -102,7 +102,8 @@ class DatabaseTest {
                     0,
                 )
                 driver.execute(null, "INSERT INTO source VALUES ('north', 't1', '1', 'origin')", 0)
-                if (version == 2) {
+                driver.execute(null, "INSERT INTO session VALUES (1,'e',65000,0,0,'off')", 0)
+                if (version >= 2) {
                     Tables.Schema.migrate(driver, 1, 2)
                     driver.execute(null, "INSERT INTO user_list VALUES ('l','music','Bay',1,1)", 0)
                     driver.execute(null, "INSERT INTO user_list_entry VALUES ('e','l','1',0,1)", 0)
@@ -112,14 +113,19 @@ class DatabaseTest {
                         0,
                     )
                 }
+                if (version == 3) Tables.Schema.migrate(driver, 2, 3)
             }
         setVersion(path, version)
         val older = Database(path)
         older.use {
             assertEquals(listOf("Song 1"), titles())
+            val session = sessionQueries.readSession().executeAsOne()
+            assertEquals(65_000L, session.position_ms)
+            assertEquals(null, session.duration_ms)
+            assertEquals(null, session.started_at_ms)
             assertEquals("1", sourceQueries.itemOf("north", "t1").executeAsOne())
         }
-        if (version == 2) {
+        if (version >= 2) {
             fun skips() =
                 SqliteDriver(path) {}
                     .use { driver ->

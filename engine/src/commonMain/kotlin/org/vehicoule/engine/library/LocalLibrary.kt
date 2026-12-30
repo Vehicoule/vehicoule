@@ -211,7 +211,7 @@ internal class LocalLibrary(
         database.watch("play", "item", "creator", "code") { readHistory(universe) }
 
     override suspend fun clearHistory() {
-        database.use { clearPlays(now()) }
+        database.use { clearPlays() }
     }
 
     override val folders: StateFlow<List<Folder>> = run {

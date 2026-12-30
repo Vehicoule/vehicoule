@@ -1,5 +1,6 @@
 package org.vehicoule.engine.plugins
 
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -41,7 +42,7 @@ internal class LocalPlugins(
     private val ours: OurCatalogue?,
     private val scope: CoroutineScope,
 ) : Plugins {
-    private val dbCatalogues = MutableStateFlow<List<Catalogue>>(initialCatalogues())
+    private val dbCatalogues = MutableStateFlow<List<Catalogue>>(initialCatalogues(ours))
     private val dbPlugins = MutableStateFlow<List<StoredPlugin>>(emptyList())
     private val pendingUpdates = MutableStateFlow<Map<String, AvailablePlugin>>(emptyMap())
     private val _installed = MutableStateFlow<List<InstalledPlugin>>(emptyList())
@@ -52,11 +53,13 @@ internal class LocalPlugins(
     private val stagedMutex = Mutex()
     private val stagedFiles = ArrayDeque<StagedFile>()
     private val stateMutex = Mutex()
-    private val updateMutex = Mutex()
+    private val catalogueMutex = Mutex()
+    // A catalogue added again at the same URL gets a new identity.
+    private val sources = mutableMapOf<String, CatalogueSource>()
 
     init {
         scope.launch {
-            database.watch("catalogue") { loadCatalogues() }.collect { refreshCatalogues() }
+            database.watch("catalogue") { loadCatalogues(ours) }.collect { refreshCatalogues() }
         }
         scope.launch {
             database.watch("plugin", "plugin_version") { loadStoredPlugins() }.collect { refresh() }
@@ -115,57 +118,45 @@ internal class LocalPlugins(
                 is Answer.Failed -> fetched
             }
         }
-        val existingKey = database.use {
-            pluginQueries.catalogueByUrl(url).executeAsOneOrNull()?.public_key
-        }
+        val existingKey =
+            try {
+                database.use { pluginQueries.catalogueByUrl(url).executeAsOneOrNull()?.public_key }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return Answer.Failed(Problem.NO_SPACE)
+            }
         val verified =
             when (val fetched = fetchCatalogue(http, signatures, url, existingKey)) {
                 is Answer.Ok -> fetched.value
                 is Answer.Failed -> return fetched
             }
-        database.use {
-            pluginQueries.putCatalogue(verified.url, verified.name, verified.publicKeyBase64)
+        try {
+            database.use {
+                pluginQueries.putCatalogue(verified.url, verified.name, verified.publicKeyBase64)
+            }
+            refreshCatalogues()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return Answer.Failed(Problem.NO_SPACE)
         }
-        refreshCatalogues()
         return Answer.Ok(Catalogue(verified.url, verified.name, ours = false))
     }
 
     override suspend fun removeCatalogue(url: String) {
         if (ours != null && url == ours.url) return
-        database.use { pluginQueries.deleteCatalogue(url) }
-        pendingUpdates.update { all -> all.filterValues { it.catalogue != url } }
+        catalogueMutex.withLock {
+            database.use { pluginQueries.deleteCatalogue(url) }
+            sources.remove(url)
+            pendingUpdates.update { all -> all.filterValues { it.catalogue != url } }
+        }
         refreshCatalogues()
         publishInstalled()
     }
 
-    override suspend fun available(): Answer<List<AvailablePlugin>> {
-        val sources = knownCatalogues()
-        if (sources.isEmpty()) return Answer.Ok(emptyList())
-        val installedByCatalogue = database.use {
-            pluginQueries.pluginCatalogues().executeAsList().associate { it.id to it.catalogue }
-        }
-        val results = coroutineScope {
-            sources
-                .map { source ->
-                    async { fetchCatalogue(http, signatures, source.url, source.key) }
-                }
-                .awaitAll()
-        }
-        val ok = results.filterIsInstance<Answer.Ok<VerifiedCatalogue>>().map { it.value }
-        if (ok.isEmpty()) {
-            return results.filterIsInstance<Answer.Failed>().first()
-        }
-        val chosen = LinkedHashMap<String, AvailablePlugin>()
-        for (catalogue in ok) for (entry in catalogue.entries) {
-            val id = entry.manifest.id
-            val before = chosen[id]
-            val isItsOwn = installedByCatalogue[id] == catalogue.url
-            if (before == null || isItsOwn && before.catalogue != catalogue.url) {
-                chosen[id] = entry.toAvailable(catalogue.url)
-            }
-        }
-        return Answer.Ok(chosen.values.toList())
-    }
+    override suspend fun available(): Answer<List<AvailablePlugin>> =
+        availablePlugins(database, http, signatures, knownCatalogues())
 
     override suspend fun install(plugin: AvailablePlugin): Answer<Unit> =
         withPluginLock(plugin.info.id) {
@@ -193,34 +184,26 @@ internal class LocalPlugins(
         return Answer.Ok(available)
     }
 
-    override suspend fun update(): Answer<Unit> = updateMutex.withLock { updateAll() }
-
-    private suspend fun updateAll(): Answer<Unit> {
+    override suspend fun update(): Answer<Unit> {
         val current = database.use { loadStoredPlugins() }
         val known = knownCatalogues().associateBy { it.url }
-        val neededUrls = current.mapNotNull { it.catalogue }.distinct().filter { it in known }
-        if (neededUrls.isEmpty()) return Answer.Ok(Unit)
-
+        val needed = current.mapNotNull { known[it.catalogue] }.distinct()
         val fetched = coroutineScope {
-            neededUrls
-                .map { url ->
-                    val source = known.getValue(url)
-                    async { url to fetchCatalogue(http, signatures, source.url, source.key) }
+            needed
+                .map { source ->
+                    async { source.url to fetchCatalogue(http, signatures, source.url, source.key) }
                 }
                 .awaitAll()
-        }
-        val succeeded =
-            fetched
-                .mapNotNull { (url, res) -> (res as? Answer.Ok)?.let { url to it.value } }
                 .toMap()
-        if (succeeded.isEmpty()) {
-            return fetched.map { it.second }.filterIsInstance<Answer.Failed>().first()
         }
-
         val results = current.mapNotNull { stored ->
-            succeeded[stored.catalogue]?.let { updateOnePlugin(stored.info.id, it) }
+            val source = known[stored.catalogue] ?: return@mapNotNull null
+            val catalogue = fetched[source.url] as? Answer.Ok ?: return@mapNotNull null
+            updateOnePlugin(stored.info.id, source, catalogue.value)
         }
-        return results.firstOrNull { it is Answer.Failed } ?: Answer.Ok(Unit)
+        return results.firstOrNull { it is Answer.Failed }
+            ?: fetched.values.filterIsInstance<Answer.Failed>().firstOrNull()
+            ?: Answer.Ok(Unit)
     }
 
     override suspend fun remove(id: String) =
@@ -315,32 +298,57 @@ internal class LocalPlugins(
                 is Answer.Ok -> res.value
                 is Answer.Failed -> return res
             }
-        return persistVersion(entry.manifest, catalogueUrl, verifiedCode, entry.sha256)
+        return catalogueMutex.withLock {
+            if (sources[catalogueUrl] !== source) Answer.Failed(Problem.PLUGIN_FAILED)
+            else persistVersion(entry.manifest, catalogueUrl, verifiedCode, entry.sha256)
+        }
     }
 
-    private suspend fun updateOnePlugin(id: String, catalogue: VerifiedCatalogue): Answer<Unit> =
-        withPluginLock(id) {
-            val existing = database.use { pluginQueries.pluginRow(id).executeAsOneOrNull() }
-            if (existing?.catalogue != catalogue.url) return@withPluginLock Answer.Ok(Unit)
-            val entry = catalogue.entries.firstOrNull { it.manifest.id == id }
-            if (entry == null || entry.manifest.version <= existing.version) {
-                pendingUpdates.update { it - id }
-                publishInstalled()
-                return@withPluginLock Answer.Ok(Unit)
+    private suspend fun updateOnePlugin(
+        id: String,
+        source: CatalogueSource,
+        catalogue: VerifiedCatalogue,
+    ): Answer<Unit> {
+        val existing = catalogueMutex.withLock {
+            if (sources[source.url] !== source) return Answer.Ok(Unit)
+            database.use { pluginQueries.pluginRow(id).executeAsOneOrNull() }
+        }
+        if (existing?.catalogue != source.url) return Answer.Ok(Unit)
+        val entry =
+            catalogue.entries.firstOrNull {
+                it.manifest.id == id && it.manifest.version > existing.version
             }
-            if (!coversHosts(decodeHosts(existing.hosts), entry.manifest.hosts)) {
-                pendingUpdates.update { it + (id to entry.toAvailable(catalogue.url)) }
-                publishInstalled()
-                return@withPluginLock Answer.Ok(Unit)
-            }
-            when (val code = downloadAndVerifyPlugin(http, runner, catalogue.url, entry)) {
-                is Answer.Failed -> code
-                is Answer.Ok ->
-                    // The user may have removed the catalogue meanwhile.
-                    if (knownCatalogues().none { it.url == catalogue.url }) Answer.Ok(Unit)
-                    else persistVersion(entry.manifest, catalogue.url, code.value, entry.sha256)
+        val code =
+            if (entry != null && coversHosts(decodeHosts(existing.hosts), entry.manifest.hosts)) {
+                downloadAndVerifyPlugin(http, runner, source.url, entry)
+            } else null
+
+        return withPluginLock(id) {
+            catalogueMutex.withLock {
+                if (sources[source.url] !== source) return@withLock Answer.Ok(Unit)
+                val now = database.use { pluginQueries.pluginRow(id).executeAsOneOrNull() }
+                if (
+                    now?.catalogue != source.url ||
+                        now.version != existing.version ||
+                        now.hosts != existing.hosts
+                )
+                    return@withLock Answer.Ok(Unit)
+
+                if (entry == null || code == null) {
+                    pendingUpdates.update {
+                        if (entry == null) it - id else it + (id to entry.toAvailable(source.url))
+                    }
+                    publishInstalled()
+                    return@withLock Answer.Ok(Unit)
+                }
+                when (code) {
+                    is Answer.Failed -> code
+                    is Answer.Ok ->
+                        persistVersion(entry.manifest, source.url, code.value, entry.sha256)
+                }
             }
         }
+    }
 
     /** Once written, what follows is not cancelled: the state would say something else. */
     private suspend fun persistVersion(
@@ -398,26 +406,13 @@ internal class LocalPlugins(
         }
     }
 
-    private suspend fun knownCatalogues(): List<CatalogueSource> {
+    private suspend fun knownCatalogues(): List<CatalogueSource> = catalogueMutex.withLock {
         val out = ArrayList<CatalogueSource>()
-        ours?.let { out += CatalogueSource(it.url, it.publicKey) }
+        ours?.let { out += sources.getOrPut(it.url) { CatalogueSource(it.url, it.publicKey) } }
         val saved = database.use { pluginQueries.catalogues().executeAsList() }
         for (row in saved) {
             if (ours != null && row.url == ours.url) continue
-            out += CatalogueSource(row.url, row.public_key)
-        }
-        return out
-    }
-
-    private fun initialCatalogues(): List<Catalogue> =
-        ours?.let { listOf(Catalogue(it.url, it.name, ours = true)) }.orEmpty()
-
-    private fun Tables.loadCatalogues(): List<Catalogue> {
-        val out = ArrayList<Catalogue>()
-        ours?.let { out += Catalogue(it.url, it.name, ours = true) }
-        for (row in pluginQueries.catalogues().executeAsList()) {
-            if (ours != null && row.url == ours.url) continue
-            out += Catalogue(row.url, row.name, ours = false)
+            out += sources.getOrPut(row.url) { CatalogueSource(row.url, row.public_key) }
         }
         return out
     }
@@ -439,7 +434,7 @@ internal class LocalPlugins(
     }
 
     private suspend fun refreshCatalogues() = stateMutex.withLock {
-        dbCatalogues.value = database.use { loadCatalogues() }
+        dbCatalogues.value = database.use { loadCatalogues(ours) }
     }
 
     private suspend fun publishInstalled() = stateMutex.withLock { publish() }
@@ -471,8 +466,6 @@ internal class LocalPlugins(
         val lock = pluginLocksMutex.withLock { pluginLocks.getOrPut(id) { Mutex() } }
         return lock.withLock { block() }
     }
-
-    private data class CatalogueSource(val url: String, val key: String)
 
     private data class StoredPlugin(
         val info: PluginInfo,

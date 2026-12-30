@@ -11,14 +11,18 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.vehicoule.api.Answer
 import org.vehicoule.api.AvailablePlugin
 import org.vehicoule.api.ItemList
 import org.vehicoule.api.Problem
 import org.vehicoule.engine.HttpFailed
 import org.vehicoule.engine.Limits
+import org.vehicoule.engine.SqliteDriver
 
 /** What happens at the wrong moment, or comes too late. */
 class PluginMishapsTest {
@@ -189,5 +193,151 @@ class PluginMishapsTest {
             listOf("gnp.exe"),
             assertIs<Answer.Ok<ItemList>>(found).value.items.map { it.title },
         )
+    }
+
+    @Test
+    fun `a missing declared function leaves the working version in use`() = runBlocking {
+        db.withPlugins(http, ours) { plugins, _ ->
+            publish(CataloguePluginSpec("alpha"))
+            assertEquals(Answer.Ok(Unit), plugins.installOnly())
+            val code = makePluginJs("alpha", version = 2, body = "").encodeToByteArray()
+            publish(CataloguePluginSpec("alpha", version = 2, code = code))
+            val failure = Answer.Failed(Problem.PLUGIN_FAILED)
+            assertEquals(failure, plugins.update())
+            assertEquals(failure, plugins.installOnly())
+            assertEquals(failure, plugins.read(code))
+            val partial = makePluginJs("partial", methods = listOf("search", "open"))
+            assertEquals(failure, plugins.read(partial.encodeToByteArray()))
+            assertEquals(listOf(1), db.pluginVersions("alpha").map { it.first })
+        }
+        db.reopen()
+        db.withPlugins(http, ours) { plugins, runner ->
+            val plugin = assertNotNull(plugins.plugin("alpha"))
+            assertIs<Answer.Ok<*>>(runner.search(plugin, SearchQuery("x")))
+        }
+    }
+
+    @Test
+    fun `a late signature cannot revive a removed catalogue's proposal`() = runBlocking {
+        db.withPlugins(http) { plugins, _ ->
+            publish(CataloguePluginSpec("alpha"))
+            assertIs<Answer.Ok<*>>(plugins.addCatalogue(url))
+            assertEquals(Answer.Ok(Unit), plugins.installOnly())
+            val bytes =
+                publish(CataloguePluginSpec("alpha", version = 2, hosts = listOf("new.example")))
+            val asked = CompletableDeferred<Unit>()
+            val resume = CompletableDeferred<Unit>()
+            http.route("$url.sig") {
+                asked.complete(Unit)
+                resume.await()
+                FakeReply.text(key.signBase64(bytes))
+            }
+            val update = async { plugins.update() }
+            withTimeout(5_000) {
+                asked.await()
+                plugins.removeCatalogue(url)
+            }
+            resume.complete(Unit)
+            assertEquals(Answer.Ok(Unit), update.await())
+            assertNull(plugins.installed.value.single().update)
+            plugins.update()
+            assertNull(plugins.installed.value.single().update)
+        }
+    }
+
+    @Test
+    fun `a failed catalogue is reported after other updates and plugin errors take priority`() =
+        runBlocking {
+            db.withPlugins(http, ours) { plugins, _ ->
+                val other = "https://other.example/index"
+                publish(CataloguePluginSpec("alpha"))
+                serveCatalogue(http, other, "Other", key, listOf(CataloguePluginSpec("beta")))
+                assertIs<Answer.Ok<*>>(plugins.addCatalogue(other))
+                val entries = assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value
+                for (entry in entries) assertEquals(Answer.Ok(Unit), plugins.install(entry))
+                http.routeFailure(url, HttpFailed.Reason.TIMEOUT)
+                serveCatalogue(
+                    http,
+                    other,
+                    "Other",
+                    key,
+                    listOf(CataloguePluginSpec("beta", version = 2)),
+                )
+                val answer = plugins.update()
+                assertEquals(
+                    2,
+                    plugins.installed.value.single { it.info.id == "beta" }.info.version,
+                )
+                assertEquals(Answer.Failed(Problem.UNAVAILABLE), answer)
+                val bad = CataloguePluginSpec("beta", version = 3, declaredSha256 = "0".repeat(64))
+                serveCatalogue(http, other, "Other", key, listOf(bad))
+                assertEquals(Answer.Failed(Problem.PLUGIN_FAILED), plugins.update())
+            }
+        }
+
+    @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun `the download deadline includes the body and respects a shorter caller timeout`() =
+        runTest {
+            val guarded = GuardedHttp(http, listOf("ours.example"))
+            http.route(url) {
+                delay(10_000)
+                FakeReply(
+                    onRead = { index ->
+                        delay(11_000)
+                        if (index < 4) byteArrayOf(1) else null
+                    },
+                )
+            }
+            val start = testScheduler.currentTime
+            assertEquals(Answer.Failed(Problem.UNAVAILABLE), downloadBytes(guarded, url, 16, false))
+            assertEquals(60_000L, testScheduler.currentTime - start)
+            assertNull(withTimeoutOrNull(12_000) { downloadBytes(guarded, url, 16, false) })
+            assertTrue(http.replies.all { it.closed })
+        }
+
+    @Test
+    fun `a catalogue write failure is reported as no space`() = runBlocking {
+        db.withPlugins(http) { plugins, _ ->
+            publish(CataloguePluginSpec("alpha"))
+            db.database.use { pluginQueries.catalogues().executeAsList() }
+            SqliteDriver(db.path) {}
+                .use { driver ->
+                    driver.execute(
+                        null,
+                        "CREATE TRIGGER full BEFORE INSERT ON catalogue BEGIN SELECT RAISE(ABORT, 'full'); END",
+                        0,
+                    )
+                }
+            assertEquals(Answer.Failed(Problem.NO_SPACE), plugins.addCatalogue(url))
+            assertTrue(plugins.catalogues.value.isEmpty())
+        }
+    }
+
+    @Test
+    fun `adding a catalogue again does not revive its unfinished download`() = runBlocking {
+        db.withPlugins(http) { plugins, _ ->
+            publish(CataloguePluginSpec("alpha"))
+            assertIs<Answer.Ok<*>>(plugins.addCatalogue(url))
+            assertEquals(Answer.Ok(Unit), plugins.installOnly())
+            val next = CataloguePluginSpec("alpha", version = 2)
+            publish(next)
+            val asked = CompletableDeferred<Unit>()
+            val resume = CompletableDeferred<Unit>()
+            http.route(resolveUrl(url, next.file)) {
+                asked.complete(Unit)
+                resume.await()
+                FakeReply.bytes(next.code)
+            }
+            val update = async { plugins.update() }
+            withTimeout(5_000) {
+                asked.await()
+                plugins.removeCatalogue(url)
+                assertIs<Answer.Ok<*>>(plugins.addCatalogue(url))
+            }
+            resume.complete(Unit)
+            assertEquals(Answer.Ok(Unit), update.await())
+            assertEquals(1, plugins.installed.value.single().info.version)
+        }
     }
 }
