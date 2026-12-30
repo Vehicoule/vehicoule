@@ -104,8 +104,8 @@ private fun parentKey(
             return null
         }
     if (kind == "person") return ParentKey(universe, kind, foldedTitle, emptyList())
-    val artists = creators?.map(::fold)?.filter(String::isNotEmpty).orEmpty()
-    if (artists.isEmpty()) return null
+    val artists = creators.orEmpty().map(::fold)
+    if (artists.isEmpty() || artists.any(String::isEmpty)) return null
     return ParentKey(universe, kind, foldedTitle, artists)
 }
 

@@ -1,9 +1,10 @@
 -- Joining restored albums and artists with those of present local files.
 
+-- Start with restored so an empty table costs nothing, even in a large library.
 anyRestoredParents:
 SELECT 1
 FROM restored r
-JOIN item i ON i.id = r.item_id
+CROSS JOIN item i ON i.id = r.item_id
 WHERE i.kind IN ('album', 'person')
 LIMIT 1;
 

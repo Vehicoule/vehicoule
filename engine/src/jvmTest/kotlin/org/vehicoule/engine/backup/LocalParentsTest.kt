@@ -197,4 +197,12 @@ class LocalParentsTest {
         assertEquals(emptyList<ItemId>() to emptyList(), likedParents())
         assertEquals(setOf(b.id, a.id), liked(u = Universe.BOOKS).toSet())
     }
+
+    @Test
+    fun `an unknown second artist cannot turn a duet into a solo album`() = onPhone {
+        scan("a/1.mp3" to song("Dawn"))
+        val duet = northAlb.copy(creators = northAlb.creators + Creator(" "))
+        restore(backupOf { listOf(duet) })
+        assertEquals(listOf(duet.id), liked(Kind.ALBUM))
+    }
 }
