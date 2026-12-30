@@ -9,6 +9,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Item
 import org.vehicoule.api.Kind
@@ -19,13 +20,18 @@ import org.vehicoule.engine.Reply
 import org.vehicoule.engine.Request
 import org.vehicoule.engine.online.OpenedBy
 import org.vehicoule.engine.online.bestAudio
+import org.vehicoule.engine.plugins.FetchTimeout
 import org.vehicoule.engine.plugins.Opened
 import org.vehicoule.engine.plugins.OpenedFile
 import org.vehicoule.engine.plugins.Role
 import org.vehicoule.engine.plugins.readBounded
 
 /** [final]: another try would only find the same. */
-internal class DownloadFailed(val problem: Problem, val final: Boolean = false) : Exception()
+internal class DownloadFailed(
+    val problem: Problem,
+    val final: Boolean = false,
+    val retryMs: Long? = null,
+) : Exception()
 
 /** The address no longer works. */
 private class Expired : Exception()
@@ -83,22 +89,28 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
         }
     }
 
-    private suspend fun open(item: Item): OpenedBy =
-        when (
-            val answer = owner.opener.open(item, background = true) { toDownload(item, it) != null }
-        ) {
+    private suspend fun open(item: Item): OpenedBy {
+        val timeout = FetchTimeout()
+        val answer =
+            withContext(timeout) {
+                owner.opener.open(item, background = true) { toDownload(item, it) != null }
+            }
+        return when (answer) {
             is Answer.Ok -> answer.value
             is Answer.Failed -> {
                 val gone =
                     answer.problem == Problem.NOT_FOUND || answer.problem == Problem.UNAVAILABLE
-                throw DownloadFailed(answer.problem, gone)
+                throw DownloadFailed(answer.problem, gone && !timeout.observed)
             }
         }
+    }
 
     /** Whether the file was already whole, whatever name the last stop left it under. */
     private suspend fun whole(part: Part): Boolean {
         val sha256 = part.sha256
-        if (part.finished || sha256 == null) return part.finished
+        if (part.finished && files.size(part.name) == part.total) return true
+        part.finished = false
+        if (sha256 == null) return false
         if (files.sha256(part.name) != sha256) {
             if (files.sha256(part.temporary) != sha256) {
                 owner.forget(row, part)
@@ -106,21 +118,20 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
             }
             files.rename(part.temporary, part.name)
         }
+        part.bytes = checkNotNull(part.total)
         part.finished = true
         return true
     }
 
     private suspend fun CoroutineScope.fetch(part: Part, file: OpenedFile, http: Http) {
-        if (part.bytes > 0 && part.bytes == part.total) {
-            // Stopped after the last byte, maybe before it was really on the disk.
-            files.write(part.temporary, part.bytes).use { it.sync() }
-        } else {
-            val _ = owner.book(row, part.temporary, file.bytes ?: 0)
-            val from = if (part.validator == null) 0 else part.bytes
-            if (!ask(part, file, http, from) && (from == 0L || !ask(part, file, http, 0))) failed()
-        }
+        // A crash at the advertised size may have hidden extra bytes or a failed last read.
+        val _ = owner.book(row, part.temporary, file.bytes ?: 0)
+        val from =
+            if (part.validator != null && part.bytes < (part.total ?: Long.MAX_VALUE)) part.bytes
+            else 0L
+        if (!ask(part, file, http, from) && (from == 0L || !ask(part, file, http, 0))) failed()
         val size = part.bytes
-        if (files.list()[part.temporary] != size) failed()
+        if (files.size(part.temporary) != size) failed()
         owner.seal(row, part, size, files.sha256(part.temporary) ?: failed())
         files.rename(part.temporary, part.name)
         part.finished = true
@@ -140,15 +151,26 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
             if (from > 0) part.validator?.let { put("If-Range", it) }
         }
         return http.send(Request(file.url, headers = headers)).use { reply ->
-            val length = reply.headers["content-length"]?.toLongOrNull()
+            if (reply.status in expired) throw Expired()
+            if (reply.status == 429) {
+                val seconds =
+                    reply.headers["retry-after"]?.toLongOrNull()?.takeIf {
+                        it in 1..Long.MAX_VALUE / 1000
+                    }
+                throw DownloadFailed(Problem.TOO_MANY_REQUESTS, retryMs = seconds?.times(1000))
+            }
+            if (reply.status == 416) return false
+            val length =
+                reply.headers["content-length"]?.let {
+                    it.toLongOrNull()?.takeIf { n -> n >= 0 } ?: failed()
+                }
             val encoding = reply.headers["content-encoding"]
             when {
-                reply.status in expired -> throw Expired()
-                reply.status == 429 -> throw DownloadFailed(Problem.TOO_MANY_REQUESTS)
-                reply.status == 416 -> false
                 encoding != null && !encoding.equals("identity", ignoreCase = true) -> failed()
                 reply.status == 200 -> {
-                    save(part, reply, 0, length)
+                    if ("content-range" in reply.headers) failed()
+                    if (file.bytes != null && length != null && file.bytes != length) failed()
+                    save(part, reply, 0, length ?: file.bytes)
                     true
                 }
                 reply.status == 206 -> {
@@ -160,7 +182,8 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
                         from == 0L ||
                             validator(reply, total) == part.validator &&
                                 (part.total == null || part.total == total)
-                    if (first != from || !same) return false
+                    if (first != from || first > last || last != total - 1 || !same) return false
+                    if (file.bytes != null && file.bytes != total) failed()
                     if (length != null && length != last - first + 1) failed()
                     save(part, reply, from, total)
                     true
@@ -185,7 +208,10 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
                 val piece = reply.read() ?: break
                 tooLong = total != null && end + piece.size > total
                 if (tooLong) break
-                if (piece.isEmpty()) continue
+                if (piece.isEmpty()) {
+                    currentCoroutineContext().ensureActive()
+                    continue
+                }
                 if (end + piece.size > allowed) allowed = room(part, end + piece.size, total)
                 out.write(piece)
                 end += piece.size
@@ -194,7 +220,10 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
             }
             if (!tooLong) out.sync()
         }
-        if (tooLong) files.write(part.temporary).close()
+        if (tooLong) {
+            files.write(part.temporary).close()
+            part.bytes = 0
+        }
         if (tooLong || end == 0L || total != null && end < total) failed()
     }
 
@@ -203,7 +232,7 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
         if (total == null) owner.book(row, part.temporary, end, end + STEP)
         else {
             val _ = owner.book(row, part.temporary, total)
-            end + CHECK
+            end + STEP
         }
 
     /** At most four times a second, and the last bytes before a silence are not forgotten. */
@@ -220,11 +249,15 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
         val name = coverName(address)
         val temporary = "$name.part"
         owner.covers.withLock {
-            if (name in files.list()) return
+            if (files.size(name) != null) return
             val bytes =
                 http.send(Request(address)).use { reply ->
                     val text = reply.headers["content-type"].orEmpty().startsWith("text/")
-                    if (reply.status != 200 || text) null else readBounded(reply, MAX_COVER)
+                    val length = reply.headers["content-length"]?.toLongOrNull()
+                    if (reply.status != 200 || text || (length ?: 0) > MAX_COVER) return
+                    readBounded(reply, MAX_COVER)?.takeIf {
+                        length == null || it.size.toLong() == length
+                    }
                 }
             if (bytes == null || bytes.isEmpty()) return
             val _ = owner.book(row, temporary, bytes.size.toLong())
@@ -246,7 +279,6 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
         const val SHOW_MS = 250L
         const val MAX_RENEWALS = 2
         const val MAX_COVER = 5 * 1024 * 1024
-        const val CHECK = 16L * 1024 * 1024
         /** Booked at once when the size is unknown. */
         const val STEP = 1024L * 1024
         val expired = setOf(401, 403, 410)
@@ -259,8 +291,10 @@ private fun failed(): Nothing = throw DownloadFailed(Problem.UNAVAILABLE)
 
 /** What proves that the rest belongs to the same file: a date only does with the size. */
 private fun validator(reply: Reply, total: Long?): String? =
-    reply.headers["etag"]?.takeIf { it.startsWith('"') }
-        ?: reply.headers["last-modified"]?.takeIf { total != null }
+    reply.headers["etag"]?.takeIf(strongTag::matches)
+        ?: reply.headers["last-modified"]?.takeIf { total != null && it.isNotBlank() }
+
+private val strongTag = Regex("\"[^\"\\x00-\\x20\\x7f]*\"")
 
 /** Null when something is missing, or only comes in segments. */
 internal fun toDownload(item: Item, opened: Opened): List<OpenedFile>? {
