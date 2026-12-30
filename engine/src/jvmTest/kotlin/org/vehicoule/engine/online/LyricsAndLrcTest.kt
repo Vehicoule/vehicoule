@@ -1,0 +1,249 @@
+package org.vehicoule.engine.online
+
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import org.vehicoule.api.Answer
+import org.vehicoule.api.Creator
+import org.vehicoule.api.Item
+import org.vehicoule.api.ItemId
+import org.vehicoule.api.Kind
+import org.vehicoule.api.Lyrics
+import org.vehicoule.api.Problem
+import org.vehicoule.api.Universe
+import org.vehicoule.engine.plugins.FakeReply
+
+/** Rule 19: lyrics caching, candidate matching, synced-vs-plain priority, and LRC parsing. */
+class LyricsAndLrcTest {
+    private val env = OnlineHarness()
+
+    @AfterTest fun clean() = env.close()
+
+    private fun track(id: String, title: String = "Harbour Lights", durationMs: Long = 200_000L) =
+        Item(
+            id = ItemId(id),
+            universe = Universe.MUSIC,
+            kind = Kind.TRACK,
+            title = title,
+            creators = listOf(Creator("Ana Ferreira")),
+            durationMs = durationMs,
+        )
+
+    @Test
+    fun `rule 19 - lyrics are cached for saved items, none expires after 30 days or on lyrics plugin add and update`() =
+        runBlocking {
+            var returnLines = false
+            env.http.routeMethod("lyr", "lyrics") {
+                if (!returnLines) FakeReply.text("[]")
+                else
+                    FakeReply.text(
+                        """[{"title":"Harbour Lights","creators":["Ana Ferreira"],"durationMs":200000,"synced":"[00:01.00]First line\n[00:04.00]Second line"}]""",
+                    )
+            }
+            env.http.routeMethod("lyr2", "lyrics") {
+                FakeReply.text(
+                    """[{"title":"Other Song","creators":["Ana Ferreira"],"durationMs":200000,"plain":"Plain text"}]""",
+                )
+            }
+
+            val saved = track("lyr-saved")
+            val other = track("lyr-other", title = "Other Song")
+            env.run {
+                install(bridgePluginJs("lyr", version = 1, methods = listOf("lyrics")))
+                library.save(listOf(saved, other), true)
+
+                // None is cached for 30 days.
+                assertEquals(Answer.Failed(Problem.NOT_FOUND), online.lyrics(saved))
+                assertEquals(1, env.http.callsTo("https://lyr.example/lyrics").size)
+
+                env.clock += 29 * DAY_MS
+                assertEquals(Answer.Failed(Problem.NOT_FOUND), online.lyrics(saved))
+                assertEquals(1, env.http.callsTo("https://lyr.example/lyrics").size)
+
+                // Past 30 days -> asked again, now found and cached in `lyrics` table.
+                env.clock += 2 * DAY_MS
+                returnLines = true
+                val synced = assertIs<Answer.Ok<Lyrics>>(online.lyrics(saved)).value
+                assertIs<Lyrics.Synced>(synced)
+                assertEquals(2, env.http.callsTo("https://lyr.example/lyrics").size)
+
+                // Adding a lyrics plugin forgets cached "none" immediately.
+                returnLines = false
+                assertEquals(Answer.Failed(Problem.NOT_FOUND), online.lyrics(other))
+                install(bridgePluginJs("lyr2", version = 1, methods = listOf("lyrics")))
+                val plain = assertIs<Answer.Ok<Lyrics>>(online.lyrics(other)).value
+                assertEquals(Lyrics.Plain("Plain text"), plain)
+
+                // Updating a lyrics plugin forgets cached "none" too.
+                val third = track("lyr-third", title = "Third Song")
+                library.save(listOf(third), true)
+                env.http.routeMethod("lyr2", "lyrics") { FakeReply.text("[]") }
+                assertEquals(Answer.Failed(Problem.NOT_FOUND), online.lyrics(third))
+                env.http.routeMethod("lyr", "lyrics") {
+                    FakeReply.text(
+                        """[{"title":"Third Song","creators":["Ana Ferreira"],"durationMs":200000,"instrumental":true}]""",
+                    )
+                }
+                install(bridgePluginJs("lyr", version = 2, methods = listOf("lyrics")))
+                assertEquals(Answer.Ok(Lyrics.Instrumental), online.lyrics(third))
+            }
+
+            // Saved lyrics survive engine restart without calling the plugin again.
+            val callsBeforeRestart = env.http.callsTo("https://lyr.example/lyrics").size
+            env.run {
+                val cached = assertIs<Answer.Ok<Lyrics>>(online.lyrics(saved)).value
+                assertIs<Lyrics.Synced>(cached)
+                assertEquals(
+                    callsBeforeRestart,
+                    env.http.callsTo("https://lyr.example/lyrics").size,
+                )
+            }
+        }
+
+    @Test
+    fun `rule 19 - candidates judged like titles, synced requires within 2 s else plain, later synced beats earlier plain`() =
+        runBlocking {
+            env.http.routeMethod("plain-first", "lyrics") {
+                // Rejects wrong artist & live version; picks matching remaster, > 2 s apart ->
+                // plain!
+                FakeReply.text(
+                    """[
+                        {"title":"Harbour Lights","creators":["Liam Novak"],"durationMs":200000,"synced":"[00:01.00]Wrong artist"},
+                        {"title":"Harbour Lights (Live)","creators":["Ana Ferreira"],"durationMs":200000,"synced":"[00:01.00]Wrong live"},
+                        {"title":"Harbour Lights (Remastered)","creators":["Ana Ferreira"],"durationMs":202500,"synced":"[00:01.00]Too far","plain":"Fallback plain"}
+                    ]""",
+                )
+            }
+            env.http.routeMethod("synced-second", "lyrics") {
+                FakeReply.text(
+                    """[{"title":"Harbour Lights","creators":["Ana Ferreira"],"durationMs":202000,"synced":"[00:01.00]Exact sync"}]""",
+                )
+            }
+
+            env.run {
+                install(bridgePluginJs("plain-first", methods = listOf("lyrics")))
+                // Alone: 2.5 s apart is SURE as a title, but > 2 s -> must downgrade to Plain!
+                val onlyPlain = assertIs<Answer.Ok<Lyrics>>(online.lyrics(track("t-plain"))).value
+                assertIs<Lyrics.Plain>(onlyPlain)
+
+                // With synced-second after plain-first: synced within 2 s (exactly 2.0 s) wins
+                // over earlier plain!
+                install(bridgePluginJs("synced-second", methods = listOf("lyrics")))
+                plugins.order(listOf("plain-first", "synced-second"))
+                val winner = assertIs<Answer.Ok<Lyrics>>(online.lyrics(track("t-win"))).value
+                val synced = assertIs<Lyrics.Synced>(winner)
+                assertEquals(listOf("Exact sync"), synced.lines.map { it.text })
+            }
+        }
+
+    @Test
+    fun `rule 19 - parseLrc handles positive offset subtraction, repeated timestamps with moving words, and brackets`() {
+        val lrc =
+            """
+            [ar:Ana Ferreira]
+            [ti:Harbour Lights]
+            [offset:500]
+            [00:00.20]Clamped at zero
+            [00:02.00]Sing along [chorus] now
+            [00:10.00][00:30.00]<00:10.00>First <00:11.50>second
+            """
+                .trimIndent()
+
+        val parsed = assertNotNull(parseLrc(lrc))
+        assertEquals(4, parsed.lines.size)
+
+        // Positive offset (500 ms) subtracted, clamped at 0.
+        assertEquals(0L, parsed.lines[0].startMs)
+        assertEquals("Clamped at zero", parsed.lines[0].text)
+
+        // Brackets inside a line stay intact; 2000 - 500 = 1500.
+        assertEquals(1_500L, parsed.lines[1].startMs)
+        assertEquals("Sing along [chorus] now", parsed.lines[1].text)
+
+        // Repeated timestamp line: first at 9_500 ms, second at 29_500 ms; word times shift by
+        // +20_000 ms.
+        val firstRefrain = parsed.lines[2]
+        assertEquals(9_500L, firstRefrain.startMs)
+        assertEquals("First second", firstRefrain.text.trim())
+        assertEquals(
+            listOf(9_500L to "First", 11_000L to "second"),
+            firstRefrain.words.map { it.startMs to it.text.trim() },
+        )
+
+        val secondRefrain = parsed.lines[3]
+        assertEquals(29_500L, secondRefrain.startMs)
+        assertEquals("First second", secondRefrain.text.trim())
+        assertEquals(
+            listOf(29_500L to "First", 31_000L to "second"),
+            secondRefrain.words.map { it.startMs to it.text.trim() },
+        )
+
+        val negativeOffset = assertNotNull(parseLrc("[offset:-500]\n[00:02.00]Later"))
+        assertEquals(2_500L, negativeOffset.lines.single().startMs)
+    }
+
+    @Test
+    fun `rule 19 - parseLrc drops damaged lines without throwing and returns null when empty`() {
+        val mixed =
+            """
+            [offset:not-a-number]
+            plain line without timestamp
+            [99:99.99]seconds over 59
+            [ab:cd.ef]garbage time
+            [00:-5.00]negative seconds
+            [00:01.00unclosed bracket
+            [9999999999999999999:00.00]overflow
+            [00:05.250]Valid millis
+            [00:03]Valid whole seconds
+            """
+                .trimIndent()
+
+        val parsed = assertNotNull(parseLrc(mixed))
+        assertEquals(
+            listOf(3_000L to "Valid whole seconds", 5_250L to "Valid millis"),
+            parsed.lines.map { it.startMs to it.text },
+        )
+
+        assertNull(parseLrc(""))
+        assertNull(parseLrc("[ar:Ana Ferreira]\n[ti:Empty]"))
+        assertNull(parseLrc("[99:99.99]only bad\nnot timed"))
+    }
+
+    @Test
+    fun `rule 19 - parseLrc enforces 256 KB, 4096 lines, and 65536 words limits without throwing`() {
+        // 1. Over 256 KB: text past 256 KB must not be parsed (either null or truncated).
+        val over256Kb = buildString {
+            var i = 0
+            while (length <= 262_144) {
+                append("[00:01.00]").append("a".repeat(200)).append(i++).append('\n')
+            }
+            append("[00:02.00]BEYOND_256KB\n")
+        }
+        val bigResult = parseLrc(over256Kb)
+        if (bigResult != null) {
+            assertTrue(bigResult.lines.none { "BEYOND_256KB" in it.text })
+        }
+
+        // 2. Over 4,096 lines (5,000 short lines, well under 256 KB).
+        val manyLines = (0 until 5_000).joinToString("\n") { "[00:01.00]L$it" }
+        val linesResult = parseLrc(manyLines)
+        if (linesResult != null) {
+            assertTrue(linesResult.lines.size <= 4_096)
+        }
+
+        // 3. Over 65,536 words via repeated timestamps (under 256 KB and under 4,096 lines).
+        val timestamps = (0 until 100).joinToString("") { "[00:01.00]" }
+        val words = (0 until 700).joinToString("") { "<00:01.00>w " }
+        val wordBomb = "$timestamps$words"
+        assertTrue(wordBomb.encodeToByteArray().size < 262_144)
+        val wordsResult = parseLrc(wordBomb)
+        if (wordsResult != null) {
+            assertTrue(wordsResult.lines.sumOf { it.words.size } <= 65_536)
+        }
+    }
+}

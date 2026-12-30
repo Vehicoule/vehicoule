@@ -30,3 +30,15 @@ internal fun compare(a: Item, b: Item): Match {
     val sameLength = first != null && second != null && abs(first - second) <= SameLengthMs
     return if (sameLength) Match.SURE else Match.DOUBTFUL
 }
+
+/** What [choose] decided among the candidates a plugin returned. */
+internal sealed interface Choice {
+    data class Sure(val item: Item) : Choice
+
+    data class Doubtful(val items: List<Item>) : Choice
+
+    data object None : Choice
+}
+
+/** Picks the best match for [wanted] among [candidates], breaking ties among SURE ones only. */
+internal fun choose(wanted: Item, candidates: List<Item>): Choice = TODO()
