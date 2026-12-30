@@ -32,6 +32,8 @@ This page says what the app does and what it does not do. Anything missing here 
   the catalogues. Not the settings, nor any file.
   - Restoring adds, never erases, and installs nothing. Twice adds nothing more.
   - After it, a local file that is surely the same song takes back its likes and its history.
+    An album of local files takes back its like when its title and its artist are the same, an artist when the name is the same.
+    If several could be the one, none is chosen.
 - French and English, light and dark, screen readers, large text, keyboard on desktop.
 
 ## Any provider
