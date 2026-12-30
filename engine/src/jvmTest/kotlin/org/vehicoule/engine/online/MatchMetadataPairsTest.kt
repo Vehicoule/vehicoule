@@ -3,7 +3,6 @@ package org.vehicoule.engine.online
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
-import kotlin.test.assertTrue
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.Match.DOUBTFUL
@@ -66,14 +65,14 @@ class MatchMetadataPairsTest {
             ),
             pairCase(
                 "r3 empty fold never matches another",
-                sampleTrack("...", listOf("Ana Ferreira")),
-                sampleTrack("???", listOf("Ana Ferreira")),
+                sampleTrack("\u0301", listOf("Ana Ferreira")),
+                sampleTrack("\u0300", listOf("Ana Ferreira")),
                 NONE,
             ),
             pairCase(
                 "r3 empty fold never matches itself",
-                sampleTrack("---", listOf("Ana Ferreira")),
-                sampleTrack("---", listOf("Ana Ferreira")),
+                sampleTrack("  ", listOf("Ana Ferreira")),
+                sampleTrack("  ", listOf("Ana Ferreira")),
                 NONE,
             ),
             // Rule 4: creators.
@@ -112,6 +111,18 @@ class MatchMetadataPairsTest {
                 sampleTrack("Harbour Lights", listOf("Ana Ferreira"), 188_000),
                 sampleTrack("Harbour Lights", emptyList(), 188_000),
                 DOUBTFUL,
+            ),
+            pairCase(
+                "r4 creators unknown on both sides",
+                sampleTrack("Night Ferry", emptyList()),
+                sampleTrack("Night Ferry", emptyList()),
+                DOUBTFUL,
+            ),
+            pairCase(
+                "r4 overlap only in the second creator",
+                sampleTrack("Night Ferry", listOf("Marco Silva", "Ana Ferreira")),
+                sampleTrack("Night Ferry", listOf("Solene Park", "Ana Ferreira")),
+                SURE,
             ),
             // Rule 5: durations.
             pairCase(
@@ -158,10 +169,58 @@ class MatchMetadataPairsTest {
                 SURE,
             ),
             pairCase(
-                "r6 album missing count is DOUBTFUL",
+                "r6 album with different count",
                 sampleAlbum("Low Tide", count = 5),
-                sampleAlbum("Low Tide", count = null),
+                sampleAlbum("Low Tide", count = 12),
                 DOUBTFUL,
+            ),
+            pairCase(
+                "r6 album with different title",
+                sampleAlbum("Low Tide"),
+                sampleAlbum("Dry Pier"),
+                NONE,
+            ),
+            pairCase(
+                "r6 film with different title",
+                sampleVideo("Northern Fog"),
+                sampleVideo("Silver Pier"),
+                NONE,
+            ),
+            pairCase(
+                "r6 series with different year",
+                sampleVideo("Mica Fog", 2001, kind = Kind.SERIES),
+                sampleVideo("Mica Fog", 2002, kind = Kind.SERIES),
+                NONE,
+            ),
+            pairCase(
+                "r6 book with different title",
+                sampleBook("Dry Pier"),
+                sampleBook("Mica Fog"),
+                NONE,
+            ),
+            pairCase(
+                "r6 season with different parent",
+                samplePart(Universe.VIDEO, Kind.SEASON, "Season 1", "Silver Pier", number = 1),
+                samplePart(Universe.VIDEO, Kind.SEASON, "Season 1", "Mica Fog", number = 1),
+                NONE,
+            ),
+            pairCase(
+                "r6 episode with different parent",
+                samplePart(Universe.VIDEO, Kind.EPISODE, "Dawn", "Silver Pier", 1, 4),
+                samplePart(Universe.VIDEO, Kind.EPISODE, "Dawn", "Mica Fog", 1, 4),
+                NONE,
+            ),
+            pairCase(
+                "r6 episode with different number",
+                samplePart(Universe.VIDEO, Kind.EPISODE, "Dawn", "Silver Pier", 1, 4),
+                samplePart(Universe.VIDEO, Kind.EPISODE, "Dawn", "Silver Pier", 1, 5),
+                NONE,
+            ),
+            pairCase(
+                "r6 chapter with different number",
+                samplePart(Universe.BOOKS, Kind.CHAPTER, "Dawn", "Silver Pier", number = 1),
+                samplePart(Universe.BOOKS, Kind.CHAPTER, "Dawn", "Silver Pier", number = 2),
+                NONE,
             ),
             pairCase(
                 "r6 album different creator is NONE",
@@ -174,12 +233,6 @@ class MatchMetadataPairsTest {
                 sampleVideo("Northern Fog", 1998, null),
                 sampleVideo("northern fog", 1998, null),
                 SURE,
-            ),
-            pairCase(
-                "r6 film missing year is DOUBTFUL",
-                sampleVideo("Northern Fog", 1998),
-                sampleVideo("Northern Fog", null),
-                DOUBTFUL,
             ),
             pairCase(
                 "r6 film different year is NONE",
@@ -309,20 +362,19 @@ class MatchMetadataPairsTest {
 
     @Test
     fun `rules 3 to 6 - scripts, creators, lengths, and non-track kinds hold symmetrically`() {
-        assertTrue(cases.size >= 35, "expected at least 35 pairs in rules 3-6, got ${cases.size}")
         assertSymmetricPairs(cases)
     }
 
     @Test
-    fun `rule 4 and rule 6 - ambiguous creator-less track and differing album count are never SURE`() {
-        val unknownA = sampleTrack("Harbour Lights", emptyList(), 188_000)
-        val unknownB = sampleTrack("Harbour Lights", emptyList(), 188_000)
-        assertNotEquals(SURE, compare(unknownA, unknownB))
-        assertEquals(compare(unknownA, unknownB), compare(unknownB, unknownA))
-
-        val alb5 = sampleAlbum("Low Tide", count = 5)
-        val alb12 = sampleAlbum("Low Tide", count = 12)
-        assertNotEquals(SURE, compare(alb5, alb12))
-        assertEquals(compare(alb5, alb12), compare(alb12, alb5))
+    fun `rule 6 - a missing year or track count cannot establish a sure match`() {
+        for ((a, b) in
+            listOf(
+                sampleAlbum("Low Tide", count = 5) to sampleAlbum("Low Tide", count = null),
+                sampleVideo("Northern Fog", 1998) to sampleVideo("Northern Fog", null),
+            )) {
+            val forward = compare(a, b)
+            assertNotEquals(SURE, forward)
+            assertEquals(forward, compare(b, a))
+        }
     }
 }

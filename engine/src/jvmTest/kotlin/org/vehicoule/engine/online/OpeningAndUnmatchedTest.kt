@@ -7,13 +7,12 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.vehicoule.api.Codes
-import org.vehicoule.api.Creator
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
-import org.vehicoule.api.Kind
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Shelf
 import org.vehicoule.api.Status
@@ -31,19 +30,8 @@ class OpeningAndUnmatchedTest {
     private fun wantedTrack(
         id: String,
         title: String = "Harbour Lights",
-        creator: String = "Ana Ferreira",
-        durationMs: Long = 188_000L,
         isrc: String? = null,
-    ) =
-        Item(
-            id = ItemId(id),
-            universe = Universe.MUSIC,
-            kind = Kind.TRACK,
-            title = title,
-            creators = listOf(Creator(creator)),
-            durationMs = durationMs,
-            codes = Codes(isrc = isrc),
-        )
+    ) = sampleTrack(title, ms = 188_000L, codes = Codes(isrc = isrc)).copy(id = ItemId(id))
 
     private fun trackJson(
         id: String,
@@ -119,7 +107,7 @@ class OpeningAndUnmatchedTest {
             env.run { sound ->
                 install(bridgePluginJs("west"))
                 val first = wantedTrack("item-1", isrc = "ZZTST0000099")
-                library.save(listOf(first), true)
+                library.like(first, true)
 
                 val s1 = playAndAwaitSettled(first)
                 assertEquals(Status.PLAYING, s1.status)
@@ -132,6 +120,35 @@ class OpeningAndUnmatchedTest {
                 val like = assertNotNull(arg["like"] as? JsonObject)
                 assertEquals("Harbour Lights", like["title"]!!.jsonPrimitive.content)
 
+                assertEquals("188000", like.getValue("durationMs").jsonPrimitive.content)
+                assertEquals(
+                    "Ana Ferreira",
+                    like
+                        .getValue("creators")
+                        .jsonArray
+                        .single()
+                        .jsonObject
+                        .getValue("name")
+                        .jsonPrimitive
+                        .content,
+                )
+                assertEquals(
+                    "ZZTST0000099",
+                    like.getValue("codes").jsonObject.getValue("isrc").jsonPrimitive.content,
+                )
+                assertEquals(
+                    "w1",
+                    env.http
+                        .callsTo("https://west.example/open")
+                        .single()
+                        .bodyJson()
+                        .getValue("arg")
+                        .jsonObject
+                        .getValue("id")
+                        .jsonPrimitive
+                        .content,
+                )
+
                 // Playing the same item again uses the written source and does not search again.
                 val s2 = playAndAwaitSettled(first)
                 assertEquals(Status.PLAYING, s2.status)
@@ -139,10 +156,18 @@ class OpeningAndUnmatchedTest {
 
                 // A second distinct item can match and share the exact same (west, w1) source.
                 val twin = wantedTrack("item-2")
-                library.save(listOf(twin), true)
+                library.like(twin, true)
                 val s3 = playAndAwaitSettled(twin)
                 assertEquals(Status.PLAYING, s3.status)
                 assertEquals("https://west.example/w1.mp3", sound.loads.last().media.location)
+                val both = setOf(first.id, twin.id)
+                library.marks.awaitFirst {
+                    it.liked == both && it.unavailable.intersect(both).isEmpty()
+                }
+                val searches = env.http.callsTo("https://west.example/search").size
+                assertEquals(Status.PLAYING, playAndAwaitSettled(first).status)
+                assertEquals(Status.PLAYING, playAndAwaitSettled(twin).status)
+                assertEquals(searches, env.http.callsTo("https://west.example/search").size)
             }
         }
 
@@ -178,6 +203,25 @@ class OpeningAndUnmatchedTest {
                     library.questions.awaitFirst { it.any { q -> q.item.id == item.id } }
                 assertEquals(1, questions.single { it.item.id == item.id }.choices.size)
 
+                // Skip the remembered doubt in a queue, leaving the question open.
+                val next = "Beryl Steps"
+                env.folders.put("/next", "steps.mp3", Tags(title = next))
+                library.addFolder("/next", "Next")
+                val local =
+                    library
+                        .shelf(Shelf.SAVED, Universe.MUSIC)
+                        .awaitFirst { rows ->
+                            rows.any { it.title == next }
+                        }
+                        .single { it.title == next }
+                player.play(listOf(item, local))
+                player.state.awaitFirst {
+                    it.current?.item?.id == local.id && it.status == Status.PLAYING
+                }
+                assertEquals("/next/steps.mp3", sound.loads.single().media.location)
+                assertEquals(1, env.http.callsTo("https://first.example/search").size)
+                assertTrue(library.questions.value.any { it.item.id == item.id })
+
                 // With a second plugin that has a SURE match: doubtful first is skipped, second
                 // opens.
                 install(bridgePluginJs("second"))
@@ -187,15 +231,14 @@ class OpeningAndUnmatchedTest {
                 assertEquals(Status.PLAYING, ok.status)
                 assertEquals(0, env.http.callsTo("https://first.example/open").size)
                 assertEquals("https://second.example/s1.mp3", sound.loads.last().media.location)
+                assertEquals(2, env.http.callsTo("https://first.example/search").size)
             }
         }
 
     @Test
     fun `rule 8 - failed search writes nothing so a later play retries the plugin`() = runBlocking {
-        var failSearch = true
         env.http.routeMethod("flaky", "search") {
-            if (failSearch) FakeReply.text("", status = 503)
-            else FakeReply.text("""{"items":[${trackJson("f1")}]}""")
+            FakeReply.text("", status = 503)
         }
         env.http.routeMethod("flaky", "open") {
             FakeReply.text(openAudioJson("https://flaky.example/f1.mp3"))
@@ -207,7 +250,9 @@ class OpeningAndUnmatchedTest {
             val firstTry = playAndAwaitSettled(item)
             assertEquals(Problem.UNAVAILABLE, firstTry.problem)
 
-            failSearch = false
+            env.http.routeMethod("flaky", "search") {
+                FakeReply.text("""{"items":[${trackJson("f1")}]}""")
+            }
             val secondTry = playAndAwaitSettled(item)
             assertEquals(Status.PLAYING, secondTry.status)
             assertEquals("https://flaky.example/f1.mp3", sound.loads.last().media.location)
@@ -216,16 +261,40 @@ class OpeningAndUnmatchedTest {
     }
 
     @Test
-    fun `rule 9 - unmatched blocks none for 30 days and doubtful or refused forever`() =
-        runBlocking {
-            var returnSure = false
+    fun `rule 9 - a miss blocks new searches for exactly 30 days`() = runBlocking {
+        env.http.routeMethod("empty", "search") {
+            FakeReply.text("""{"items":[]}""")
+        }
+        env.http.routeMethod("empty", "open") {
+            FakeReply.text(openAudioJson("https://empty.example/e1.mp3"))
+        }
+        env.run { sound ->
+            install(bridgePluginJs("empty"))
+            val missing = wantedTrack("missing-30d")
+            assertEquals(Problem.NOT_FOUND, playAndAwaitSettled(missing).problem)
+            assertEquals(1, env.http.callsTo("https://empty.example/search").size)
+
+            // An unrelated install or update must not reset this plugin's miss.
+            install(bridgePluginJs("unrelated", methods = listOf("lyrics")))
+            install(bridgePluginJs("unrelated", version = 2, methods = listOf("lyrics")))
+            env.clock += 30 * DAY_MS - 1
+            assertEquals(Problem.NOT_FOUND, playAndAwaitSettled(missing).problem)
+            assertEquals(1, env.http.callsTo("https://empty.example/search").size)
+
+            // The blocked tap must not extend the deadline.
+            env.clock += 1
             env.http.routeMethod("empty", "search") {
-                if (returnSure) FakeReply.text("""{"items":[${trackJson("e1")}]}""")
-                else FakeReply.text("""{"items":[]}""")
+                FakeReply.text("""{"items":[${trackJson("e1")}]}""")
             }
-            env.http.routeMethod("empty", "open") {
-                FakeReply.text(openAudioJson("https://empty.example/e1.mp3"))
-            }
+            assertEquals(Status.PLAYING, playAndAwaitSettled(missing).status)
+            assertEquals("https://empty.example/e1.mp3", sound.loads.last().media.location)
+            assertEquals(2, env.http.callsTo("https://empty.example/search").size)
+        }
+    }
+
+    @Test
+    fun `rule 9 - doubtful and refused results still prevent searches after 100 days`() =
+        runBlocking {
             env.http.routeMethod("maybe", "search") {
                 FakeReply.text("""{"items":[${trackJson("m1", durationMs = 194_000L)}]}""")
             }
@@ -233,26 +302,7 @@ class OpeningAndUnmatchedTest {
                 FakeReply.text(openAudioJson("https://maybe.example/m1.mp3"))
             }
 
-            env.run { sound ->
-                install(bridgePluginJs("empty"))
-                val missing = wantedTrack("missing-30d")
-                assertEquals(Problem.NOT_FOUND, playAndAwaitSettled(missing).problem)
-                assertEquals(1, env.http.callsTo("https://empty.example/search").size)
-
-                // 29 days later: still remembered, no new search.
-                env.clock += 29 * DAY_MS
-                assertEquals(Problem.NOT_FOUND, playAndAwaitSettled(missing).problem)
-                assertEquals(1, env.http.callsTo("https://empty.example/search").size)
-
-                // Past 30 days: searched again and now opens.
-                env.clock += 2 * DAY_MS
-                returnSure = true
-                assertEquals(Status.PLAYING, playAndAwaitSettled(missing).status)
-                assertEquals("https://empty.example/e1.mp3", sound.loads.last().media.location)
-                assertEquals(2, env.http.callsTo("https://empty.example/search").size)
-
-                // Doubtful and refused stop searches forever, even 100 days later.
-                plugins.remove("empty")
+            env.run {
                 install(bridgePluginJs("maybe"))
                 val doubtfulItem = wantedTrack("doubt-forever")
                 val refusedItem = wantedTrack("refused-forever")
@@ -265,41 +315,49 @@ class OpeningAndUnmatchedTest {
                 }
                 library.answer(refusedItem.id, null)
                 val before = env.http.callsTo("https://maybe.example/search").size
+                assertEquals(2, before)
 
                 env.clock += 100 * DAY_MS
                 assertEquals(Problem.NOT_FOUND, playAndAwaitSettled(doubtfulItem).problem)
                 assertEquals(Problem.NOT_FOUND, playAndAwaitSettled(refusedItem).problem)
                 assertEquals(before, env.http.callsTo("https://maybe.example/search").size)
+                assertTrue(env.http.callsTo("https://maybe.example/open").isEmpty())
+                assertEquals(
+                    listOf(doubtfulItem.id),
+                    library.questions
+                        .awaitFirst { qs ->
+                            qs.none { it.item.id == refusedItem.id }
+                        }
+                        .map { it.item.id },
+                )
             }
         }
 
     @Test
     fun `rule 9 - update forgets not-found but never refused, remove forgets doubtful too`() =
         runBlocking {
-            var mode = "v1"
             env.http.routeMethod("evo", "search") { body ->
-                val text = body["arg"]!!.jsonObject["text"]!!.jsonPrimitive.content
-                when {
-                    mode == "v1" && "Missing" in text -> FakeReply.text("""{"items":[]}""")
-                    mode == "v1" ->
-                        FakeReply.text(
-                            """{"items":[${trackJson("d1", text, durationMs = 194_000L)}]}""",
-                        )
-                    else ->
-                        FakeReply.text(
-                            """{"items":[${trackJson("ok1", text, durationMs = 188_000L)}]}""",
-                        )
-                }
+                val title = body.likeTitle()
+                if (title == "Missing Song") FakeReply.text("""{"items":[]}""")
+                else
+                    FakeReply.text(
+                        """{"items":[${trackJson("d-$title", title, durationMs = 194_000L)}]}""",
+                    )
             }
-            env.http.routeMethod("evo", "open") {
-                FakeReply.text(openAudioJson("https://evo.example/ok1.mp3"))
+            fun searches(item: Item) =
+                env.http.callsTo("https://evo.example/search").count {
+                    it.bodyJson().likeTitle() == item.title
+                }
+            env.http.routeMethod("evo", "open") { body ->
+                val id = body.getValue("arg").jsonObject.getValue("id").jsonPrimitive.content
+                FakeReply.text(openAudioJson("https://evo.example/$id.mp3"))
             }
 
-            env.run { sound ->
+            val missing = wantedTrack("u-miss", title = "Missing Song")
+            val refused = wantedTrack("u-ref", title = "Refused Song")
+            val doubtful = wantedTrack("u-dbt", title = "Doubtful Song")
+            env.run {
                 install(bridgePluginJs("evo", version = 1))
-                val missing = wantedTrack("u-miss", title = "Missing Song")
-                val refused = wantedTrack("u-ref", title = "Refused Song")
-                val doubtful = wantedTrack("u-dbt", title = "Doubtful Song")
                 library.save(listOf(missing, refused, doubtful), true)
 
                 assertEquals(Problem.NOT_FOUND, playAndAwaitSettled(missing).problem)
@@ -310,18 +368,64 @@ class OpeningAndUnmatchedTest {
                 }
                 library.answer(refused.id, null)
 
+                library.questions.awaitFirst { it.map { q -> q.item.id } == listOf(doubtful.id) }
+            }
+            env.run { sound ->
+                // The three decisions survive a restart, even if better results exist.
+                env.http.routeMethod("evo", "search") { body ->
+                    val title = body.likeTitle()
+                    FakeReply.text(
+                        """{"items":[${trackJson(title.substringBefore(" "), title)}]}""",
+                    )
+                }
+                for (item in listOf(missing, refused, doubtful)) {
+                    assertEquals(Problem.NOT_FOUND, playAndAwaitSettled(item).problem)
+                    assertEquals(1, searches(item))
+                }
                 // Updating forgets not-found, keeps doubtful and refused.
-                mode = "v2"
                 install(bridgePluginJs("evo", version = 2))
+                library.marks.awaitFirst { missing.id in it.saved && missing.id !in it.unavailable }
+                assertEquals(2, searches(missing))
                 assertEquals(Status.PLAYING, playAndAwaitSettled(missing).status)
-                assertEquals("https://evo.example/ok1.mp3", sound.loads.last().media.location)
+                assertEquals("https://evo.example/Missing.mp3", sound.loads.last().media.location)
                 assertEquals(Problem.NOT_FOUND, playAndAwaitSettled(refused).problem)
                 assertEquals(Problem.NOT_FOUND, playAndAwaitSettled(doubtful).problem)
 
+                assertEquals(1, searches(refused))
+                assertEquals(1, searches(doubtful))
+                assertEquals(
+                    "d-Doubtful Song",
+                    library.questions
+                        .awaitFirst { it.isNotEmpty() }
+                        .single()
+                        .choices
+                        .single()
+                        .source
+                        ?.id,
+                )
+
+                val anotherMiss = wantedTrack("reinstall", "Mist Song")
+                env.http.routeMethod("evo", "search") { FakeReply.text("""{"items":[]}""") }
+                library.like(anotherMiss, true)
+                assertEquals(Problem.NOT_FOUND, playAndAwaitSettled(anotherMiss).problem)
                 // Removing forgets doubtful too, still never forgets refused.
                 plugins.remove("evo")
+                library.questions.awaitFirst { it.isEmpty() }
+                env.http.routeMethod("evo", "search") { body ->
+                    val title = body.likeTitle()
+                    FakeReply.text(
+                        """{"items":[${trackJson(title.substringBefore(" "), title)}]}""",
+                    )
+                }
                 install(bridgePluginJs("evo", version = 2))
+                library.marks.awaitFirst {
+                    doubtful.id !in it.unavailable && anotherMiss.id !in it.unavailable
+                }
+                assertEquals(2, searches(anotherMiss))
                 assertEquals(Status.PLAYING, playAndAwaitSettled(doubtful).status)
+                assertEquals("https://evo.example/Doubtful.mp3", sound.loads.last().media.location)
+                assertEquals(2, searches(doubtful))
+                assertEquals(1, searches(refused))
                 assertEquals(Problem.NOT_FOUND, playAndAwaitSettled(refused).problem)
             }
         }
@@ -333,7 +437,7 @@ class OpeningAndUnmatchedTest {
             env.http.routeMethod("p2", "search") { throw HttpFailed(HttpFailed.Reason.OFFLINE) }
             env.http.routeMethod("p3", "search") { FakeReply.text("""{"items":[]}""") }
             env.http.routeMethod("p4", "search") { body ->
-                val text = body["arg"]!!.jsonObject["text"]!!.jsonPrimitive.content
+                val text = body.likeTitle()
                 if ("Good" in text)
                     FakeReply.text("""{"items":[${trackJson("g1", "Good Track")}]}""")
                 else FakeReply.text("""{"items":[]}""")
@@ -350,6 +454,18 @@ class OpeningAndUnmatchedTest {
                 plugins.order(listOf("p1", "p2", "p3"))
                 val item1 = wantedTrack("fail-last")
                 assertEquals(Problem.OFFLINE, playAndAwaitSettled(item1).problem)
+                // A failed open after a sure match is a failure too, even with an empty plugin
+                // last.
+                env.http.routeMethod("p1", "search") {
+                    FakeReply.text("""{"items":[${trackJson("gone")}]}""")
+                }
+                env.http.routeMethod("p1", "open") { FakeReply.text("", status = 503) }
+                plugins.order(listOf("p2", "p1", "p3"))
+                assertEquals(
+                    Problem.UNAVAILABLE,
+                    playAndAwaitSettled(wantedTrack("open-fails")).problem,
+                )
+                assertEquals(1, env.http.callsTo("https://p1.example/open").size)
 
                 // No plugin failed -> NOT_FOUND, and in a multi-item queue the player moves on.
                 plugins.remove("p1")
@@ -364,6 +480,9 @@ class OpeningAndUnmatchedTest {
                     }
                 assertEquals(playable.id, state.current?.item?.id)
                 assertEquals("https://p4.example/g1.mp3", sound.loads.last().media.location)
+                plugins.remove("p3")
+                plugins.remove("p4")
+                assertEquals(Problem.NOT_FOUND, playAndAwaitSettled(playable).problem)
             }
         }
 }

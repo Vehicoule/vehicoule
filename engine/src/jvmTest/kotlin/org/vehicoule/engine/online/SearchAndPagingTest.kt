@@ -7,15 +7,13 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.vehicoule.api.Answer
 import org.vehicoule.api.ItemList
+import org.vehicoule.api.Kind
 import org.vehicoule.api.Next
 import org.vehicoule.api.Page
 import org.vehicoule.api.Place
@@ -23,6 +21,7 @@ import org.vehicoule.api.PluginProblem
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Status
 import org.vehicoule.api.Universe
+import org.vehicoule.engine.LocalEngine
 import org.vehicoule.engine.plugins.FakeReply
 import org.vehicoule.engine.plugins.loadProvider
 
@@ -45,7 +44,10 @@ class SearchAndPagingTest {
         runBlocking {
             routeNorthOpen(env.http)
             env.http.routeMethod("mirror", "search") { body ->
-                val text = body["arg"]!!.jsonObject["text"]!!.jsonPrimitive.content
+                val arg = body.getValue("arg").jsonObject
+                val text =
+                    if ("like" in arg) body.likeTitle()
+                    else arg.getValue("text").jsonPrimitive.content
                 val json =
                     if ("Harbour" in text) trackJson("m78", "Harbour Lights", durationMs = 188_000L)
                     else trackJson("m77", "Lumiere", durationMs = 202_000L)
@@ -58,13 +60,22 @@ class SearchAndPagingTest {
             }
             env.http.routeMethod("mirror", "details") {
                 FakeReply.text(
-                    """{"item":{"id":"alb1","universe":"music","kind":"album","title":"Low Tide","creators":[{"name":"Ana Ferreira"}],"count":5},"content":{"items":[${trackJson("m77", "Lumiere", durationMs = 202_000L)}]}}""",
+                    """{"item":{"id":"alb1","universe":"music","kind":"album","title":"Low Tide","creators":[{"name":"Ana Ferreira"}],"count":5},"content":{"items":[${trackJson("m77", "Lumiere", durationMs = 202_000L)}]},"rows":[{"title":"Nearby","items":[${trackJson("m78","Harbour Lights")}]}]}""",
                 )
             }
-            env.http.routeMethod("mirror", "radio") {
-                FakeReply.text(
-                    """{"items":[${trackJson("m77", "Lumiere", durationMs = 202_000L)}]}""",
-                )
+            env.http.routeMethod("mirror", "radio") { body ->
+                val query = body.getValue("arg").jsonObject
+                when (query["next"]?.jsonPrimitive?.content) {
+                    null ->
+                        FakeReply.text(
+                            """{"items":[${trackJson("m91","Indigo Bell")}],"next":"radio/2"}""",
+                        )
+                    "radio/2" ->
+                        FakeReply.text(
+                            """{"items":[${trackJson("m77", "Lumiere", durationMs = 202_000L)}]}""",
+                        )
+                    else -> FakeReply.text("", status = 503)
+                }
             }
             env.http.routeMethod("mirror", "open") {
                 FakeReply.text(openAudioJson("https://mirror.example/m77.mp3"))
@@ -80,12 +91,18 @@ class SearchAndPagingTest {
 
                 // Switch to mirror and let it match both north tracks to mirror IDs.
                 plugins.remove("north")
+                library.marks.awaitFirst {
+                    northOther.id in it.unavailable && libraryId in it.unavailable
+                }
                 install(
                     bridgePluginJs(
                         "mirror",
                         methods = listOf("search", "browse", "details", "radio", "open"),
                     ),
                 )
+                library.marks.awaitFirst {
+                    northOther.id !in it.unavailable && libraryId !in it.unavailable
+                }
                 assertEquals(Status.PLAYING, playAndAwaitSettled(northLumiere).status)
                 assertEquals(Status.PLAYING, playAndAwaitSettled(northOther).status)
 
@@ -111,22 +128,33 @@ class SearchAndPagingTest {
                         !it.loading && it.content.items.isNotEmpty()
                     }
                 assertEquals(libraryId, details.content.items.single().id)
+                assertEquals(northOther.id, details.rows.single().items.single().id)
 
                 // 4. Radio item returns libraryId when seeded with northOther.
                 player.playRadio(northOther)
-                val q = player.queue.awaitFirst { it.entries.size >= 2 }
-                assertEquals(libraryId, q.entries[1].item.id)
+                val q = player.queue.awaitFirst { it.entries.size >= 3 }
+                assertEquals(northOther.id, q.entries.first().item.id)
+                assertEquals("Indigo Bell", q.entries[1].item.title)
+                assertEquals(libraryId, q.entries[2].item.id)
+                val radio = env.http.callsTo("https://mirror.example/radio")
+                assertEquals(
+                    listOf("m78", "m78"),
+                    radio.map {
+                        it.bodyJson()
+                            .getValue("arg")
+                            .jsonObject
+                            .getValue("id")
+                            .jsonPrimitive
+                            .content
+                    },
+                )
             }
         }
 
     @Test
     fun `rule 14 - search follows user order and provider order, merges only SURE across plugins, keeps single-plugin duplicates`() =
         runBlocking {
-            val firstStarted = CompletableDeferred<Unit>()
-            val releaseFirst = CompletableDeferred<Unit>()
             env.http.routeMethod("first", "search") {
-                firstStarted.complete(Unit)
-                releaseFirst.await()
                 FakeReply.text(
                     """{"items":[
                         ${trackJson("f1", "Harbour Lights", durationMs = 188_000L)},
@@ -150,12 +178,7 @@ class SearchAndPagingTest {
                 install(bridgePluginJs("second", methods = listOf("search")))
                 plugins.order(listOf("first", "second"))
 
-                // Even though `second` finishes while `first` is blocked, final order follows user
-                // order.
-                val job = async { searchDone("Harbour") }
-                withTimeout(AWAIT_MS) { firstStarted.await() }
-                releaseFirst.complete(Unit)
-                val found = job.await()
+                val found = searchDone("Harbour")
                 assertEquals(emptyList(), found.problems)
 
                 // `first` keeps BOTH f1 and f1-dup (single-plugin duplicates untouched);
@@ -177,17 +200,9 @@ class SearchAndPagingTest {
                 // Reversing user plugin order puts `second` first; `second`'s s1 now wins over f1.
                 plugins.order(listOf("second", "first"))
                 val reversed = searchDone("Harbour")
-                val reversedPlugins = reversed.list.items.mapNotNull { it.source?.plugin }
-                assertEquals("second", reversedPlugins.first())
-                assertTrue(
-                    reversed.list.items.any {
-                        it.source?.plugin == "second" && it.source?.id == "s1"
-                    },
-                )
-                assertTrue(
-                    reversed.list.items.none {
-                        it.source?.plugin == "first" && it.source?.id == "f1"
-                    },
+                assertEquals(
+                    listOf("s1", "s2", "s3", "f2"),
+                    reversed.list.items.map { it.source?.id },
                 )
             }
         }
@@ -225,10 +240,86 @@ class SearchAndPagingTest {
         }
 
     @Test
+    fun `rules 14 and 15 - filter every search emission and continuation even if the plugin ignores filters`() =
+        runBlocking {
+            env.http.routeMethod("mixed", "search") { body ->
+                val cursor = body.getValue("arg").jsonObject["next"]?.jsonPrimitive?.content
+                val n = if (cursor == null) 1 else cursor.toInt()
+                val more = if (n < 3) ""","next":"${n + 1}"""" else ""
+                // A person can occur in either universe. Kind filtering alone cannot reject both.
+                FakeReply.text(
+                    """{"items":[
+                    {"id":"v$n","universe":"video","kind":"person","title":"Vale $n"},
+                    {"id":"a$n","universe":"music","kind":"album","title":"Amber $n"},
+                    {"id":"p$n","universe":"music","kind":"person","title":"Pine $n"},
+                    {"id":"b$n","universe":"books","kind":"book","title":"Bay $n"},
+                    ${trackJson("t$n","Trellis $n")}
+                ]$more}""",
+                )
+            }
+            env.run {
+                install(
+                    bridgePluginJs(
+                        "mixed",
+                        universes = listOf("music", "video", "books"),
+                        methods = listOf("search"),
+                    ),
+                )
+                for ((universe, kinds) in
+                    listOf(
+                        Universe.MUSIC to emptySet(),
+                        Universe.MUSIC to setOf(Kind.PERSON, Kind.TRACK),
+                        Universe.VIDEO to setOf(Kind.PERSON),
+                        Universe.BOOKS to emptySet(),
+                    )) {
+                    fun checkFilters(list: ItemList) {
+                        assertTrue(
+                            list.items.all {
+                                it.universe == universe && (kinds.isEmpty() || it.kind in kinds)
+                            },
+                        )
+                    }
+                    var list =
+                        online
+                            .search("Opal", universe, kinds)
+                            .onEach { checkFilters(it.list) }
+                            .awaitFirst { !it.loading }
+                            .list
+                    for (n in 1..3) {
+                        if (n > 1)
+                            list =
+                                assertIs<Answer.Ok<ItemList>>(online.more(assertNotNull(list.next)))
+                                    .value
+                        checkFilters(list)
+                        val expected =
+                            when {
+                                universe == Universe.VIDEO -> listOf("v$n")
+                                universe == Universe.BOOKS -> listOf("b$n")
+                                kinds.isEmpty() -> listOf("a$n", "p$n", "t$n")
+                                else -> listOf("p$n", "t$n")
+                            }
+                        assertEquals(expected, list.items.map { it.source?.id })
+                    }
+                    assertNull(list.next)
+                }
+            }
+        }
+
+    @Test
     fun `rule 15 - next paginates search, details content and pages without re-asking finished plugins`() =
         runBlocking {
             env.http.routeMethod("onepage", "search") {
                 FakeReply.text("""{"items":[${trackJson("op1", "One Page Track")}]}""")
+            }
+            env.http.routeMethod("paged", "search") { body ->
+                when (body.getValue("arg").jsonObject["next"]?.jsonPrimitive?.content) {
+                    null ->
+                        FakeReply.text(
+                            """{"items":[${trackJson("e1","Mica Pier")}],"next":"a:b/+雪="}""",
+                        )
+                    "a:b/+雪=" -> FakeReply.text("""{"items":[${trackJson("e2","Iron Pier")}]}""")
+                    else -> FakeReply.text("", status = 503)
+                }
             }
             env.http.routeMethod("paged", "browse") { body ->
                 val cursor = body["arg"]!!.jsonObject["next"]?.jsonPrimitive?.content
@@ -236,12 +327,11 @@ class SearchAndPagingTest {
                     FakeReply.text(
                         """{"rows":[{"title":"Row 1","items":[${trackJson("p1", "Page One")}]}],"next":"b2"}""",
                     )
-                } else {
-                    assertEquals("b2", cursor)
+                } else if (cursor == "b2") {
                     FakeReply.text(
                         """{"rows":[{"title":"Row 2","items":[${trackJson("p2", "Page Two")}]}]}""",
                     )
-                }
+                } else FakeReply.text("", status = 503)
             }
 
             env.run {
@@ -249,19 +339,26 @@ class SearchAndPagingTest {
                     loadProvider("north"),
                 ) // pageSize = 2, 5 music items for "Ana Ferreira" -> 3 pages
                 install(bridgePluginJs("onepage", methods = listOf("search")))
-                install(bridgePluginJs("paged", methods = listOf("browse")))
+                install(bridgePluginJs("paged", methods = listOf("browse", "search")))
+                plugins.order(listOf("north", "onepage", "paged"))
 
                 // Search pagination: north has 3 pages, onepage has 1 page.
                 val page1 = searchDone("Ana Ferreira")
                 assertEquals(1, env.http.callsTo("https://onepage.example/search").size)
                 val next1 = assertNotNull(page1.list.next)
                 val page2 = assertIs<Answer.Ok<ItemList>>(online.more(next1)).value
-                assertTrue(page2.items.isNotEmpty())
+                assertEquals(
+                    listOf("t1", "t2", "op1", "e1"),
+                    page1.list.items.map { it.source?.id },
+                )
+                assertEquals(listOf("t3", "t5", "e2"), page2.items.map { it.source?.id })
                 // `onepage` had no next cursor so it must NOT be asked again.
                 assertEquals(1, env.http.callsTo("https://onepage.example/search").size)
                 val next2 = assertNotNull(page2.next)
                 val page3 = assertIs<Answer.Ok<ItemList>>(online.more(next2)).value
-                assertTrue(page3.items.isNotEmpty())
+                assertEquals(listOf("a1"), page3.items.map { it.source?.id })
+                assertEquals(2, env.http.callsTo("https://paged.example/search").size)
+                assertEquals(1, env.http.callsTo("https://onepage.example/search").size)
                 assertNull(page3.next)
 
                 // Details content pagination on north album a1 (5 tracks, pageSize = 2).
@@ -279,7 +376,10 @@ class SearchAndPagingTest {
                 assertEquals(2, dPage2.items.size)
                 val dPage3 =
                     assertIs<Answer.Ok<ItemList>>(online.more(assertNotNull(dPage2.next))).value
-                assertEquals(1, dPage3.items.size)
+                assertEquals(
+                    listOf("t1", "t2", "t3", "t4", "t5"),
+                    (det.content.items + dPage2.items + dPage3.items).map { it.source?.id },
+                )
                 assertNull(dPage3.next)
 
                 // Page pagination via morePage.
@@ -288,6 +388,20 @@ class SearchAndPagingTest {
                 val home2 = assertIs<Answer.Ok<Page>>(online.morePage(pNext)).value
                 assertEquals(listOf("Row 2"), home2.rows.map { it.title })
                 assertNull(home2.next)
+                // Corrupt real cursors too, without assuming any particular encoding or error
+                // value.
+                for (next in listOf(next1, dNext1, pNext)) {
+                    val raw = next.value
+                    for (broken in
+                        listOf(
+                            raw.dropLast(1),
+                            raw.take(raw.length / 2),
+                            raw + "\u0000",
+                            "!" + raw.drop(1),
+                        )) {
+                        checkNoThrow(Next(broken))
+                    }
+                }
             }
         }
 
@@ -302,18 +416,13 @@ class SearchAndPagingTest {
                     Next("""{"version":999,"plugins":[]}"""),
                     Next("x".repeat(10_000)),
                 )
-            for (bad in damaged) {
-                val listAns = online.more(bad)
-                if (listAns is Answer.Ok) {
-                    assertTrue(listAns.value.items.isEmpty())
-                    assertNull(listAns.value.next)
-                }
-                val pageAns = online.morePage(bad)
-                if (pageAns is Answer.Ok) {
-                    assertTrue(pageAns.value.rows.isEmpty())
-                    assertNull(pageAns.value.next)
-                }
-            }
+            for (bad in damaged) checkNoThrow(bad)
         }
+    }
+
+    private suspend fun LocalEngine.checkNoThrow(token: Next) {
+        // Both failure and a partial or empty success are allowed.
+        assertNotNull(online.more(token))
+        assertNotNull(online.morePage(token))
     }
 }

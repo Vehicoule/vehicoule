@@ -1,28 +1,23 @@
 package org.vehicoule.engine.online
 
-import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.vehicoule.api.Details
+import org.vehicoule.api.ItemId
 import org.vehicoule.api.Kind
-import org.vehicoule.api.Page
 import org.vehicoule.api.Place
 import org.vehicoule.api.PluginProblem
 import org.vehicoule.api.Preferences
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Shelf
-import org.vehicoule.api.Source
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.Connection
 import org.vehicoule.engine.HttpFailed
@@ -74,12 +69,15 @@ class PageDetailsRadioTest {
                 assertEquals(listOf("Warm", "Calm"), home.categories.map { it.place.title })
                 assertEquals(listOf(PluginProblem("broken", Problem.UNAVAILABLE)), home.problems)
 
+                // Disabling one plugin must not erase the other plugin's cached rows.
+                plugins.enable("b2", false)
+                val partial = online.page(Place.Home(Universe.MUSIC)).awaitFirst { !it.loading }
+                assertEquals(listOf("From B1"), partial.rows.map { it.title })
+                assertEquals(1, env.http.callsTo("https://b1.example/browse").size)
+                plugins.enable("b2", true)
                 // Inside asks ONLY its own plugin (b1), never b2 or broken.
                 env.http.clearRecorded()
-                val inside =
-                    online
-                        .page(Place.Inside(Universe.MUSIC, "Calm", Source("b1", "cat1")))
-                        .awaitFirst { !it.loading }
+                val inside = online.page(home.categories.last().place).awaitFirst { !it.loading }
                 assertEquals(listOf("Inside One"), inside.rows.map { it.title })
                 assertEquals(1, env.http.callsTo("https://b1.example/browse").size)
                 assertEquals(0, env.http.callsTo("https://b2.example/browse").size)
@@ -90,18 +88,18 @@ class PageDetailsRadioTest {
     @Test
     fun `rule 16 - page is cached 10 minutes per plugin and language, stale shows with loading then replaces, offline keeps stale`() =
         runBlocking {
-            var version = "v1"
-            var blockNext: CompletableDeferred<Unit>? = null
-            var hitCount = 0
+            val version = AtomicReference("v1")
+            val blockNext = AtomicReference<CompletableDeferred<Unit>?>()
+            fun hits() = env.http.callsTo("https://home.example/browse").size
             env.http.routeMethod("home", "browse") { body ->
-                hitCount++
                 val lang = body["locale"]!!.jsonObject["language"]!!.jsonPrimitive.content
-                blockNext?.await()
+                blockNext.get()?.await()
                 if (env.network.connection.value == Connection.NONE) {
                     throw HttpFailed(HttpFailed.Reason.OFFLINE)
                 }
+                val current = version.get()
                 FakeReply.text(
-                    """{"rows":[{"title":"$version-$lang","items":[${trackJson("h1", "Track $version")}]}]}""",
+                    """{"rows":[{"title":"$current-$lang","items":[${trackJson("h1", "Track $current")}]}]}""",
                 )
             }
 
@@ -110,27 +108,27 @@ class PageDetailsRadioTest {
 
                 val first = online.page(Place.Home(Universe.MUSIC)).awaitFirst { !it.loading }
                 assertEquals(listOf("v1-en"), first.rows.map { it.title })
-                assertEquals(1, hitCount)
+                assertEquals(1, hits())
 
-                // 5 minutes later (under 10 min): served from cache without calling plugin.
-                env.clock += 5 * MINUTE_MS
+                // Just before 10 minutes: served from cache without calling plugin.
+                env.clock += 10 * MINUTE_MS - 1
                 val cached = online.page(Place.Home(Universe.MUSIC)).awaitFirst { !it.loading }
                 assertEquals(listOf("v1-en"), cached.rows.map { it.title })
-                assertEquals(1, hitCount)
+                assertEquals(1, hits())
 
                 // Different language gets its own cache entry.
                 env.locale = Locale("fr", "FR")
                 settings.set(Preferences(language = "fr"))
                 val french = online.page(Place.Home(Universe.MUSIC)).awaitFirst { !it.loading }
                 assertEquals(listOf("v1-fr"), french.rows.map { it.title })
-                assertEquals(2, hitCount)
+                assertEquals(2, hits())
 
                 // Back to English within 10 min: still cached.
                 env.locale = Locale("en", "US")
                 settings.set(Preferences(language = "en"))
                 val backEn = online.page(Place.Home(Universe.MUSIC)).awaitFirst { !it.loading }
                 assertEquals(listOf("v1-en"), backEn.rows.map { it.title })
-                assertEquals(2, hitCount)
+                assertEquals(2, hits())
             }
 
             // Survives engine restart within the 10-minute window (proves `page` table
@@ -138,30 +136,26 @@ class PageDetailsRadioTest {
             env.run {
                 val persisted = online.page(Place.Home(Universe.MUSIC)).awaitFirst { !it.loading }
                 assertEquals(listOf("v1-en"), persisted.rows.map { it.title })
-                assertEquals(2, hitCount)
+                assertEquals(2, hits())
 
                 // Past 10 minutes: stale shown immediately with loading=true, then replaced.
-                env.clock += 6 * MINUTE_MS
-                version = "v2"
+                env.clock += 2
+                version.set("v2")
                 val gate = CompletableDeferred<Unit>()
-                blockNext = gate
-                val seenPages = CopyOnWriteArrayList<Page>()
-                val firstEmitted = CompletableDeferred<Unit>()
-                val doneJob = async {
+                blockNext.set(gate)
+                val fresh =
                     online
                         .page(Place.Home(Universe.MUSIC))
-                        .onEach {
-                            seenPages += it
-                            firstEmitted.complete(Unit)
+                        .onEach { page ->
+                            if (!gate.isCompleted && page.rows.isNotEmpty()) {
+                                assertEquals(listOf("v1-en"), page.rows.map { it.title })
+                                assertTrue(page.loading)
+                                gate.complete(Unit)
+                            }
                         }
-                        .first { !it.loading }
-                }
-                withTimeout(AWAIT_MS) { firstEmitted.await() }
-                assertEquals(listOf("v1-en"), seenPages.first().rows.map { it.title })
-                assertTrue(seenPages.first().loading)
-                gate.complete(Unit)
-                blockNext = null
-                val fresh = withTimeout(AWAIT_MS) { doneJob.await() }
+                        .awaitFirst { !it.loading }
+                assertTrue(gate.isCompleted)
+                blockNext.set(null)
                 assertEquals(listOf("v2-en"), fresh.rows.map { it.title })
                 assertFalse(fresh.loading)
 
@@ -174,12 +168,15 @@ class PageDetailsRadioTest {
 
                 // Updating or removing forgets the cached page immediately.
                 env.network.connection.value = Connection.FREE
-                version = "v3"
+                val renewed = online.page(Place.Home(Universe.MUSIC)).awaitFirst { !it.loading }
+                assertEquals(listOf("v2-en"), renewed.rows.map { it.title })
+                assertTrue(renewed.problems.isEmpty())
+                version.set("v3")
                 install(bridgePluginJs("home", version = 2, methods = listOf("browse")))
                 val afterUpdate = online.page(Place.Home(Universe.MUSIC)).awaitFirst { !it.loading }
                 assertEquals(listOf("v3-en"), afterUpdate.rows.map { it.title })
 
-                version = "v4"
+                version.set("v4")
                 plugins.remove("home")
                 install(bridgePluginJs("home", version = 2, methods = listOf("browse")))
                 val afterRemove = online.page(Place.Home(Universe.MUSIC)).awaitFirst { !it.loading }
@@ -213,7 +210,6 @@ class PageDetailsRadioTest {
                 ),
             )
             val gate = CompletableDeferred<Unit>()
-            var failDetails = false
             env.http.routeMethod("east", "search") {
                 FakeReply.text(
                     """{"items":[{"id":"ea1","universe":"music","kind":"album","title":"Low Tide","creators":[{"name":"Ana Ferreira"}],"count":5}]}""",
@@ -221,21 +217,13 @@ class PageDetailsRadioTest {
             }
             env.http.routeMethod("east", "details") {
                 gate.await()
-                if (failDetails) FakeReply.text("", status = 503)
-                else
-                    FakeReply.text(
-                        """{"item":{"id":"ea1","universe":"music","kind":"album","title":"Low Tide","creators":[{"name":"Ana Ferreira"}],"count":5},"description":"From East","content":{"items":[${trackJson("et1", "Lumiere")},${trackJson("et2", "Harbour Lights")}]}}""",
-                    )
+                FakeReply.text(
+                    """{"item":{"id":"ea1","universe":"music","kind":"album","title":"Low Tide","creators":[{"name":"Ana Ferreira"}],"count":5},"description":"From East","content":{"items":[${trackJson("et1", "Lumiere")},${trackJson("et2", "Harbour Lights")}]}}""",
+                )
             }
 
             env.run {
                 install(loadProvider("north"))
-                // Save album from north, remove north, then install east so details must search
-                // east.
-                val northAlbum = searchDone("Low Tide").list.items.single { it.kind == Kind.ALBUM }
-                library.save(listOf(northAlbum), true)
-                plugins.remove("north")
-
                 install(bridgePluginJs("east", methods = listOf("search", "details")))
                 library.addFolder("/music", "Music")
                 val localAlbum =
@@ -250,34 +238,76 @@ class PageDetailsRadioTest {
                 assertEquals(2, localDet.content.items.size)
                 assertTrue(env.http.requests.isEmpty())
 
-                val seenDetails = CopyOnWriteArrayList<Details>()
-                val firstReady = CompletableDeferred<Unit>()
-                val doneJob = async {
+                // Save one known track so even the failure path has real local content.
+                plugins.enable("east", false)
+                val northAlbum = searchDone("Low Tide").list.items.single { it.kind == Kind.ALBUM }
+                val knownTrack = searchDone("Lumiere").list.items.single { it.kind == Kind.TRACK }
+                library.save(listOf(northAlbum, knownTrack), true)
+                plugins.remove("north")
+                plugins.enable("east", true)
+                val finalDet =
                     library
                         .details(northAlbum)
-                        .onEach {
-                            seenDetails += it
-                            firstReady.complete(Unit)
+                        .onEach { details ->
+                            if (!gate.isCompleted) {
+                                assertEquals(northAlbum.id, details.item.id)
+                                assertEquals(
+                                    listOf(knownTrack.id),
+                                    details.content.items.map { it.id },
+                                )
+                                gate.complete(Unit)
+                            }
                         }
-                        .first { !it.loading && it.description != null }
-                }
-                withTimeout(AWAIT_MS) { firstReady.await() }
-                assertEquals(northAlbum.id, seenDetails.first().item.id)
-                assertTrue(seenDetails.first().loading)
-                gate.complete(Unit)
-                val finalDet = withTimeout(AWAIT_MS) { doneJob.await() }
+                        .awaitFirst { !it.loading && it.description != null }
+                assertEquals(northAlbum.id, finalDet.item.id)
+                assertEquals(
+                    "ea1",
+                    env.http
+                        .callsTo("https://east.example/details")
+                        .single()
+                        .bodyJson()
+                        .getValue("arg")
+                        .jsonObject
+                        .getValue("id")
+                        .jsonPrimitive
+                        .content,
+                )
                 assertFalse(finalDet.loading)
                 assertEquals("From East", finalDet.description)
                 assertEquals(2, finalDet.content.items.size)
 
                 // If the plugin fails, local answer stays with the problem.
-                failDetails = true
+                env.http.routeMethod("east", "details") { FakeReply.text("", status = 503) }
                 val failedDet =
                     library.details(northAlbum).awaitFirst { !it.loading && it.problem != null }
                 assertEquals(northAlbum.id, failedDet.item.id)
                 assertEquals(Problem.UNAVAILABLE, failedDet.problem)
+                assertTrue(failedDet.content.items.any { it.id == knownTrack.id })
             }
         }
+
+    @Test
+    fun `rule 17 - no known content or source still allows an album search`() = runBlocking {
+        val album = sampleAlbum("Opal Quay", count = 4).copy(id = ItemId("unknown-album"))
+        val found =
+            """{"id":"a4","universe":"music","kind":"album","title":"Opal Quay","creators":[{"name":"Ana Ferreira"}],"count":4}"""
+        env.http.routeMethod("shelf", "search") { FakeReply.text("""{"items":[$found]}""") }
+        env.http.routeMethod("shelf", "details") {
+            FakeReply.text(
+                """{"item":$found,"content":{"items":[${trackJson("s4","Opal Chimes")}]}}""",
+            )
+        }
+        env.run {
+            install(bridgePluginJs("shelf", methods = listOf("search", "details")))
+            val details =
+                library.details(album).awaitFirst { !it.loading && it.content.items.isNotEmpty() }
+            assertEquals("Opal Chimes", details.content.items.single().title)
+            assertEquals(
+                album.title,
+                env.http.callsTo("https://shelf.example/search").single().bodyJson().likeTitle(),
+            )
+        }
+    }
 
     @Test
     fun `rule 18 - radio picks first plugin in order that can, has or SURE-finds the item, and returns non-empty`() =
@@ -305,7 +335,14 @@ class PageDetailsRadioTest {
                 install(bridgePluginJs("empty-radio", methods = listOf("search", "radio")))
                 install(bridgePluginJs("doubt-radio", methods = listOf("search", "radio")))
                 install(loadProvider("south"))
-                plugins.order(listOf("empty-radio", "doubt-radio", "south"))
+                env.http.routeMethod("last", "search") {
+                    FakeReply.text("""{"items":[${trackJson("last1","Lumiere", ms = 201_000L)}]}""")
+                }
+                env.http.routeMethod("last", "radio") {
+                    FakeReply.text("""{"items":[${trackJson("bad","Too Late")}]}""")
+                }
+                install(bridgePluginJs("last", methods = listOf("search", "radio")))
+                plugins.order(listOf("empty-radio", "doubt-radio", "south", "last"))
 
                 player.playRadio(seed)
                 val queue = player.queue.awaitFirst { it.entries.size > 1 }
@@ -313,7 +350,9 @@ class PageDetailsRadioTest {
                 val addedTitles = queue.entries.drop(1).map { it.item.title }
                 assertTrue("Only in the South" in addedTitles)
                 assertTrue("Should Never Run" !in addedTitles)
+                assertEquals(1, env.http.callsTo("https://empty-radio.example/radio").size)
                 assertEquals(0, env.http.callsTo("https://doubt-radio.example/radio").size)
+                assertTrue("Too Late" !in addedTitles)
             }
         }
 }

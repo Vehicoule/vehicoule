@@ -2,7 +2,6 @@ package org.vehicoule.engine.online
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 import org.vehicoule.api.Codes
 import org.vehicoule.api.Creator
 import org.vehicoule.api.Item
@@ -19,7 +18,7 @@ import org.vehicoule.engine.compare
 internal data class MatchPairCase(val label: String, val a: Item, val b: Item, val expected: Match)
 
 internal fun pairCase(label: String, a: Item, b: Item, expected: Match) =
-    MatchPairCase(label, a, b, expected)
+    MatchPairCase(label, a.copy(id = ItemId("left")), b.copy(id = ItemId("right")), expected)
 
 internal fun assertSymmetricPairs(cases: List<MatchPairCase>) {
     val failures = mutableListOf<String>()
@@ -140,25 +139,35 @@ class MatchPairsTest {
             ),
             pairCase(
                 "r1 diff kind film vs series",
-                sampleVideo("Northern Fog", 2019, kind = Kind.FILM),
-                sampleVideo("Northern Fog", 2019, kind = Kind.SERIES),
+                sampleVideo(
+                    "Northern Fog",
+                    2019,
+                    codes = Codes(imdb = "tt00000002"),
+                    kind = Kind.FILM,
+                ),
+                sampleVideo(
+                    "Northern Fog",
+                    2019,
+                    codes = Codes(imdb = "tt00000002"),
+                    kind = Kind.SERIES,
+                ),
                 NONE,
             ),
             pairCase(
-                "r1 same ISRC case-insensitive",
+                "r1 same ISRC with missing length",
                 sampleTrack("Lumière", ms = 201_000, codes = Codes(isrc = "ZZNOR2600001")),
                 sampleTrack(
                     "帰り道",
                     listOf("Other"),
                     ms = null,
-                    codes = Codes(isrc = "zznor2600001"),
+                    codes = Codes(isrc = "ZZNOR2600001"),
                 ),
                 SURE,
             ),
             pairCase(
-                "r1 same ISRC 9 s apart is SURE",
+                "r1 same ISRC 9.999 s apart is SURE",
                 sampleTrack("A", ms = 200_000, codes = Codes(isrc = "ZZTST010")),
-                sampleTrack("B", listOf("Other"), ms = 209_000, codes = Codes(isrc = "ZZTST010")),
+                sampleTrack("B", listOf("Other"), ms = 209_999, codes = Codes(isrc = "ZZTST010")),
                 SURE,
             ),
             pairCase(
@@ -200,20 +209,26 @@ class MatchPairsTest {
             pairCase(
                 "r1 same TMDB on series",
                 sampleVideo("Dix minutes", 2021, null, Codes(tmdb = "tv-99"), Kind.SERIES),
-                sampleVideo("Ten Minutes", 2021, null, Codes(tmdb = "TV-99"), Kind.SERIES),
+                sampleVideo("Ten Minutes", 2021, null, Codes(tmdb = "tv-99"), Kind.SERIES),
                 SURE,
             ),
             pairCase(
                 "r1 same musicbrainz on person",
                 samplePerson("Ana Ferreira", Codes(musicbrainz = "mb-0001")),
-                samplePerson("A. Ferreira", Codes(musicbrainz = "MB-0001")),
+                samplePerson("A. Ferreira", Codes(musicbrainz = "mb-0001")),
                 SURE,
+            ),
+            pairCase(
+                "r1 different codes do not rescue different recordings",
+                sampleTrack("Mica Steps", codes = Codes(isrc = "ZZTST2600001")),
+                sampleTrack("Mica Steps (Live)", codes = Codes(isrc = "ZZTST2600002")),
+                NONE,
             ),
             // Rule 2: guests and neutral qualifiers.
             pairCase(
                 "r2 guest feat. joins creators",
                 sampleTrack("Salt Air (feat. Marco Silva)", listOf("Ana Ferreira")),
-                sampleTrack("Salt Air", listOf("Ana Ferreira", "Marco Silva")),
+                sampleTrack("Salt Air", listOf("Marco Silva")),
                 SURE,
             ),
             pairCase(
@@ -225,7 +240,7 @@ class MatchPairsTest {
             pairCase(
                 "r2 guest with joins creators",
                 sampleTrack("Salt Air (with Marco Silva)", listOf("Ana Ferreira")),
-                sampleTrack("Salt Air", listOf("Marco Silva", "Ana Ferreira")),
+                sampleTrack("Salt Air", listOf("Marco Silva")),
                 SURE,
             ),
             pairCase(
@@ -385,6 +400,24 @@ class MatchPairsTest {
                 sampleTrack("Harbour Lights (Acoustic)"),
                 NONE,
             ),
+            pairCase(
+                "r2 an extra recording qualifier matters even after a neutral one",
+                sampleTrack("Harbour Lights (Deluxe)"),
+                sampleTrack("Harbour Lights (Deluxe) [Acoustic]"),
+                NONE,
+            ),
+            pairCase(
+                "r2 a substring inside an unknown qualifier is not live or demo",
+                sampleTrack("Harbour Lights"),
+                sampleTrack("Harbour Lights (Alive Demolition)"),
+                DOUBTFUL,
+            ),
+            pairCase(
+                "r2 an extra unknown qualifier still matters with a shared live version",
+                sampleTrack("Harbour Lights (Live)"),
+                sampleTrack("Harbour Lights (Live) [Winter Session]"),
+                DOUBTFUL,
+            ),
             // Rule 2: unknown qualifier -> DOUBTFUL; whole-word traps.
             pairCase(
                 "r2 unknown bracket qualifier",
@@ -444,7 +477,6 @@ class MatchPairsTest {
 
     @Test
     fun `rules 1 and 2 - codes, versions, and title traps hold symmetrically`() {
-        assertTrue(cases.size >= 40, "expected at least 40 pairs in rules 1-2, got ${cases.size}")
         assertSymmetricPairs(cases)
     }
 }

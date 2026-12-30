@@ -14,6 +14,8 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.vehicoule.api.Answer
 import org.vehicoule.api.AvailablePlugin
 import org.vehicoule.api.Found
@@ -54,8 +56,8 @@ internal class OnlineHarness(
     val http = FakeHttp()
     val network = FakeNetwork(initialConnection)
     val folders = FakeFolders()
-    var clock: Long = 1_700_000_000_000L
-    var locale: Locale = initialLocale
+    @Volatile var clock: Long = 1_700_000_000_000L
+    @Volatile var locale: Locale = initialLocale
 
     suspend fun run(
         autoStart: Boolean = true,
@@ -95,10 +97,13 @@ internal suspend fun LocalEngine.searchDone(
 internal suspend fun LocalEngine.playAndAwaitSettled(item: Item): PlayerState {
     val previous = player.state.value.current?.id
     player.play(listOf(item))
-    return player.state.awaitFirst {
-        val current = it.current?.id
-        current != null && current != previous && it.status != Status.LOADING
-    }
+    val state =
+        player.state.awaitFirst {
+            val current = it.current?.id
+            current != null && current != previous && it.status != Status.LOADING
+        }
+    assertEquals(item.id, state.current?.item?.id)
+    return state
 }
 
 internal suspend fun <T> Flow<T>.awaitFirst(
@@ -164,6 +169,9 @@ internal fun bridgePluginJs(
 
 internal fun Request.bodyJson(): JsonObject =
     Json.parseToJsonElement(checkNotNull(body).decodeToString()) as JsonObject
+
+internal fun JsonObject.likeTitle(): String =
+    getValue("arg").jsonObject.getValue("like").jsonObject.getValue("title").jsonPrimitive.content
 
 internal fun FakeHttp.callsTo(url: String): List<Request> = requests.filter { it.url == url }
 

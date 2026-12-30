@@ -83,6 +83,10 @@ class QuestionsTest {
                         .single { it.item.id == touched.id }
                 assertEquals("p2", afterDisable.choices.single().source?.plugin)
 
+                plugins.enable("p1", true)
+                library.questions.awaitFirst { qs -> qs.singleOrNull()?.choices?.size == 2 }
+                assertEquals(1, env.http.callsTo("https://p1.example/search").size)
+                plugins.enable("p1", false)
                 // Removing p2 leaves no choices -> question disappears.
                 plugins.remove("p2")
                 library.questions.awaitFirst { qs -> qs.none { it.item.id == touched.id } }
@@ -119,8 +123,8 @@ class QuestionsTest {
                 // Disable origin -> item becomes unopenable -> alt's doubtful choice becomes a
                 // question.
                 plugins.enable("origin", false)
-                assertEquals(Problem.NOT_FOUND, playAndAwaitSettled(item).problem)
                 library.questions.awaitFirst { qs -> qs.any { it.item.id == item.id } }
+                assertTrue(env.http.callsTo("https://alt.example/open").isEmpty())
 
                 // Re-enable origin -> openable again -> disappears from questions.
                 plugins.enable("origin", true)
@@ -131,15 +135,18 @@ class QuestionsTest {
     @Test
     fun `rule 11 - answer with choice writes user source, makes item playable, and replaces match`() =
         runBlocking {
-            var returnFirst = true
-            env.http.routeMethod("p1", "search") {
+            val item = wanted("answer-me")
+            val later = wanted("auto-then-user", "Cobalt Bell")
+            env.http.routeMethod("p1", "search") { body ->
+                val title = body.likeTitle()
                 val list =
-                    if (returnFirst) {
-                        """[${doubtfulJson("pick-a", durationMs = 194_000L)},${doubtfulJson("pick-b", durationMs = 195_000L)}]"""
-                    } else {
-                        """[{"id":"auto-1","universe":"music","kind":"track","title":"Harbour Lights","creators":[{"name":"Ana Ferreira"}],"durationMs":188000}]"""
-                    }
-                FakeReply.text("""{"items":$list}""")
+                    if (title == item.title) {
+                        listOf(
+                            doubtfulJson("pick-a"),
+                            doubtfulJson("pick-b", durationMs = 195_000L),
+                        )
+                    } else listOf(doubtfulJson("pick-later", later.title))
+                FakeReply.text("""{"items":[${list.joinToString()}]}""")
             }
             env.http.routeMethod("p1", "open") { body ->
                 val id = body["arg"]!!.jsonObject["id"]!!.jsonPrimitive.content
@@ -148,8 +155,8 @@ class QuestionsTest {
 
             env.run { sound ->
                 install(bridgePluginJs("p1"))
-                val item = wanted("answer-me")
-                library.save(listOf(item), true)
+                library.save(listOf(item, later), true)
+                library.marks.awaitFirst { item.id in it.unavailable && later.id in it.unavailable }
 
                 assertEquals(Problem.NOT_FOUND, playAndAwaitSettled(item).problem)
                 val q =
@@ -166,21 +173,47 @@ class QuestionsTest {
                 assertEquals(Status.PLAYING, playAndAwaitSettled(item).status)
                 assertEquals("https://p1.example/pick-b.mp3", sound.loads.last().media.location)
 
-                // A user answer is never replaced by automatic matching even after plugin update.
-                returnFirst = false
+                // Keep a choice from this very item's question while automatic matching catches up.
+                assertEquals(Problem.NOT_FOUND, playAndAwaitSettled(later).problem)
+                val lateChoice =
+                    library.questions
+                        .awaitFirst { qs -> qs.any { it.item.id == later.id } }
+                        .single { it.item.id == later.id }
+                        .choices
+                        .single()
+                env.http.routeMethod("p1", "search") { body ->
+                    val title =
+                        if ("like" in body.getValue("arg").jsonObject) body.likeTitle()
+                        else later.title
+                    val id = if (title == item.title) "auto-1" else "auto-2"
+                    FakeReply.text("""{"items":[${doubtfulJson(id, title, 188_000L)}]}""")
+                }
                 install(bridgePluginJs("p1", version = 2))
                 assertEquals(Status.PLAYING, playAndAwaitSettled(item).status)
                 assertEquals("https://p1.example/pick-b.mp3", sound.loads.last().media.location)
+                plugins.remove("p1")
+                library.marks.awaitFirst { item.id in it.unavailable }
+                install(bridgePluginJs("p1", version = 2))
+                library.marks.awaitFirst {
+                    later.id !in it.unavailable && item.id !in it.unavailable
+                }
+                assertEquals(Status.PLAYING, playAndAwaitSettled(later).status)
+                assertEquals("https://p1.example/auto-2.mp3", sound.loads.last().media.location)
+                library.answer(later.id, lateChoice)
+                assertEquals(Status.PLAYING, playAndAwaitSettled(later).status)
+                assertEquals("https://p1.example/pick-later.mp3", sound.loads.last().media.location)
+            }
 
-                // Answering replaces an existing `match` source of that same plugin.
-                val autoItem = wanted("auto-then-user")
-                library.save(listOf(autoItem), true)
-                assertEquals(Status.PLAYING, playAndAwaitSettled(autoItem).status)
-                assertEquals("https://p1.example/auto-1.mp3", sound.loads.last().media.location)
-
-                library.answer(autoItem.id, chosen)
-                assertEquals(Status.PLAYING, playAndAwaitSettled(autoItem).status)
-                assertEquals("https://p1.example/pick-b.mp3", sound.loads.last().media.location)
+            env.run { sound ->
+                install(bridgePluginJs("p1", version = 3))
+                for ((track, id) in listOf(item to "pick-b", later to "pick-later")) {
+                    assertEquals(Status.PLAYING, playAndAwaitSettled(track).status)
+                    assertEquals("https://p1.example/$id.mp3", sound.loads.last().media.location)
+                }
+                // The old automatic source is no longer attached to this library item.
+                val old = searchDone("Cobalt Bell").list.items.single()
+                assertEquals("auto-2", old.source?.id)
+                assertTrue(old.id != later.id)
             }
         }
 
@@ -204,6 +237,9 @@ class QuestionsTest {
                 qs.any { it.item.id == item.id && it.choices.size == 2 }
             }
 
+            assertTrue(env.http.requests.none { it.url.endsWith("/open") })
+            val searches = env.http.requests.size
+            assertEquals(2, searches)
             library.answer(item.id, null)
             library.questions.awaitFirst { qs -> qs.none { it.item.id == item.id } }
 
@@ -211,6 +247,7 @@ class QuestionsTest {
             install(bridgePluginJs("p1", version = 2))
             install(bridgePluginJs("p2", version = 2))
             assertEquals(Problem.NOT_FOUND, playAndAwaitSettled(item).problem)
+            assertEquals(searches, env.http.requests.size)
             assertTrue(library.questions.value.none { it.item.id == item.id })
         }
     }

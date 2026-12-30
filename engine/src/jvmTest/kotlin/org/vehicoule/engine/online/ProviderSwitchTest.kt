@@ -5,6 +5,8 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -16,7 +18,10 @@ import org.vehicoule.api.Creator
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Kind
+import org.vehicoule.api.Marks
+import org.vehicoule.api.Place
 import org.vehicoule.api.Problem
+import org.vehicoule.api.Source
 import org.vehicoule.api.Status
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.Connection
@@ -66,11 +71,12 @@ class ProviderSwitchTest {
                     }
 
                 val allTracks = listOf(t1, t2, t3, t4, t5)
-                library.save(allTracks, true)
+                // No other mark can rescue a missing history, like or list scan.
+                library.save(listOf(t3, t5), true)
                 library.like(t1, true)
-                library.like(t4, true)
-                val listId = library.createList(Universe.MUSIC, "Coast", listOf(t1, t2, t3, t4, t5))
-                val initialEntries = library.entries(listId).awaitFirst { it.size == 5 }
+                val listId = library.createList(Universe.MUSIC, "Coast", listOf(t4, t3, t4))
+                val initialEntries = library.entries(listId).awaitFirst { it.size == 3 }
+                assertEquals(listOf(t4.id, t3.id, t4.id), initialEntries.map { it.item.id })
 
                 // Record a real play in history for t2 (30 s heard).
                 assertEquals(Status.PLAYING, playAndAwaitSettled(t2).status)
@@ -86,17 +92,39 @@ class ProviderSwitchTest {
 
                 // Record partial progress for the film (tracksProgress is true for films).
                 assertEquals(Status.PLAYING, playAndAwaitSettled(film).status)
-                val filmLoad = sound.loads.last().load
-                env.clock += 6_000L
-                sound.emit(SoundEvent.Moved(filmLoad, 0, 1_000_000L, true))
+                player.seek(1_000_000L)
+                player.state.awaitFirst { it.clock.positionMs == 1_000_000L }
                 player.pause()
+                player.state.awaitFirst { it.status == Status.PAUSED }
+                flush()
                 val initialMarks = library.marks.awaitFirst { film.id in it.progress }
-                val initialProgress = initialMarks.progress[film.id]
+                assertEquals(1_000_000f / 6_420_000f, initialMarks.progress[film.id])
+                assertEquals(setOf(t1.id), initialMarks.liked)
+                assertEquals(setOf(t3.id, t5.id), initialMarks.saved)
+
+                suspend fun assertLibrary(marks: Marks) {
+                    assertEquals(initialMarks.liked, marks.liked)
+                    assertEquals(initialMarks.saved, marks.saved)
+                    assertEquals(initialMarks.progress, marks.progress)
+                    assertEquals(listId, library.lists(Universe.MUSIC).first().single().id)
+                    assertEquals(
+                        initialEntries.map { it.id to it.item.id },
+                        library.entries(listId).first().map { it.id to it.item.id },
+                    )
+                    assertEquals(
+                        initialHistory.map { it.item.id to it.atMs },
+                        library.history(Universe.MUSIC).first().map { it.item.id to it.atMs },
+                    )
+                }
 
                 // Switch provider: remove north, install south -> background rematch finds t1, t2,
                 // t4.
                 plugins.remove("north")
-                library.marks.awaitFirst { allTracks.all { t -> t.id in it.unavailable } }
+                assertLibrary(
+                    library.marks.awaitFirst { marks ->
+                        (allTracks + film).all { it.id in marks.unavailable }
+                    },
+                )
                 install(loadProvider("south"))
 
                 val afterSouth =
@@ -109,6 +137,26 @@ class ProviderSwitchTest {
                 assertTrue(t3.id in afterSouth.unavailable)
                 assertTrue(t5.id in afterSouth.unavailable)
 
+                assertLibrary(afterSouth)
+                // South knows no films. A video plugin must find this one by progress alone.
+                env.http.routeMethod("cinema", "search") {
+                    FakeReply.text(
+                        """{"items":[{"id":"f2","universe":"video","kind":"film","title":"${film.title}","year":1998}]}""",
+                    )
+                }
+                install(bridgePluginJs("cinema", universes = listOf("video")))
+                assertLibrary(library.marks.awaitFirst { film.id !in it.unavailable })
+                assertEquals(
+                    film.title,
+                    env.http
+                        .callsTo("https://cinema.example/search")
+                        .single()
+                        .bodyJson()
+                        .likeTitle(),
+                )
+                plugins.remove("cinema")
+                assertLibrary(library.marks.awaitFirst { film.id in it.unavailable })
+
                 // Matched items play through south while keeping their original IDs.
                 assertEquals(Status.PLAYING, playAndAwaitSettled(t1).status)
                 assertEquals("https://south.example/77.mp3", sound.loads.last().media.location)
@@ -118,86 +166,75 @@ class ProviderSwitchTest {
                 assertEquals("https://south.example/80.mp3", sound.loads.last().media.location)
                 assertEquals(Problem.NOT_FOUND, playAndAwaitSettled(t3).problem)
 
-                // Likes, saved, lists, history, progress and IDs are all untouched.
-                assertEquals(setOf(t1.id, t4.id), afterSouth.liked)
-                assertEquals(allTracks.map { it.id }.toSet(), afterSouth.saved)
-                assertEquals(
-                    initialEntries.map { it.id to it.item.id },
-                    library.entries(listId).first().map { it.id to it.item.id },
-                )
-                assertEquals(
-                    initialHistory.map { it.item.id },
-                    library.history(Universe.MUSIC).first().map { it.item.id },
-                )
-                assertEquals(initialProgress, afterSouth.progress[film.id])
-
-                // Remove south -> no provider left -> everything unavailable, all user data stays.
+                assertEquals(Problem.NOT_FOUND, playAndAwaitSettled(t5).problem)
                 plugins.remove("south")
-                val afterNone =
-                    library.marks.awaitFirst { allTracks.all { t -> t.id in it.unavailable } }
-                assertEquals(setOf(t1.id, t4.id), afterNone.liked)
-                assertEquals(allTracks.map { it.id }.toSet(), afterNone.saved)
-                assertEquals(
-                    initialEntries.map { it.id to it.item.id },
-                    library.entries(listId).first().map { it.id to it.item.id },
+                assertLibrary(
+                    library.marks.awaitFirst { marks ->
+                        (allTracks + film).all { it.id in marks.unavailable }
+                    },
                 )
-                assertEquals(
-                    initialHistory.map { it.item.id },
-                    library.history(Universe.MUSIC).first().map { it.item.id },
-                )
-                assertEquals(initialProgress, afterNone.progress[film.id])
+                assertEquals(Problem.NOT_FOUND, playAndAwaitSettled(t1).problem)
             }
         }
 
     @Test
-    fun `rule 12 - background rematch runs one item at a time and triggers on update, enable, disable and start`() =
+    fun `rule 12 - one background search at a time on install, disable, enable and restart`() =
         runBlocking {
-            val active = AtomicInteger(0)
-            val maxActive = AtomicInteger(0)
-            var foundNow = false
+            val active = AtomicInteger()
+            val maximum = AtomicInteger()
+            val firstStarted = CompletableDeferred<Unit>()
+            val proceed = CompletableDeferred<Unit>()
+            val items = listOf(track("bg1", "One"), track("bg2", "Two"), track("bg3", "Three"))
             env.http.routeMethod("bg", "search") { body ->
-                val cur = active.incrementAndGet()
-                maxActive.accumulateAndGet(cur, ::maxOf)
+                val title = body.likeTitle()
+                maximum.accumulateAndGet(active.incrementAndGet(), ::maxOf)
                 try {
-                    val text = body["arg"]!!.jsonObject["text"]!!.jsonPrimitive.content
-                    if (!foundNow) FakeReply.text("""{"items":[]}""")
-                    else
-                        FakeReply.text(
-                            """{"items":[{"id":"id-$text","universe":"music","kind":"track","title":"$text","creators":[{"name":"Ana Ferreira"}],"durationMs":188000}]}""",
-                        )
+                    firstStarted.complete(Unit)
+                    proceed.await()
+                    found(title)
                 } finally {
                     active.decrementAndGet()
                 }
             }
-            env.http.routeMethod("bg", "open") {
-                FakeReply.text(openAudioJson("https://bg.example/a.mp3"))
-            }
 
-            val items = listOf(track("bg1", "One"), track("bg2", "Two"), track("bg3", "Three"))
             env.run {
                 library.save(items, true)
-                // Add plugin while empty -> searches one at a time.
-                install(bridgePluginJs("bg", version = 1))
-                // Update plugin when items are now available -> rematch triggers and finds all 3.
-                foundNow = true
-                install(bridgePluginJs("bg", version = 2))
-                library.marks.awaitFirst { m -> items.all { it.id !in m.unavailable } }
+                library.marks.awaitFirst { marks -> items.all { it.id in marks.unavailable } }
+                install(bridgePluginJs("bg"))
+                withTimeout(AWAIT_MS) { firstStarted.await() }
+                // While the first search is suspended a tap on the same plugin can still open.
+                env.http.routeMethod("bg", "open") {
+                    FakeReply.text(openAudioJson("https://bg.example/tap.mp3"))
+                }
+                val tap = track("tap", "Distant Bell").copy(source = Source("bg", "bell"))
+                try {
+                    assertEquals(Status.PLAYING, playAndAwaitSettled(tap).status)
+                } finally {
+                    proceed.complete(Unit)
+                }
+                library.marks.awaitFirst { marks -> items.none { it.id in marks.unavailable } }
+                assertEquals(1, maximum.get())
                 assertEquals(
-                    1,
-                    maxActive.get(),
-                    "background rematch must process one item at a time",
+                    items.map { it.title }.sorted(),
+                    env.http
+                        .callsTo("https://bg.example/search")
+                        .map { it.bodyJson().likeTitle() }
+                        .sorted(),
                 )
 
-                // Disable and re-enable triggers rematch for newly added unopenable item.
                 plugins.enable("bg", false)
                 val fourth = track("bg4", "Four")
                 library.save(listOf(fourth), true)
                 library.marks.awaitFirst { fourth.id in it.unavailable }
                 plugins.enable("bg", true)
                 library.marks.awaitFirst { fourth.id !in it.unavailable }
+                assertTrue(
+                    env.http.callsTo("https://bg.example/search").any {
+                        it.bodyJson().likeTitle() == fourth.title
+                    },
+                )
             }
 
-            // Rematch runs once at startup for an unopenable saved item left from before.
             val fifth = track("bg5", "Five")
             env.network.connection.value = Connection.NONE
             env.run {
@@ -206,109 +243,160 @@ class ProviderSwitchTest {
             }
             env.network.connection.value = Connection.FREE
             env.run {
-                library.marks.awaitFirst { fifth.id !in it.unavailable }
+                library.marks.awaitFirst { fifth.id in it.saved && fifth.id !in it.unavailable }
+                assertEquals(
+                    1,
+                    env.http.callsTo("https://bg.example/search").count {
+                        it.bodyJson().likeTitle() == fifth.title
+                    },
+                )
             }
         }
 
+    private fun found(title: String) =
+        FakeReply.text(
+            """{"items":[{"id":"id-$title","universe":"music","kind":"track","title":"$title","creators":[{"name":"Ana Ferreira"}],"durationMs":188000}]}""",
+        )
+
     @Test
-    fun `rule 12 - stops when offline, resumes when online, and waits on rate_limited`() =
+    fun `rule 12 - disabling or removing the only source starts a search without a tap`() =
         runBlocking {
-            val attempts = AtomicInteger(0)
-            env.http.routeMethod("slow", "search") {
-                if (attempts.incrementAndGet() == 1) {
-                    FakeReply.text("1000", status = 429)
-                } else {
-                    FakeReply.text(
-                        """{"items":[{"id":"s1","universe":"music","kind":"track","title":"Harbour Lights","creators":[{"name":"Ana Ferreira"}],"durationMs":188000}]}""",
-                    )
+            val disabledSearch = CompletableDeferred<Unit>()
+            val removedSearch = CompletableDeferred<Unit>()
+            val finishDisabled = CompletableDeferred<Unit>()
+            val finishRemoved = CompletableDeferred<Unit>()
+            val disabled = track("disabled", "Fog Bell").copy(source = Source("old", "d"))
+            val removed = track("removed", "Drift Bell").copy(source = Source("old", "r"))
+            env.http.routeMethod("backup", "search") { body ->
+                val title = body.likeTitle()
+                if (title == disabled.title) {
+                    disabledSearch.complete(Unit)
+                    finishDisabled.await()
+                }
+                if (title == removed.title) {
+                    removedSearch.complete(Unit)
+                    finishRemoved.await()
+                }
+                found(title)
+            }
+            env.run {
+                install(bridgePluginJs("old"))
+                install(bridgePluginJs("backup"))
+                library.like(disabled, true)
+                library.marks.awaitFirst {
+                    disabled.id in it.liked && disabled.id !in it.unavailable
+                }
+                assertTrue(!disabledSearch.isCompleted)
+                plugins.enable("old", false)
+                library.marks.awaitFirst { disabled.id in it.unavailable }
+                withTimeout(AWAIT_MS) { disabledSearch.await() }
+                finishDisabled.complete(Unit)
+                library.marks.awaitFirst { disabled.id !in it.unavailable }
+                plugins.enable("old", true)
+                library.like(removed, true)
+                library.marks.awaitFirst { removed.id in it.liked && removed.id !in it.unavailable }
+                assertTrue(!removedSearch.isCompleted)
+                plugins.remove("old")
+                library.marks.awaitFirst { removed.id in it.unavailable }
+                withTimeout(AWAIT_MS) { removedSearch.await() }
+                finishRemoved.complete(Unit)
+                library.marks.awaitFirst {
+                    removed.id !in it.unavailable && disabled.id !in it.unavailable
                 }
             }
-            env.http.routeMethod("slow", "open") {
-                FakeReply.text(openAudioJson("https://slow.example/s1.mp3"))
-            }
-
-            env.network.connection.value = Connection.NONE
-            env.run {
-                val item = track("off-1", "Harbour Lights")
-                library.save(listOf(item), true)
-                install(bridgePluginJs("slow"))
-
-                // Offline: background rematch must not call the plugin.
-                assertEquals(0, attempts.get())
-
-                // Back online: hits 429 once, waits for retryAfterMs, then succeeds.
-                env.network.connection.value = Connection.FREE
-                library.marks.awaitFirst(timeoutMs = 10_000) { item.id !in it.unavailable }
-                assertTrue(attempts.get() >= 2)
-            }
         }
 
     @Test
-    fun `rule 12 - foreground tap always goes before background rematch`() = runBlocking {
+    fun `rule 12 - stops offline, resumes online, and respects retryAfterMs`() = runBlocking {
+        val attempts = AtomicInteger()
+        val first = CompletableDeferred<TimeSource.Monotonic.ValueTimeMark>()
+        val retry = CompletableDeferred<TimeSource.Monotonic.ValueTimeMark>()
+        val offlineCalls = AtomicInteger()
+        env.http.routeMethod("slow", "search") { body ->
+            if (env.network.connection.value == Connection.NONE) offlineCalls.incrementAndGet()
+            if (attempts.incrementAndGet() == 1) {
+                first.complete(TimeSource.Monotonic.markNow())
+                FakeReply.text("1100", status = 429)
+            } else {
+                retry.complete(TimeSource.Monotonic.markNow())
+                found(body.likeTitle())
+            }
+        }
+        env.network.connection.value = Connection.NONE
+        env.run {
+            val item = track("off-1", "Harbour Lights")
+            library.save(listOf(item), true)
+            library.marks.awaitFirst { item.id in it.unavailable }
+            install(bridgePluginJs("slow"))
+            // Let the engine process plugin and database changes while still offline.
+            install(bridgePluginJs("quiet", methods = listOf("lyrics")))
+            plugins.enable("quiet", false)
+            flush()
+            assertEquals(0, attempts.get())
+            env.network.connection.value = Connection.FREE
+            withTimeout(AWAIT_MS) { first.await() }
+            library.marks.awaitFirst(timeoutMs = 10_000) { item.id !in it.unavailable }
+            assertEquals(0, offlineCalls.get())
+            assertTrue(withTimeout(AWAIT_MS) { retry.await() - first.await() } >= 1100.milliseconds)
+        }
+    }
+
+    @Test
+    fun `rule 12 - a tap uses the last slot before pending background work`() = runBlocking {
         val fg1Started = CompletableDeferred<Unit>()
         val fg2Started = CompletableDeferred<Unit>()
         val releaseFg = CompletableDeferred<Unit>()
         val bgEntered = CompletableDeferred<Unit>()
-
         env.http.routeMethod("fg1", "search") {
             fg1Started.complete(Unit)
             releaseFg.await()
             FakeReply.text("""{"items":[]}""")
         }
-        env.http.routeMethod("fg2", "search") {
+        env.http.routeMethod("fg2", "browse") {
             fg2Started.complete(Unit)
             releaseFg.await()
-            FakeReply.text("""{"items":[]}""")
+            FakeReply.text("""{"rows":[]}""")
         }
-        env.http.routeMethod("fg3", "search") {
-            FakeReply.text(
-                """{"items":[{"id":"t1","universe":"music","kind":"track","title":"Tap Now","creators":[{"name":"Ana Ferreira"}],"durationMs":188000}]}""",
-            )
-        }
-        env.http.routeMethod("fg3", "open") {
-            FakeReply.text(openAudioJson("https://fg3.example/t1.mp3"))
-        }
-        env.http.routeMethod("bg", "search") {
+        env.http.routeMethod("bg", "search") { body ->
             bgEntered.complete(Unit)
-            FakeReply.text(
-                """{"items":[{"id":"b1","universe":"music","kind":"track","title":"Rematch Later","creators":[{"name":"Ana Ferreira"}],"durationMs":188000}]}""",
-            )
+            found(body.likeTitle())
         }
-        env.http.routeMethod("bg", "open") {
-            FakeReply.text(openAudioJson("https://bg.example/b1.mp3"))
+        env.http.routeMethod("bg", "open") { body ->
+            val id = body.getValue("arg").jsonObject.getValue("id").jsonPrimitive.content
+            FakeReply.text(openAudioJson("https://bg.example/$id.mp3"))
         }
 
-        env.run {
+        env.run { sound ->
             install(bridgePluginJs("fg1", methods = listOf("search")))
-            install(bridgePluginJs("fg2", methods = listOf("search")))
-            install(bridgePluginJs("fg3", methods = listOf("search", "open")))
+            install(bridgePluginJs("fg2", methods = listOf("browse")))
             val bgItem = track("bg-wait", "Rematch Later")
             library.save(listOf(bgItem), true)
-            // Keep fg3 disabled during searchDone so only fg1 and fg2 take slots.
-            plugins.enable("fg3", false)
-
+            library.marks.awaitFirst { bgItem.id in it.unavailable }
             val searchJob = async { searchDone("anything") }
-            withTimeout(AWAIT_MS) {
-                fg1Started.await()
-                fg2Started.await()
+            val pageJob = async {
+                online.page(Place.Home(Universe.MUSIC)).awaitFirst { !it.loading }
             }
-
-            // Install bg while 2 foreground calls occupy max - 1 slots: background rematch must
-            // wait.
-            install(bridgePluginJs("bg"))
-            plugins.enable("fg3", true)
-            plugins.order(listOf("fg3", "fg1", "fg2", "bg"))
-            val tapItem = track("tap-now", "Tap Now")
-            assertEquals(Status.PLAYING, playAndAwaitSettled(tapItem).status)
-            assertTrue(
-                !bgEntered.isCompleted,
-                "background rematch must not take the last foreground slot",
-            )
-
-            releaseFg.complete(Unit)
+            try {
+                withTimeout(AWAIT_MS) {
+                    fg1Started.await()
+                    fg2Started.await()
+                }
+                install(bridgePluginJs("bg"))
+                val tap = track("tap-now", "Tap Now").copy(source = Source("bg", "bell"))
+                assertEquals(Status.PLAYING, playAndAwaitSettled(tap).status)
+                assertEquals("https://bg.example/bell.mp3", sound.loads.single().media.location)
+                assertTrue(!bgEntered.isCompleted)
+            } finally {
+                releaseFg.complete(Unit)
+            }
             assertEquals(emptyList(), searchJob.await().problems)
+            assertEquals(emptyList(), pageJob.await().problems)
+            withTimeout(AWAIT_MS) { bgEntered.await() }
             library.marks.awaitFirst { bgItem.id !in it.unavailable }
-            assertTrue(bgEntered.isCompleted)
+            assertEquals(
+                bgItem.title,
+                env.http.callsTo("https://bg.example/search").single().bodyJson().likeTitle(),
+            )
         }
     }
 }
