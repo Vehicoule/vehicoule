@@ -70,6 +70,7 @@ private fun Tables.applyRestoredJoin(restoredId: ItemId, fileId: ItemId) {
         backupQueries.moveRefused(new = restoredId.value, old = fileId.value)
         // Its album and artists here are those of the file.
         if (fileParent != null) backupQueries.takePlace(new = restoredId.value, old = fileId.value)
+        backupQueries.takeDuration(new = restoredId.value, old = fileId.value)
         if (creditQueries.hasCreators(fileId.value).executeAsOne()) {
             backupQueries.dropCreators(restoredId.value)
             backupQueries.takeCreators(new = restoredId.value, old = fileId.value)

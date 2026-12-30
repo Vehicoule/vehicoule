@@ -2,6 +2,7 @@ package org.vehicoule.android
 
 import android.Manifest
 import android.app.Application
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -13,6 +14,7 @@ import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree
@@ -23,12 +25,15 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.vehicoule.api.Engine
 import org.vehicoule.api.Player
@@ -112,8 +117,9 @@ class App : Application(), PlaybackHost {
 
     // On disk while its place is picked: Android may stop the app behind the picker.
     private val toSave by lazy { File(noBackupFilesDir, "to-save") }
+    private val saving = Mutex()
 
-    suspend fun prepareSave(bytes: ByteArray): Boolean =
+    suspend fun prepareSave(bytes: ByteArray): Boolean = saving.withLock {
         withContext(Dispatchers.IO) {
             try {
                 toSave.writeBytes(bytes)
@@ -122,8 +128,18 @@ class App : Application(), PlaybackHost {
                 false
             }
         }
+    }
 
-    suspend fun finishSave(uri: Uri): Boolean {
+    /**
+     * Whatever becomes of the screen, and before another save can take the file: hence the start.
+     */
+    fun finishSave(uri: Uri, saved: CompletableDeferred<Boolean>?) =
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val done = saving.withLock { write(uri) }
+            saved?.complete(done)
+        }
+
+    private suspend fun write(uri: Uri): Boolean {
         if (!externalDocument(uri.scheme, uri.authority, packageName)) return false
         return withContext(Dispatchers.IO) {
             try {
@@ -141,14 +157,12 @@ class App : Application(), PlaybackHost {
             }
         }
     }
-
-    fun finishSaveLater(uri: Uri) = scope.launch { finishSave(uri) }
 }
 
 class MainActivity : ComponentActivity() {
     private var folder: CompletableDeferred<Uri?>? = null
     private var file: CompletableDeferred<Uri?>? = null
-    private var saveTarget: CompletableDeferred<Uri?>? = null
+    private var saved: CompletableDeferred<Boolean>? = null
     private val askFolder =
         registerForActivityResult(OpenDocumentTree()) { uri ->
             val waiting = folder
@@ -159,9 +173,7 @@ class MainActivity : ComponentActivity() {
     private val askFile = registerForActivityResult(OpenDocument()) { file?.complete(it) }
     private val askSave =
         registerForActivityResult(CreateDocument("application/octet-stream")) { uri ->
-            val waiting = saveTarget
-            if (waiting != null) waiting.complete(uri)
-            else if (uri != null) (application as App).finishSaveLater(uri)
+            if (uri != null) (application as App).finishSave(uri, saved) else saved?.complete(false)
         }
     // Refused, nothing else changes: downloads continue and UIDT still registers in Task Manager.
     private val askNotifications =
@@ -229,7 +241,8 @@ class MainActivity : ComponentActivity() {
         folder = answer
         // Android 9 opens on "Recent" otherwise, where no folder can be seen.
         val music = "primary:${Environment.DIRECTORY_MUSIC}"
-        askFolder.launch(DocumentsContract.buildDocumentUri(STORAGE, music))
+        if (!askFolder.opens(DocumentsContract.buildDocumentUri(STORAGE, music)))
+            answer.complete(null)
         return answer.await()?.let(::keep)
     }
 
@@ -248,7 +261,7 @@ class MainActivity : ComponentActivity() {
         if (file?.isActive == true) return null
         val answer = CompletableDeferred<Uri?>()
         file = answer
-        askFile.launch(arrayOf("*/*"))
+        if (!askFile.opens(arrayOf("*/*"))) answer.complete(null)
         val uri = answer.await() ?: return null
         val result = readDocument {
             readFileUri(uri, packageName, contentResolver::openInputStream, limit)
@@ -286,15 +299,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun saveFile(name: String, bytes: ByteArray): Boolean {
-        if (saveTarget?.isActive == true) return false
-        val answer = CompletableDeferred<Uri?>()
-        saveTarget = answer
-        val app = application as App
-        if (!app.prepareSave(bytes)) {
-            answer.complete(null)
-            return false
-        }
-        askSave.launch(name)
-        return answer.await()?.let { app.finishSave(it) } ?: false
+        if (saved?.isActive == true) return false
+        val answer = CompletableDeferred<Boolean>()
+        saved = answer
+        if (!(application as App).prepareSave(bytes) || !askSave.opens(name)) answer.complete(false)
+        return answer.await()
     }
+
+    /** False when no app of this phone can answer. */
+    private fun <T> ActivityResultLauncher<T>.opens(input: T): Boolean =
+        try {
+            launch(input)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        }
 }

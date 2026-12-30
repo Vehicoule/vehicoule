@@ -267,8 +267,10 @@ class LocalFilesTest {
             phone.run { restore(backup) }
             phone.download(song.id)
             phone.run {
-                val _ = scan(sure.copy(album = "Quay"))
+                val _ = scan(sure.copy(album = "Quay", durationMs = 203_000))
             }
+            val length = "SELECT duration_ms FROM item WHERE id = '${song.id.value}'"
+            assertEquals(listOf("203000"), phone.rows(length))
             assertEquals(listOf("1|1"), phone.rows(Links.format(song.id.value)))
             val found = "SELECT i.id FROM item_search s JOIN item i ON i.pk = s.rowid"
             assertEquals(

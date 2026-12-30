@@ -85,6 +85,12 @@ class ReleaseTest {
         while (files("-size 0") > 0 && System.currentTimeMillis() < end) Thread.sleep(200)
         assertEquals(0, files("-size 0"), "an empty file passes for a backup")
         assertEquals(before + 1, files())
+        val read = phone.shell("find /sdcard/ -name vehicoule-backup* -exec zcat {} ;")
+        assertEquals(
+            before + 1,
+            Regex("\"format\":1,").findAll(read).count(),
+            "not all can be read",
+        )
     }
 
     private fun position(status: String) =

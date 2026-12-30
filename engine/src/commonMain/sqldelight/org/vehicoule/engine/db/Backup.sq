@@ -180,6 +180,11 @@ UPDATE item SET
     group_number = (SELECT f.group_number FROM item f WHERE f.id = :old)
 WHERE id = :new;
 
+-- The length is what a renamed file is known again by.
+takeDuration:
+UPDATE item SET duration_ms = coalesce((SELECT f.duration_ms FROM item f WHERE f.id = :old), duration_ms)
+WHERE id = :new;
+
 dropCreators:
 DELETE FROM creator WHERE item_id = :id;
 

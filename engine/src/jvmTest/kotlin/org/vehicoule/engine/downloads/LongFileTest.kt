@@ -50,14 +50,18 @@ class LongFileTest {
 
     @Test
     fun `a changed weak tag between pieces starts over`() =
-        restartAfter("W/$TAG") {
+        restartAfter("W/$TAG", "Wed, 21 Oct 2026 07:28:00 GMT") {
             it.copy(body = original("other", size), tag = "W/\"second\"")
         }
 
-    private fun restartAfter(tag: String = TAG, second: (Response) -> Response) = downloadsTest {
+    private fun restartAfter(
+        tag: String = TAG,
+        modified: String? = null,
+        second: (Response) -> Response,
+    ) = downloadsTest {
         val song = item()
         val bytes = original(song.title, size)
-        val reply = Response(bytes, tag = tag, chunk = 1 shl 20)
+        val reply = Response(bytes, tag = tag, modified = modified, chunk = 1 shl 20)
         server.assets = { listOf(Asset(it, bytes = size)) }
         server.respond = { if (it.number == 2) second(reply) else reply }
         downloads.start(song)
@@ -105,14 +109,17 @@ class LongFileTest {
         assertEquals("bytes=0-${piece - 1}", server.calls.first().range)
     }
 
-    @Test
-    fun `pieces that nothing ties together are not joined`() = downloadsTest {
+    @Test fun `pieces that nothing ties together are not joined`() = notJoined(null)
+
+    @Test fun `a weak tag does not tie pieces together`() = notJoined("W/$TAG")
+
+    private fun notJoined(tag: String?) = downloadsTest {
         val song = item()
         val new = original("replacement", size)
         server.assets = { listOf(Asset(it, bytes = size)) }
         server.respond = {
             val body = if (it.number == 1) original(song.title, size) else new
-            Response(body, tag = null, chunk = 1 shl 20)
+            Response(body, tag = tag, chunk = 1 shl 20)
         }
         downloads.start(song)
         done(song.id)
@@ -121,12 +128,16 @@ class LongFileTest {
     }
 
     @Test
-    fun `the size of an older version is not asked of the new one`() = downloadsTest {
+    fun `the size of an older version is not asked of the new one`() = shrunk(TAG, "\"second\"")
+
+    @Test fun `nor when nothing marks the version`() = shrunk(null, null)
+
+    private fun shrunk(first: String?, second: String?) = downloadsTest {
         val song = item()
         val new = original("replacement", 5_000)
         server.respond = {
-            if (it.number == 1) Response(original(song.title, 9_000), cut = 4_000)
-            else Response(new, tag = "\"second\"", announceLength = false)
+            if (it.number == 1) Response(original(song.title, 9_000), tag = first, cut = 4_000)
+            else Response(new, tag = second, ignoreRange = true, announceLength = false)
         }
         downloads.start(song)
         assertEquals(5_000L, done(song.id).bytes)
