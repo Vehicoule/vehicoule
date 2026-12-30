@@ -7,6 +7,7 @@ interface Settings {
 
     suspend fun set(values: Preferences)
 
+    /** The library, the list of plugins and the catalogues. Not these [values]. */
     suspend fun backup(): ByteArray
 
     /** To show it before asking. */
@@ -23,6 +24,7 @@ data class Preferences(
     val region: String? = null,
     /** Null: no limit. */
     val downloadLimitBytes: Long? = null,
+    val downloadOnMobileData: Boolean = false,
 )
 
 enum class Theme {
@@ -31,4 +33,19 @@ enum class Theme {
     DARK,
 }
 
-data class BackupSummary(val madeAtMs: Long, val items: Int, val lists: Int)
+data class BackupSummary(
+    val madeAtMs: Long,
+    val items: Int,
+    val lists: Int,
+    /** What was installed then, for the user to install again. */
+    val plugins: List<BackupPlugin> = emptyList(),
+    /** Addresses the user may add again. */
+    val catalogues: List<String> = emptyList(),
+)
+
+data class BackupPlugin(
+    val id: String,
+    val name: String,
+    /** Null when it came from a file. */
+    val catalogue: String?,
+)

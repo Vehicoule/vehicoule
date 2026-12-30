@@ -1,0 +1,106 @@
+package org.vehicoule.engine
+
+import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.nio.channels.FileChannel
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.nio.file.StandardOpenOption.READ
+import java.security.MessageDigest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Files right inside [folder], which is made when needed. */
+class DiskFiles(
+    private val folder: File,
+    private val address: (File) -> String = File::getPath,
+) : OwnFiles {
+    override suspend fun list(): Map<String, Long> = io {
+        folder.listFiles().orEmpty().filter { it.isFile }.associate { it.name to it.length() }
+    }
+
+    override suspend fun write(name: String, from: Long): Writing = io {
+        folder.mkdirs()
+        val file = RandomAccessFile(file(name), "rw")
+        try {
+            require(from in 0..file.length()) { "$name has ${file.length()} bytes, not $from" }
+            file.setLength(from)
+            file.seek(from)
+        } catch (e: Throwable) {
+            file.close()
+            throw e
+        }
+        object : Writing {
+            override suspend fun write(bytes: ByteArray) = io {
+                try {
+                    file.write(bytes)
+                } catch (e: IOException) {
+                    // Java has no error of its own for a full disk.
+                    if (free() < bytes.size + NearlyNothing) throw DiskFull(e)
+                    throw e
+                }
+            }
+
+            override suspend fun sync() = io { file.fd.sync() }
+
+            override fun close() = file.close()
+        }
+    }
+
+    override suspend fun read(name: String): ByteArray? = io {
+        file(name).takeIf { it.isFile }?.readBytes()
+    }
+
+    override suspend fun sha256(name: String): String? = io {
+        val file = file(name).takeIf { it.isFile } ?: return@io null
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val piece = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(piece)
+                if (count < 0) break
+                digest.update(piece, 0, count)
+            }
+        }
+        digest.digest().toHexString()
+    }
+
+    override suspend fun rename(from: String, to: String) = io {
+        Files.move(file(from).toPath(), file(to).toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+        // The new name must be on the disk too. Windows does not open folders and needs no such
+        // thing.
+        try {
+            FileChannel.open(folder.toPath(), READ).use { it.force(true) }
+        } catch (_: IOException) {}
+    }
+
+    override suspend fun delete(name: String) = io {
+        Files.deleteIfExists(file(name).toPath())
+        Unit
+    }
+
+    override suspend fun freeBytes(): Long = io {
+        folder.mkdirs()
+        free()
+    }
+
+    override fun location(name: String): String = address(file(name))
+
+    // Android could also empty the caches of other apps to make room. We never ask for that.
+    //noinspection UsableSpace
+    private fun free(): Long = folder.usableSpace
+
+    private fun file(name: String): File {
+        require(ownName.matches(name)) { "not a name of ours: $name" }
+        return File(folder, name)
+    }
+
+    private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
+
+    private companion object {
+        const val NearlyNothing = 1L shl 20
+        val ownName = Regex("[A-Za-z0-9_-][A-Za-z0-9._-]{0,199}")
+    }
+}

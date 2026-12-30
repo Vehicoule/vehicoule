@@ -1,6 +1,7 @@
 package org.vehicoule.engine
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Cover
 import org.vehicoule.api.Item
@@ -10,7 +11,65 @@ import org.vehicoule.api.Problem
  * What the engine needs from the system. Written once for Android, once for desktop, and once as a
  * fake for tests.
  */
-class Device(val http: Http, val folders: Folders, val sound: Sound)
+class Device(
+    val http: Http,
+    val network: Network,
+    val folders: Folders,
+    val files: OwnFiles,
+    val sound: Sound,
+)
+
+/** What connects the device now. */
+interface Network {
+    val connection: StateFlow<Connection>
+}
+
+enum class Connection {
+    NONE,
+    /** Mobile data, or a Wi-Fi that counts what it carries. */
+    METERED,
+    FREE,
+}
+
+/**
+ * One folder of the app that nobody else reads. A name is ours, made of letters, digits, `.`, `-`
+ * and `_`: never what a plugin or a file said.
+ */
+interface OwnFiles {
+    /** Every name with its size in bytes. */
+    suspend fun list(): Map<String, Long>
+
+    /** Writes from [from] on. What was there after is lost, and [from] cannot be past the end. */
+    suspend fun write(name: String, from: Long = 0): Writing
+
+    /** Null when it is not there. */
+    suspend fun read(name: String): ByteArray?
+
+    /** Of the whole file, in hexadecimal. Null when it is not there. */
+    suspend fun sha256(name: String): String?
+
+    /** All or nothing, takes the place of [to], and is still true after a power cut. */
+    suspend fun rename(from: String, to: String)
+
+    /** Nothing happens when it is not there. */
+    suspend fun delete(name: String)
+
+    /** What is left on the disk. */
+    suspend fun freeBytes(): Long
+
+    /** What [Sound] opens. */
+    fun location(name: String): String
+}
+
+interface Writing : AutoCloseable {
+    /** Throws [DiskFull]. */
+    suspend fun write(bytes: ByteArray)
+
+    /** What was written is really on the disk when it returns. */
+    suspend fun sync()
+}
+
+class DiskFull(cause: Throwable? = null) : Exception(cause)
 
 /**
  * The engine already decided that this address may be contacted. The adapter only refuses private

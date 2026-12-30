@@ -1,0 +1,24 @@
+-- Two items can have the same source, items can join, and lists are downloaded as a whole.
+CREATE TABLE new_source (
+    plugin_id   TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    item_id     TEXT NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+    decided_by  TEXT NOT NULL,
+    PRIMARY KEY (plugin_id, external_id, item_id)
+) WITHOUT ROWID;
+INSERT INTO new_source SELECT plugin_id, external_id, item_id, decided_by FROM source;
+DROP TABLE source;
+ALTER TABLE new_source RENAME TO source;
+CREATE INDEX source_item ON source(item_id);
+
+CREATE TABLE merged (
+    id      TEXT PRIMARY KEY NOT NULL,
+    item_id TEXT NOT NULL REFERENCES item(id) ON DELETE CASCADE
+) WITHOUT ROWID;
+CREATE INDEX merged_item ON merged(item_id);
+CREATE TABLE restored (
+    item_id TEXT PRIMARY KEY NOT NULL REFERENCES item(id) ON DELETE CASCADE
+) WITHOUT ROWID;
+CREATE TABLE download_group (
+    owner_id TEXT PRIMARY KEY NOT NULL
+) WITHOUT ROWID;

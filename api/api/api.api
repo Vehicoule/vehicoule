@@ -51,17 +51,37 @@ public final class org/vehicoule/api/AvailablePlugin {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class org/vehicoule/api/BackupPlugin {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lorg/vehicoule/api/BackupPlugin;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/BackupPlugin;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lorg/vehicoule/api/BackupPlugin;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCatalogue ()Ljava/lang/String;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class org/vehicoule/api/BackupSummary {
-	public fun <init> (JII)V
+	public fun <init> (JIILjava/util/List;Ljava/util/List;)V
+	public synthetic fun <init> (JIILjava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()J
 	public final fun component2 ()I
 	public final fun component3 ()I
-	public final fun copy (JII)Lorg/vehicoule/api/BackupSummary;
-	public static synthetic fun copy$default (Lorg/vehicoule/api/BackupSummary;JIIILjava/lang/Object;)Lorg/vehicoule/api/BackupSummary;
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Ljava/util/List;
+	public final fun copy (JIILjava/util/List;Ljava/util/List;)Lorg/vehicoule/api/BackupSummary;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/BackupSummary;JIILjava/util/List;Ljava/util/List;ILjava/lang/Object;)Lorg/vehicoule/api/BackupSummary;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCatalogues ()Ljava/util/List;
 	public final fun getItems ()I
 	public final fun getLists ()I
 	public final fun getMadeAtMs ()J
+	public final fun getPlugins ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -212,6 +232,7 @@ public final class org/vehicoule/api/DownloadStatus : java/lang/Enum {
 	public static final field PAUSED Lorg/vehicoule/api/DownloadStatus;
 	public static final field RUNNING Lorg/vehicoule/api/DownloadStatus;
 	public static final field WAITING Lorg/vehicoule/api/DownloadStatus;
+	public static final field WAITING_FOR_WIFI Lorg/vehicoule/api/DownloadStatus;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lorg/vehicoule/api/DownloadStatus;
 	public static fun values ()[Lorg/vehicoule/api/DownloadStatus;
@@ -759,16 +780,18 @@ public abstract interface class org/vehicoule/api/Plugins {
 
 public final class org/vehicoule/api/Preferences {
 	public fun <init> ()V
-	public fun <init> (Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;)V
-	public synthetic fun <init> (Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Z)V
+	public synthetic fun <init> (Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lorg/vehicoule/api/Theme;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Ljava/lang/Long;
-	public final fun copy (Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;)Lorg/vehicoule/api/Preferences;
-	public static synthetic fun copy$default (Lorg/vehicoule/api/Preferences;Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ILjava/lang/Object;)Lorg/vehicoule/api/Preferences;
+	public final fun component5 ()Z
+	public final fun copy (Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Z)Lorg/vehicoule/api/Preferences;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Preferences;Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZILjava/lang/Object;)Lorg/vehicoule/api/Preferences;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDownloadLimitBytes ()Ljava/lang/Long;
+	public final fun getDownloadOnMobileData ()Z
 	public final fun getLanguage ()Ljava/lang/String;
 	public final fun getRegion ()Ljava/lang/String;
 	public final fun getTheme ()Lorg/vehicoule/api/Theme;

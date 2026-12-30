@@ -1,0 +1,119 @@
+package org.vehicoule.engine
+
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import org.vehicoule.api.Item
+import org.vehicoule.api.ItemId
+import org.vehicoule.api.Kind
+import org.vehicoule.api.Source
+import org.vehicoule.api.Universe
+import org.vehicoule.engine.db.Tables
+import org.vehicoule.engine.library.readMarks
+
+class MergeTest {
+    private val folder: File = Files.createTempDirectory("vehicoule").toFile()
+    private val database = Database(File(folder, "library.db").path)
+    private val old = Item(ItemId("old"), Universe.MUSIC, Kind.TRACK, "Lumière")
+    private val new = Item(ItemId("new"), Universe.MUSIC, Kind.TRACK, "Lumiere")
+
+    @AfterTest
+    fun clean() {
+        runBlocking { database.close() }
+        folder.deleteRecursively()
+    }
+
+    private fun test(block: Tables.() -> Unit) = runBlocking { database.use(block) }
+
+    private fun Tables.join() = assertTrue(merge(keep(old), keep(new)))
+
+    @Test
+    fun `the oldest mark stays, whoever has it`() = test {
+        keep(old)
+        keep(new)
+        libraryQueries.markLiked("old", 5)
+        libraryQueries.markSaved("old", 9)
+        libraryQueries.markSaved("new", 7)
+        libraryQueries.markFinished("new", 3)
+        join()
+        assertEquals(7, libraryQueries.savedAll("music").executeAsOne().added_at_ms)
+        assertEquals(5, libraryQueries.likedAll("music").executeAsOne().added_at_ms)
+        assertEquals(setOf(new.id), readMarks().finished)
+    }
+
+    @Test
+    fun `plays, places in lists and progress follow`() = test {
+        keep(old)
+        keep(new)
+        listsQueries.insertList("list", "music", "Mine", 1, 1)
+        listsQueries.insertEntry("e1", "list", "old", 0, 1)
+        listsQueries.insertEntry("e2", "list", "new", 1, 1)
+        recordPlay(ItemId("old"), 10, 1)
+        recordPlay(ItemId("new"), 20, 1)
+        // The same moment twice is one play.
+        recordPlay(ItemId("new"), 10, 1)
+        sessionQueries.saveProgress("old", 500, 0.5, updatedAtMs = 30)
+        sessionQueries.saveProgress("new", 100, 0.1, updatedAtMs = 20)
+        join()
+        assertEquals(
+            listOf("e1" to "new", "e2" to "new"),
+            listsQueries.entriesOf("list").executeAsList().map { it.id to it.item_id },
+        )
+        assertEquals(
+            listOf(20L, 10L),
+            playQueries.plays().executeAsList().map { it.started_at_ms },
+        )
+        assertEquals(0.5, libraryQueries.activeProgress().executeAsOne().fraction)
+    }
+
+    @Test
+    fun `the old ID leads to the new item, even through another`() = test {
+        join()
+        assertEquals(new.id, known(old))
+        assertEquals(new.id, keep(old))
+        val last = Item(ItemId("last"), Universe.MUSIC, Kind.TRACK, "Lumière")
+        assertTrue(merge(new.id, keep(last)))
+        assertEquals(last.id, known(old))
+        assertEquals(1, itemQueries.titles().executeAsList().size)
+    }
+
+    @Test
+    fun `where the old one opened, the new one opens`() = test {
+        val source = Source("north", "t1")
+        val found = old.copy(id = itemId(source), source = source)
+        assertTrue(merge(keep(found), keep(new)))
+        assertEquals(new.id, keep(found))
+        assertEquals("t1", sourceQueries.of("new").executeAsOne().external_id)
+    }
+
+    @Test
+    fun `one with a download does not move`() {
+        test {
+            keep(old)
+            keep(new)
+        }
+        SqliteDriver(File(folder, "library.db").path) {}
+            .use { it.execute(null, "INSERT INTO download VALUES ('old', 'done', NULL, 1)", 0) }
+        test {
+            assertFalse(merge(old.id, new.id))
+            assertEquals(old.id, known(old))
+            // The other way round nothing is in the way.
+            assertTrue(merge(new.id, old.id))
+        }
+    }
+
+    @Test
+    fun `two items found in the same place both open there, and it leads to the first`() = test {
+        val source = Source("north", "t1")
+        val first = keep(new.copy(id = itemId(source), source = source))
+        keep(old)
+        sourceQueries.put("north", "t1", "old", "match")
+        assertEquals(listOf("t1"), sourceQueries.of("old").executeAsList().map { it.external_id })
+        assertEquals(first.value, sourceQueries.itemOf("north", "t1").executeAsOne())
+    }
+}

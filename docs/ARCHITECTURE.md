@@ -14,7 +14,7 @@ How `SCOPE.md` is built. Claims marked **to prove** have not run yet.
 | Network, images | OkHttp behind our own interface, Coil |
 | Plugins | TypeScript bundles run by QuickJS |
 
-Frozen. Only a failed proof or a measured block reopens a line. Versions are chosen together when the repository is created.
+Frozen. Only a failed proof or a measured block reopens a line.
 
 ## Modules
 
@@ -29,10 +29,8 @@ design  api            theme and rare custom parts / the border: plain types and
 - `app` and `engine` never see each other. Both only know `api`, and the build enforces it.
 - `engine` and `api` are common Kotlin code. What depends on a system (HTTP client, files) sits in small adapters.
   Tests run in seconds without a phone. Nothing in it knows Compose.
-- CI also compiles that common code for iPhone. Nothing is shipped for it, but the compiler then refuses Java-only code, which
-  keeps iPhone possible at no cost. SQLite, SQLDelight, QuickJS and Coil all publish an iPhone version.
-- `design` knows nothing about music, video or books.
-- The build fails on any other dependency.
+- CI also compiles that common code for iPhone. Nothing is shipped for it, but the compiler then refuses Java-only code.
+- `design` knows nothing about music, video or books. The build fails on any other dependency.
 - A test refuses any provider name in the code.
 - No injection library, no ViewModel: `android` and `desktop` each create one `Engine` and pass it down.
 
@@ -80,8 +78,9 @@ source    item -> a file, or a plugin and its ID there
 Plugins return candidates; only the engine decides. Public codes first, then normalised title, creators and duration.
 Result: sure, doubtful, or none. Doubtful asks the user, and the answer is remembered.
 
-It runs when an item is opened, and in the background after a change of provider. Tested on V1's 306 tracks and its
-held-out set. A wrong automatic match is worse than a question: target under 1 % wrong.
+It runs when an item is opened, and in the background after a change of provider. Tested on V1's 306 tracks and its held-out set.
+A wrong automatic match is worse than a question: target under 1 % wrong. Two items may have the same source. An item found
+again keeps its ID; one that joined another leaves its ID behind, which leads to the other for ever.
 
 ## Plugin contract
 
@@ -99,8 +98,7 @@ Six methods, all optional. The manifest says which exist, for which universe, an
 | `lyrics` | candidates |
 
 - `open` is the same for a song, a film and a manga. Playing, reading and downloading all start from it.
-- Every list has the same shape and the same way to ask for more.
-- Errors are codes, never text to interpret.
+- Every list has the same shape and the same way to ask for more. Errors are codes, never text to interpret.
 - Example answers in JSON are tested on both sides, so they cannot drift apart.
 
 **Safety.** A plugin gets `fetch` and `log`, nothing else. HTTPS only, declared hosts only, never private addresses. What it returns
@@ -116,9 +114,8 @@ is checked before use. A tap goes before background work.
 | Calls at once, of one plugin | 3, 2 |
 
 Some built-in functions of QuickJS cannot be interrupted. The engine then leaves such a script behind, at the cost of one busy thread, and
-does not run that plugin again before the app restarts or the plugin is replaced.
-
-The time limit of the QuickJS library counts waiting for the network as computing, so the engine has its own.
+does not run that plugin again before the app restarts or the plugin is replaced. The time limit of the QuickJS library counts waiting
+for the network as computing, so the engine has its own.
 
 **Installing.** The first launch shows all our plugins, except the test ones, as recommended, ticked, with the hosts they contact, and one button to install
 them. It can be skipped. The app only knows the address of our catalogue, never the names in it, and contacts it when that
@@ -170,18 +167,22 @@ Read in Google's documentation on 2026-12-29.
 
 `https://vehicoule.github.io/#1` followed by the description format in compact JSON, deflated, in base64url. The `1` is the
 version of the format. One track takes about 120 characters, a list of 50 about 1,400. Above 2,000 the same content goes in a
-`.vehicoule` file.
+`.vehicoule` file. The page has a button to `vehicoule://open#1...`; the app opens https links by itself once it is signed.
 
 ## Downloads
 
 One engine that moves files and does not look inside.
 
 - Temporary file, check, rename. A crash never leaves a half file marked as done.
-- Resume only if the remote file is unchanged.
+- Resume only if the remote file is unchanged. Two at once.
 - Five tries, further and further apart. Losing the network is not one of them: it waits.
 - Separate picture and sound stay two files: both players can play them together. Segmented streams keep their segments.
   No joining, so no extra native library.
-- On Android, a background job with a notification.
+- A cover is a file named after its address: the image loader looks there first. Lyrics go in the database.
+- **Android** (documentation read on 2026-12-30): from 14, a user-initiated data transfer job, scheduled while the app is visible,
+  with its notification; the system starts it again when the network is back. Before 14, an ordinary job with the same code, which
+  may be stopped after 10 minutes and then resumes. The engine does the work; the job only keeps the app alive.
+- Notifications are asked for at the first download, once. Refused, downloads go on without one.
 
 ## Data
 
@@ -192,8 +193,9 @@ One engine that moves files and does not look inside.
 - A folder inside a known one adds nothing. A folder around known ones replaces them.
 - Each plugin is stored with its previous version, code included.
 - Lists receive light rows only: ID, title, creators, duration, cover.
-- A metadata refresh never writes what belongs to the user.
-- Schema changes are migrations, tested from every released version.
+- Schema changes are migrations, tested from every earlier version.
+- A backup is one compressed JSON file, in the description format. It holds no path, no address of a file and no key of a catalogue.
+  Before restoring, the engine saves the current state in its own folder and keeps the last three.
 
 ## Performance
 

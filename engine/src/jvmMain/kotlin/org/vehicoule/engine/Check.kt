@@ -28,7 +28,7 @@ internal suspend fun checkDatabase(folder: File): String {
             val refused = runCatching {
                 use {
                     sourceQueries.put("p", "1", "1", "origin")
-                    sourceQueries.put("p", "1", "2", "origin")
+                    sourceQueries.put("p", "1", "1", "origin")
                 }
             }
             check("UNIQUE" in "${refused.exceptionOrNull()?.message}") {

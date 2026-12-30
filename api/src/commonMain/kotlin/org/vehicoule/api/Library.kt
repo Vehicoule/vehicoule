@@ -65,16 +65,17 @@ interface Library {
     suspend fun scan()
 
     // After a change of provider.
-    /** Items whose match is doubtful. */
+    /** Items that nothing can open yet, and whose match is doubtful. They are never played. */
     val questions: StateFlow<List<Question>>
 
     /** Null: none of them. Remembered either way. */
     suspend fun answer(item: ItemId, choice: Item?)
 
     // Sharing.
-    suspend fun share(item: Item): Shared
+    /** Asks a plugin for the titles of an online playlist. The rest needs no network. */
+    suspend fun share(item: Item): Answer<Shared>
 
-    suspend fun shareList(list: ItemId): Shared
+    suspend fun shareList(list: ItemId): Answer<Shared>
 
     /** Reads a link. No network: opening the item then finds it with the user's own plugins. */
     suspend fun receive(link: String): Answer<Received>

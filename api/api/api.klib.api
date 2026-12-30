@@ -27,6 +27,7 @@ final enum class org.vehicoule.api/DownloadStatus : kotlin/Enum<org.vehicoule.ap
     enum entry PAUSED // org.vehicoule.api/DownloadStatus.PAUSED|null[0]
     enum entry RUNNING // org.vehicoule.api/DownloadStatus.RUNNING|null[0]
     enum entry WAITING // org.vehicoule.api/DownloadStatus.WAITING|null[0]
+    enum entry WAITING_FOR_WIFI // org.vehicoule.api/DownloadStatus.WAITING_FOR_WIFI|null[0]
 
     final val entries // org.vehicoule.api/DownloadStatus.entries|#static{}entries[0]
         final fun <get-entries>(): kotlin.enums/EnumEntries<org.vehicoule.api/DownloadStatus> // org.vehicoule.api/DownloadStatus.entries.<get-entries>|<get-entries>#static(){}[0]
@@ -230,8 +231,8 @@ abstract interface org.vehicoule.api/Library { // org.vehicoule.api/Library|null
     abstract suspend fun save(kotlin.collections/List<org.vehicoule.api/Item>, kotlin/Boolean) // org.vehicoule.api/Library.save|save(kotlin.collections.List<org.vehicoule.api.Item>;kotlin.Boolean){}[0]
     abstract suspend fun scan() // org.vehicoule.api/Library.scan|scan(){}[0]
     abstract suspend fun search(kotlin/String, org.vehicoule.api/Universe, kotlin/Int = ...): kotlin.collections/List<org.vehicoule.api/Item> // org.vehicoule.api/Library.search|search(kotlin.String;org.vehicoule.api.Universe;kotlin.Int){}[0]
-    abstract suspend fun share(org.vehicoule.api/Item): org.vehicoule.api/Shared // org.vehicoule.api/Library.share|share(org.vehicoule.api.Item){}[0]
-    abstract suspend fun shareList(org.vehicoule.api/ItemId): org.vehicoule.api/Shared // org.vehicoule.api/Library.shareList|shareList(org.vehicoule.api.ItemId){}[0]
+    abstract suspend fun share(org.vehicoule.api/Item): org.vehicoule.api/Answer<org.vehicoule.api/Shared> // org.vehicoule.api/Library.share|share(org.vehicoule.api.Item){}[0]
+    abstract suspend fun shareList(org.vehicoule.api/ItemId): org.vehicoule.api/Answer<org.vehicoule.api/Shared> // org.vehicoule.api/Library.shareList|shareList(org.vehicoule.api.ItemId){}[0]
 }
 
 abstract interface org.vehicoule.api/Online { // org.vehicoule.api/Online|null[0]
@@ -504,20 +505,45 @@ final class org.vehicoule.api/AvailablePlugin { // org.vehicoule.api/AvailablePl
     final fun toString(): kotlin/String // org.vehicoule.api/AvailablePlugin.toString|toString(){}[0]
 }
 
-final class org.vehicoule.api/BackupSummary { // org.vehicoule.api/BackupSummary|null[0]
-    constructor <init>(kotlin/Long, kotlin/Int, kotlin/Int) // org.vehicoule.api/BackupSummary.<init>|<init>(kotlin.Long;kotlin.Int;kotlin.Int){}[0]
+final class org.vehicoule.api/BackupPlugin { // org.vehicoule.api/BackupPlugin|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String?) // org.vehicoule.api/BackupPlugin.<init>|<init>(kotlin.String;kotlin.String;kotlin.String?){}[0]
 
+    final val catalogue // org.vehicoule.api/BackupPlugin.catalogue|{}catalogue[0]
+        final fun <get-catalogue>(): kotlin/String? // org.vehicoule.api/BackupPlugin.catalogue.<get-catalogue>|<get-catalogue>(){}[0]
+    final val id // org.vehicoule.api/BackupPlugin.id|{}id[0]
+        final fun <get-id>(): kotlin/String // org.vehicoule.api/BackupPlugin.id.<get-id>|<get-id>(){}[0]
+    final val name // org.vehicoule.api/BackupPlugin.name|{}name[0]
+        final fun <get-name>(): kotlin/String // org.vehicoule.api/BackupPlugin.name.<get-name>|<get-name>(){}[0]
+
+    final fun component1(): kotlin/String // org.vehicoule.api/BackupPlugin.component1|component1(){}[0]
+    final fun component2(): kotlin/String // org.vehicoule.api/BackupPlugin.component2|component2(){}[0]
+    final fun component3(): kotlin/String? // org.vehicoule.api/BackupPlugin.component3|component3(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String? = ...): org.vehicoule.api/BackupPlugin // org.vehicoule.api/BackupPlugin.copy|copy(kotlin.String;kotlin.String;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // org.vehicoule.api/BackupPlugin.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // org.vehicoule.api/BackupPlugin.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // org.vehicoule.api/BackupPlugin.toString|toString(){}[0]
+}
+
+final class org.vehicoule.api/BackupSummary { // org.vehicoule.api/BackupSummary|null[0]
+    constructor <init>(kotlin/Long, kotlin/Int, kotlin/Int, kotlin.collections/List<org.vehicoule.api/BackupPlugin> = ..., kotlin.collections/List<kotlin/String> = ...) // org.vehicoule.api/BackupSummary.<init>|<init>(kotlin.Long;kotlin.Int;kotlin.Int;kotlin.collections.List<org.vehicoule.api.BackupPlugin>;kotlin.collections.List<kotlin.String>){}[0]
+
+    final val catalogues // org.vehicoule.api/BackupSummary.catalogues|{}catalogues[0]
+        final fun <get-catalogues>(): kotlin.collections/List<kotlin/String> // org.vehicoule.api/BackupSummary.catalogues.<get-catalogues>|<get-catalogues>(){}[0]
     final val items // org.vehicoule.api/BackupSummary.items|{}items[0]
         final fun <get-items>(): kotlin/Int // org.vehicoule.api/BackupSummary.items.<get-items>|<get-items>(){}[0]
     final val lists // org.vehicoule.api/BackupSummary.lists|{}lists[0]
         final fun <get-lists>(): kotlin/Int // org.vehicoule.api/BackupSummary.lists.<get-lists>|<get-lists>(){}[0]
     final val madeAtMs // org.vehicoule.api/BackupSummary.madeAtMs|{}madeAtMs[0]
         final fun <get-madeAtMs>(): kotlin/Long // org.vehicoule.api/BackupSummary.madeAtMs.<get-madeAtMs>|<get-madeAtMs>(){}[0]
+    final val plugins // org.vehicoule.api/BackupSummary.plugins|{}plugins[0]
+        final fun <get-plugins>(): kotlin.collections/List<org.vehicoule.api/BackupPlugin> // org.vehicoule.api/BackupSummary.plugins.<get-plugins>|<get-plugins>(){}[0]
 
     final fun component1(): kotlin/Long // org.vehicoule.api/BackupSummary.component1|component1(){}[0]
     final fun component2(): kotlin/Int // org.vehicoule.api/BackupSummary.component2|component2(){}[0]
     final fun component3(): kotlin/Int // org.vehicoule.api/BackupSummary.component3|component3(){}[0]
-    final fun copy(kotlin/Long = ..., kotlin/Int = ..., kotlin/Int = ...): org.vehicoule.api/BackupSummary // org.vehicoule.api/BackupSummary.copy|copy(kotlin.Long;kotlin.Int;kotlin.Int){}[0]
+    final fun component4(): kotlin.collections/List<org.vehicoule.api/BackupPlugin> // org.vehicoule.api/BackupSummary.component4|component4(){}[0]
+    final fun component5(): kotlin.collections/List<kotlin/String> // org.vehicoule.api/BackupSummary.component5|component5(){}[0]
+    final fun copy(kotlin/Long = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin.collections/List<org.vehicoule.api/BackupPlugin> = ..., kotlin.collections/List<kotlin/String> = ...): org.vehicoule.api/BackupSummary // org.vehicoule.api/BackupSummary.copy|copy(kotlin.Long;kotlin.Int;kotlin.Int;kotlin.collections.List<org.vehicoule.api.BackupPlugin>;kotlin.collections.List<kotlin.String>){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // org.vehicoule.api/BackupSummary.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // org.vehicoule.api/BackupSummary.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // org.vehicoule.api/BackupSummary.toString|toString(){}[0]
@@ -1011,10 +1037,12 @@ final class org.vehicoule.api/PluginProblem { // org.vehicoule.api/PluginProblem
 }
 
 final class org.vehicoule.api/Preferences { // org.vehicoule.api/Preferences|null[0]
-    constructor <init>(org.vehicoule.api/Theme = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Long? = ...) // org.vehicoule.api/Preferences.<init>|<init>(org.vehicoule.api.Theme;kotlin.String?;kotlin.String?;kotlin.Long?){}[0]
+    constructor <init>(org.vehicoule.api/Theme = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Long? = ..., kotlin/Boolean = ...) // org.vehicoule.api/Preferences.<init>|<init>(org.vehicoule.api.Theme;kotlin.String?;kotlin.String?;kotlin.Long?;kotlin.Boolean){}[0]
 
     final val downloadLimitBytes // org.vehicoule.api/Preferences.downloadLimitBytes|{}downloadLimitBytes[0]
         final fun <get-downloadLimitBytes>(): kotlin/Long? // org.vehicoule.api/Preferences.downloadLimitBytes.<get-downloadLimitBytes>|<get-downloadLimitBytes>(){}[0]
+    final val downloadOnMobileData // org.vehicoule.api/Preferences.downloadOnMobileData|{}downloadOnMobileData[0]
+        final fun <get-downloadOnMobileData>(): kotlin/Boolean // org.vehicoule.api/Preferences.downloadOnMobileData.<get-downloadOnMobileData>|<get-downloadOnMobileData>(){}[0]
     final val language // org.vehicoule.api/Preferences.language|{}language[0]
         final fun <get-language>(): kotlin/String? // org.vehicoule.api/Preferences.language.<get-language>|<get-language>(){}[0]
     final val region // org.vehicoule.api/Preferences.region|{}region[0]
@@ -1026,7 +1054,8 @@ final class org.vehicoule.api/Preferences { // org.vehicoule.api/Preferences|nul
     final fun component2(): kotlin/String? // org.vehicoule.api/Preferences.component2|component2(){}[0]
     final fun component3(): kotlin/String? // org.vehicoule.api/Preferences.component3|component3(){}[0]
     final fun component4(): kotlin/Long? // org.vehicoule.api/Preferences.component4|component4(){}[0]
-    final fun copy(org.vehicoule.api/Theme = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Long? = ...): org.vehicoule.api/Preferences // org.vehicoule.api/Preferences.copy|copy(org.vehicoule.api.Theme;kotlin.String?;kotlin.String?;kotlin.Long?){}[0]
+    final fun component5(): kotlin/Boolean // org.vehicoule.api/Preferences.component5|component5(){}[0]
+    final fun copy(org.vehicoule.api/Theme = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Long? = ..., kotlin/Boolean = ...): org.vehicoule.api/Preferences // org.vehicoule.api/Preferences.copy|copy(org.vehicoule.api.Theme;kotlin.String?;kotlin.String?;kotlin.Long?;kotlin.Boolean){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // org.vehicoule.api/Preferences.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // org.vehicoule.api/Preferences.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // org.vehicoule.api/Preferences.toString|toString(){}[0]

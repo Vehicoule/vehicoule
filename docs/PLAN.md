@@ -3,8 +3,8 @@
 One step at a time. The owner tries each result before the next one starts. This is an order, not a list of versions: the scope is
 whole from the start.
 
-**Now:** step 2, blocks 2, 3 and 4 are built and the owner tried them on the phone. Next, once the owner says go: blocks 5, 6 and 7
-together. Change this line when that changes.
+**Now:** step 2, blocks 5, 6 and 7 together, then block 8. The owner tried blocks 1 to 4 on the phone. Change this line when that
+changes.
 
 | Step | Finished when |
 | --- | --- |
@@ -59,7 +59,7 @@ One lead agent and helpers.
 - The Mac player exists from block 3, in its smallest form, so that the player interface is not made for Android alone.
 - Removing the current track moves to the next one.
 - The Mac app uses the libmpv of the build tools until block 8, which ships it inside the app.
-- Until block 5, online search is plain: nothing is merged, and radio answers that it is unavailable.
+- Segmented streams (HLS, DASH) are not downloaded before step 4, when a real provider needs it: they answer that they are unavailable.
 - A provider may refuse the app on some connections. The app does not work around it: block 5 moves on to another provider.
 - On the Mac, two online tracks in a row have a short gap: the next one is opened when the first ends. Looked at again in block 8.
 - Plugin signatures are checked with a test key.

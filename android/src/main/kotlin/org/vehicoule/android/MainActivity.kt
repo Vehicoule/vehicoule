@@ -23,8 +23,8 @@ import org.vehicoule.api.Engine
 import org.vehicoule.api.Player
 import org.vehicoule.app.Pickers
 import org.vehicoule.app.TestPage
-import org.vehicoule.app.demo.DemoEngine
 import org.vehicoule.engine.Device
+import org.vehicoule.engine.DiskFiles
 import org.vehicoule.engine.OkHttp
 import org.vehicoule.engine.deviceChecks
 import org.vehicoule.engine.localEngine
@@ -35,20 +35,17 @@ class App : Application(), PlaybackHost {
     override val coversDir by lazy { File(filesDir, "covers") }
     override val sound by lazy { Media3Sound(this, MainScope()) }
     private val local by lazy {
-        localEngine(filesDir, Device(OkHttp(), SystemFolders(this, coversDir), sound), scope)
+        val downloads = DiskFiles(File(filesDir, "downloads")) { "${Uri.fromFile(it)}" }
+        val folders = SystemFolders(this, coversDir)
+        val device = Device(OkHttp(), SystemNetwork(this), folders, downloads, sound)
+        localEngine(filesDir, device, scope)
     }
     override val player: Player
         get() = local.player
 
-    val engine: Engine by lazy {
-        // What is not built yet still comes from the demo.
-        object : Engine by DemoEngine() {
-            override val library = local.library
-            override val player = local.player
-            override val online = local.online
-            override val plugins = local.plugins
-        }
-    }
+    val engine: Engine
+        get() = local
+
     val checks by lazy { deviceChecks(cacheDir) }
 
     override suspend fun restored() = local.restored()
