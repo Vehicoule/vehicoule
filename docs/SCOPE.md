@@ -17,12 +17,21 @@ This page says what the app does and what it does not do. Anything missing here 
 - **Home:** resume, recent, suggestions built from simple rules on what the user has, and rows from the plugins.
 - **Explore:** categories and charts from the plugins.
 - **Library:** likes, lists, downloads, history, most played, followed artists and authors.
-- **Search:** one box, no source picker. Local results as you type, online on submit.
+- **Search:** one box, no source picker. Local results as you type, online on submit. Two results become one only when they are
+  surely the same.
 - **Files:** pick folders, scan, read tags and covers, notice moved and deleted files.
 - **First launch:** recommended plugins, ready to install in one tap, or skipped. Folders to scan.
 - **Plugins:** add other catalogues, install, update, remove, see the hosts each may contact, return to the previous version if an update fails.
-- **Downloads:** anything a plugin can play or open. Resume after a cut, storage limit.
-- **Settings, backup and restore, licences.**
+- **Downloads:** anything a plugin can play or open, kept in the app's own folder. A song comes with its cover and its lyrics.
+  - Resume after a cut. On Wi-Fi only, unless a setting allows mobile data.
+  - At the storage limit they stop and say so. Nothing is ever erased to make room.
+  - A downloaded list stays complete: what is added to it is downloaded, what leaves it loses its file unless something else
+    keeps it.
+- **Settings, licences.**
+- **Backup and restore:** the library, with the plugin and the ID of each item there, the list of plugins and the addresses of
+  the catalogues. Not the settings, nor any file.
+  - Restoring adds, never erases, and installs nothing. Twice adds nothing more.
+  - After it, a local file that is surely the same song takes back its likes and its history.
 - French and English, light and dark, screen readers, large text, keyboard on desktop.
 
 ## Any provider
@@ -33,6 +42,8 @@ This page says what the app does and what it does not do. Anything missing here 
   anywhere: title, authors, duration, and public codes such as ISRC or ISBN when known.
 - After a change of provider, saved items are found again in the new one. A sure match is automatic, a doubtful one asks
   the user, a missing one stays in the library as unavailable.
+- A doubtful match is never played: the next item plays and the question waits. A missing one is looked for again after 30 days, or
+  when a plugin is added or updated.
 - Several plugins can work side by side, in an order the user chooses.
 
 ## Sharing
@@ -43,7 +54,8 @@ This page says what the app does and what it does not do. Anything missing here 
 - The content is inside the link, in the part browsers do not send to the site. No server of ours stores it.
 - A small static page on free hosting (`vehicoule.github.io`) opens the app, or shows what was shared when the app is
   missing. If a domain is bought later, old links keep working.
-- A shared playlist is a copy. Above about 2,000 characters it is shared as a `.vehicoule` file.
+- A shared playlist is a copy, an online one too: its titles are sent. Above about 2,000 characters it is shared as a
+  `.vehicoule` file.
 - Local files are never sent and their paths never appear: only the description is shared.
 
 ## Music

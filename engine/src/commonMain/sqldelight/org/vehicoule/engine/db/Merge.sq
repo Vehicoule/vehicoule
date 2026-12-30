@@ -1,0 +1,59 @@
+-- Everything the user did with :old goes to :new. What both have stays as it is, except the oldest mark and the last place.
+
+mergedInto:
+SELECT item_id FROM merged WHERE id = ?;
+
+hasDownload:
+SELECT count(*) > 0 FROM download WHERE item_id = ?;
+
+marks:
+INSERT INTO mark(item_id, saved_at_ms, liked_at_ms, finished_at_ms)
+SELECT :new, saved_at_ms, liked_at_ms, finished_at_ms FROM mark WHERE item_id = :old
+ON CONFLICT(item_id) DO UPDATE SET
+    saved_at_ms = min(coalesce(saved_at_ms, excluded.saved_at_ms), coalesce(excluded.saved_at_ms, saved_at_ms)),
+    liked_at_ms = min(coalesce(liked_at_ms, excluded.liked_at_ms), coalesce(excluded.liked_at_ms, liked_at_ms)),
+    finished_at_ms = min(coalesce(finished_at_ms, excluded.finished_at_ms), coalesce(excluded.finished_at_ms, finished_at_ms));
+
+progress:
+INSERT INTO progress(item_id, position_ms, place, fraction, updated_at_ms)
+SELECT :new, position_ms, place, fraction, updated_at_ms FROM progress WHERE item_id = :old
+ON CONFLICT(item_id) DO UPDATE SET
+    position_ms = excluded.position_ms, place = excluded.place, fraction = excluded.fraction,
+    updated_at_ms = excluded.updated_at_ms
+WHERE excluded.updated_at_ms > updated_at_ms;
+
+plays:
+UPDATE OR IGNORE play SET item_id = :new WHERE item_id = :old;
+
+entries:
+UPDATE user_list_entry SET item_id = :new WHERE item_id = :old;
+
+queue:
+UPDATE queue_entry SET item_id = :new WHERE item_id = :old;
+
+sources:
+UPDATE OR IGNORE source SET item_id = :new WHERE item_id = :old;
+
+files:
+UPDATE file SET item_id = :new WHERE item_id = :old;
+
+folderItems:
+UPDATE folder_item SET item_id = :new WHERE item_id = :old;
+
+children:
+UPDATE item SET parent_id = :new WHERE parent_id = :old;
+
+persons:
+UPDATE creator SET person_id = :new WHERE person_id = :old;
+
+groups:
+UPDATE OR REPLACE download_group SET owner_id = :new WHERE owner_id = :old;
+
+reasons:
+UPDATE OR REPLACE download_reason SET owner_id = :new WHERE owner_id = :old;
+
+earlier:
+UPDATE merged SET item_id = :new WHERE item_id = :old;
+
+remember:
+INSERT INTO merged(id, item_id) VALUES (:old, :new);

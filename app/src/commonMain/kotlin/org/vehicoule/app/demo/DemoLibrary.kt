@@ -39,6 +39,7 @@ internal class DemoLibrary : Library {
 
     private val lists = MutableStateFlow(emptyList<MadeList>())
     private var made = 0
+    private val link = Shared.Link("https://vehicoule.github.io/#demo")
 
     override val marks =
         MutableStateFlow(Marks(saved = DemoItems.all.mapTo(mutableSetOf()) { it.id }))
@@ -173,9 +174,9 @@ internal class DemoLibrary : Library {
 
     override suspend fun answer(item: ItemId, choice: Item?) = Unit
 
-    override suspend fun share(item: Item) = Shared.Link("https://vehicoule.github.io/#demo")
+    override suspend fun share(item: Item) = Answer.Ok(link)
 
-    override suspend fun shareList(list: ItemId) = Shared.Link("https://vehicoule.github.io/#demo")
+    override suspend fun shareList(list: ItemId) = Answer.Ok(link)
 
     override suspend fun receive(link: String): Answer<Received> = Answer.Failed(Problem.NOT_FOUND)
 

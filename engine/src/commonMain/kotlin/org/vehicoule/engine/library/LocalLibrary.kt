@@ -236,9 +236,9 @@ internal class LocalLibrary(
     override suspend fun answer(item: ItemId, choice: Item?): Unit = TODO()
 
     // Block 7.
-    override suspend fun share(item: Item): Shared = TODO()
+    override suspend fun share(item: Item): Answer<Shared> = TODO()
 
-    override suspend fun shareList(list: ItemId): Shared = TODO()
+    override suspend fun shareList(list: ItemId): Answer<Shared> = TODO()
 
     override suspend fun receive(link: String): Answer<Received> = TODO()
 

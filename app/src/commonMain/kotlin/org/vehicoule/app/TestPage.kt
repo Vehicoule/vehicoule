@@ -181,7 +181,7 @@ fun TestPage(
     }
 }
 
-private val trackOnly = setOf(Kind.TRACK)
+internal val trackOnly = setOf(Kind.TRACK)
 
 private suspend fun install(engine: Engine, file: ByteArray): String =
     when (val read = engine.plugins.read(file)) {
@@ -207,7 +207,7 @@ suspend fun runChecks(
     return passed
 }
 
-private fun LazyListScope.tracks(
+internal fun LazyListScope.tracks(
     where: String,
     items: List<Item>,
     liked: Set<ItemId>,
@@ -264,11 +264,11 @@ private fun Playing(player: Player) {
 }
 
 @Composable
-private fun Line(title: String, detail: String, actions: @Composable (() -> Unit)? = null) =
+internal fun Line(title: String, detail: String, actions: @Composable (() -> Unit)? = null) =
     ListItem(supportingContent = { Text(detail) }, trailingContent = actions) { Text(title) }
 
 @Composable
-private fun Buttons(content: @Composable () -> Unit) =
+internal fun Buttons(content: @Composable () -> Unit) =
     FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         Arrangement.spacedBy(8.dp),
@@ -277,7 +277,7 @@ private fun Buttons(content: @Composable () -> Unit) =
     }
 
 @Composable
-private fun Title(text: String) =
+internal fun Title(text: String) =
     Text(
         text,
         Modifier.padding(start = 16.dp, top = 24.dp, bottom = 8.dp),

@@ -1,5 +1,7 @@
+-- The one that came from there, before those found there again.
 itemOf:
-SELECT item_id FROM source WHERE plugin_id = ? AND external_id = ?;
+SELECT item_id FROM source WHERE plugin_id = ? AND external_id = ?
+ORDER BY decided_by = 'origin' DESC, item_id LIMIT 1;
 
 of:
 SELECT * FROM source WHERE item_id = ?;

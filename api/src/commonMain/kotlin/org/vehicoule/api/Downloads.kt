@@ -4,21 +4,23 @@ import kotlinx.coroutines.flow.StateFlow
 
 interface Downloads {
     /**
-     * Apart from the lists, like [Library.marks]. The items are on the shelf [Shelf.DOWNLOADED].
+     * Apart from the lists, like [Library.marks]. The items are on the shelf [Shelf.DOWNLOADED]. An
+     * album or a list downloaded as a whole is here too, with the sum of what it holds.
      */
     val states: StateFlow<Map<ItemId, Download>>
     val storage: StateFlow<Storage>
 
-    /** An album, a series or a user list brings what it holds. */
+    /** An album, a series or a playlist brings what it holds. */
     suspend fun start(item: Item)
 
+    /** Stays complete: what joins the list is downloaded, what leaves it is removed. */
     suspend fun startList(list: ItemId)
 
     fun pause(ids: Set<ItemId>)
 
     fun resume(ids: Set<ItemId>)
 
-    /** A track also wanted by another album or list stays. */
+    /** Items, albums or lists. A track also wanted by another album or list stays. */
     suspend fun remove(ids: Set<ItemId>)
 }
 
@@ -26,11 +28,17 @@ data class Download(
     val status: DownloadStatus,
     val bytes: Long = 0,
     val totalBytes: Long? = null,
+    /**
+     * [Problem.OFFLINE] while it waits for the network, [Problem.NO_SPACE] when the limit or the
+     * end of the disk paused it.
+     */
     val problem: Problem? = null,
 )
 
 enum class DownloadStatus {
     WAITING,
+    /** The device is only on mobile data, which [Preferences.downloadOnMobileData] refuses. */
+    WAITING_FOR_WIFI,
     RUNNING,
     PAUSED,
     DONE,

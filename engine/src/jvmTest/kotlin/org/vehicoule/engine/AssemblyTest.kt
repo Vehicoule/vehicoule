@@ -36,12 +36,15 @@ class AssemblyTest {
     private suspend fun run(block: suspend LocalEngine.(FakeSound) -> Unit) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val sound = FakeSound(autoStart = true)
-        val engine = localEngine(folder, Device(http, folders, sound), scope)
+        val engine = localEngine(folder, device(sound), scope)
         engine.restored()
         engine.block(sound)
         engine.flush()
         scope.coroutineContext.job.cancelAndJoin()
     }
+
+    private fun device(sound: Sound) =
+        Device(http, FakeNetwork(), folders, DiskFiles(File(folder, "downloads")), sound)
 
     private suspend fun LocalEngine.install(code: String) {
         val read = assertIs<Answer.Ok<AvailablePlugin>>(plugins.read(code.encodeToByteArray()))

@@ -85,6 +85,17 @@ CREATE TABLE user_list_entry (
 CREATE INDEX user_list_entry_order ON user_list_entry(list_id, position);
 CREATE INDEX user_list_entry_item  ON user_list_entry(item_id);
 
+-- An item that joined another: its ID leads there for ever, in the queue, in a list or in an old backup.
+CREATE TABLE merged (
+    id      TEXT PRIMARY KEY NOT NULL,
+    item_id TEXT NOT NULL REFERENCES item(id) ON DELETE CASCADE
+) WITHOUT ROWID;
+CREATE INDEX merged_item ON merged(item_id);
+-- Came from a backup, and no local file was recognised as this one yet.
+CREATE TABLE restored (
+    item_id TEXT PRIMARY KEY NOT NULL REFERENCES item(id) ON DELETE CASCADE
+) WITHOUT ROWID;
+
 -- WHERE TO OPEN AN ITEM --------------------------------------------------------------------------
 
 -- No link to the plugin table: removing a plugin keeps the library.
@@ -93,7 +104,7 @@ CREATE TABLE source (
     external_id TEXT NOT NULL,
     item_id     TEXT NOT NULL REFERENCES item(id) ON DELETE CASCADE,
     decided_by  TEXT NOT NULL,                     -- origin | match | user
-    PRIMARY KEY (plugin_id, external_id)
+    PRIMARY KEY (plugin_id, external_id, item_id)  -- two items can be found again in the same place
 ) WITHOUT ROWID;
 CREATE INDEX source_item ON source(item_id);
 
@@ -148,6 +159,10 @@ CREATE TABLE download_file (
     bytes    INTEGER,
     sha256   TEXT,                                 -- written before the final rename
     PRIMARY KEY (item_id, position)
+) WITHOUT ROWID;
+-- An album or a list downloaded as a whole. A list stays complete, even when it was empty for a while.
+CREATE TABLE download_group (
+    owner_id TEXT PRIMARY KEY NOT NULL             -- an item or a user_list
 ) WITHOUT ROWID;
 -- Why a file is kept: the track, an album, a list. None left: the file can go.
 CREATE TABLE download_reason (

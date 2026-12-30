@@ -445,7 +445,7 @@ internal constructor(
             (from until to).all { a[it].toInt() == 0 }
 
         /** True when at least one non-loopback interface is up with a non-link-local address. */
-        private fun machineHasNetwork(): Boolean = runCatching {
+        internal fun machineHasNetwork(): Boolean = runCatching {
             NetworkInterface.getNetworkInterfaces()?.asSequence()?.any { iface ->
                 runCatching {
                         iface.isUp &&
