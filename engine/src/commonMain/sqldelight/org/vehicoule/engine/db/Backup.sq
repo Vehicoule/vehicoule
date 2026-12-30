@@ -13,7 +13,7 @@ FROM user_list_entry
 WHERE list_id = :listId;
 
 candidateTitles:
-SELECT id, title FROM item ORDER BY id;
+SELECT id, kind, title, parent_title, number FROM item ORDER BY id;
 
 candidateCodes:
 SELECT item_id, name, value FROM code ORDER BY item_id;

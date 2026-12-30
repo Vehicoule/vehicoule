@@ -5,8 +5,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.vehicoule.api.Codes
 import org.vehicoule.api.Cover
 import org.vehicoule.api.Creator
@@ -110,7 +112,13 @@ class ReceivedItemsTest {
                     cover = cover,
                     durationMs = 202_000,
                 )
-            val byCode = track("coded", "Said another way", codes = Codes(isrc = "zznor2600001"))
+            val byCode =
+                track(
+                    "coded",
+                    "Said another way",
+                    codes = Codes(isrc = "zznor2600001"),
+                    durationMs = 205_000,
+                )
             library.like(byTitle, true)
             library.save(listOf(byCode), true)
 
@@ -144,8 +152,12 @@ class ReceivedItemsTest {
     @Test
     fun `receiving writes nothing and asks nobody`() = runBlocking {
         phone.run {
-            install(loadProvider("north"))
             library.like(track("mine", "Harbour Lights", listOf(Creator("Ana Ferreira"))), true)
+            install(loadProvider("north"))
+            // The new plugin is first asked for what the user has: that has to be over.
+            withTimeout(5_000) {
+                while (phone.rows("SELECT item_id FROM unmatched").isEmpty()) delay(10)
+            }
             phone.http.clearRecorded()
             val before = phone.dump()
             for (example in Examples) assertEquals(

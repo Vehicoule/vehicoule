@@ -25,6 +25,7 @@ import org.vehicoule.engine.items
 import org.vehicoule.engine.known
 import org.vehicoule.engine.library.readEntries
 import org.vehicoule.engine.online.possibleCores
+import org.vehicoule.engine.partKinds
 import org.vehicoule.engine.plugins.LocalPlugins
 import org.vehicoule.engine.plugins.PluginRunner
 import org.vehicoule.engine.plugins.asJsonString
@@ -231,7 +232,9 @@ internal class Sharer(
         val ids = direct.values.toMutableSet()
         for (row in backupQueries.candidateTitles().executeAsList()) {
             if (row.id in wanted) direct[row.id] = ItemId(row.id)
-            if (row.id in wanted || titleKeys(row.title).any { it in keys }) ids += ItemId(row.id)
+            val kind = Kind.valueOf(row.kind.uppercase())
+            val rowKeys = titleKeys(kind, row.title, row.parent_title, row.number?.toInt())
+            if (row.id in wanted || rowKeys.any { it in keys }) ids += ItemId(row.id)
         }
         for (row in backupQueries.candidateCodes().executeAsList()) {
             if (codeKey(row.name, row.value_) in keys) ids += ItemId(row.item_id)
@@ -252,14 +255,17 @@ internal class Sharer(
     }
 }
 
-private fun titleKeys(title: String) = possibleCores(title).map { "t:$it" }
+private fun titleKeys(kind: Kind, title: String, parent: String?, number: Int?) =
+    if (kind in partKinds) possibleCores(parent.orEmpty()).map { "p:$number:$it" }
+    else possibleCores(title).map { "t:$it" }
 
 private fun codeKey(name: String, value: String) =
     "$name:" + value.filter(Char::isLetterOrDigit).lowercase()
 
 /** Two items that [compare] is sure of always share one. */
 internal fun candidateKeys(item: Item) =
-    codes(item.codes).map { (name, value) -> codeKey(name, value) } + titleKeys(item.title)
+    codes(item.codes).map { (name, value) -> codeKey(name, value) } +
+        titleKeys(item.kind, item.title, item.parent?.title, item.number)
 
 private fun isBase64Url(text: String): Boolean = text.all { ch ->
     ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' || ch == '-' || ch == '_'

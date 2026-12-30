@@ -152,7 +152,8 @@ class LocalFilesTest {
     @Test
     fun `a code is enough, however it is written`() = runBlocking {
         val backup = backupOf(song)
-        val coded = Tags("Said another way", "Somebody", durationMs = 90_000, isrc = "zznor2600001")
+        val coded =
+            Tags("Said another way", "Somebody", durationMs = 205_000, isrc = "zznor2600001")
         phone.run {
             val file = scan(coded).single()
             restore(backup)
@@ -163,7 +164,8 @@ class LocalFilesTest {
     @Test
     fun `a code is enough for a file scanned after it`() = runBlocking {
         val backup = backupOf(song)
-        val coded = Tags("Said another way", "Somebody", durationMs = 90_000, isrc = "zznor2600001")
+        val coded =
+            Tags("Said another way", "Somebody", durationMs = 205_000, isrc = "zznor2600001")
         phone.run {
             restore(backup)
             assertTookBack(scan(coded).single())
