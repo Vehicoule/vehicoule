@@ -108,7 +108,7 @@ internal class FileServer(private val now: () -> Long) {
     private val attempts = ConcurrentHashMap<String, AtomicInteger>()
     var assets: (String) -> List<Asset> = { listOf(Asset(it)) }
     var resolve: (String) -> Int = { 200 }
-    var respond: (Transfer) -> Response = { Response(original(it.key)) }
+    var respond: suspend (Transfer) -> Response = { Response(original(it.key)) }
     var members = listOf("reed", "rope", "sail")
     val http = FakeHttp { request ->
         val path = request.url.removePrefix("$SITE/").substringBefore('?')
@@ -131,9 +131,12 @@ internal class FileServer(private val now: () -> Long) {
         }
     }
 
-    val plugin =
+    val plugin = plugin("quay")
+
+    fun plugin(id: String) =
         makePluginJs(
-            "quay",
+            id,
+            hosts = listOf("quay.example"),
             universes = listOf("music", "video", "books"),
             methods = listOf("open", "details", "lyrics"),
             body =

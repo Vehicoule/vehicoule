@@ -2,6 +2,7 @@ package org.vehicoule.engine.downloads
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import org.vehicoule.api.DownloadStatus
@@ -20,7 +21,7 @@ class NetworkChangesTest {
             } == true
         }
         network.connection.value = Connection.METERED
-        status(song.id, DownloadStatus.WAITING_FOR_WIFI)
+        assertNull(status(song.id, DownloadStatus.WAITING_FOR_WIFI).problem)
         assertTrue(server.http.requests.isEmpty())
         engine.settings.run { set(values.value.copy(downloadOnMobileData = true)) }
         done(song.id)
@@ -44,7 +45,6 @@ class NetworkChangesTest {
         for ((i, gate) in gates.withIndex()) {
             gate.reached.await()
             val n = server.calls.size
-            val reply = server.calls.last().reply
             if (i % 2 == 0) {
                 network.connection.value = Connection.NONE
                 downloads.states.first {
@@ -54,14 +54,14 @@ class NetworkChangesTest {
                 }
             } else {
                 network.connection.value = Connection.METERED
-                status(song.id, DownloadStatus.WAITING_FOR_WIFI)
+                assertNull(status(song.id, DownloadStatus.WAITING_FOR_WIFI).problem)
             }
-            assertTrue(reply.closed)
             assertEquals(i + 1, n)
             gate.release()
             network.connection.value = Connection.FREE
         }
         done(song.id)
+        assertTrue(server.calls.take(gates.size).all { it.reply.closed })
         assertEquals((0..6).map { it * CHUNK }, server.calls.map { it.offset })
         onlyFile(bytes)
     }
@@ -78,7 +78,7 @@ class NetworkChangesTest {
         downloads.start(song)
         gate.reached.await()
         engine.settings.run { set(values.value.copy(downloadOnMobileData = false)) }
-        status(song.id, DownloadStatus.WAITING_FOR_WIFI)
+        assertNull(status(song.id, DownloadStatus.WAITING_FOR_WIFI).problem)
         gate.release()
         network.connection.value = Connection.FREE
         done(song.id)

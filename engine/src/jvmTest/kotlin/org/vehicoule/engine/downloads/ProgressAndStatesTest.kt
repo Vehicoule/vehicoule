@@ -1,9 +1,11 @@
 package org.vehicoule.engine.downloads
 
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -32,6 +34,7 @@ class ProgressAndStatesTest {
         for (song in active) gates.getValue(song.title).reached.await()
         assertEquals(2, server.calls.size)
         assertEquals(3, songs.count { states[it.id]?.status == DownloadStatus.WAITING })
+        status(list, DownloadStatus.WAITING)
         gates.getValue(active.first().title).release()
         done(active.first().id)
         downloads.states.first { map ->
@@ -44,26 +47,41 @@ class ProgressAndStatesTest {
     }
 
     @Test
-    fun `steady progress does not grow the database or its journal`() = downloadsTest {
+    fun `steady progress commits nothing to the database`() = downloadsTest {
         val film = item("pier", Kind.FILM)
         val bytes = original("frames", 160 * 65536)
-        val sizes = mutableListOf<Map<String, Long>>()
+        val start = Gate()
+        val end = Gate()
         server.assets = { listOf(Asset(it, "media", "video/mp4")) }
         server.respond = {
             Response(
                 bytes,
                 chunk = 65536,
                 beforeRead = { at ->
-                    // The status, validator and total are already known here.
-                    if (at in 131072 until bytes.size) sizes += libraryFileSizes()
+                    if (at == 2 * 65536) start.stop()
+                    delay(500)
+                    if (at == bytes.size - 65536) end.stop()
                 },
             )
         }
         downloads.start(film)
+        start.reached.await()
+        drainCommands()
+        reader().use { reader ->
+            val ready =
+                reader.singleValue(
+                    "SELECT status FROM download JOIN download_file USING(item_id) WHERE etag IS NOT NULL",
+                )
+            assertEquals("running", ready)
+            // Compare on one connection: a checkpoint can reuse the same WAL space.
+            val version = reader.singleValue("PRAGMA data_version")
+            start.release()
+            end.reached.await()
+            drainCommands()
+            assertEquals(version, reader.singleValue("PRAGMA data_version"))
+        }
+        end.release()
         done(film.id)
-        assertEquals(158, sizes.size)
-        assertTrue(sizes.first().isNotEmpty())
-        assertEquals(1, sizes.distinct().size, "Library files grew during the transfer")
         onlyFile(bytes)
     }
 
@@ -71,8 +89,8 @@ class ProgressAndStatesTest {
     @Test
     fun `progress is visible and throttled even with a flood of chunks`() = downloadsTest {
         val song = item()
-        val bytes = original("progress", 64 * 1024 * 40)
-        val samples = mutableListOf<Pair<Long, Long>>()
+        val bytes = original("progress", 64 * 1024 * 160)
+        val samples = CopyOnWriteArrayList<Pair<Long, Long>>()
         val observer =
             test.launch(UnconfinedTestDispatcher(clock)) {
                 downloads.states.collect { map ->
@@ -89,7 +107,8 @@ class ProgressAndStatesTest {
             server.respond = { Response(bytes, chunk = 65536, beforeRead = { delay(25) }) }
             downloads.start(song)
             done(song.id)
-            assertTrue(samples.isNotEmpty(), "No running progress")
+            observer.cancelAndJoin()
+            assertTrue(samples.size >= 2, samples.toString())
             assertTrue(
                 samples.zipWithNext().all { (a, b) ->
                     b.first - a.first >= 250 && b.second > a.second
@@ -100,6 +119,18 @@ class ProgressAndStatesTest {
         } finally {
             observer.cancel()
         }
+    }
+
+    @Test
+    fun `one failed member prevents a finished list`() = downloadsTest {
+        val a = item()
+        val b = item("missing")
+        server.resolve = { if (it == b.title) 404 else 200 }
+        val list = library.createList(Universe.MUSIC, "Mixed", listOf(a, b))
+        downloads.startList(list)
+        done(a.id)
+        status(b.id, DownloadStatus.FAILED)
+        status(list, DownloadStatus.FAILED)
     }
 
     @Test

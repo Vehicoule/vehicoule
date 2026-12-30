@@ -1,5 +1,6 @@
 package org.vehicoule.engine.downloads
 
+import app.cash.sqldelight.db.QueryResult
 import java.io.File
 import java.nio.file.Files
 import kotlin.coroutines.CoroutineContext
@@ -36,13 +37,16 @@ import org.vehicoule.api.ItemId
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Source
 import org.vehicoule.api.Universe
+import org.vehicoule.engine.Database
 import org.vehicoule.engine.Device
 import org.vehicoule.engine.DiskFiles
+import org.vehicoule.engine.Ed25519
 import org.vehicoule.engine.FakeNetwork
 import org.vehicoule.engine.LocalEngine
+import org.vehicoule.engine.SqliteDriver
 import org.vehicoule.engine.library.FakeFolders
-import org.vehicoule.engine.localEngine
 import org.vehicoule.engine.playback.FakeSound
+import org.vehicoule.engine.plugins.Locale
 
 internal fun item(key: String = "reed", kind: Kind = Kind.TRACK): Item {
     val universe =
@@ -65,10 +69,27 @@ internal fun item(key: String = "reed", kind: Kind = Kind.TRACK): Item {
 }
 
 // Advance delay() with the test. Keep withTimeout on real time while QuickJS runs on IO.
-@OptIn(InternalCoroutinesApi::class)
-private class DownloadDispatcher(private val clock: TestDispatcher) : CoroutineDispatcher(), Delay {
+@OptIn(InternalCoroutinesApi::class, ExperimentalCoroutinesApi::class)
+internal class DownloadDispatcher(private val clock: TestDispatcher) :
+    CoroutineDispatcher(), Delay {
+    private var turns = 0L
+
     override fun dispatch(context: CoroutineContext, block: Runnable) =
-        clock.dispatch(context, block)
+        clock.dispatch(context) {
+            turns++
+            block.run()
+        }
+
+    // A DB call can post another command, which in turn can start another DB call.
+    // Run on the test dispatcher outside this one, so the barrier itself never counts.
+    suspend fun drain(barrier: suspend () -> Unit) {
+        clock.scheduler.runCurrent()
+        do {
+            val before = turns
+            barrier()
+            clock.scheduler.runCurrent()
+        } while (turns != before)
+    }
 
     override fun scheduleResumeAfterDelay(
         timeMillis: Long,
@@ -93,6 +114,10 @@ internal fun downloadsTest(block: suspend DownloadFixture.() -> Unit) =
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class DownloadFixture(val test: CoroutineScope, val clock: TestCoroutineScheduler) {
     private val folder = Files.createTempDirectory("download-test").toFile()
+    val dispatcher = DownloadDispatcher(StandardTestDispatcher(clock))
+    private val path = File(folder, "library.db").path
+    private val database = Database(path)
+    val folders = FakeFolders()
     val disk = DiskFiles(File(folder, "downloads"))
     val files = TestDisk(disk)
     val network = FakeNetwork()
@@ -116,9 +141,9 @@ internal class DownloadFixture(val test: CoroutineScope, val clock: TestCoroutin
     suspend fun boot(observe: ((Map<ItemId, Download>) -> Unit)? = null) {
         lifetime = Job(test.coroutineContext.job)
         sound = FakeSound(autoStart = true)
-        val device = Device(server.http, network, FakeFolders(), files, sound)
-        val scope = CoroutineScope(test.coroutineContext + lifetime)
-        engine = localEngine(folder, device, scope)
+        val device = Device(server.http, network, folders, files, sound)
+        val scope = CoroutineScope(test.coroutineContext + lifetime + dispatcher)
+        engine = LocalEngine(database, device, Ed25519, { Locale("en", "US") }, { now }, scope)
         if (observe != null)
             scope.launch(UnconfinedTestDispatcher(clock)) {
                 downloads.states.collect { observe(it) }
@@ -126,8 +151,8 @@ internal class DownloadFixture(val test: CoroutineScope, val clock: TestCoroutin
         engine.restored()
     }
 
-    suspend fun install() {
-        val read = engine.plugins.read(server.plugin.encodeToByteArray())
+    suspend fun install(code: String = server.plugin) {
+        val read = engine.plugins.read(code.encodeToByteArray())
         val plugin = assertIs<Answer.Ok<AvailablePlugin>>(read).value
         assertEquals(Answer.Ok(Unit), engine.plugins.install(plugin))
     }
@@ -137,6 +162,7 @@ internal class DownloadFixture(val test: CoroutineScope, val clock: TestCoroutin
         lifetime.cancel()
         gate?.release()
         lifetime.join()
+        database.close()
         files.intercept = {}
         files.powered = true
     }
@@ -148,6 +174,7 @@ internal class DownloadFixture(val test: CoroutineScope, val clock: TestCoroutin
 
     suspend fun close() {
         if (::lifetime.isInitialized) lifetime.cancelAndJoin()
+        database.close()
         folder.deleteRecursively()
     }
 
@@ -164,9 +191,14 @@ internal class DownloadFixture(val test: CoroutineScope, val clock: TestCoroutin
         engine.settings.run { set(values.value.copy(downloadLimitBytes = bytes)) }
     }
 
-    // Observe writes from outside. The downloads live in their own subdirectory.
-    fun libraryFileSizes() =
-        folder.listFiles().orEmpty().filter { it.isFile }.associate { it.name to it.length() }
+    suspend fun drainCommands() = dispatcher.drain { database.use {} }
+
+    // A match already made by the user. No search or matching policy is under test here.
+    suspend fun linkedSource(item: Item, source: Source) {
+        database.use { sourceQueries.put(source.plugin, source.id, item.id.value, "user") }
+    }
+
+    fun reader() = SqliteDriver(path) {}
 
     suspend fun storage(bytes: Long) {
         downloads.storage.first { it.usedBytes == bytes && it.freeBytes == files.free }
@@ -193,3 +225,17 @@ internal class DownloadFixture(val test: CoroutineScope, val clock: TestCoroutin
         }
     }
 }
+
+internal fun SqliteDriver.singleValue(sql: String): String? =
+    executeQuery(
+            null,
+            sql,
+            { cursor ->
+                check(cursor.next().value) { "Missing row for $sql" }
+                val value = cursor.getString(0)
+                check(!cursor.next().value) { "More than one row for $sql" }
+                QueryResult.Value(value)
+            },
+            0,
+        )
+        .value

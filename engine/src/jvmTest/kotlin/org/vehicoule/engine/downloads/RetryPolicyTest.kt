@@ -1,17 +1,22 @@
 package org.vehicoule.engine.downloads
 
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import org.vehicoule.api.DownloadStatus
 import org.vehicoule.api.Problem
+import org.vehicoule.api.Source
 
 class RetryPolicyTest {
+    private val attempts = listOf(0L, 2000L, 10000L, 40000L, 160000L)
+
     @Test
     fun `five attempts have four increasing delays before failure and manual retry works`() =
         downloadsTest {
             val song = item()
-            val times = mutableListOf<Long>()
+            val times = CopyOnWriteArrayList<Long>()
             server.resolve = {
                 times += now
                 500
@@ -19,7 +24,7 @@ class RetryPolicyTest {
             downloads.start(song)
             assertEquals(Problem.PLUGIN_FAILED, status(song.id, DownloadStatus.FAILED).problem)
             assertEquals(
-                listOf(0L, 2000L, 10000L, 40000L, 160000L),
+                attempts,
                 times.map { it - times.first() },
             )
             server.resolve = { 200 }
@@ -44,19 +49,81 @@ class RetryPolicyTest {
     }
 
     @Test
+    fun `transfer failures use all five attempts and the same backoff`() = downloadsTest {
+        val song = item()
+        server.respond = { Response(byteArrayOf(), error = 500) }
+        downloads.start(song)
+        assertNotNull(status(song.id, DownloadStatus.FAILED).problem)
+        val times = server.calls.map { it.at }
+        assertEquals(attempts, times.map { it - times.first() })
+    }
+
+    @Test
     fun `a rate limit waits without spending one of the five attempts`() = downloadsTest {
         val song = item()
+        // Limit the transfer itself. A plugin error would start a real-time cooldown.
+        server.respond = {
+            val error =
+                when (it.number) {
+                    1 -> 429
+                    in 2..5 -> 500
+                    else -> null
+                }
+            Response(original(it.key), error = error)
+        }
+        downloads.start(song)
+        done(song.id)
+        val times = server.calls.map { it.at }
+        assertEquals(6, times.size)
+        assertTrue(times[1] > times[0])
+        assertEquals(attempts, times.drop(1).map { it - times[1] })
+        onlyFile(original(song.title))
+    }
+
+    private suspend fun DownloadFixture.twoSources() =
+        item().also { song ->
+            install(server.plugin("jetty"))
+            engine.plugins.order(listOf("quay", "jetty"))
+            library.save(listOf(song), true)
+            linkedSource(song, Source("jetty", "second"))
+        }
+
+    @Test
+    fun `not found at the first plugin still tries the second source`() = downloadsTest {
+        val song = twoSources()
+        server.resolve = { if (it == song.title) 404 else 200 }
+        downloads.start(song)
+        done(song.id)
+        assertEquals(listOf(song.title, "second"), server.opens)
+        onlyFile(original("second"))
+    }
+
+    @Test
+    fun `only permanent failures across both plugins end the first attempt`() = downloadsTest {
+        val song = twoSources()
+        server.resolve = { if (it == song.title) 404 else 410 }
+        val start = now
+        downloads.start(song)
+        val problem = status(song.id, DownloadStatus.FAILED).problem
+        assertTrue(problem == Problem.NOT_FOUND || problem == Problem.UNAVAILABLE)
+        assertEquals(listOf(song.title, "second"), server.opens)
+        assertEquals(start, now)
+        assertTrue(server.calls.isEmpty())
+    }
+
+    @Test
+    fun `a missing second source cannot hide a transient first failure`() = downloadsTest {
+        val song = twoSources()
         server.resolve = {
-            when (server.opens.size) {
-                1 -> 429
-                in 2..5 -> 500
+            when {
+                it == "second" -> 404
+                server.opens.size == 1 -> 500
                 else -> 200
             }
         }
         downloads.start(song)
         done(song.id)
-        assertEquals(6, server.opens.size)
-        assertTrue(server.calls.single().at > 160000)
+        assertEquals(listOf(song.title, "second", song.title), server.opens)
         onlyFile(original(song.title))
     }
 }

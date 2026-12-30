@@ -56,6 +56,10 @@ class PowerLossTest {
         val name = disk.list().keys.single()
         assertEquals(at != Step.RENAMED, name.endsWith(".part"))
         assertContentEquals(bytes, disk.read(name))
+        if (at == Step.RENAMING) {
+            val digest = reader().use { it.singleValue("SELECT sha256 FROM download_file") }
+            assertEquals(disk.sha256(name), digest)
+        }
         kill(gate)
         if (corrupt) disk.write(name).use { it.write(original("damaged", bytes.size)) }
         val final = File(disk.location(name.removeSuffix(".part")))

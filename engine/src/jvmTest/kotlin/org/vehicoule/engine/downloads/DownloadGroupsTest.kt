@@ -82,6 +82,25 @@ class DownloadGroupsTest {
     }
 
     @Test
+    fun `removing a list keeps only the song also requested directly`() = downloadsTest {
+        val wanted = item()
+        val other = item("float")
+        val list = library.createList(Universe.MUSIC, "Pier", listOf(wanted, other))
+        downloads.startList(list)
+        done(list)
+        downloads.start(wanted)
+        downloads.remove(setOf(list))
+        gone(setOf(list, other.id))
+        assertEquals(setOf(wanted.id), states.keys)
+        done(wanted.id)
+        onlyFile(original(wanted.title))
+        assertEquals(2, server.calls.size)
+        downloads.remove(setOf(wanted.id))
+        gone(setOf(wanted.id))
+        storage(0)
+    }
+
+    @Test
     fun `removing an item clears all its reasons without deleting list entries`() = downloadsTest {
         val song = item()
         val other = item("kept")

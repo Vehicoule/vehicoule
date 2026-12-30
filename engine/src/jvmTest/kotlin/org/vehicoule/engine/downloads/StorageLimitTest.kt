@@ -27,23 +27,41 @@ class StorageLimitTest {
             assertEquals(2, before.size)
             limit(2 * size + image.size - 1)
             val waiting = listOf(item("one"), item("two"), item("three"), item("four"))
-            val list = library.createList(Universe.MUSIC, "Low", waiting)
+            val big = waiting.take(2)
+            val small = waiting.drop(2)
+            val gates = big.associate { it.title to Gate() }
+            val bodies = waiting.associate {
+                it.title to original(it.title, if (it in big) size.toInt() else 100)
+            }
+            server.respond = { call ->
+                gates[call.key]?.stop()
+                Response(bodies.getValue(call.key))
+            }
+            val list = library.createList(Universe.MUSIC, "Low", big)
             files.steps.clear()
             downloads.startList(list)
+            for (gate in gates.values) gate.reached.await()
+            for (song in small) downloads.start(song)
+            downloads.states.first { rows ->
+                small.all { rows[it.id]?.status == DownloadStatus.WAITING }
+            }
+            for (gate in gates.values) gate.release()
             downloads.states.first { rows ->
                 waiting.all {
                     rows[it.id]?.status == DownloadStatus.PAUSED &&
                         rows[it.id]?.problem == Problem.NO_SPACE
                 }
             }
+            assertTrue(small.none { song -> server.calls.any { it.key == song.title } })
             assertTrue(Step.WRITE !in files.steps)
             assertTrue(Step.DELETE !in files.steps)
             assertEquals(DownloadStatus.DONE, states[kept.id]?.status)
             for ((name, bytes) in before) assertContentEquals(bytes, disk.read(name))
             limit(6 * size)
             done(list)
-            storage(5 * size + image.size)
-            contents((waiting + kept).map { original(it.title) } + listOf(image))
+            for (song in small) done(song.id)
+            storage(size + image.size + bodies.values.sumOf { it.size })
+            contents(bodies.values.toList() + listOf(original(kept.title), image))
         }
 
     @Test
@@ -85,6 +103,18 @@ class StorageLimitTest {
         done(song.id)
         onlyFile(original(song.title))
         storage(original(song.title).size.toLong())
+    }
+
+    @Test
+    fun `the full announced size must fit above the disk reserve`() = downloadsTest {
+        val song = item()
+        files.free = 210_000_000L
+        server.respond = {
+            Response(ByteArray(11_000_000), beforeRead = { error("Read into the reserve") })
+        }
+        downloads.start(song)
+        assertEquals(Problem.NO_SPACE, status(song.id, DownloadStatus.PAUSED).problem)
+        assertTrue(Step.WRITE !in files.steps)
     }
 
     @Test

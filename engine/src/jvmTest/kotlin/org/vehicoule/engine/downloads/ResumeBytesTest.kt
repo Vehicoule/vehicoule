@@ -54,6 +54,29 @@ class ResumeBytesTest {
     }
 
     @Test
+    fun `last modified without a known total cannot validate a prefix`() = downloadsTest {
+        val song = item()
+        val replacement = original("replacement")
+        server.respond = {
+            if (it.number == 1)
+                Response(
+                    original("old"),
+                    tag = null,
+                    modified = MODIFIED,
+                    ignoreRange = true,
+                    announceLength = false,
+                    cut = 100,
+                )
+            else Response(replacement, tag = null, modified = MODIFIED)
+        }
+        downloads.start(song)
+        done(song.id)
+        assertEquals(listOf("bytes=0-", "bytes=0-"), server.calls.map { it.range })
+        assertNull(server.calls.last().validator)
+        onlyFile(replacement)
+    }
+
+    @Test
     fun `weak or absent validators never keep a prefix`() {
         for (tag in listOf(null, "W/$TAG")) downloadsTest {
             val song = item()
