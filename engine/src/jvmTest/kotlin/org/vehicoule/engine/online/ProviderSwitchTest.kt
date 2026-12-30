@@ -98,7 +98,9 @@ class ProviderSwitchTest {
                 player.state.awaitFirst { it.status == Status.PAUSED }
                 flush()
                 val initialMarks = library.marks.awaitFirst { film.id in it.progress }
-                assertEquals(1_000_000f / 6_420_000f, initialMarks.progress[film.id])
+                // The clock runs between the seek and the pause: up to a second more.
+                val reached = initialMarks.progress.getValue(film.id) * 6_420_000f
+                assertTrue(reached in 999_999f..1_001_000f, "$reached ms")
                 assertEquals(setOf(t1.id), initialMarks.liked)
                 assertEquals(setOf(t3.id, t5.id), initialMarks.saved)
 
