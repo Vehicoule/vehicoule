@@ -28,12 +28,34 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.vehicoule.api.Player
 import org.vehicoule.api.PlayerState
 import org.vehicoule.api.Queue
 import org.vehicoule.api.Status
+
+private const val START_PLAYBACK = "org.vehicoule.START_PLAYBACK"
+
+/** Media3 waits this long at most for a second press before it obeys the first. */
+private const val HEADSET_PRESS_MS = 1_000L
+
+internal fun needsNotification(action: String?, starting: Boolean, headset: Boolean): Boolean =
+    (action == START_PLAYBACK && starting) || (isMediaButtonAction(action) && headset)
+
+internal suspend fun stopIfStartFailed(
+    state: StateFlow<PlayerState>,
+    flush: suspend () -> Unit,
+    ongoing: () -> Boolean,
+    stop: () -> Unit,
+) {
+    flush()
+    state.first { ongoing() || it.status != Status.LOADING }
+    if (!ongoing() && !mapPlayWhenReady(state.value.status)) stop()
+}
 
 /** Connects [PlaybackService] and [HeadsetReceiver] to the application's engine. */
 interface PlaybackHost {
@@ -133,8 +155,10 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val result = super.onStartCommand(intent, flags, startId)
-        if (intent?.action != START_PLAYBACK || !starting) return result
-        starting = false
+        if (intent == null) return result
+        val headset = intent.getBooleanExtra(HEADSET_START, false)
+        if (!needsNotification(intent.action, starting, headset)) return result
+        if (intent.action == START_PLAYBACK) starting = false
         if (isPlaybackOngoing) return result
         // A quick stop can beat Media3's controller connection and its first notification.
         val current = session ?: return result
@@ -150,24 +174,40 @@ class PlaybackService : MediaLibraryService() {
                 .setContentTitle(current.player.mediaMetadata.title)
                 .setStyle(Notification.MediaStyle().setMediaSession(current.platformToken))
                 .build()
-        tryStartPlayback(
-            {
-                startForeground(
-                    DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID,
-                    notification,
-                )
-                true
-            },
-            ::pauseAllPlayersAndStopSelf,
-        )
+        val promoted =
+            tryStartPlayback(
+                {
+                    startForeground(
+                        DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID,
+                        notification,
+                    )
+                    true
+                },
+                ::pauseAllPlayersAndStopSelf,
+            )
+        if (isMediaButtonAction(intent.action)) {
+            if (promoted) stopUnlessPlaying(startId)
+            return result
+        }
         val host = application as PlaybackHost
         if (
-            !mapPlayWhenReady(host.player.state.value.status) &&
+            promoted &&
+                !mapPlayWhenReady(host.player.state.value.status) &&
                 !host.sound.requirePlayerOnMain().playWhenReady
         ) {
             stopSelfResult(startId)
         }
         return result
+    }
+
+    private fun stopUnlessPlaying(startId: Int) {
+        val host = application as PlaybackHost
+        serviceScope?.launch {
+            delay(HEADSET_PRESS_MS)
+            stopIfStartFailed(host.player.state, host::flush, { isPlaybackOngoing }) {
+                if (stopSelfResult(startId)) stopForeground(STOP_FOREGROUND_REMOVE)
+            }
+        }
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -285,7 +325,6 @@ class PlaybackService : MediaLibraryService() {
     }
 
     companion object {
-        private const val START_PLAYBACK = "org.vehicoule.START_PLAYBACK"
         private var isRunning = false
         private var starting = false
 

@@ -105,6 +105,21 @@ class SpeedTest {
         assertTrue(maxSearch.second < 50.milliseconds, "Over budget: $maxSearch")
     }
 
+    @Test
+    fun `20000 unchanged tracks need no tags and a bounded number of file queries`() = runBlocking {
+        seedLargeLibrary()
+        repeat(20_000) { i ->
+            env.device.put("/music", "a${i % 1500}/t$i.mp3", bytes = 4_000_000L + i)
+        }
+        val library = env.library
+        library.marks.await(30_000) { it.saved.size == 21_500 }
+        val (_, queries) = env.database.countQueries { library.scan() }
+        assertEquals(1, env.device.listCalls.get())
+        assertEquals(0, env.device.tagCalls.get())
+        val fileQueries = queries.count { "FROM file" in it }
+        assertTrue(fileQueries in 1..5, "file queries: $fileQueries")
+    }
+
     private suspend fun seedLargeLibrary() {
         env.database.use {}
         val rng = Random(20261229)

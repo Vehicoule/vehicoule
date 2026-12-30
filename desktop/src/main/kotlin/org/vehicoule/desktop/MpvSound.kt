@@ -93,27 +93,13 @@ internal constructor(
         if (!closed.compareAndSet(false, true)) return
         MpvStreams.cancelPlayer(playerId)
         streamsJob.cancel()
-        commandExecutor.execute(::destroy)
+        commandExecutor.execute { Mpv.closePlayer(mpvHandle, eventThread, playerId) }
         commandExecutor.shutdown()
         try {
             commandExecutor.awaitTermination(5, TimeUnit.SECONDS)
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
         }
-    }
-
-    /**
-     * After the last command, so nothing is created behind it. The event thread first: it still
-     * reads from mpv. Then mpv, then the streams it calls. However long that takes: [close] stops
-     * waiting, not this.
-     */
-    private fun destroy() {
-        if (mpvHandle != MemorySegment.NULL) {
-            quietly { Mpv.wakeup(mpvHandle) }
-            eventThread?.join()
-            quietly { Mpv.terminate(mpvHandle) }
-        }
-        MpvStreams.removePlayer(playerId)
     }
 
     private inline fun <T> locked(block: () -> T): T = synchronized(stateLock, block)
@@ -452,10 +438,14 @@ internal constructor(
         }
 
         private fun onEndFile(ev: Mpv.Event.EndFile) {
+            val endMs = emittedLengthMs.takeIf {
+                ev.entryId == activeEntryId && lastPlaying == true
+            }
             if (ev.entryId == activeEntryId) resetActive()
             var endedSeek = 0L
             var followed = false
             var seekLost = false
+            var waits = false
             val entry =
                 locked {
                     seekLost = waitingSeek != null || inFlightSeek != null && !seekStartedInMpv
@@ -463,6 +453,7 @@ internal constructor(
                         inFlightSeek?.takeIf { seekStartedInMpv && waitingSeek == null }
                             ?: completedSeek
                     followed = preparedEntryId >= 0L
+                    waits = entries[preparedEntryId]?.stream != null
                     if (ev.entryId == currentEntryId) {
                         loadedEntryId = -1L
                         if (!followed) resetTrackLocked(-1L)
@@ -479,6 +470,12 @@ internal constructor(
                 locked {
                     if (entry.seq != latestLoadSeq) return
                     endedBefore = SoundEvent.Ended(entry.load, endedSeek)
+                    if (waits && !seekLost) {
+                        // The next one may be slow to open. First what sounded until the end.
+                        if (endMs != null)
+                            emit(SoundEvent.Moved(entry.load, endedSeek, endMs, true))
+                        emit(SoundEvent.Stalled(entry.load))
+                    }
                 }
                 if (!followed) tellEndedBefore() else if (seekLost) cancelTakeover()
                 return

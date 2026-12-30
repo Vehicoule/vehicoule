@@ -89,18 +89,20 @@ internal class PlayTracker {
     }
 
     /**
-     * Records a playing position sample. Returns true once 30 s of good sound has accumulated since
-     * start or last failure so expiry/retry counters reset.
+     * A paused sample closes the last audible interval. Returns true once 30 s of good sound has
+     * accumulated since start or last failure so expiry/retry counters reset.
      */
-    fun onPlayingSample(
+    fun onSample(
         positionMs: Long,
+        playing: Boolean,
         durationMs: Long?,
         nowMs: Long,
         emit: (SideWrite) -> Unit,
     ): Boolean {
         val current = item ?: return false
-        val started = startedAtMs ?: nowMs.also { startedAtMs = it }
         val prev = lastHeardPosMs
+        if (!playing && (prev == null || startedAtMs == null)) return false
+        val started = startedAtMs ?: nowMs.also { startedAtMs = it }
         var resetRetries = false
         if (prev != null) {
             val delta = positionMs - prev
@@ -113,7 +115,7 @@ internal class PlayTracker {
                 }
             }
         }
-        lastHeardPosMs = positionMs
+        lastHeardPosMs = if (playing) positionMs else null
         if (!playRecorded && heardMs >= 30_000L) {
             playRecorded = true
             lastRecordedMs = heardMs

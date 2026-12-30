@@ -34,15 +34,7 @@ internal class Scan(
     suspend fun run(targets: Set<String>, scanning: suspend (String) -> Unit) {
         for (root in targets) {
             scanning(root)
-            try {
-                val listing = device.list(root)
-                if (listing.complete || root !in replacements) listings[root] = listing
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val problem = if (e is FolderLost) "access_lost" else "failed"
-                database.use { folderQueries.setFolderProblem(problem, root) }
-            }
+            listRoot(root)
         }
         if (listings.isEmpty()) return
         val known = database.use {
@@ -51,6 +43,7 @@ internal class Scan(
                 .executeAsList()
                 .associateBy { it.location }
         }
+        recheckMoves(known)
         val found = listings.values.flatMap { it.files }.associateBy { it.location }
         val sizes =
             known.values
@@ -78,7 +71,7 @@ internal class Scan(
                 read(root, files, known, sizes)
             } catch (_: FolderLost) {
                 listings.remove(root)
-                database.use { folderQueries.setFolderProblem("access_lost", root) }
+                database.use { failFolder("access_lost", root) }
             }
         }
 
@@ -115,6 +108,7 @@ internal class Scan(
                 }
                 for ((location, root) in present) {
                     val file = known[location] ?: continue
+                    if (file.folder == null && !file.unchanged(found[location])) continue
                     if (file.missing || file.folder != root) {
                         if (file.folder == null) libraryQueries.markSaved(file.itemId, now())
                         folderQueries.putFile(
@@ -132,12 +126,48 @@ internal class Scan(
         }
     }
 
+    private suspend fun listRoot(root: String) {
+        try {
+            val listing = device.list(root)
+            if (listing.complete || (root !in replacements && root !in listings))
+                listings[root] = listing
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            listings.remove(root)
+            val problem = if (e is FolderLost) "access_lost" else "failed"
+            database.use { failFolder(problem, root) }
+        }
+    }
+
+    // A move after listing the source can look like a copy in a later folder.
+    private suspend fun recheckMoves(known: Map<String, KnownFile>) {
+        if (listings.size < 2) return
+        val newSizes = hashSetOf<Long>()
+        for (root in listings.keys.toList().asReversed()) {
+            val listing = listings.getValue(root)
+            if (!listing.complete) continue
+            if (
+                newSizes.isNotEmpty() &&
+                    listing.files.any {
+                        it.bytes in newSizes && known[it.location]?.unchanged(it) == true
+                    }
+            ) {
+                listRoot(root)
+            }
+            for (file in listing.files) {
+                if (file.location !in known) newSizes += file.bytes
+            }
+        }
+    }
+
     private suspend fun read(
         root: String,
         files: List<FoundFile>,
         known: Map<String, KnownFile>,
         sizes: Set<Long>,
     ) {
+        var failedRead = false
         val waiting = mutableListOf<ScannedSong>()
         val covers = mutableSetOf<String>()
         for (batch in files.chunked(BatchSize)) {
@@ -151,6 +181,7 @@ internal class Scan(
             val fresh = mutableListOf<ScannedSong>()
             for ((file, tags) in read) {
                 val old = known[file.location]
+                if (tags == null) failedRead = true
                 if (tags == null && old != null) continue
                 val song = ScannedSong(root, file, tags ?: Tags())
                 val key = song.albumKey
@@ -163,6 +194,7 @@ internal class Scan(
                         song.cover = device.cover(file)
                         true
                     }
+                    if (ok == null) failedRead = true
                     if (ok == null && old != null) continue
                     if (song.cover != null && key != null) covers += key
                 }
@@ -171,6 +203,14 @@ internal class Scan(
             // Only independent new files can be committed before all identities are known.
             if (fresh.isNotEmpty())
                 database.use { storeSongs(fresh, emptyMap(), folderItems, now()) }
+        }
+        if (failedRead && root in replacements) {
+            val current = readFile { device.list(root) }
+            if (
+                current?.complete != true ||
+                    current.files.toSet() != listings.getValue(root).files.toSet()
+            )
+                throw FolderLost()
         }
         deferred += waiting
         albumCovers += covers

@@ -170,7 +170,7 @@ internal class ScanCoordinator(
                         folderQueries.folderProblem(folder).executeAsOneOrNull()?.problem !=
                             "access_lost"
                     ) {
-                        folderQueries.setFolderProblem("failed", folder)
+                        failFolder("failed", folder)
                     }
                 }
             }
