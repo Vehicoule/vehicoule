@@ -18,6 +18,7 @@ import org.vehicoule.api.Universe
 import org.vehicoule.engine.LocalEngine
 import org.vehicoule.engine.seeds
 import org.vehicoule.engine.sharing.Phone
+import org.vehicoule.engine.sharing.allocated
 import org.vehicoule.engine.sharing.assertSameContent
 import org.vehicoule.engine.sharing.deflated
 import org.vehicoule.engine.sharing.example
@@ -187,6 +188,33 @@ class ReadBackupTest {
     }
 
     @Test
+    fun `live IDs are never aliases and impossible dates cannot pin progress`() = runBlocking {
+        val head =
+            """{"format":1,"madeAtMs":1,"items":[{"id":"a","u":"m","k":"t","t":"A"},{"id":"b","u":"m","k":"t","t":"B"}],"""
+        other.run {
+            for (bad in
+                listOf(
+                    """"merged":[{"old":"a","new":"b"},{"old":"b","new":"a"}]""",
+                    """"merged":[{"old":"c","new":"a"},{"old":"c","new":"b"}]""",
+                    """"progress":[{"item":"a","fraction":0.5,"updatedAtMs":9223372036854775807}]""",
+                    """"plays":[{"item":"a","startedAtMs":9223372036854775807,"playedMs":12}]""",
+                    """"marks":[{"item":"a","likedAtMs":9223372036854775807}]""",
+                    """"lists":[{"id":"l","title":"List","universe":"v","createdAtMs":1,"updatedAtMs":1,"entries":[{"id":"e","item":"a","addedAtMs":1}]}]""",
+                )) refuses(gzip("$head$bad}"), bad)
+        }
+    }
+
+    @Test
+    fun `a real description with a nested unknown field is bounded`() = runBlocking {
+        val nested = "[".repeat(5000) + "0" + "]".repeat(5000)
+        val file =
+            gzip(
+                """{"format":1,"madeAtMs":1,"items":[{"id":"a","u":"m","k":"t","t":"A","extra":$nested}]}""",
+            )
+        other.run { refuses(file, "deep description") }
+    }
+
+    @Test
     fun `one that inflates over two hundred megabytes is refused`() = runBlocking {
         val text = gunzip(filled())
         val spaces = ByteArray(1 shl 20) { ' '.code.toByte() }
@@ -197,7 +225,10 @@ class ReadBackupTest {
         other.run {
             // The spaces are not what is wrong with it.
             assertIs<Answer.Ok<*>>(settings.readBackup(padded(10)))
-            refuses(padded(201), "201 MB")
+            val bomb = padded(201)
+            val used = allocated { assertIs<Answer.Failed>(settings.readBackup(bomb)) }
+            assertTrue(used < 64L shl 20, "$used bytes allocated while reading padding")
+            refuses(bomb, "201 MB")
         }
     }
 }

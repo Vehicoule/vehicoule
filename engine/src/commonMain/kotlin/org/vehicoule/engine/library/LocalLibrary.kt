@@ -1,6 +1,7 @@
 package org.vehicoule.engine.library
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withContext
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Details
 import org.vehicoule.api.Entry
@@ -241,11 +243,15 @@ internal class LocalLibrary(
 
     override suspend fun answer(item: ItemId, choice: Item?): Unit = TODO()
 
-    override suspend fun share(item: Item): Answer<Shared> = sharer.share(item)
+    override suspend fun share(item: Item): Answer<Shared> =
+        withContext(Dispatchers.Default) { sharer.share(item) }
 
-    override suspend fun shareList(list: ItemId): Answer<Shared> = sharer.shareList(list)
+    override suspend fun shareList(list: ItemId): Answer<Shared> =
+        withContext(Dispatchers.Default) { sharer.shareList(list) }
 
-    override suspend fun receive(link: String): Answer<Received> = sharer.receive(link)
+    override suspend fun receive(link: String): Answer<Received> =
+        withContext(Dispatchers.Default) { sharer.receive(link) }
 
-    override suspend fun receive(file: ByteArray): Answer<Received> = sharer.receive(file)
+    override suspend fun receive(file: ByteArray): Answer<Received> =
+        withContext(Dispatchers.Default) { sharer.receive(file) }
 }

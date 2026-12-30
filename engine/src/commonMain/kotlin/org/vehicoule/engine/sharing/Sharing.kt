@@ -3,6 +3,7 @@ package org.vehicoule.engine.sharing
 import kotlin.io.encoding.Base64
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.vehicoule.api.Ability
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Item
@@ -37,8 +38,8 @@ private const val MAX_LINK_ITEMS = 1_000
 private const val MAX_FILE_BYTES = 5 shl 20
 private const val MAX_FILE_ITEMS = 10_000
 private const val MAX_ONLINE_PLAYLIST_ITEMS = 500
-private const val MAX_PLAYLIST_PAGES = 100
-private const val MAX_ENCODED_LINK_CHARS = 2_000_000
+private const val MAX_PLAYLIST_PAGES = 500
+private const val MAX_ENCODED_LINK_CHARS = 4_096
 private const val FILE_EXTENSION = ".vehicoule"
 private const val MAX_STEM_UTF8_BYTES = 255 - FILE_EXTENSION.length
 
@@ -89,8 +90,8 @@ internal class Sharer(
     }
 
     suspend fun receive(file: ByteArray): Answer<Received> {
-        if (file.isEmpty()) return Answer.Failed(Problem.UNAVAILABLE)
-        if (startsWithJsonObject(file) && file.size <= MAX_FILE_BYTES) {
+        if (file.isEmpty() || file.size > MAX_FILE_BYTES) return Answer.Failed(Problem.UNAVAILABLE)
+        if (startsWithJsonObject(file)) {
             parseJsonObjectSafely(file)?.let {
                 return resolveRoot(it, requireVersion = true, maxItems = MAX_FILE_ITEMS)
             }
@@ -123,9 +124,8 @@ internal class Sharer(
         var title = item.title
         var next: Next? = null
         val seenCursors = HashSet<String>()
-        var emptyStreak = 0
         var pages = 0
-        while (collected.size < MAX_ONLINE_PLAYLIST_ITEMS && pages < MAX_PLAYLIST_PAGES) {
+        while (true) {
             pages++
             val details =
                 when (val answer = pluginRunner.details(plugin, asked, next = next)) {
@@ -133,64 +133,45 @@ internal class Sharer(
                     is Answer.Ok -> answer.value
                 }
             if (pages == 1 && details.item.title.isNotEmpty()) title = details.item.title
-            val pageItems = details.content.items
-            if (pageItems.isEmpty()) {
-                emptyStreak++
-                if (emptyStreak >= 3) break
-            } else {
-                emptyStreak = 0
-                val remaining = MAX_ONLINE_PLAYLIST_ITEMS - collected.size
-                collected += pageItems.take(remaining)
-            }
-            if (collected.size >= MAX_ONLINE_PLAYLIST_ITEMS) break
+            collected += details.content.items.take(MAX_ONLINE_PLAYLIST_ITEMS - collected.size)
+            if (collected.size == MAX_ONLINE_PLAYLIST_ITEMS) break
             val cursor = details.content.next ?: break
-            if (!seenCursors.add(cursor.value)) break
+            if (pages >= MAX_PLAYLIST_PAGES || !seenCursors.add(cursor.value))
+                return Answer.Failed(Problem.UNAVAILABLE)
             next = cursor
         }
         return encodeSharedList(title, collected)
     }
 
-    private fun encodeSharedItem(item: Item): Answer<Shared> {
-        val linkJson = item.toDescriptionJsonString()
-        val linkBytes = linkJson.encodeToByteArray()
-        if (linkBytes.size <= MAX_LINK_BYTES) {
-            val url = HTTPS_PREFIX + UrlBase64.encode(deflateRaw(linkBytes))
-            if (url.length <= MAX_LINK_LENGTH) return Answer.Ok(Shared.Link(url))
-        }
-        val fileJson = buildString {
-            append("{\"v\":1,")
-            appendDescriptionFields(item)
-            append('}')
-        }
-        val fileBytes = fileJson.encodeToByteArray()
-        if (fileBytes.size > MAX_FILE_BYTES) return Answer.Failed(Problem.UNAVAILABLE)
-        return Answer.Ok(Shared.File(safeFileName(item.title), fileBytes))
-    }
+    private fun encodeSharedItem(item: Item) = encode(item.title, description(item).toString(), 1)
 
     private fun encodeSharedList(title: String, items: List<Item>): Answer<Shared> {
         if (items.size > MAX_FILE_ITEMS) return Answer.Failed(Problem.UNAVAILABLE)
-        val body = buildString {
-            append("\"t\":")
-            appendJsonString(title)
-            append(",\"e\":[")
+        val json = buildString {
+            append("""{"t":""")
+            append(JsonPrimitive(title))
+            append(""","e":[""")
             items.forEachIndexed { index, item ->
-                if (index > 0) append(',')
-                append('{')
-                appendDescriptionFields(item)
-                append('}')
+                if (index != 0) append(',')
+                append(description(item))
+                if (length > MAX_FILE_BYTES) return Answer.Failed(Problem.UNAVAILABLE)
             }
-            append(']')
+            append("]}")
         }
-        if (items.size <= MAX_LINK_ITEMS) {
-            val linkBytes = "{$body}".encodeToByteArray()
-            if (linkBytes.size <= MAX_LINK_BYTES) {
-                val url = HTTPS_PREFIX + UrlBase64.encode(deflateRaw(linkBytes))
-                if (url.length <= MAX_LINK_LENGTH) return Answer.Ok(Shared.Link(url))
-            }
+        return encode(title, json, items.size)
+    }
+
+    private fun encode(title: String, json: String, count: Int): Answer<Shared> {
+        val bytes = json.encodeToByteArray()
+        if (count <= MAX_LINK_ITEMS && bytes.size <= MAX_LINK_BYTES) {
+            val url = HTTPS_PREFIX + UrlBase64.encode(deflateRaw(bytes))
+            if (url.length <= MAX_LINK_LENGTH) return Answer.Ok(Shared.Link(url))
         }
-        val fileBytes = "{\"v\":1,$body}".encodeToByteArray()
-        if (fileBytes.size > MAX_FILE_BYTES) return Answer.Failed(Problem.UNAVAILABLE)
-        return Answer.Ok(Shared.File(safeFileName(title), fileBytes))
+        val header = """{"v":1,""".encodeToByteArray()
+        if (bytes.size + header.size - 1 > MAX_FILE_BYTES) return Answer.Failed(Problem.UNAVAILABLE)
+        return Answer.Ok(
+            Shared.File(safeFileName(title), header + bytes.copyOfRange(1, bytes.size)),
+        )
     }
 
     private suspend fun decodeAndResolve(
@@ -217,16 +198,16 @@ internal class Sharer(
                 val title =
                     root["t"].asJsonString()?.let(::cleanText)?.takeIf(String::isNotEmpty)
                         ?: return Answer.Failed(Problem.UNAVAILABLE)
-                val parsedItems = array.mapNotNull { entry ->
-                    val obj = entry as? JsonObject ?: return@mapNotNull null
-                    parseDescriptionWithId(obj)
+                val parsedItems = array.map { entry ->
+                    val obj = entry as? JsonObject ?: return Answer.Failed(Problem.UNAVAILABLE)
+                    parseDescriptionWithId(obj) ?: return Answer.Failed(Problem.UNAVAILABLE)
                 }
                 Received(title = title, items = parsedItems)
             } else {
                 val item = parseDescriptionWithId(root) ?: return Answer.Failed(Problem.UNAVAILABLE)
                 Received(title = null, items = listOf(item))
             }
-        val resolved = database.use { parsed.items.map { resolveAgainstLibrary(it) } }
+        val resolved = database.use { resolveAgainstLibrary(parsed.items) }
         return Answer.Ok(parsed.copy(items = resolved))
     }
 
@@ -235,34 +216,50 @@ internal class Sharer(
         return parsed.copy(id = descriptionId(parsed))
     }
 
-    private fun Tables.resolveAgainstLibrary(received: Item): Item {
-        val directId =
-            when {
-                itemQueries.exists(received.id.value).executeAsOne() -> received.id
-                else ->
-                    mergeQueries.mergedInto(received.id.value).executeAsOneOrNull()?.let(::ItemId)
-            }
-        if (directId != null) {
-            items(listOf(directId)).singleOrNull()?.let {
-                return it
-            }
-        }
-        val candidateIds = LinkedHashSet<String>()
-        val universeName = received.universe.name.lowercase()
-        val kindName = received.kind.name.lowercase()
-        for ((name, value) in codes(received.codes)) {
-            candidateIds +=
-                backupQueries.itemIdsByCode(name, value, universeName, kindName).executeAsList()
-        }
-        candidateIds +=
+    // One pass over light rows for the whole list. Only load full descriptions for candidates.
+    private fun Tables.resolveAgainstLibrary(received: List<Item>): List<Item> {
+        if (received.isEmpty()) return emptyList()
+        val wanted = received.mapTo(mutableSetOf()) { it.id.value }
+        val direct =
             backupQueries
-                .itemIdsByTitle(universeName, kindName, fold(received.title))
+                .allMergedRows()
                 .executeAsList()
-        if (candidateIds.isEmpty()) return received
-        val candidates = items(candidateIds.map(::ItemId))
-        return candidates.firstOrNull { compare(received, it) == Match.SURE } ?: received
+                .filter { it.id in wanted }
+                .associate { it.id to ItemId(it.item_id) }
+                .toMutableMap()
+        val keys = received.flatMapTo(hashSetOf(), ::candidateKeys)
+        val ids = direct.values.toMutableSet()
+        for (row in backupQueries.candidateTitles().executeAsList()) {
+            if (row.id in wanted) direct[row.id] = ItemId(row.id)
+            if (row.id in wanted || titleKeys(row.title).any { it in keys }) ids += ItemId(row.id)
+        }
+        for (row in backupQueries.candidateCodes().executeAsList()) {
+            if (codeKey(row.name, row.value_) in keys) ids += ItemId(row.item_id)
+        }
+        val candidates = items(ids.toList())
+        val byId = candidates.associateBy { it.id }
+        val byKey = mutableMapOf<String, MutableList<Item>>()
+        for (item in candidates) {
+            for (key in candidateKeys(item)) byKey.getOrPut(key) { mutableListOf() } += item
+        }
+        return received.map { item ->
+            direct[item.id.value]?.let(byId::get)
+                ?: candidateKeys(item).firstNotNullOfOrNull { key ->
+                    byKey[key]?.firstOrNull { compare(item, it) == Match.SURE }
+                }
+                ?: item
+        }
     }
 }
+
+// A superset of compare's sure matches. When block 5 lands, index both title words and
+// the core without version labels here, on both sides of links and restored files.
+private fun titleKeys(title: String) = listOf("t:" + fold(title))
+
+private fun codeKey(name: String, value: String) = "$name:" + value.lowercase()
+
+internal fun candidateKeys(item: Item) =
+    codes(item.codes).map { (name, value) -> codeKey(name, value) } + titleKeys(item.title)
 
 private fun isBase64Url(text: String): Boolean = text.all { ch ->
     ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' || ch == '-' || ch == '_'

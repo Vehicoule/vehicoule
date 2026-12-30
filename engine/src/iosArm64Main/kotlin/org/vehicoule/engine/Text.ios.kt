@@ -9,6 +9,8 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.refTo
 import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.usePinned
+import org.vehicoule.engine.backup.BackupSnapshot
+import org.vehicoule.engine.sharing.exchangeJson
 import platform.CoreCrypto.CC_SHA256
 import platform.CoreCrypto.CC_SHA256_DIGEST_LENGTH
 import platform.Foundation.NSString
@@ -50,12 +52,17 @@ internal actual fun deflateRaw(bytes: ByteArray): ByteArray =
 internal actual fun inflateRaw(bytes: ByteArray, maxBytes: Int): ByteArray? =
     zlibDecompress(bytes, maxBytes, windowBits = -MAX_WBITS)
 
-internal actual fun gzip(bytes: ByteArray): ByteArray =
-    zlibCompress(bytes, level = Z_DEFAULT_COMPRESSION, windowBits = MAX_WBITS + 16)
+internal actual fun gzip(snapshot: BackupSnapshot): ByteArray =
+    zlibCompress(
+        exchangeJson.encodeToString(snapshot).encodeToByteArray(),
+        level = Z_DEFAULT_COMPRESSION,
+        windowBits = MAX_WBITS + 16,
+    )
 
-internal actual fun gunzip(bytes: ByteArray, maxBytes: Int): ByteArray? {
+internal actual fun gunzip(bytes: ByteArray, maxBytes: Int): BackupSnapshot? {
     if (bytes.size < 18 || bytes[0] != 0x1f.toByte() || bytes[1] != 0x8b.toByte()) return null
-    return zlibDecompress(bytes, maxBytes, windowBits = MAX_WBITS + 16)
+    val raw = zlibDecompress(bytes, maxBytes, windowBits = MAX_WBITS + 16) ?: return null
+    return exchangeJson.decodeFromString(raw.decodeToString(throwOnInvalidSequence = true))
 }
 
 @OptIn(ExperimentalForeignApi::class)

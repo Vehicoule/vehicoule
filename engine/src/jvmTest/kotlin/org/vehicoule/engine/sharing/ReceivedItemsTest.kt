@@ -38,12 +38,33 @@ class ReceivedItemsTest {
         lateinit var first: Map<String, List<ItemId>>
         phone.run {
             first = ids(Examples)
+            // Fixed independently of the current writer and of the compression library.
+            assertEquals(
+                ItemId("f1e0f5e3-adeb-82de-8f48-d36beaecf3cf"),
+                first.getValue("track").single(),
+            )
+            assertEquals(
+                ItemId("b882def4-fc26-8ea3-a341-b8a0e7202d64"),
+                first.getValue("track with everything").single(),
+            )
             assertEquals(first, ids(Examples))
         }
         phone.run { assertEquals(first, ids(Examples)) }
         other.run { assertEquals(first, ids(Examples.reversed())) }
         // Alone or in a list, it is the same track.
         assertEquals(first.getValue("track").single(), first.getValue("playlist")[0])
+    }
+
+    @Test
+    fun `a large shared list matches a code even outside the ASCII alphabet`() = runBlocking {
+        val rows = List(1000) { """{"u":"m","k":"t","t":"Song $it","i":{"isrc":"É$it"}}""" }
+        val file = rows.joinToString(",", """{"v":1,"t":"List","e":[""", "]}").encodeToByteArray()
+        phone.run {
+            library.like(track("mine", "Different", codes = Codes(isrc = "é500")), true)
+            val actual = library.receive(file).ok().items
+            assertEquals(1000, actual.size)
+            assertEquals(ItemId("mine"), actual[500].id)
+        }
     }
 
     @Test

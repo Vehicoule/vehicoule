@@ -118,6 +118,21 @@ class AllOrNothingTest {
             }
         }
 
+    @Test
+    fun `an unreadable local snapshot cannot replace a good safety copy`() = runBlocking {
+        val backup = filled()
+        other.run {
+            own()
+            assertEquals(Answer.Ok(Unit), settings.restore(settings.backup()))
+            val good = copies()
+            other.sql("UPDATE item SET title = char(1)")
+            val before = other.dump()
+            assertIs<Answer.Failed>(settings.restore(backup))
+            assertSameContent(before, other.dump())
+            assertEquals(good, copies())
+        }
+    }
+
     private suspend fun filled(): ByteArray {
         phone.fill()
         lateinit var backup: ByteArray

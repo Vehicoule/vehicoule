@@ -1,14 +1,14 @@
 package org.vehicoule.engine.sharing
 
-import kotlin.uuid.Uuid
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.vehicoule.api.Codes
 import org.vehicoule.api.Creator
 import org.vehicoule.api.Item
@@ -18,106 +18,47 @@ import org.vehicoule.api.Parent
 import org.vehicoule.api.Section
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.codes
+import org.vehicoule.engine.namedId
 import org.vehicoule.engine.plugins.asJsonString
 import org.vehicoule.engine.plugins.cleanText
-import org.vehicoule.engine.sha256
 
 internal const val MAX_DURATION_MS = 30L * 24 * 3600 * 1000
 internal const val MAX_NUMBER = 100_000
 internal const val MAX_YEAR = 9_999
 internal const val MAX_ID = 1_000
-internal const val MAX_URL = 2_048
 private const val MAX_CREATORS = 500
-private const val MAX_JSON_DEPTH = 64
 
-/** Writes the compact description fields of [item] inside an open JSON object (no braces). */
-internal fun StringBuilder.appendDescriptionFields(item: Item) {
-    append("\"u\":")
-    appendJsonString(universeCode(item.universe))
-    append(",\"k\":")
-    appendJsonString(kindCode(item.kind))
-    item.section?.let {
-        append(",\"s\":")
-        appendJsonString(sectionCode(it))
-    }
-    append(",\"t\":")
-    appendJsonString(item.title)
-    val creatorNames = item.creators.mapNotNull { it.name.takeIf(String::isNotEmpty) }
-    if (creatorNames.isNotEmpty()) {
-        append(",\"c\":[")
-        creatorNames.forEachIndexed { index, name ->
-            if (index > 0) append(',')
-            appendJsonString(name)
-        }
-        append(']')
-    }
-    item.durationMs
-        ?.takeIf { it in 0L..MAX_DURATION_MS }
-        ?.let {
-            append(",\"l\":")
-            append(it)
-        }
-    item.year
-        ?.takeIf { it in 0..MAX_YEAR }
-        ?.let {
-            append(",\"y\":")
-            append(it)
-        }
-    val nonEmptyCodes = codes(item.codes).filterValues(String::isNotEmpty)
-    if (nonEmptyCodes.isNotEmpty()) {
-        append(",\"i\":{")
-        var first = true
-        for ((name, value) in nonEmptyCodes) {
-            if (!first) append(',')
-            first = false
-            appendJsonString(name)
-            append(':')
-            appendJsonString(value)
-        }
-        append('}')
-    }
-    item.parent?.title?.takeIf(String::isNotEmpty)?.let {
-        append(",\"p\":")
-        appendJsonString(it)
-    }
-    item.number
-        ?.takeIf { it in 0..MAX_NUMBER }
-        ?.let {
-            append(",\"n\":")
-            append(it)
-        }
-    item.group
-        ?.takeIf { it in 0..MAX_NUMBER }
-        ?.let {
-            append(",\"g\":")
-            append(it)
-        }
-    item.count
-        ?.takeIf { it in 0..MAX_NUMBER }
-        ?.let {
-            append(",\"x\":")
-            append(it)
-        }
-    item.explicit?.let {
-        append(",\"z\":")
-        append(if (it) 1 else 0)
-    }
+@OptIn(ExperimentalSerializationApi::class)
+internal val exchangeJson = Json {
+    maxNestingDepth = 64
+    ignoreUnknownKeys = true
+    explicitNulls = false
+    encodeDefaults = true
 }
 
-internal fun Item.toDescriptionJsonString(): String = buildString {
-    append('{')
-    appendDescriptionFields(this@toDescriptionJsonString)
-    append('}')
+// Field and code order, escaping and the prefix are part of the v1 ID, even in a list.
+internal fun JsonObjectBuilder.describe(item: Item) {
+    put("u", universeCode(item.universe))
+    put("k", kindCode(item.kind))
+    item.section?.let { put("s", sectionCode(it)) }
+    put("t", item.title)
+    val creators =
+        item.creators.mapNotNull { it.name.takeIf(String::isNotEmpty)?.let(::JsonPrimitive) }
+    if (creators.isNotEmpty()) put("c", JsonArray(creators))
+    item.durationMs?.takeIf { it in 0L..MAX_DURATION_MS }?.let { put("l", it) }
+    item.year?.takeIf { it in 0..MAX_YEAR }?.let { put("y", it) }
+    val codes = codes(item.codes).filterValues(String::isNotEmpty)
+    if (codes.isNotEmpty()) put("i", JsonObject(codes.mapValues { JsonPrimitive(it.value) }))
+    item.parent?.title?.takeIf(String::isNotEmpty)?.let { put("p", it) }
+    item.number?.takeIf { it in 0..MAX_NUMBER }?.let { put("n", it) }
+    item.group?.takeIf { it in 0..MAX_NUMBER }?.let { put("g", it) }
+    item.count?.takeIf { it in 0..MAX_NUMBER }?.let { put("x", it) }
+    item.explicit?.let { put("z", if (it) 1 else 0) }
 }
 
-/** Deterministic UUID v8 derived only from the canonical description fields. */
-internal fun descriptionId(item: Item): ItemId {
-    val canonical = "desc:${item.toDescriptionJsonString()}"
-    val bytes = sha256(canonical.encodeToByteArray()).copyOf(16)
-    bytes[6] = (bytes[6].toInt() and 0x0f or 0x80).toByte()
-    bytes[8] = (bytes[8].toInt() and 0x3f or 0x80).toByte()
-    return ItemId(Uuid.fromByteArray(bytes).toString())
-}
+internal fun description(item: Item) = buildJsonObject { describe(item) }
+
+internal fun descriptionId(item: Item): ItemId = namedId("desc:${description(item)}")
 
 /**
  * Parses one compact description object; returns null if required fields are missing or invalid.
@@ -181,67 +122,13 @@ private fun parseDescriptionCodes(element: JsonElement?): Codes {
     )
 }
 
-/**
- * Decodes UTF-8 strictly, refuses overly deep JSON before parsing (avoids StackOverflowError), and
- * parses a root JSON object.
- */
-internal fun parseJsonObjectSafely(bytes: ByteArray): JsonObject? {
-    val text =
-        runCatching { bytes.decodeToString(throwOnInvalidSequence = true) }.getOrNull()
-            ?: return null
-    if (exceedsJsonDepth(text, MAX_JSON_DEPTH)) return null
-    return runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull()
-}
-
-private fun exceedsJsonDepth(text: String, maxDepth: Int): Boolean {
-    var depth = 0
-    var inString = false
-    var escaped = false
-    for (ch in text) {
-        if (inString) {
-            if (escaped) escaped = false
-            else if (ch == '\\') escaped = true else if (ch == '"') inString = false
-            continue
-        }
-        when (ch) {
-            '"' -> inString = true
-            '{',
-            '[' -> {
-                depth++
-                if (depth > maxDepth) return true
-            }
-            '}',
-            ']' -> depth--
-        }
+internal fun parseJsonObjectSafely(bytes: ByteArray): JsonObject? =
+    try {
+        exchangeJson.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true))
+            as? JsonObject
+    } catch (_: Exception) {
+        null
     }
-    return false
-}
-
-internal fun StringBuilder.appendJsonString(value: String) {
-    append('"')
-    for (ch in value) {
-        when (ch) {
-            '"' -> append("\\\"")
-            '\\' -> append("\\\\")
-            '\b' -> append("\\b")
-            '\u000c' -> append("\\f")
-            '\n' -> append("\\n")
-            '\r' -> append("\\r")
-            '\t' -> append("\\t")
-            else ->
-                if (ch.code < 0x20) {
-                    append("\\u00")
-                    append(HEX[(ch.code ushr 4) and 0xf])
-                    append(HEX[ch.code and 0xf])
-                } else {
-                    append(ch)
-                }
-        }
-    }
-    append('"')
-}
-
-private const val HEX = "0123456789abcdef"
 
 internal fun universeCode(universe: Universe): String =
     when (universe) {
@@ -303,24 +190,7 @@ internal fun sectionFromCode(code: String): Section? =
     }
 
 internal fun JsonElement?.asExactLong(): Long? =
-    (this as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull
+    (this as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toLongOrNull()
 
 internal fun JsonElement?.asExactInt(): Int? =
     asExactLong()?.takeIf { it in Int.MIN_VALUE..Int.MAX_VALUE }?.toInt()
-
-internal fun JsonElement?.asExactBoolean(): Boolean? =
-    (this as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
-
-internal fun JsonElement?.asFiniteDouble(): Double? =
-    (this as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull?.takeIf(Double::isFinite)
-
-internal fun JsonElement?.asValidId(): String? =
-    asJsonString()?.takeIf { it.length in 1..MAX_ID && cleanText(it, MAX_ID) == it }
-
-internal fun isValidHttpsUrl(url: String): Boolean {
-    if (!url.startsWith("https://") || url.length > MAX_URL) return false
-    if (url.any { it.isISOControl() }) return false
-    val rest = url.substring("https://".length)
-    val host = rest.substringBefore('/').substringBefore('?').substringBefore('#')
-    return host.isNotEmpty() && host.none { it.isWhitespace() }
-}

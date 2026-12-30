@@ -16,6 +16,10 @@ import org.vehicoule.engine.db.Tables
 /** The same for the same source, in every list, after a restart and on another device. */
 internal fun itemId(source: Source): ItemId {
     val name = "${source.plugin.length}:${source.plugin}${source.id}"
+    return namedId(name)
+}
+
+internal fun namedId(name: String): ItemId {
     val bytes = sha256(name.encodeToByteArray()).copyOf(16)
     // The two marks of a UUID, version 8: made by a rule of our own.
     bytes[6] = (bytes[6].toInt() and 0x0f or 0x80).toByte()

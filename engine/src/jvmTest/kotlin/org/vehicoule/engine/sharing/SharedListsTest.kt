@@ -105,6 +105,14 @@ class SharedListsTest {
     }
 
     @Test
+    fun `one title per page does not cut a playlist at a hundred`() = runBlocking {
+        phone.run {
+            install(playlists(total = 102, size = 1))
+            assertEquals(102, receive(library.share(playlist()).ok()).items.size)
+        }
+    }
+
+    @Test
     fun `five hundred titles at most, and no page is asked after them`() = runBlocking {
         phone.run {
             install(playlists(total = 5_000, size = 150))

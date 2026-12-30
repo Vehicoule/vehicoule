@@ -231,6 +231,22 @@ class DamagedLinksTest {
     }
 
     @Test
+    fun `a code longer than the web page accepts or a list with broken entries is refused`() =
+        runBlocking {
+            val noise = Random(31).nextBytes(6000).toHexString()
+            val link = linkOf("""{"u":"m","k":"t","t":"Good","extra":"$noise"}""")
+            assertTrue(link.removePrefix(LinkStart).length > 4096)
+            phone.run {
+                refuses(link)
+                refuses(linkOf("""{"t":"Mix","e":[{"u":"m","k":"t","t":"Good"},null]}"""))
+                assertIs<Answer.Failed>(
+                    library.receive("""{"v":1e0,"u":"m","k":"t","t":"Good"}""".encodeToByteArray()),
+                )
+            }
+            Unit
+        }
+
+    @Test
     fun `a thousand items at most`() = runBlocking {
         fun list(count: Int) =
             List(count) { """{"u":"m","k":"t","t":"$it"}""" }

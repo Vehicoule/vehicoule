@@ -62,6 +62,32 @@ class BackupContentTest {
     }
 
     @Test
+    fun `private addresses and paths cannot leave through cover catalogue or source fields`() =
+        runBlocking {
+            val filled = phone.fill()
+            phone.sql(
+                "UPDATE item SET cover = 'https://host.example/img?key=secret', cover_small = 'https://secret@host.example/img'",
+            )
+            phone.sql("UPDATE catalogue SET url = 'https://cat.example/catalogue.json#secret'")
+            for (id in
+                listOf(
+                    "/secret/song",
+                    "content://secret/f",
+                    "file:///secret",
+                    "https://h.example/file?key=secret",
+                )) phone.sql(
+                "INSERT INTO source VALUES ('west', ?, ?, 'match')",
+                id,
+                filled.local.id.value,
+            )
+            phone.run {
+                val backup = settings.backup()
+                assertFalse("secret" in gunzip(backup))
+                assertIs<Answer.Ok<*>>(settings.readBackup(backup))
+            }
+        }
+
+    @Test
     fun `an item is described as in a link`() = runBlocking {
         val filled = phone.fill()
         phone.run {
