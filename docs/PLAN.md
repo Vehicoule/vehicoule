@@ -66,11 +66,57 @@ One lead agent and helpers.
 - The matching rules are tested here with made-up cases. The real lists of titles hold provider data: they stay in the private
   repository and are run from there.
 
+## Step 3: the UI, music
+
+Each block is done on the phone, then on the Mac: light and dark, French and English, text at 200 %, measured in release. The owner
+then tries it and gives a go for the next one.
+
+| Block | Finished when |
+| --- | --- |
+| 1. Sample page: proof 1 of `ARCHITECTURE.md` first, then our tokens and every component of `UI.md` on one page | the proof passes in the native Mac app; the contrast pairs are tested; the frame budgets hold |
+| 2. Movement: tabs, universes, back, sidebar of the Mac | each tab keeps its page and its scroll position |
+| 3. Lists: library, tracks, albums, artists, playlists, history, menu of a track | 20,000 tracks scroll within the budgets |
+| 4a. Player: mini player, full player, sleep timer | the sheet follows the finger from small to full within the budgets |
+| 4b. Queue and lyrics | a track is moved and removed; lyrics stay in time after a seek |
+| 5. Home, Explore, Search | a failing plugin does not hide the others; no network is said once, and what is on the device still works |
+| 6. Tools: downloads, plugins, settings, backup, first launch, item received by link, doubtful matches | the app is usable from empty without the test page, which is then removed |
+
+Before each screen, its components and the place of each thing are explained to the owner, who agrees before the code. The three
+screens not drawn in `UI.md` are drawn at the start of block 6.
+
+### Settled for this step
+
+The page concerned is changed in the pull request of the block, before its code.
+
+- **Smoothness:** the target becomes 2 ms for the whole frame, GPU included, for 99 % of frames, on the phone and the Mac, so that slow
+  devices stay smooth too. The sample page first measures an almost empty page: it tells what the device itself takes.
+- **Proof 1** is a small test thrown away after: two pages and back, a window made wider, covers with Coil, our fonts. It runs on the
+  demo engine. It adds Navigation 3, Coil and the Compose resources; the adaptive library only if reading the width is not enough.
+- **Two more custom parts:** moving a row by its handle, and the letter shown when dragging along a long list. Nothing official does
+  either. A large cover does not fold: it scrolls away, then the official bar shows the title and a small play button.
+- **Seek bar:** the official wavy indicator, placed in the track slot of the official `Slider`, which has no wavy track of its own.
+- **Player buttons:** previous and next at 40 dp. At 56 dp, on the same bottom line as play, they would cover the edge of the cover by
+  8 dp. Judged on the sample page.
+- **Pages** use the official top bar, without the rounded white sheet of the boards. Rows of an album show the number, not the cover.
+- **Filters:** connected `ButtonGroup` for a fixed choice, `FilterChip` when the list scrolls.
+- **Heart:** it likes and saves. "Remove from the library" is in the menu, and keeps the like.
+- **Swiping a row** only removes it from the queue or from a playlist.
+- **Pinning on the Mac** joins the engine before the Mac part of block 2.
+- **Video and books** are visible from block 2, each with an empty page that says so.
+- **First launch:** two doors, choose a folder or see the plugins. Plugins are ticked, with their hosts, one button to install and one
+  to skip. No network before that page opens.
+- **Item received by link:** a sheet with cover, title, play and keep. A playlist can be added to the user's own.
+- **Doubtful matches:** a line in the library says how many, then one question at a time, with "none of these".
+- **Restoring** adds and never erases, whatever the board says.
+- **Drawn but not built,** because the engine does not do it: corrected typing mistakes, search in lyrics, filters by length or decade,
+  sorting by length or plays, most played by month or year, translated or corrected lyrics, volume, fading out, weekly backup.
+- Until block 4a, pause is in the notification. The test page stays reachable until block 6: the phone tests use it.
+
 ## Not decided
 
 Nobody chooses these alone. Each is proposed to the owner before the block that needs it.
 
-- Step 3: the screens listed as not drawn in `UI.md`.
+- Step 3, block 4a: progress of the folded player on the Mac, either around the whole player or around its button as on the phone.
 - Steps 4 and 5: which providers.
 - Before a first release: how the app is distributed and signed.
 - Before a first release: where users download our plugins, whose repository is private, who signs the catalogue and where the key is
