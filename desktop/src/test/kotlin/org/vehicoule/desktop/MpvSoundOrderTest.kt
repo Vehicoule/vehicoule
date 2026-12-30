@@ -6,6 +6,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -168,6 +170,34 @@ class MpvSoundOrderTest {
             log.await<SoundEvent.Started> { it.load == 2L }
             assertTrue(log.of(1).none { it is SoundEvent.Ended })
         }
+
+    private fun slow(durationMs: Int) =
+        Media(
+            url,
+            http =
+                fakeHttp { request ->
+                    delay(400)
+                    RangeHttp(wavBytes(durationMs)).send(request)
+                },
+        )
+
+    @Test
+    fun `an online song follows another without a gap, even from a slow server`() =
+        noGapAfter(slow(2_000))
+
+    @Test fun `nor after a file on the disk`() = noGapAfter(local(2_000))
+
+    private fun noGapAfter(first: Media) = withPlayer { sound, log ->
+        sound.load(1, first, 0, play = true)
+        sound.prepare(2, slow(700))
+        log.await<SoundEvent.Moved> { it.load == 1L && it.playing }
+        val start = TimeSource.Monotonic.markNow()
+        log.await<SoundEvent.Moved> { it.load == 2L && it.playing }
+        val gap = start.elapsedNow() - 2_000.milliseconds
+        assertTrue(gap < 300.milliseconds, "a gap of $gap")
+        assertTrue(log.of(1).none { it is SoundEvent.Stalled })
+        log.await<SoundEvent.Ended> { it.load == 2L }
+    }
 
     @Test
     fun `a file on the disk follows without a stall`() = withPlayer { sound, log ->

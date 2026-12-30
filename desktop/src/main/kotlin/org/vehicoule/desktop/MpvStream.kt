@@ -44,7 +44,12 @@ internal class StreamEntry(
         if (!cancelled.get()) failure.compareAndSet(null, StreamFailure(problem, expired))
     }
 
+    /** Answered at least once: mpv can open the next song before the current one ends. */
+    @Volatile var isOpen = false
+
     fun attach(target: StreamSession) {
+        // mpv asks again, at the change of song, for what it could not open early.
+        failure.set(null)
         session.set(target)
         if (cancelled.get()) target.cancel()
     }
@@ -59,6 +64,8 @@ internal class StreamEntry(
 /** One reading of the stream by mpv: a small window of bytes over one request after the other. */
 internal class StreamSession(val entry: StreamEntry) : AutoCloseable {
     private val cancelled = AtomicBoolean(false)
+    // mpv may open the song again after a first try that failed.
+    private val job = SupervisorJob(entry.job)
     private val activeReply = AtomicReference<Reply?>(null)
     private val windowSize = entry.windowSize
     private var window: ByteArray? = null
@@ -150,7 +157,7 @@ internal class StreamSession(val entry: StreamEntry) : AutoCloseable {
         if (!cancelled.compareAndSet(false, true)) return
         // This stops a read, which then closes the answer. Otherwise mpv closes the stream. Never
         // here: closing may take time and the caller may hold a lock.
-        entry.job.cancel()
+        job.cancel()
     }
 
     override fun close() {
@@ -304,7 +311,7 @@ internal class StreamSession(val entry: StreamEntry) : AutoCloseable {
 
     private fun <T> runCancellable(block: suspend () -> T): T {
         if (isCancelled) throw CancellationException("stream cancelled")
-        return runBlocking(entry.job) { block() }
+        return runBlocking(job) { block() }
     }
 
     private fun recordException(t: Throwable) {

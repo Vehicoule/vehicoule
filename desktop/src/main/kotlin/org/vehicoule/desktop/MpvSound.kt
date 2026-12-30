@@ -170,7 +170,7 @@ internal constructor(
             if (media.http == null) null
             else MpvStreams.register(playerId, media, streamsJob, streamWindowSize)
         val uri = stream?.uri ?: media.location
-        val id = Mpv.loadfile(mpvHandle, uri, mode, remote = stream != null, startMs)
+        val id = Mpv.loadfile(mpvHandle, uri, mode, startMs)
         if (id != null) entries[id] = TrackEntry(load, seq, stream)
         else stream?.let { MpvStreams.unregister(it.id) }
         return id
@@ -453,7 +453,7 @@ internal constructor(
                         inFlightSeek?.takeIf { seekStartedInMpv && waitingSeek == null }
                             ?: completedSeek
                     followed = preparedEntryId >= 0L
-                    waits = entries[preparedEntryId]?.stream != null
+                    waits = entries[preparedEntryId]?.stream?.isOpen == false
                     if (ev.entryId == currentEntryId) {
                         loadedEntryId = -1L
                         if (!followed) resetTrackLocked(-1L)

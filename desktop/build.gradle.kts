@@ -47,3 +47,21 @@ nucleus.application {
         protocol("org.vehicoule", "vehicoule")
     }
 }
+
+// Our libmpv and all it needs. Before the signature, which covers the whole app.
+val copyLibmpv by
+    tasks.registering(Copy::class) {
+        from(providers.environmentVariable("LIBMPV_LGPL_DIR"))
+        into(
+            layout.buildDirectory.dir(
+                "compose/binaries/main/graalvm-app/Vehicoule.app/Contents/Frameworks",
+            ),
+        )
+        mustRunAfter("cleanGraalvmAppBundle")
+    }
+
+tasks
+    .named { it == "codesignGraalvmDylibs" || it == "codesignGraalvmBundle" }
+    .configureEach {
+        dependsOn(copyLibmpv)
+    }
