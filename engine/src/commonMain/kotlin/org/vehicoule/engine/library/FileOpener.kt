@@ -2,20 +2,37 @@ package org.vehicoule.engine.library
 
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Item
+import org.vehicoule.api.ItemId
 import org.vehicoule.api.Problem
 import org.vehicoule.engine.Database
 import org.vehicoule.engine.Media
 import org.vehicoule.engine.Opener
+import org.vehicoule.engine.OwnFiles
 import org.vehicoule.engine.Playable
 import org.vehicoule.engine.known
 
-/** The file of an item that is on the device now, else [Problem.NOT_FOUND]. */
-internal class FileOpener(private val database: Database) : Opener {
+/**
+ * What is on the device now, else [Problem.NOT_FOUND]: a finished download, then a file of the
+ * user. Without [downloads], only the second.
+ */
+internal class FileOpener(
+    private val database: Database,
+    private val downloads: OwnFiles? = null,
+    private val missing: (ItemId) -> Unit = {},
+) : Opener {
     override suspend fun open(item: Item, fresh: Boolean): Answer<Playable> {
-        val location =
+        val (id, file, local) =
             database.use {
-                known(item)?.let { folderQueries.firstPresentFile(it.value).executeAsOneOrNull() }
+                val id = known(item)?.value ?: return@use null
+                val file = downloads?.let { downloadsQueries.playable(id).executeAsOneOrNull() }
+                Triple(ItemId(id), file, folderQueries.firstPresentFile(id).executeAsOneOrNull())
             } ?: return Answer.Failed(Problem.NOT_FOUND)
-        return Answer.Ok(Playable(Media(location)))
+        if (downloads != null && file != null) {
+            if (file.bytes != null && downloads.size(file.name) == file.bytes)
+                return Answer.Ok(Playable(Media(downloads.location(file.name), mime = file.mime)))
+            missing(id)
+        }
+        return if (local != null) Answer.Ok(Playable(Media(local)))
+        else Answer.Failed(Problem.NOT_FOUND)
     }
 }

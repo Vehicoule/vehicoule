@@ -1,5 +1,6 @@
 package org.vehicoule.engine
 
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.AfterTest
@@ -7,6 +8,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 class DiskFilesTest {
@@ -54,6 +57,42 @@ class DiskFilesTest {
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
             files.sha256("a"),
         )
+    }
+
+    @Test
+    fun `cancelling the digest stops before the next read`() = runBlocking {
+        var reads = 0
+        launch {
+            val stream =
+                object : ByteArrayInputStream(ByteArray(200_000)) {
+                    override fun read(buffer: ByteArray): Int {
+                        reads++
+                        cancel()
+                        return super.read(buffer)
+                    }
+                }
+            val _ = stream.sha256()
+        }
+            .join()
+        assertEquals(1, reads)
+    }
+
+    @Test
+    fun `a link cannot turn another file into a download`() = runBlocking {
+        put("kept", "music")
+        val link = File(files.location("link"))
+        try {
+            Files.createSymbolicLink(link.toPath(), File(files.location("kept")).toPath())
+        } catch (_: java.io.IOException) {
+            // Windows may refuse creating links.
+            return@runBlocking
+        }
+        assertEquals(mapOf("kept" to 5L), files.list())
+        assertNull(files.read("link"))
+        assertNull(files.size("link"))
+        assertNull(files.sha256("link"))
+        assertFailsWith<IllegalArgumentException> { put("link", "changed") }
+        assertEquals("music", text("kept"))
     }
 
     @Test

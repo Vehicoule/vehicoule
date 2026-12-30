@@ -60,6 +60,7 @@ fun TestPage(
     engine: Engine,
     pick: Pickers,
     checks: Map<String, suspend () -> String>,
+    onDownload: () -> Unit = {},
 ) = VehicouleTheme {
     val scope = rememberCoroutineScope()
     val shelf = remember(engine) { engine.library.shelf(Shelf.SAVED, Universe.MUSIC, trackOnly) }
@@ -82,6 +83,7 @@ fun TestPage(
         hereTime = if (text.isBlank()) "" else " ($time)"
     }
 
+    val downloads = downloadsSection(engine, online.list.items, saved, onDownload)
     Surface(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.safeDrawingPadding()) {
             item { Title("Player") }
@@ -165,6 +167,8 @@ fun TestPage(
 
             item { Title("Saved: ${saved.size}") }
             tracks("saved", saved, marks.liked, engine, scope)
+
+            downloads()
 
             item { Title("This device") }
             items(checks.keys.toList()) { name ->

@@ -39,6 +39,9 @@ interface OwnFiles {
     /** Every name with its size in bytes. */
     suspend fun list(): Map<String, Long>
 
+    /** Size of one file, or null when it is gone. */
+    suspend fun size(name: String): Long?
+
     /** Writes from [from] on. What was there after is lost, and [from] cannot be past the end. */
     suspend fun write(name: String, from: Long = 0): Writing
 

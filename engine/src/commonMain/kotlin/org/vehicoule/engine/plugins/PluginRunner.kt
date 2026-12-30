@@ -1,6 +1,8 @@
 package org.vehicoule.engine.plugins
 
 import com.dokar.quickjs.binding.function
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.coroutineContext
 import kotlin.time.Duration.Companion.milliseconds
@@ -39,6 +41,13 @@ import org.vehicoule.api.Universe
 import org.vehicoule.engine.Http
 import org.vehicoule.engine.Limits
 import org.vehicoule.engine.withScript
+
+/** One attempt may ask several plugins. A timed out fetch leaves the item worth trying again. */
+internal class FetchTimeout : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<FetchTimeout>
+
+    var observed = false
+}
 
 /** [language] and [region] as in `fr` and `FR`. */
 internal data class Locale(val language: String, val region: String)
@@ -339,7 +348,7 @@ internal class PluginRunner(
         }
     }
 
-    private fun <T> handleRawResult(
+    private suspend fun <T> handleRawResult(
         raw: String,
         observedFetchErrors: Set<String>,
         parse: (JsonElement) -> Answer<T>,
@@ -377,8 +386,10 @@ internal class PluginRunner(
                     if ("offline" in observedFetchErrors) Answer.Failed(Problem.OFFLINE)
                     else Answer.Failed(Problem.PLUGIN_FAILED)
                 "timeout" ->
-                    if ("timeout" in observedFetchErrors) Answer.Failed(Problem.UNAVAILABLE)
-                    else Answer.Failed(Problem.PLUGIN_FAILED)
+                    if ("timeout" in observedFetchErrors) {
+                        coroutineContext[FetchTimeout]?.observed = true
+                        Answer.Failed(Problem.UNAVAILABLE)
+                    } else Answer.Failed(Problem.PLUGIN_FAILED)
                 else -> Answer.Failed(Problem.PLUGIN_FAILED)
             }
         }

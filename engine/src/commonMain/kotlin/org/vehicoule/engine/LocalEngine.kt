@@ -42,6 +42,14 @@ internal constructor(
         LocalPlugins(database, device.http, runner, signatures, ours = null, scope)
     private val finder = Finder(database, runner, now)
     private val opener = PluginOpener(localPlugins, runner, finder, device.http)
+    override val library: Library =
+        LocalLibrary(
+            database,
+            device.folders,
+            scope,
+            OnlineLibrary(database, localPlugins, runner, finder, scope),
+            now,
+        )
     private val localOnline =
         LocalOnline(
             database,
@@ -51,28 +59,30 @@ internal constructor(
             Pages(database, localPlugins, runner, locale, now),
             SongLyrics(database, localPlugins, runner, now),
         )
+    override val online: Online = localOnline
+    override val plugins: Plugins = localPlugins
+    private val transfers =
+        LocalDownloads(
+            database,
+            device.files,
+            device.network,
+            library,
+            online,
+            opener,
+            scope,
+            now,
+        )
+    override val downloads: Downloads = transfers
     private val queue: QueuePlayer =
         QueuePlayer(
             database,
-            SourceOpener(FileOpener(database), opener),
+            SourceOpener(FileOpener(database, device.files, transfers::missing), opener),
             { id, next -> localOnline.radio(inQueue(id), next) },
             device.sound,
             scope,
             now,
         )
-
-    override val library: Library =
-        LocalLibrary(
-            database,
-            device.folders,
-            scope,
-            OnlineLibrary(database, localPlugins, runner, finder, scope),
-            now,
-        )
     override val player: Player = queue
-    override val online: Online = localOnline
-    override val plugins: Plugins = localPlugins
-    override val downloads: Downloads = LocalDownloads()
     override val settings: Settings = LocalSettings(database, scope)
 
     init {
