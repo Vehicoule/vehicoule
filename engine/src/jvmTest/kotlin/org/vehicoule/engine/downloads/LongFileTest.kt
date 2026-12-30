@@ -9,6 +9,64 @@ class LongFileTest {
     private val size = 2 * piece + 19
 
     @Test
+    fun `a size learned on resume counts beyond the first piece`() = downloadsTest {
+        val song = item()
+        val bytes = original(song.title, size)
+        server.assets = { listOf(Asset(it, bytes = size.takeIf { server.calls.isNotEmpty() })) }
+        server.respond = {
+            if (it.number == 1) Response(bytes, ignoreRange = true, announceLength = false, cut = 7)
+            else Response(bytes, chunk = 1 shl 20)
+        }
+        downloads.start(song)
+        assertEquals(size.toLong(), done(song.id).bytes)
+        onlyFile(bytes)
+    }
+
+    @Test fun `a 200 with a short length cannot shrink the same file`() = shortReply(true)
+
+    @Test fun `a 200 without length cannot shrink the same file`() = shortReply(false)
+
+    private fun shortReply(length: Boolean) = downloadsTest {
+        val song = item()
+        val bytes = original(song.title, size)
+        server.respond = {
+            when (it.number) {
+                1 -> Response(bytes, cut = 7)
+                3 -> Response(bytes.copyOf(99), ignoreRange = true, announceLength = length)
+                else -> Response(bytes, chunk = 1 shl 20)
+            }
+        }
+        downloads.start(song)
+        assertEquals(size.toLong(), done(song.id).bytes)
+        onlyFile(bytes)
+    }
+
+    @Test fun `a 416 between pieces starts over`() = restartAfter { it.copy(error = 416) }
+
+    @Test
+    fun `a range extending beyond the piece starts over`() = restartAfter {
+        it.copy(announceLength = false, contentRange = "bytes $piece-${size - 1}/$size")
+    }
+
+    @Test
+    fun `a changed weak tag between pieces starts over`() =
+        restartAfter("W/$TAG") {
+            it.copy(body = original("other", size), tag = "W/\"second\"")
+        }
+
+    private fun restartAfter(tag: String = TAG, second: (Response) -> Response) = downloadsTest {
+        val song = item()
+        val bytes = original(song.title, size)
+        val reply = Response(bytes, tag = tag, chunk = 1 shl 20)
+        server.assets = { listOf(Asset(it, bytes = size)) }
+        server.respond = { if (it.number == 2) second(reply) else reply }
+        downloads.start(song)
+        done(song.id)
+        assertEquals(0, server.calls[2].offset)
+        onlyFile(bytes)
+    }
+
+    @Test
     fun `a long file comes in pieces, and a cut resumes inside one`() = downloadsTest {
         val song = item()
         val bytes = original(song.title, size)
