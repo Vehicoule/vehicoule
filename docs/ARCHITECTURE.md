@@ -195,7 +195,7 @@ One engine that moves files and does not look inside.
 - Lists receive light rows only: ID, title, creators, duration, cover.
 - Schema changes are migrations, tested from every earlier version.
 - A backup is one compressed JSON file, in the description format. It holds no path, no address of a file and no key of a catalogue.
-  Before restoring, the engine saves the current state in its own folder and keeps the last three.
+  Restores wait for a complete scan pass. Safety copies go in a separate folder from downloads. Keep the last three.
 
 ## Performance
 

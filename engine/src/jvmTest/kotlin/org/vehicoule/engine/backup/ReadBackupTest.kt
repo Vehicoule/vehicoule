@@ -74,7 +74,7 @@ class ReadBackupTest {
             )
             assertEquals(listOf(CatalogueUrl), summary.catalogues)
             assertSameContent(before, other.dump())
-            assertEquals(emptyMap(), other.files.list())
+            assertEquals(emptyMap(), other.backups.list())
             assertEquals(emptyList(), other.http.requests.map { it.url })
         }
     }

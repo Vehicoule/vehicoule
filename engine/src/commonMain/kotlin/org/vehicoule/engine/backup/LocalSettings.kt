@@ -1,10 +1,12 @@
 package org.vehicoule.engine.backup
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.vehicoule.api.Answer
 import org.vehicoule.api.BackupSummary
 import org.vehicoule.api.Preferences
@@ -40,12 +42,13 @@ internal class LocalSettings(
         current.value = values
     }
 
-    override suspend fun backup(): ByteArray = backups.backup()
+    override suspend fun backup(): ByteArray = withContext(Dispatchers.Default) { backups.backup() }
 
     override suspend fun readBackup(file: ByteArray): Answer<BackupSummary> =
-        backups.readBackup(file)
+        withContext(Dispatchers.Default) { backups.readBackup(file) }
 
-    override suspend fun restore(file: ByteArray): Answer<Unit> = backups.restore(file)
+    override suspend fun restore(file: ByteArray): Answer<Unit> =
+        withContext(Dispatchers.Default) { backups.restore(file) }
 
     private fun Tables.put(name: String, value: String?) {
         if (value == null) settingQueries.deleteSetting(name)

@@ -1,7 +1,8 @@
 package org.vehicoule.engine.backup
 
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.withLock
 import org.vehicoule.api.Answer
 import org.vehicoule.api.BackupSummary
@@ -29,15 +30,13 @@ import org.vehicoule.engine.sharing.isValidHttpsUrl
 
 private const val MAX_SAFETY_COPIES = 3
 private const val TEMP_COPY_NAME = "backup-pending.tmp"
-private val SAFETY_COPY_REGEX = Regex("backup-.+\\.json\\.gz")
-private val STRUCTURED_COPY_REGEX = Regex("backup-(\\d+)-(\\d+)\\.json\\.gz")
+private val copyName = Regex("""backup-(\d+)\.json\.gz""")
 
 internal class BackupStore(
     private val database: Database,
     private val files: OwnFiles?,
     private val now: () -> Long,
 ) {
-    private val restoreLock = Mutex()
 
     suspend fun backup(): ByteArray {
         val raw = database.use { readRawSnapshot(now()) }
@@ -51,111 +50,57 @@ internal class BackupStore(
         return Answer.Ok(snapshot.toSummary())
     }
 
-    suspend fun restore(file: ByteArray): Answer<Unit> = restoreLock.withLock {
-        val snapshot = parseBackup(file) ?: return Answer.Failed(Problem.UNAVAILABLE)
-        val preparedItems =
-            snapshot.items.map { entry ->
-                PreparedItem(
-                    entry = entry,
-                    sortTitle = fold(entry.item.title),
-                    foldedCreators = fold(entry.item.creators.joinToString(" ") { it.name }),
-                    foldedParent = fold(entry.item.parent?.title.orEmpty()),
-                )
-            }
-        if (files != null) {
-            val copyResult = writeSafetyCopy(files)
-            if (copyResult is Answer.Failed) return copyResult
-        }
-        try {
-            database.use { applyRestore(snapshot, preparedItems) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            return Answer.Failed(Problem.UNAVAILABLE)
-        }
-        Answer.Ok(Unit)
-    }
-
-    private suspend fun writeSafetyCopy(ownFiles: OwnFiles): Answer<Unit> {
-        val safetyBytes = backup()
-        val finalName =
+    suspend fun restore(file: ByteArray): Answer<Unit> =
+        database.scanOrRestore.withLock {
+            val snapshot = parseBackup(file) ?: return Answer.Failed(Problem.UNAVAILABLE)
+            val preparedItems =
+                snapshot.items.map { entry ->
+                    PreparedItem(
+                        entry = entry,
+                        sortTitle = fold(entry.item.title),
+                        foldedCreators = fold(entry.item.creators.joinToString(" ") { it.name }),
+                        foldedParent = fold(entry.item.parent?.title.orEmpty()),
+                    )
+                }
+            val folder = files ?: return Answer.Failed(Problem.UNAVAILABLE)
+            val context = coroutineContext
             try {
-                nextSafetyCopyName(ownFiles.list().keys, now().coerceAtLeast(0L))
+                writeSafetyCopy(folder)
+                database.use {
+                    applyRestore(snapshot, preparedItems)
+                    // Cancellation while the writer was busy must still roll back the transaction.
+                    context.ensureActive()
+                }
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: DiskFull) {
+                return Answer.Failed(Problem.NO_SPACE)
             } catch (_: Exception) {
                 return Answer.Failed(Problem.UNAVAILABLE)
             }
-        var renamed = false
-        try {
-            ownFiles.write(TEMP_COPY_NAME).use { writer ->
-                writer.write(safetyBytes)
-                writer.sync()
-            }
-            ownFiles.rename(TEMP_COPY_NAME, finalName)
-            renamed = true
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: DiskFull) {
-            if (!renamed) deleteTempQuietly(ownFiles)
-            return Answer.Failed(Problem.NO_SPACE)
-        } catch (_: Exception) {
-            if (!renamed) deleteTempQuietly(ownFiles)
-            return Answer.Failed(Problem.UNAVAILABLE)
+            Answer.Ok(Unit)
         }
-        try {
-            pruneSafetyCopies(ownFiles)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // The new safety copy is already durably in place; pruning can finish on the next run.
-        }
-        return Answer.Ok(Unit)
-    }
 
-    private suspend fun deleteTempQuietly(ownFiles: OwnFiles) {
-        try {
-            ownFiles.delete(TEMP_COPY_NAME)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {}
-    }
-
-    private suspend fun pruneSafetyCopies(ownFiles: OwnFiles) {
-        val names = ownFiles.list().keys
-        if (TEMP_COPY_NAME in names) ownFiles.delete(TEMP_COPY_NAME)
-        val copies = names.filter(SAFETY_COPY_REGEX::matches).sorted()
-        if (copies.size > MAX_SAFETY_COPIES) {
-            for (old in copies.dropLast(MAX_SAFETY_COPIES)) {
-                ownFiles.delete(old)
-            }
+    private suspend fun writeSafetyCopy(folder: OwnFiles) {
+        val copies =
+            folder
+                .list()
+                .keys
+                .mapNotNull { name ->
+                    copyName.matchEntire(name)?.groupValues?.get(1)?.toLongOrNull()?.let {
+                        it to name
+                    }
+                }
+                .sortedBy { it.first }
+        // Even when the clock stops or goes back, never replace an earlier copy.
+        val date = maxOf(now(), (copies.lastOrNull()?.first ?: -1L) + 1)
+        val bytes = backup()
+        folder.write(TEMP_COPY_NAME).use {
+            it.write(bytes)
+            it.sync()
         }
-    }
-}
-
-private fun nextSafetyCopyName(existing: Set<String>, nowMs: Long): String {
-    var maxTs = -1L
-    var maxSeq = -1
-    for (name in existing) {
-        val match = STRUCTURED_COPY_REGEX.matchEntire(name) ?: continue
-        val ts = match.groupValues[1].toLongOrNull() ?: continue
-        val seq = match.groupValues[2].toIntOrNull() ?: continue
-        if (ts > maxTs || (ts == maxTs && seq > maxSeq)) {
-            maxTs = ts
-            maxSeq = seq
-        }
-    }
-    var ts = if (nowMs > maxTs) nowMs else maxTs
-    var seq = if (nowMs > maxTs) 0 else maxSeq + 1
-    while (true) {
-        val candidate =
-            "backup-${ts.toString().padStart(16, '0')}-${seq.toString().padStart(4, '0')}.json.gz"
-        if (candidate !in existing) return candidate
-        seq++
-        if (seq > 9_999) {
-            ts++
-            seq = 0
-        }
+        folder.rename(TEMP_COPY_NAME, "backup-$date.json.gz")
+        for ((_, name) in copies.dropLast(MAX_SAFETY_COPIES - 1)) folder.delete(name)
     }
 }
 

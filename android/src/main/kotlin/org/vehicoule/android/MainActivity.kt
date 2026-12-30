@@ -44,7 +44,8 @@ class App : Application(), PlaybackHost {
     private val local by lazy {
         val downloads = DiskFiles(File(filesDir, "downloads")) { "${Uri.fromFile(it)}" }
         val folders = SystemFolders(this, coversDir)
-        val device = Device(OkHttp(), SystemNetwork(this), folders, downloads, sound)
+        val backups = DiskFiles(File(filesDir, "backups"))
+        val device = Device(OkHttp(), SystemNetwork(this), folders, downloads, sound, backups)
         localEngine(filesDir, device, scope)
     }
     override val player: Player
