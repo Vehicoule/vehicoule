@@ -2,9 +2,10 @@ package org.vehicoule.engine.online
 
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
-import org.vehicoule.api.Page
+import org.vehicoule.api.Kind
 import org.vehicoule.api.Row
 import org.vehicoule.api.Source
+import org.vehicoule.api.Universe
 import org.vehicoule.engine.db.Tables
 
 /**
@@ -41,4 +42,31 @@ internal fun Tables.rowsInLibrary(rows: List<Row>): List<Row> = rows.map {
     it.copy(items = inLibrary(it.items))
 }
 
-internal fun Tables.inLibrary(page: Page): Page = page.copy(rows = rowsInLibrary(page.rows))
+internal fun Item.belongsTo(asked: Universe) =
+    universe == asked &&
+        when (kind) {
+            Kind.ALBUM,
+            Kind.TRACK -> universe == Universe.MUSIC
+            Kind.FILM,
+            Kind.SERIES,
+            Kind.SEASON,
+            Kind.EPISODE -> universe == Universe.VIDEO
+            Kind.BOOK,
+            Kind.CHAPTER -> universe == Universe.BOOKS
+            Kind.PERSON,
+            Kind.PLAYLIST -> true
+        }
+
+internal fun Item.inside(parent: Kind) =
+    when (parent) {
+        Kind.ALBUM -> kind == Kind.TRACK
+        Kind.SERIES -> kind == Kind.SEASON || kind == Kind.EPISODE
+        Kind.SEASON -> kind == Kind.EPISODE
+        Kind.BOOK -> kind == Kind.BOOK || kind == Kind.CHAPTER
+        else -> true
+    }
+
+internal fun List<Row>.inUniverse(universe: Universe) = mapNotNull { row ->
+    val items = row.items.filter { it.belongsTo(universe) }
+    row.copy(items = items).takeIf { items.isNotEmpty() || row.items.isEmpty() }
+}

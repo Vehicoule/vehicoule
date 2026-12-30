@@ -64,30 +64,32 @@ internal class LocalOnline(
     /** What one plugin found, read once for all the comparisons that follow. */
     private class Results(val items: List<Described>, val rest: Ask.Rest?)
 
-    private suspend fun search(plugin: Plugin, ask: Ask, next: Next?): Answer<Results> =
-        when (
-            val answer =
-                runner.search(plugin, SearchQuery(ask.text, ask.kinds, like = null, next = next))
-        ) {
+    private suspend fun search(plugin: Plugin, ask: Ask, next: Next?): Answer<Results> {
+        val query = SearchQuery(ask.text, ask.kinds, next = next)
+        return when (val answer = runner.search(plugin, query)) {
             is Answer.Failed -> answer
             is Answer.Ok -> {
-                // A plugin may ignore what it was asked.
+                val list = answer.value
                 val asked =
-                    answer.value.items.filter {
-                        it.universe == ask.universe && (ask.kinds.isEmpty() || it.kind in ask.kinds)
+                    list.items.filter {
+                        it.belongsTo(ask.universe) && (ask.kinds.isEmpty() || it.kind in ask.kinds)
                     }
-                val items = database.use { inLibrary(asked) }
-                val more = after(next, answer.value.next, answer.value.items.isEmpty())
-                Answer.Ok(
-                    Results(items.map(::Described), more?.let { Ask.Rest(plugin.id, it.value) }),
-                )
+                val items = database.use { inLibrary(asked) }.map(::Described)
+                val more = after(next, list.next, list.items.isEmpty())
+                Answer.Ok(Results(items, more?.let { Ask.Rest(plugin, it) }))
             }
         }
+    }
 
     private fun found(ask: Ask, able: List<Plugin>, answers: List<Answer<Results>?>): Found {
         val given = answers.filterIsInstance<Answer.Ok<Results>>().map { it.value }
+        val rest =
+            able.zip(answers).mapNotNull { (plugin, answer) ->
+                if (answer is Answer.Ok) answer.value.rest
+                else ask.rest.find { it.belongsTo(plugin) }
+            }
         return Found(
-            ItemList(joined(given.map { it.items }), ask.next(given.mapNotNull { it.rest })),
+            ItemList(joined(given.map { it.items }), ask.next(rest)),
             loading = null in answers,
             problems =
                 able.zip(answers).mapNotNull { (plugin, answer) ->
@@ -104,100 +106,66 @@ internal class LocalOnline(
 
     override suspend fun more(next: Next): Answer<ItemList> {
         val ask = Ask.read(next) ?: return notFound
-        return when (ask.what) {
-            Ask.What.SEARCH -> moreResults(ask)
-            Ask.What.CONTENT ->
-                moreOfOne(ask, Ability.DETAILS) { plugin, kind, from ->
-                    val asked =
-                        Item(ItemId(""), ask.universe, kind, "", source = Source(plugin.id, ask.id))
-                    when (val answer = runner.details(plugin, asked, from)) {
-                        is Answer.Failed -> answer
-                        is Answer.Ok -> Answer.Ok(answer.value.content)
-                    }
-                }
-            Ask.What.RADIO ->
-                moreOfOne(ask, Ability.RADIO) { plugin, kind, from ->
-                    runner.radio(plugin, ask.id, kind, from)
-                }
-            Ask.What.HOME,
-            Ask.What.EXPLORE,
-            Ask.What.INSIDE -> notFound
+        val ability =
+            when (ask.what) {
+                Ask.What.SEARCH -> return moreResults(ask)
+                Ask.What.CONTENT -> Ability.DETAILS
+                Ask.What.RADIO -> Ability.RADIO
+                else -> return notFound
+            }
+        val rest = ask.rest.singleOrNull() ?: return notFound
+        val kind = ask.kinds.singleOrNull() ?: return notFound
+        val plugin = plugins.able(ask.universe, ability).find(rest::belongsTo) ?: return notFound
+        val from = Next(rest.next)
+        if (ability == Ability.RADIO) return radio(ask, plugin, from)
+        val item = Item(ItemId(""), ask.universe, kind, "", source = Source(plugin.id, ask.id))
+        return when (val answer = runner.details(plugin, item, from)) {
+            is Answer.Failed -> answer
+            is Answer.Ok -> Answer.Ok(ours(answer.value.content, ask, plugin, from))
         }
     }
 
     private suspend fun moreResults(ask: Ask): Answer<ItemList> {
         val rest = ask.rest.associateBy { it.plugin }
-        val able = plugins.able(ask.universe, Ability.SEARCH).filter { it.id in rest }
+        val able =
+            plugins.able(ask.universe, Ability.SEARCH).filter { rest[it.id]?.belongsTo(it) == true }
         val answers = coroutineScope {
             able.map { async { search(it, ask, Next(rest.getValue(it.id).next)) } }.awaitAll()
         }
-        if (answers.none { it is Answer.Ok })
-            return answers.firstOrNull() as? Answer.Failed ?: notFound
-        val found = found(ask, able, answers)
-        // One that failed is asked the same thing again next time.
-        val again =
-            able.zip(answers).mapNotNull { (plugin, answer) ->
-                when (answer) {
-                    is Answer.Ok -> answer.value.rest
-                    is Answer.Failed -> rest[plugin.id]
-                }
-            }
-        return Answer.Ok(found.list.copy(next = ask.next(again)))
-    }
-
-    private suspend fun moreOfOne(
-        ask: Ask,
-        ability: Ability,
-        get: suspend (Plugin, Kind, Next) -> Answer<ItemList>,
-    ): Answer<ItemList> {
-        val rest = ask.rest.singleOrNull() ?: return notFound
-        val kind = ask.kinds.singleOrNull() ?: return notFound
-        val plugin =
-            plugins.able(ask.universe, ability).find { it.id == rest.plugin } ?: return notFound
-        return when (val answer = get(plugin, kind, Next(rest.next))) {
-            is Answer.Failed -> answer
-            is Answer.Ok -> Answer.Ok(ours(answer.value, ask, plugin, Next(rest.next)))
-        }
+        val result = found(ask, able, answers)
+        if (answers.none { it is Answer.Ok }) return failure(result.problems.map { it.problem })
+        return Answer.Ok(result.list)
     }
 
     private suspend fun ours(list: ItemList, ask: Ask, plugin: Plugin, from: Next?): ItemList {
         val more = after(from, list.next, list.items.isEmpty())
         val asked =
             list.items.filter {
-                it.universe == ask.universe && (ask.what != Ask.What.RADIO || it.kind in playable)
+                it.belongsTo(ask.universe) &&
+                    (if (ask.what == Ask.What.RADIO) it.kind in playable
+                    else it.inside(ask.kinds.single()))
             }
-        return ItemList(database.use { inLibrary(asked) }, ask.next(plugin.id, more))
+        return ItemList(database.use { inLibrary(asked) }, ask.next(plugin, more))
     }
 
     /** What goes well after [seed]: from the first plugin that has it and has an idea. */
     suspend fun radio(seed: Item?, next: Next?): Answer<ItemList> {
         if (next != null) return more(next)
         if (seed == null) return notFound
-        var problem = Problem.NOT_FOUND
-        for (plugin in plugins.able(seed.universe, Ability.RADIO)) {
-            val answer =
-                when (val found = finder.find(seed, plugin)) {
-                    is Answer.Failed -> found
-                    is Answer.Ok -> {
-                        val ask =
-                            Ask(
-                                Ask.What.RADIO,
-                                seed.universe,
-                                kinds = setOf(seed.kind),
-                                id = found.value,
-                            )
-                        when (val list = runner.radio(plugin, found.value, seed.kind)) {
-                            is Answer.Failed -> list
-                            is Answer.Ok -> Answer.Ok(ours(list.value, ask, plugin, from = null))
-                        }
-                    }
-                }
-            if (answer is Answer.Ok && answer.value.items.isNotEmpty()) return answer
-            if (answer is Answer.Failed && answer.problem != Problem.NOT_FOUND)
-                problem = answer.problem
+        return finder.first(seed, plugins.able(seed.universe, Ability.RADIO)) { plugin, id ->
+            val ask = Ask(Ask.What.RADIO, seed.universe, kinds = setOf(seed.kind), id = id)
+            radio(ask, plugin, null)
         }
-        return Answer.Failed(problem)
     }
+
+    private suspend fun radio(ask: Ask, plugin: Plugin, from: Next?): Answer<ItemList> =
+        when (val answer = runner.radio(plugin, ask.id, ask.kinds.single(), from)) {
+            is Answer.Failed -> answer
+            is Answer.Ok -> {
+                val list = ours(answer.value, ask, plugin, from)
+                if (from == null && list.items.isEmpty()) notFound else Answer.Ok(list)
+            }
+        }
 
     private val notFound = Answer.Failed(Problem.NOT_FOUND)
 }
@@ -216,11 +184,14 @@ internal fun joined(lists: List<List<Described>>): List<Item> {
     for (list in lists) {
         val before = kept.toList()
         kept += list.filterNot { one ->
-            val same = before.filter { compare(it, one) == Match.SURE }
+            fun same(other: Described) = compare(other, one) == Match.SURE
             // Two people may have the same name: a name that somebody says twice proves nothing.
-            if (one.item.kind != Kind.PERSON) same.isNotEmpty()
-            else same.size == 1 && list.count { compare(it, one) == Match.SURE } == 1
+            if (one.item.kind != Kind.PERSON) before.any(::same)
+            else before.count(::same) == 1 && list.count(::same) == 1
         }
     }
     return kept.map { it.item }.distinctBy { it.id }
 }
+
+internal fun failure(problems: List<Problem>) =
+    Answer.Failed(problems.lastOrNull { it != Problem.NOT_FOUND } ?: Problem.NOT_FOUND)

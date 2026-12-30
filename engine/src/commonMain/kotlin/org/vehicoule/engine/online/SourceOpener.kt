@@ -4,7 +4,6 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.vehicoule.api.Ability
 import org.vehicoule.api.Answer
@@ -63,63 +62,37 @@ internal class PluginOpener(
         background: Boolean = false,
         usable: (Opened) -> Boolean,
     ): Answer<OpenedBy> {
-        var problem = Problem.NOT_FOUND
-        for (plugin in plugins.able(item.universe, Ability.OPEN)) {
-            val answer = whileThere(plugin) { open(item, plugin, background, usable) } ?: continue
-            if (answer is Answer.Ok) return answer
-            // Not having it is no failure: the one before says more.
-            if (answer is Answer.Failed && answer.problem != Problem.NOT_FOUND)
-                problem = answer.problem
-        }
-        return Answer.Failed(problem)
-    }
-
-    private suspend fun open(
-        item: Item,
-        plugin: Plugin,
-        background: Boolean,
-        usable: (Opened) -> Boolean,
-    ): Answer<OpenedBy> {
-        val id =
-            when (val found = finder.find(item, plugin, background, touched = true)) {
-                is Answer.Failed -> return found
-                is Answer.Ok -> found.value
-            }
-        return when (val answer = runner.open(plugin, id, item.kind, background)) {
-            is Answer.Failed -> answer
-            is Answer.Ok ->
-                if (usable(answer.value))
-                    Answer.Ok(OpenedBy(answer.value, GuardedHttp(http, plugin.hosts)))
-                else Answer.Failed(Problem.UNAVAILABLE)
-        }
-    }
-
-    /**
-     * Null when the user removes or disables [plugin] before the end: [block] then stops at once.
-     */
-    private suspend fun <T : Any> whileThere(plugin: Plugin, block: suspend () -> T): T? {
-        val isThere = plugins.isThere(plugin.id)
-        if (!isThere.first()) return null
-        val answer = coroutineScope {
-            val work = async { block() }
-            val watch = launch {
-                isThere.first { !it }
-                work.cancel()
-            }
-            try {
-                work.await()
-            } catch (e: CancellationException) {
-                // The caller itself may be the one who stops.
-                ensureActive()
-                null
-            } finally {
-                watch.cancel()
+        val able = plugins.able(item.universe, Ability.OPEN)
+        return finder.first(item, able, background, touched = true) { plugin, id ->
+            when (val answer = runner.open(plugin, id, item.kind, background)) {
+                is Answer.Failed -> answer
+                is Answer.Ok ->
+                    if (usable(answer.value))
+                        Answer.Ok(OpenedBy(answer.value, GuardedHttp(http, plugin.hosts)))
+                    else Answer.Failed(Problem.UNAVAILABLE)
             }
         }
-        // Both may have come at the same time.
-        return answer?.takeIf { isThere.first() }
     }
 }
+
+/** A change interrupts discovery or opening. An already opened file has its own lifetime. */
+internal suspend fun <T> PluginRunner.whileCurrent(plugin: Plugin, block: suspend () -> T): T? =
+    coroutineScope {
+        if (!current(plugin)) return@coroutineScope null
+        val work = async { block() }
+        val watch = launch {
+            awaitChange(plugin)
+            work.cancel()
+        }
+        try {
+            work.await().takeIf { current(plugin) }
+        } catch (e: CancellationException) {
+            ensureActive()
+            null
+        } finally {
+            watch.cancel()
+        }
+    }
 
 /** Sound alone before sound with a picture, then the most bits. */
 internal fun bestAudio(opened: Opened): OpenedFile? =

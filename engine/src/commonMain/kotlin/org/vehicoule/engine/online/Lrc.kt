@@ -15,13 +15,14 @@ private val offsetTag = Regex("^\\s*\\[offset: *([+-]?\\d{1,9}) *\\]", RegexOpti
 /** Parses LRC text into timed lines, or returns null when no valid line remains. */
 internal fun parseLrc(text: String): Lyrics.Synced? {
     if (text.length > MaxBytes || text.encodeToByteArray().size > MaxBytes) return null
-    val source = text.removePrefix("\ufeff").lines()
+    val source = text.removePrefix("\ufeff").lineSequence()
     val offset =
         source
             .firstNotNullOfOrNull { offsetTag.find(it)?.groupValues?.get(1)?.toLongOrNull() }
             ?.takeIf { it in -MaxOffsetMs..MaxOffsetMs } ?: 0L
     val lines = mutableListOf<Lyrics.Line>()
     var words = 0
+    var bytes = 0
     reading@ for (line in source) {
         val times = mutableListOf<Long>()
         var at = 0
@@ -32,9 +33,12 @@ internal fun parseLrc(text: String): Lyrics.Synced? {
         }
         if (times.isEmpty()) continue
         val (said, timed) = timedWords(line.substring(at))
+        // Repeated timestamps must not expand into megabytes when rendered as plain text.
+        val size = said.encodeToByteArray().size + 1
         for (time in times) {
+            bytes += size
             words += timed.size
-            if (lines.size == MaxLines || words > MaxWords) break@reading
+            if (bytes > MaxBytes || lines.size == MaxLines || words > MaxWords) break@reading
             // The words are timed for the first place of the line: they move with it.
             val move = time - times.first() - offset
             lines +=

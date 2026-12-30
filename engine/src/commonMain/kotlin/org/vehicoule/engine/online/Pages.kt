@@ -59,14 +59,11 @@ internal class Pages(
         parts.toList().forEachIndexed { i, old ->
             if (old.loading)
                 launch {
-                    val answer = browse(old.plugin, ask, next = null)
-                    if (answer is Answer.Ok) keep(old.plugin, key, answer.value)
+                    val part = browse(old.plugin, ask, null, old.page)
+                    if (part.problem == null && key == key(ask))
+                        part.page?.let { keep(old.plugin, key, it) }
                     oneAtATime.withLock {
-                        parts[i] =
-                            when (answer) {
-                                is Answer.Ok -> Part(old.plugin, answer.value)
-                                is Answer.Failed -> Part(old.plugin, old.page, answer.problem)
-                            }
+                        parts[i] = part
                         report()
                     }
                 }
@@ -77,32 +74,17 @@ internal class Pages(
         val notFound = Answer.Failed(Problem.NOT_FOUND)
         val ask = Ask.read(next)?.takeIf { it.what in pages } ?: return notFound
         val rest = ask.rest.associateBy { it.plugin }
+        val active = able(ask).filter { rest[it.id]?.belongsTo(it) == true }
         val parts = coroutineScope {
-            able(ask)
-                .filter { it.id in rest }
-                .map { plugin ->
-                    async {
-                        when (
-                            val answer = browse(plugin, ask, Next(rest.getValue(plugin.id).next))
-                        ) {
-                            is Answer.Ok -> Part(plugin, answer.value)
-                            is Answer.Failed -> Part(plugin, problem = answer.problem)
-                        }
-                    }
-                }
-                .awaitAll()
+            active.map { async { browse(it, ask, Next(rest.getValue(it.id).next)) } }.awaitAll()
         }
-        if (parts.all { it.page == null })
-            return parts.firstNotNullOfOrNull { it.problem }?.let { Answer.Failed(it) } ?: notFound
-        val page = whole(ask, parts)
-        // One that failed is asked the same thing again next time.
-        val again = parts.mapNotNull { if (it.page == null) rest[it.plugin.id] else restOf(it) }
-        return Answer.Ok(page.copy(next = ask.next(again)))
+        if (parts.all { it.page == null }) return failure(parts.mapNotNull { it.problem })
+        return Answer.Ok(whole(ask, parts))
     }
 
     private suspend fun able(ask: Ask) = plugins.able(ask.universe, Ability.BROWSE)
 
-    private suspend fun browse(plugin: Plugin, ask: Ask, next: Next?): Answer<Page> {
+    private suspend fun browse(plugin: Plugin, ask: Ask, next: Next?, stale: Page? = null): Part {
         val at =
             when (ask.what) {
                 Ask.What.EXPLORE -> At.Explore
@@ -110,40 +92,38 @@ internal class Pages(
                 else -> At.Home
             }
         return when (val answer = runner.browse(plugin, at, ask.universe, next)) {
-            is Answer.Failed -> answer
+            is Answer.Failed -> Part(plugin, stale, answer.problem)
             is Answer.Ok -> {
                 val page = answer.value
-                // A plugin may ignore what it was asked.
-                val rows =
-                    page.rows.mapNotNull { row ->
-                        val items = row.items.filter { it.universe == ask.universe }
-                        row.copy(items = items).takeIf { items.isNotEmpty() || row.items.isEmpty() }
-                    }
-                Answer.Ok(Page(rows, page.categories, after(next, page.next, page.rows.isEmpty())))
+                val empty = page.rows.isEmpty() && page.categories.isEmpty()
+                val filtered =
+                    page.copy(
+                        rows = page.rows.inUniverse(ask.universe),
+                        next = after(next, page.next, empty),
+                    )
+                Part(plugin, filtered)
             }
         }
     }
 
-    /** In the order of the plugins. The items are looked up now: the library may have changed. */
     private suspend fun whole(ask: Ask, parts: List<Part>): Page {
-        val given = parts.mapNotNull { it.page }
-        return database.use {
-            inLibrary(
-                Page(
-                    rows = given.flatMap { it.rows },
-                    categories = given.flatMap { it.categories },
-                    next = ask.next(parts.mapNotNull(::restOf)),
-                    loading = parts.any { it.loading },
-                    problems =
-                        parts.mapNotNull { part ->
-                            part.problem?.let { PluginProblem(part.plugin.id, it) }
-                        },
-                ),
-            )
+        val pages = parts.mapNotNull { it.page }
+        val rest = parts.mapNotNull { part ->
+            part.page?.next?.let { Ask.Rest(part.plugin, it) }
+                ?: if (part.problem != null) ask.rest.find { it.belongsTo(part.plugin) } else null
         }
+        val rows = pages.flatMap { it.rows }
+        val problems = parts.mapNotNull { part ->
+            part.problem?.let { PluginProblem(part.plugin.id, it) }
+        }
+        return Page(
+            rows = database.use { rowsInLibrary(rows) },
+            categories = pages.flatMap { it.categories },
+            next = ask.next(rest),
+            loading = parts.any { it.loading },
+            problems = problems,
+        )
     }
-
-    private fun restOf(part: Part) = part.page?.next?.let { Ask.Rest(part.plugin.id, it.value) }
 
     private suspend fun kept(plugin: Plugin, key: String, universe: Universe): Part {
         val row = database.use { onlineQueries.pageOf(plugin.id, key).executeAsOneOrNull() }
@@ -158,11 +138,18 @@ internal class Pages(
         return Part(plugin, page, loading = !isFresh)
     }
 
-    private suspend fun keep(plugin: Plugin, key: String, page: Page) = database.use {
-        // The page of a plugin that was replaced since is not the page of the new one.
-        if (onlineQueries.isCurrent(plugin.id, plugin.version.toLong()).executeAsOne()) {
-            onlineQueries.forgetOldPages(now() - NotFoundMs)
-            onlineQueries.putPage(plugin.id, key, pageJson(page).toString(), now() + FreshMs)
+    private suspend fun keep(plugin: Plugin, key: String, page: Page) {
+        // Cursors and category IDs may themselves be file addresses.
+        if ("://" in key || "://" in page.next?.value.orEmpty()) return
+        if (page.categories.any { "://" in it.place.source.id }) return
+        if (page.rows.any { "://" in (it.more as? Place.Inside)?.source?.id.orEmpty() }) return
+        val content = pageJson(page).toString()
+        database.use {
+            // The page of a plugin that was replaced since is not the page of the new one.
+            if (runner.current(plugin)) {
+                onlineQueries.forgetOldPages(now() - NotFoundMs)
+                onlineQueries.putPage(plugin.id, key, content, now() + FreshMs)
+            }
         }
     }
 

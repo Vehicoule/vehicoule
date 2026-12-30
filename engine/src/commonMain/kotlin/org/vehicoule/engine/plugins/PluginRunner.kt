@@ -6,6 +6,7 @@ import kotlin.coroutines.coroutineContext
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
@@ -15,6 +16,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Mutex
@@ -46,7 +48,7 @@ internal class Plugin(
     val id: String,
     val code: String,
     val hosts: List<String>,
-    val version: Int = 0,
+    val generation: String? = null,
     val abilities: Set<Ability> = emptySet(),
 )
 
@@ -132,16 +134,26 @@ internal class PluginRunner(
 
     internal val failing: StateFlow<Set<String>> = _failing.asStateFlow()
 
-    /**
-     * How often each plugin was replaced: a late answer of the old code says nothing of the new.
-     */
-    private val replaced = MutableStateFlow<Map<String, Int>>(emptyMap())
+    /** A new identity even when a file replaces another with the same version. */
+    private val initial = Uuid.random().toString()
+    private val replaced = MutableStateFlow<Map<String, String>>(emptyMap())
 
     /** One answer at a time: read as JSON, a hostile one takes far more memory than its size. */
     private val reading = Mutex()
 
+    fun generation(id: String) = replaced.value[id] ?: initial
+
+    fun current(plugin: Plugin) =
+        plugin.generation == null || plugin.generation == generation(plugin.id)
+
+    suspend fun awaitChange(plugin: Plugin) {
+        replaced.first { !current(plugin) }
+    }
+
+    fun invalidate(id: String) = replaced.update { it + (id to Uuid.random().toString()) }
+
     internal fun clearState(pluginId: String) {
-        replaced.update { it + (pluginId to (it[pluginId] ?: 0) + 1) }
+        invalidate(pluginId)
         stuck.update { it - pluginId }
         _failing.update { it - pluginId }
         rateLimitedUntil.update { it - pluginId }
@@ -267,9 +279,11 @@ internal class PluginRunner(
                 if (plugin.id in stuck.value) return@withSlot Answer.Failed(Problem.PLUGIN_FAILED)
                 if (isRateLimited(plugin.id))
                     return@withSlot Answer.Failed(Problem.TOO_MANY_REQUESTS)
-                if (!isWanted()) return@withSlot Answer.Failed(Problem.UNAVAILABLE)
+                if (!current(plugin) || !isWanted())
+                    return@withSlot Answer.Failed(Problem.UNAVAILABLE)
                 runInSandbox(plugin, method, arg, isCurrent, parse)
             } ?: return Answer.Failed(Problem.UNAVAILABLE)
+        if (!current(plugin)) return Answer.Failed(Problem.UNAVAILABLE)
         if (isCurrent()) recordOutcome(plugin.id, answer)
         return answer
     }

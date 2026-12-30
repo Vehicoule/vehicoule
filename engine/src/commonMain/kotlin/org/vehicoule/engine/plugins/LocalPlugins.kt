@@ -7,7 +7,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -81,14 +80,15 @@ internal class LocalPlugins(
     }
 
     /** What the enabled ones say about themselves, in the user's order. Reads no code. */
-    suspend fun enabled(): List<PluginInfo> = database.use {
-        loadStoredPlugins().filter { it.enabled }.map { it.info }
-    }
+    fun enabled(tables: Tables): List<PluginInfo> =
+        tables.loadStoredPlugins().filter { it.enabled }.map { it.info }
 
-    /** Whether [id] is installed and enabled, now and after each change. */
-    fun isThere(id: String): Flow<Boolean> =
-        database.watch("plugin") {
-            pluginQueries.pluginRow(id).executeAsOneOrNull()?.enabled == 1L
+    /** A reorder or a change to an unrelated plugin need not restart a library scan. */
+    fun openers() =
+        database.watch("plugin", "plugin_version") {
+            loadStoredPlugins()
+                .filter { it.enabled && Ability.OPEN in it.info.abilities }
+                .associate { it.info.id to runner.generation(it.info.id) }
         }
 
     /** Null when it is not installed or not enabled. */
@@ -103,7 +103,7 @@ internal class LocalPlugins(
             row.id,
             row.code.decodeToString(),
             manifest.hosts,
-            manifest.version,
+            runner.generation(id),
             manifest.abilities,
         )
     }
@@ -229,14 +229,19 @@ internal class LocalPlugins(
                 pluginQueries.deletePlugin(id)
                 onlineQueries.forgetNotRefused(id)
                 onlineQueries.forgetPages(id)
+                runner.clearState(id)
             }
             pendingUpdates.update { it - id }
-            runner.clearState(id)
             refresh()
         }
 
     override suspend fun enable(id: String, enabled: Boolean) {
-        database.use { pluginQueries.setEnabled(if (enabled) 1L else 0L, id) }
+        database.use {
+            val row = pluginQueries.pluginRow(id).executeAsOneOrNull() ?: return@use
+            if ((row.enabled != 0L) == enabled) return@use
+            pluginQueries.setEnabled(if (enabled) 1L else 0L, id)
+            if (!enabled) runner.invalidate(id)
+        }
         refresh()
     }
 
@@ -352,7 +357,6 @@ internal class LocalPlugins(
                 return@withContext Answer.Failed(Problem.NO_SPACE)
             }
             pendingUpdates.update { it - manifest.id }
-            runner.clearState(manifest.id)
             refresh()
             Answer.Ok(Unit)
         }
@@ -379,6 +383,7 @@ internal class LocalPlugins(
             onlineQueries.forgetNotFound(id)
             onlineQueries.forgetPages(id)
             if (Ability.LYRICS in manifest.abilities) onlineQueries.forgetNoLyrics()
+            runner.clearState(id)
             val previous = existing?.version
             if (previous != null && previous != version.toLong()) {
                 pluginQueries.pruneVersionsKeepTwo(id, version.toLong(), previous)

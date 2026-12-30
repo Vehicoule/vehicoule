@@ -21,7 +21,6 @@ import org.vehicoule.engine.plugins.LocalPlugins
 import org.vehicoule.engine.plugins.PluginRunner
 
 private const val SameTimesMs = 2_000L
-private const val SameSongMs = 10_000L
 
 /** The lyrics of a track, kept with it once it is in the library. */
 internal class SongLyrics(
@@ -52,13 +51,13 @@ internal class SongLyrics(
             }
         if (kept != null) return kept.read()?.let { Answer.Ok(it) } ?: notFound
 
-        val asked = able(item)
+        val asked = plugins.able(item.universe, Ability.LYRICS)
         var best: Text? = null
         var problem: Problem? = null
-        for (info in asked) {
-            val plugin = plugins.plugin(info.id) ?: continue
+        for (plugin in asked) {
             when (val answer = runner.lyrics(plugin, wanted)) {
-                is Answer.Failed -> problem = answer.problem
+                is Answer.Failed ->
+                    if (answer.problem != Problem.NOT_FOUND) problem = answer.problem
                 is Answer.Ok -> {
                     val found = choose(wanted, answer.value) ?: continue
                     // The times of a later plugin are worth more than the words of an earlier one.
@@ -69,26 +68,30 @@ internal class SongLyrics(
         }
         val lyrics = best?.read()
         // After a failure nobody knows yet. After a change of plugins, neither.
-        if (best != null && lyrics != null) write(item, best)
-        else if (problem == null && asked.isNotEmpty() && able(item) == asked) write(item, Text())
+        if (asked.isNotEmpty() && (lyrics != null || problem == null))
+            database.use {
+                val id = known(item) ?: return@use
+                if (id != wanted.id || !asked.all(runner::current)) return@use
+                val current =
+                    plugins.enabled(this).filter {
+                        item.universe in it.universes && Ability.LYRICS in it.abilities
+                    }
+                if (current.map { it.id } == asked.map { it.id }) write(id, best ?: Text())
+            }
         return lyrics?.let { Answer.Ok(it) } ?: Answer.Failed(problem ?: Problem.NOT_FOUND)
     }
-
-    private suspend fun able(item: Item) =
-        plugins.enabled().filter {
-            item.universe in it.universes && Ability.LYRICS in it.abilities
-        }
 
     /** Null when the plugins must be asked. */
     private fun Tables.kept(id: ItemId): Text? {
         val row = onlineQueries.lyricsOf(id.value).executeAsOneOrNull() ?: return null
         val text = Text(row.synced, row.plain, row.instrumental != 0L)
-        val isRecent = now() - row.fetched_at_ms in 0 until NotFoundMs
-        return text.takeIf { isRecent || it.read() != null }
+        val recent = now() - row.fetched_at_ms in 0 until NotFoundMs
+        return text.takeIf { recent || it.synced != null || it.plain != null || it.instrumental }
     }
 
-    private suspend fun write(item: Item, text: Text) = database.use {
-        val id = known(item) ?: return@use
+    private fun Tables.write(id: ItemId, text: Text) {
+        val before = kept(id)
+        if (before?.synced != null || before?.read() != null && text.synced == null) return
         onlineQueries.putLyrics(
             id.value,
             text.synced,
@@ -101,7 +104,7 @@ internal class SongLyrics(
     private fun choose(wanted: Item, found: List<FoundLyrics>): Text? {
         fun gap(lyrics: FoundLyrics): Long? =
             wanted.durationMs?.let { length -> lyrics.durationMs?.let { abs(it - length) } }
-        val same = found.filter { (gap(it) ?: 0) <= SameSongMs && isSameSong(wanted, it) }
+        val same = found.filter { isSameSong(wanted, it) }
         return same
             .filter { lyrics ->
                 gap(lyrics).let { it != null && it <= SameTimesMs } &&
@@ -111,7 +114,7 @@ internal class SongLyrics(
             ?.let { Text(synced = it.synced) } ?: same.firstNotNullOfOrNull(::plain)
     }
 
-    /** By title and creators. Lengths are judged apart: they only matter to the times. */
+    /** A doubtful match must not supply lyrics either. */
     private fun isSameSong(wanted: Item, found: FoundLyrics): Boolean {
         val described =
             Item(
@@ -120,10 +123,10 @@ internal class SongLyrics(
                 wanted.kind,
                 found.title,
                 creators = found.creators.map { Creator(it) },
-                durationMs = 0,
+                durationMs = found.durationMs,
                 parent = found.album?.let { Parent(it) },
             )
-        return compare(wanted.copy(durationMs = 0), described) == Match.SURE
+        return compare(wanted, described) == Match.SURE
     }
 
     private fun plain(found: FoundLyrics): Text? {

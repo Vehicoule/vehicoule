@@ -16,20 +16,12 @@ INSERT OR IGNORE INTO source(plugin_id, external_id, item_id, decided_by) VALUES
 forgetFound:
 DELETE FROM source WHERE item_id = ? AND plugin_id = ? AND decided_by != 'origin';
 
-hasFile:
-SELECT count(*) > 0 FROM file WHERE item_id = ? AND folder IS NOT NULL;
-
 hasContent:
-SELECT EXISTS (SELECT 1 FROM item WHERE parent_id = :item) OR EXISTS (SELECT 1 FROM creator WHERE person_id = :item);
+SELECT EXISTS (SELECT 1 FROM item WHERE parent_id = :item) OR EXISTS (SELECT 1 FROM creator WHERE person_id = :item)
+    OR EXISTS (SELECT 1 FROM file WHERE item_id = :item AND folder IS NOT NULL);
 
-opensHere:
-SELECT EXISTS (
-    SELECT 1 FROM file f JOIN folder fo ON fo.location = f.folder
-    WHERE f.item_id = :item AND f.missing = 0 AND fo.problem IS NULL
-) OR EXISTS (SELECT 1 FROM download d WHERE d.item_id = :item AND d.status = 'done');
-
-isCurrent:
-SELECT count(*) > 0 FROM plugin WHERE id = ? AND version = ? AND enabled != 0;
+sourcesOf:
+SELECT item_id, plugin_id FROM source WHERE item_id IN ?;
 
 unmatchedIn:
 SELECT choices, refused, checked_at_ms FROM unmatched WHERE item_id = ? AND plugin_id = ?;
@@ -50,6 +42,11 @@ SELECT u.item_id, u.plugin_id, u.choices
 FROM unmatched u
 JOIN plugin p ON p.id = u.plugin_id
 WHERE u.refused = 0 AND u.choices IS NOT NULL AND p.enabled != 0
+  AND NOT EXISTS (
+      SELECT 1 FROM file f JOIN folder fo ON fo.location = f.folder
+      WHERE f.item_id = u.item_id AND f.missing = 0 AND fo.problem IS NULL
+  )
+  AND NOT EXISTS (SELECT 1 FROM download d WHERE d.item_id = u.item_id AND d.status = 'done')
 ORDER BY u.item_id, p.position, p.id;
 
 forgetNotFound:

@@ -253,7 +253,7 @@ internal class ScriptGate(private val max: Int) {
 
     private fun isFree(plugin: String, isBackground: Boolean) =
         running.size < (if (isBackground) max - 1 else max) &&
-            running.count { it == plugin } < max - 1
+            running.count { it == plugin } < (if (isBackground) 1 else max - 1)
 
     private suspend fun acquire(plugin: String, isBackground: Boolean) {
         val queue = if (isBackground) background else foreground

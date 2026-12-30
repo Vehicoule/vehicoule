@@ -1,6 +1,7 @@
 package org.vehicoule.engine.online
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -16,7 +17,6 @@ import org.vehicoule.engine.Connection
 import org.vehicoule.engine.Database
 import org.vehicoule.engine.items
 import org.vehicoule.engine.plugins.LocalPlugins
-import org.vehicoule.engine.plugins.Plugin
 import org.vehicoule.engine.plugins.PluginRunner
 
 /**
@@ -33,15 +33,21 @@ internal class Rematch(
 ) {
     /** Once now, then after each change of a plugin. A change starts it over, offline stops it. */
     fun start(scope: CoroutineScope) = scope.launch {
-        var changes = 0
+        var reconnecting = false
         val isOnline = connection.map { it != Connection.NONE }.distinctUntilChanged()
-        combine(database.watch("plugin", "plugin_version") { ++changes }, isOnline, ::Pair)
-            .collectLatest { (_, online) ->
-                if (online) for (universe in Universe.entries) findAll(universe)
+        combine(plugins.openers(), isOnline, ::Pair).collectLatest { (_, online) ->
+            if (!online) {
+                reconnecting = true
+                return@collectLatest
             }
+            if (reconnecting) delay(1_000)
+            reconnecting = false
+            val failures = mutableMapOf<String, Int>()
+            for (universe in Universe.entries) findAll(universe, failures)
+        }
     }
 
-    private suspend fun findAll(universe: Universe) {
+    private suspend fun findAll(universe: Universe, failures: MutableMap<String, Int>) {
         val openers = plugins.able(universe, Ability.OPEN)
         val searchers = openers.filter { Ability.SEARCH in it.abilities }
         if (searchers.isEmpty()) return
@@ -56,34 +62,30 @@ internal class Rematch(
                 )
                 .executeAsList()
         }
-        val failures = HashMap<String, Int>()
-        for (id in lost) {
-            val item = database.use { items(listOf(ItemId(id))) }.singleOrNull() ?: continue
-            for (plugin in searchers) {
-                // One that only fails is left alone until the next change.
-                if ((failures[plugin.id] ?: 0) >= MaxFailures) continue
-                val found = findPatiently(plugin) { finder.find(item, it, background = true) }
-                if (found is Answer.Ok) {
-                    failures -= plugin.id
-                    break
+        for (batch in lost.chunked(100)) {
+            val items = database.use { items(batch.map(::ItemId)) }
+            for (item in items) {
+                if (searchers.all { (failures[it.id] ?: 0) >= MaxFailures }) return
+                plugins@ for (plugin in searchers) {
+                    var count = failures[plugin.id] ?: 0
+                    while (count < MaxFailures) {
+                        runner.awaitReady(plugin.id)
+                        if (connection.value == Connection.NONE) return
+                        when (val answer = finder.lookup(item, plugin, background = true)) {
+                            is Answer.Ok -> {
+                                failures.remove(plugin.id)
+                                if (answer.value != null) break@plugins
+                                break
+                            }
+                            is Answer.Failed -> {
+                                failures[plugin.id] = ++count
+                                if (answer.problem != Problem.TOO_MANY_REQUESTS) break
+                            }
+                        }
+                    }
                 }
-                if ((found as Answer.Failed).problem == Problem.NOT_FOUND) failures -= plugin.id
-                else failures[plugin.id] = (failures[plugin.id] ?: 0) + 1
             }
         }
-    }
-
-    /** Waits when [plugin] asks to slow down, then asks again. */
-    private suspend fun findPatiently(
-        plugin: Plugin,
-        find: suspend (Plugin) -> Answer<String>,
-    ): Answer<String> {
-        repeat(MaxFailures) {
-            runner.awaitReady(plugin.id)
-            val found = find(plugin)
-            if (found != Answer.Failed(Problem.TOO_MANY_REQUESTS)) return found
-        }
-        return Answer.Failed(Problem.TOO_MANY_REQUESTS)
     }
 
     private companion object {
