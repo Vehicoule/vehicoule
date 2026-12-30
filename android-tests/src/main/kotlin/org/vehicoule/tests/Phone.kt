@@ -101,8 +101,11 @@ internal class Phone {
         throw missing(By.text(button))
     }
 
-    /** Puts silent songs of a minute in a folder, and picks it as a person does. */
-    fun addSongs(vararg names: String) {
+    /**
+     * Puts silent songs of a minute in a folder, and picks it as a person does. [stopped]: Android
+     * takes the memory of the app back while the picker is in front.
+     */
+    fun addSongs(vararg names: String, stopped: Boolean = false) {
         val shared = "/sdcard/Music/$FOLDER"
         shell("mkdir -p $shared")
         val here = File(instrumentation.context.getExternalFilesDir(null), "song.wav")
@@ -111,7 +114,9 @@ internal class Phone {
 
         find(By.text("Add a folder")).click()
         find(By.pkg(Pattern.compile(".*documentsui")))
-        find(By.text(FOLDER)).click()
+        val folder = find(By.text(FOLDER))
+        if (stopped) takeMemoryBack()
+        folder.click()
         // "Use this folder", then "Allow" where Android asks again.
         val confirm = By.res("android:id/button1").enabled(true)
         repeat(5) {
@@ -119,6 +124,26 @@ internal class Phone {
             device.findObject(confirm)?.click()
         }
         find(By.text(Pattern.compile("READY, ${names.size} files")))
+    }
+
+    /** Presses "Make backup" and "Save", the app being stopped in between. */
+    fun saveBackupStopped() {
+        scrollTo(By.text("Make backup")).click()
+        find(By.pkg(Pattern.compile(".*documentsui")))
+        val save = find(By.res("android:id/button1").enabled(true))
+        takeMemoryBack()
+        save.click()
+        find(By.pkg(APP))
+    }
+
+    /** Android stops the app, which is behind another one. */
+    private fun takeMemoryBack() {
+        val end = System.currentTimeMillis() + WAIT_MS
+        while (shell("pidof $APP").isNotBlank()) {
+            assertTrue(System.currentTimeMillis() < end, "the app is still there")
+            shell("am kill $APP")
+            Thread.sleep(500)
+        }
     }
 
     private fun silence(seconds: Int): ByteArray {

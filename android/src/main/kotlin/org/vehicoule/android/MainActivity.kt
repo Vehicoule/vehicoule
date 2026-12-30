@@ -105,17 +105,39 @@ class App : Application(), PlaybackHost {
                     ?.let(incoming::offer)
             }
     }
+
+    fun addFolder(picked: Pair<String, String>) = scope.launch {
+        engine.library.addFolder(picked.first, picked.second)
+    }
+
+    /** Removes a file nothing was written in. One that already held something is left alone. */
+    fun dropEmpty(file: Uri) =
+        scope.launch(Dispatchers.IO) {
+            try {
+                val size = contentResolver.openFileDescriptor(file, "r")?.use { it.statSize }
+                if (size == 0L) DocumentsContract.deleteDocument(contentResolver, file)
+            } catch (_: IOException) {} catch (_: SecurityException) {}
+        }
 }
 
 class MainActivity : ComponentActivity() {
-    private var folder = CompletableDeferred<Uri?>()
+    private var folder: CompletableDeferred<Uri?>? = null
     private var file = CompletableDeferred<Uri?>()
-    private var saveTarget = CompletableDeferred<Uri?>()
-    private val askFolder = registerForActivityResult(OpenDocumentTree()) { folder.complete(it) }
+    private var saveTarget: CompletableDeferred<Uri?>? = null
+    private val askFolder =
+        registerForActivityResult(OpenDocumentTree()) { uri ->
+            val waiting = folder
+            if (waiting != null) waiting.complete(uri)
+            // Android stopped the app behind the picker: this is a new screen, where nobody waits.
+            else if (uri != null) (application as App).addFolder(keep(uri))
+        }
     private val askFile = registerForActivityResult(OpenDocument()) { file.complete(it) }
     private val askSave =
-        registerForActivityResult(CreateDocument("application/octet-stream")) {
-            saveTarget.complete(it)
+        registerForActivityResult(CreateDocument("application/octet-stream")) { uri ->
+            val waiting = saveTarget
+            if (waiting != null) waiting.complete(uri)
+            // Stopped behind the picker too: the file just made would pass for a backup.
+            else if (uri != null) (application as App).dropEmpty(uri)
         }
     // Refused, nothing else changes: downloads continue and UIDT still registers in Task Manager.
     private val askNotifications =
@@ -178,11 +200,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun pickFolder(): Pair<String, String>? {
-        folder = CompletableDeferred()
+        val answer = CompletableDeferred<Uri?>()
+        folder = answer
         // Android 9 opens on "Recent" otherwise, where no folder can be seen.
         val music = "primary:${Environment.DIRECTORY_MUSIC}"
         askFolder.launch(DocumentsContract.buildDocumentUri(STORAGE, music))
-        val uri = folder.await() ?: return null
+        return answer.await()?.let(::keep)
+    }
+
+    private fun keep(uri: Uri): Pair<String, String> {
         // Or the folder is lost when the phone restarts.
         contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         val name = DocumentsContract.getTreeDocumentId(uri).substringAfterLast('/')
@@ -229,9 +255,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun saveFile(name: String, bytes: ByteArray): Boolean {
-        saveTarget = CompletableDeferred()
+        val answer = CompletableDeferred<Uri?>()
+        saveTarget = answer
         askSave.launch(name)
-        val uri = saveTarget.await() ?: return false
+        val uri = answer.await() ?: return false
         if (!externalDocument(uri.scheme, uri.authority, packageName)) return false
         return withContext(Dispatchers.IO) {
             try {

@@ -68,6 +68,23 @@ class ReleaseTest {
         phone.player("PLAYING, .* 2 of 2")
     }
 
+    @Test
+    fun aFolderPickedWhileTheAppWasStoppedIsNotLost() {
+        phone.addSongs("First", "Second", stopped = true)
+        phone.press("Play", line = "First")
+        phone.player("PLAYING, .* 1 of 2")
+    }
+
+    @Test
+    fun aBackupThatCouldNotBeWrittenLeavesNoFile() {
+        val files = "find /sdcard/ -name vehicoule-backup*"
+        val before = phone.shell(files)
+        phone.saveBackupStopped()
+        val end = System.currentTimeMillis() + 10_000
+        while (phone.shell(files) != before && System.currentTimeMillis() < end) Thread.sleep(200)
+        assertEquals(before, phone.shell(files))
+    }
+
     private fun position(status: String) =
         phone.player("$status, (\\d+) / 60 s, 2 of 2").groupValues[1].toInt()
 
