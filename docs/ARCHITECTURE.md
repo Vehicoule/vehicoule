@@ -102,7 +102,7 @@ Six methods, all optional. The manifest says which exist, for which universe, an
 - Example answers in JSON are tested on both sides, so they cannot drift apart.
 
 **Safety.** A plugin gets `fetch` and `log`, nothing else. HTTPS only, declared hosts only, never private addresses. What it returns
-is checked before use. A tap goes before background work.
+is checked before use. A tap goes before background work. After "too many requests" a plugin rests 30 s, doubled in a row up to 10 min.
 
 | Limit, per call | |
 | --- | --- |
@@ -133,7 +133,7 @@ UI -> Engine.player -> rules (state + event -> new state + actions) -> Media3 or
 
 - One coroutine, one command at a time. Late events from a previous track are dropped.
 - The engine holds the queue; Media3 only gets the current item and its neighbours.
-- Addresses are never saved. An expired one is asked again, a limited number of times.
+- Addresses stay in memory only, until they expire or are refused: then another is asked for, a limited number of times.
 - One owner of sound for the three universes.
 - On Android the engine lives with the application, not with a screen, so sound survives closing the app.
 - A seek is never lost: if the track ends before the seek reached it, the track is opened again at that place.
@@ -172,7 +172,7 @@ Larger shares use a `.vehicoule` file (root `"v":1`, 10,000 items, 5 MB). The pa
 ## Downloads
 
 - Temporary file, check the end of the response, sync, save the digest, rename. Size alone never proves a transfer finished.
-- Resume only if the remote file is unchanged. Two at once. A long file is asked for in pieces of 10 MB: some servers slow longer
+- Resume only if the remote file is unchanged. Two at once, each new item 3 s after the one before. A long file is asked for in pieces of 10 MB: some servers slow longer
   answers down to the speed of playback. Without a strong ETag or a date, it is asked for again whole.
 - Five tries, further and further apart. A timeout counts. Losing the network waits without resetting the delay.
 - A group shows waiting or running work first, then paused, failed or done. Removing a song skips its list entries until they go.

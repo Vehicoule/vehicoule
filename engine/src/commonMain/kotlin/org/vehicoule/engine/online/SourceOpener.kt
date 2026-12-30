@@ -4,15 +4,20 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.vehicoule.api.Ability
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Item
+import org.vehicoule.api.Kind
 import org.vehicoule.api.Problem
 import org.vehicoule.engine.Http
 import org.vehicoule.engine.Media
 import org.vehicoule.engine.Opener
 import org.vehicoule.engine.Playable
+import org.vehicoule.engine.Reply
+import org.vehicoule.engine.Request
 import org.vehicoule.engine.plugins.GuardedHttp
 import org.vehicoule.engine.plugins.LocalPlugins
 import org.vehicoule.engine.plugins.Opened
@@ -29,7 +34,7 @@ internal class SourceOpener(
     override suspend fun open(item: Item, fresh: Boolean): Answer<Playable> {
         val file = files.open(item, fresh)
         if (file is Answer.Ok) return file
-        return when (val answer = plugins.open(item) { bestAudio(it) != null }) {
+        return when (val answer = plugins.open(item, fresh) { bestAudio(it) != null }) {
             is Answer.Failed -> answer
             is Answer.Ok -> {
                 val (opened, http) = answer.value
@@ -51,27 +56,71 @@ internal class PluginOpener(
     private val runner: PluginRunner,
     private val finder: Finder,
     private val http: Http,
+    private val now: () -> Long,
 ) {
+    private data class Key(
+        val plugin: String,
+        val generation: String?,
+        val id: String,
+        val kind: Kind,
+    )
+
+    /** In memory only. The oldest goes first. */
+    private val kept = MutableStateFlow(emptyMap<Key, OpenedBy>())
+
     /**
      * The first that has the item and gives something [usable], in the user's order. The item is
      * looked for in those that do not know it yet. What is doubtful is never opened. A plugin that
      * goes away meanwhile is passed over; what it opened before keeps working.
+     *
+     * An address is asked for once, until it expires or is refused. [fresh] asks for another.
      */
     suspend fun open(
         item: Item,
+        fresh: Boolean = false,
         background: Boolean = false,
         usable: (Opened) -> Boolean,
     ): Answer<OpenedBy> {
         val able = plugins.able(item.universe, Ability.OPEN)
         return finder.first(item, able, background, touched = true) { plugin, id ->
+            val key = Key(plugin.id, plugin.generation, id, item.kind)
+            val known = kept.value[key]?.takeIf { !fresh && it.opened.outlives(item) }
+            if (known != null && usable(known.opened)) return@first Answer.Ok(known)
             when (val answer = runner.open(plugin, id, item.kind, background)) {
                 is Answer.Failed -> answer
-                is Answer.Ok ->
-                    if (usable(answer.value))
-                        Answer.Ok(OpenedBy(answer.value, GuardedHttp(http, plugin.hosts)))
+                is Answer.Ok -> {
+                    val opened = OpenedBy(answer.value, Watched(key, plugin.hosts))
+                    keep(key, opened)
+                    if (usable(opened.opened)) Answer.Ok(opened)
                     else Answer.Failed(Problem.UNAVAILABLE)
+                }
             }
         }
+    }
+
+    /** Long enough to be played whole from now on. Without a date, nobody knows. */
+    private fun Opened.outlives(item: Item): Boolean =
+        expiresAtMs != null && expiresAtMs > now() + (item.durationMs ?: 0) + 60_000
+
+    private fun keep(key: Key, opened: OpenedBy) = kept.update { before ->
+        val others = before - key
+        others.entries.drop((others.size - KEPT + 1).coerceAtLeast(0)).associate { it.toPair() } +
+            (key to opened)
+    }
+
+    /** An address that its server refuses, whatever the reason, is not given again. */
+    private inner class Watched(private val key: Key, hosts: List<String>) : Http {
+        private val guarded = GuardedHttp(http, hosts)
+
+        override suspend fun send(request: Request): Reply {
+            val reply = guarded.send(request)
+            if (reply.status >= 400) kept.update { if (it[key]?.http === this) it - key else it }
+            return reply
+        }
+    }
+
+    private companion object {
+        const val KEPT = 100
     }
 }
 
