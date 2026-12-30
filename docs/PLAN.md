@@ -3,8 +3,8 @@
 One step at a time. The owner tries each result before the next one starts. This is an order, not a list of versions: the scope is
 whole from the start.
 
-**Now:** step 2, block 8. Blocks 5, 6 and 7 are merged; the owner has only tried blocks 1 to 4 on the phone. Change this line when
-that changes.
+**Now:** step 2, block 8. Left on the phone: the first tap measured with its profile, and scrolling by hand. The owner has only tried
+blocks 1 to 4 there. Change this line when that changes.
 
 | Step | Finished when |
 | --- | --- |
