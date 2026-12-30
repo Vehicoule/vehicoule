@@ -67,6 +67,10 @@ private fun Tables.applyRestoredJoin(restoredId: ItemId, fileId: ItemId) {
         if (mergeQueries.hasDownload(fileId.value).executeAsOne()) return
         val fileParent = backupQueries.parentOf(fileId.value).executeAsOneOrNull()?.parent_id
         backupQueries.moveRefused(new = restoredId.value, old = fileId.value)
+        // Its album and artists here are those of the file.
+        if (fileParent != null) backupQueries.takePlace(new = restoredId.value, old = fileId.value)
+        backupQueries.dropCreators(restoredId.value)
+        backupQueries.takeCreators(new = restoredId.value, old = fileId.value)
         if (merge(old = fileId, new = restoredId)) {
             backupQueries.deleteRestored(restoredId.value)
             if (fileParent != null) recomputeAlbum(fileParent)

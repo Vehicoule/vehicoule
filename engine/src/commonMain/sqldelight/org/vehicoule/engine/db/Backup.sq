@@ -172,6 +172,20 @@ SELECT parent_id
 FROM item
 WHERE id = :id;
 
+takePlace:
+UPDATE item SET
+    parent_id = (SELECT f.parent_id FROM item f WHERE f.id = :old),
+    parent_title = (SELECT f.parent_title FROM item f WHERE f.id = :old),
+    number = (SELECT f.number FROM item f WHERE f.id = :old),
+    group_number = (SELECT f.group_number FROM item f WHERE f.id = :old)
+WHERE id = :new;
+
+dropCreators:
+DELETE FROM creator WHERE item_id = :id;
+
+takeCreators:
+UPDATE creator SET item_id = :new WHERE item_id = :old;
+
 moveRefused:
 INSERT INTO unmatched(item_id, plugin_id, choices, refused, checked_at_ms)
 SELECT :new, plugin_id, NULL, 1, checked_at_ms

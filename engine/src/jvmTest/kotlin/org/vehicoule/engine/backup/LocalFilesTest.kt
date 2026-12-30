@@ -261,6 +261,18 @@ class LocalFilesTest {
     }
 
     @Test
+    fun `a restored song with a download goes into the album and artist of its file`() =
+        runBlocking {
+            val backup = backupOf(song)
+            phone.run { restore(backup) }
+            phone.download(song.id)
+            phone.run {
+                val _ = scan(sure.copy(album = "Quay"))
+            }
+            assertEquals(listOf("1|1"), phone.rows(Links.format(song.id.value)))
+        }
+
+    @Test
     fun `at once too when the song here already has a download`() = runBlocking {
         val backup = backupOf(song)
         phone.run {
@@ -316,3 +328,8 @@ class LocalFilesTest {
         }
     }
 }
+
+private const val Links =
+    "SELECT (SELECT count(*) FROM item a WHERE a.id = i.parent_id AND a.kind = 'album') || '|' || " +
+        "(SELECT count(*) FROM creator c JOIN item p ON p.id = c.person_id WHERE c.item_id = i.id) " +
+        "FROM item i WHERE i.id = '%s'"
