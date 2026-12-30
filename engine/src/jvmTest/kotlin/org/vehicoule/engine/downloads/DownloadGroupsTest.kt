@@ -1,0 +1,100 @@
+package org.vehicoule.engine.downloads
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.first
+import org.vehicoule.api.Kind
+import org.vehicoule.api.Shelf
+import org.vehicoule.api.Universe
+
+class DownloadGroupsTest {
+    @Test
+    fun `starting twice adds a single file and shelf entry`() = downloadsTest {
+        val song = item()
+        downloads.start(song)
+        downloads.start(song)
+        done(song.id)
+        downloads.start(song)
+        restart()
+        done(song.id)
+        assertEquals(
+            listOf(song.id),
+            library.shelf(Shelf.DOWNLOADED, song.universe).first().map { it.id },
+        )
+        assertEquals(listOf(song.title), server.calls.map { it.key })
+        onlyFile(original(song.title))
+        downloads.remove(setOf(song.id))
+        gone(setOf(song.id))
+        storage(0)
+        assertTrue(library.shelf(Shelf.DOWNLOADED, song.universe).first().isEmpty())
+    }
+
+    @Test
+    fun `albums playlists and series take every page once and keep that snapshot`() {
+        for (kind in listOf(Kind.ALBUM, Kind.PLAYLIST, Kind.SERIES)) downloadsTest {
+            val group = item("shores", kind)
+            if (kind == Kind.SERIES) server.assets = { listOf(Asset(it, "media", "video/mp4")) }
+            val keys = server.members
+            downloads.start(group)
+            done(group.id)
+            assertEquals(keys.sorted(), server.calls.map { it.key }.sorted())
+            val items = library.shelf(Shelf.DOWNLOADED, group.universe).first()
+            assertEquals(keys.sorted(), items.map { it.title }.sorted())
+            assertEquals(items.map { it.id }.toSet() + group.id, states.keys)
+            val pages = server.http.requests.filter { it.url.startsWith("$SITE/page/") }
+            assertEquals(listOf("0", "1", "2"), pages.map { it.url.substringAfterLast('/') })
+            server.members = listOf("other")
+            downloads.start(group)
+            restart()
+            done(group.id)
+            assertEquals(keys.sorted(), server.calls.map { it.key }.sorted())
+            contents(keys.map { original(it) })
+            downloads.remove(setOf(group.id))
+            downloads.states.first { it.isEmpty() }
+            storage(0)
+        }
+    }
+
+    @Test
+    fun `an album a list and a direct request release only their own reasons`() = downloadsTest {
+        val album = item("shoal", Kind.ALBUM)
+        downloads.start(album)
+        done(album.id)
+        val songs = library.shelf(Shelf.DOWNLOADED, Universe.MUSIC).first().sortedBy { it.title }
+        assertEquals(3, songs.size)
+        val list = library.createList(Universe.MUSIC, "Pier", songs.take(2))
+        downloads.startList(list)
+        done(list)
+        downloads.start(songs.first())
+        downloads.remove(setOf(album.id))
+        gone(setOf(album.id, songs.last().id))
+        done(list)
+        contents(songs.take(2).map { original(it.title) })
+        downloads.remove(setOf(list))
+        gone(setOf(list, songs[1].id))
+        done(songs.first().id)
+        onlyFile(original(songs.first().title))
+        assertEquals(3, server.calls.size)
+        downloads.remove(setOf(songs.first().id))
+        downloads.states.first { it.isEmpty() }
+        storage(0)
+    }
+
+    @Test
+    fun `removing an item clears all its reasons without deleting list entries`() = downloadsTest {
+        val song = item()
+        val other = item("kept")
+        val list = library.createList(Universe.MUSIC, "West", listOf(song, other))
+        downloads.start(song)
+        downloads.startList(list)
+        done(list)
+        downloads.remove(setOf(song.id))
+        gone(setOf(song.id))
+        restart()
+        done(list)
+        assertEquals(setOf(list, other.id), states.keys)
+        assertEquals(listOf(song.id, other.id), library.entries(list).first().map { it.item.id })
+        onlyFile(original(other.title))
+    }
+}
