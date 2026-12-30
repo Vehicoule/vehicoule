@@ -259,8 +259,11 @@ private fun titleKeys(kind: Kind, title: String, parent: String?, number: Int?) 
     if (kind in partKinds) possibleCores(parent.orEmpty()).map { "p:$number:$it" }
     else possibleCores(title).map { "t:$it" }
 
-private fun codeKey(name: String, value: String) =
-    "$name:" + value.filter(Char::isLetterOrDigit).lowercase()
+// Match ignoreCase in compare, including letters with two lowercase forms.
+private fun codeKey(name: String, value: String) = buildString {
+    append("$name:")
+    for (c in value) if (c.isLetterOrDigit()) append(c.uppercaseChar().lowercaseChar())
+}
 
 /** Two items that [compare] is sure of always share one. */
 internal fun candidateKeys(item: Item) =

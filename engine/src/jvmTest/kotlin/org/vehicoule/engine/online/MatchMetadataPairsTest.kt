@@ -3,6 +3,7 @@ package org.vehicoule.engine.online
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import org.vehicoule.api.Codes
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.Match.DOUBTFUL
@@ -14,6 +15,24 @@ import org.vehicoule.engine.compare
 class MatchMetadataPairsTest {
     private val cases: List<MatchPairCase> =
         listOf(
+            pairCase(
+                "creator before a repeated work",
+                sampleTrack("Zilo — Néa : Ten: Néa [Deluxe]", listOf("Zilo")),
+                sampleTrack("Néa Ten Néa", listOf("Zilo")),
+                SURE,
+            ),
+            pairCase(
+                "a person name keeps repeated words",
+                samplePerson("霞 : Ten: 霞"),
+                samplePerson("霞 Ten 霞"),
+                SURE,
+            ),
+            pairCase(
+                "case insensitive code with dotless i",
+                sampleTrack("Tin", codes = Codes(isrc = "ZI-2")),
+                sampleTrack("Rim", codes = Codes(isrc = "zı2")),
+                SURE,
+            ),
             // Rule 3: scripts preserved; empty fold never matches.
             pairCase(
                 "r3 Latin diacritics and case",
