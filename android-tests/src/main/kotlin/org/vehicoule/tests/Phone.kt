@@ -120,6 +120,8 @@ internal class Phone {
         val here = File(instrumentation.context.getExternalFilesDir(null), "song.wav")
         here.writeBytes(silence(seconds = 60))
         for (name in names) shell("cp $here $shared/$name.wav")
+        val copied = shell("ls $shared")
+        check(names.all { "$it.wav" in copied }) { "the emulator's storage was not ready: $copied" }
 
         find(By.text("Add a folder")).click()
         find(By.pkg(Pattern.compile(".*documentsui")))
