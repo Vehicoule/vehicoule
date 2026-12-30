@@ -12,11 +12,13 @@ import org.vehicoule.engine.merge
 import org.vehicoule.engine.sharing.candidateKeys
 
 internal fun Tables.joinRestored() {
+    joinRestoredParents()
     val (restored, files) = joinCandidates() ?: return
     for ((old, new) in uniqueMatches(restored, files)) applyRestoredJoin(old, new)
 }
 
 internal suspend fun joinRestoredAfterScan(database: Database) {
+    joinRestoredParentsAfterScan(database)
     val (restored, files) = database.use { joinCandidates() } ?: return
     for (chunk in uniqueMatches(restored, files).chunked(500)) {
         database.use { for ((old, new) in chunk) applyRestoredJoin(old, new) }
