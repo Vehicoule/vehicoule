@@ -76,13 +76,15 @@ class ReleaseTest {
     }
 
     @Test
-    fun aBackupThatCouldNotBeWrittenLeavesNoFile() {
-        val files = "find /sdcard/ -name vehicoule-backup*"
-        val before = phone.shell(files)
+    fun aBackupSavedWhileTheAppWasStoppedIsWritten() {
+        fun files(more: String = "") =
+            phone.shell("find /sdcard/ -name vehicoule-backup* $more").lines().count { it != "" }
+        val before = files()
         phone.saveBackupStopped()
         val end = System.currentTimeMillis() + 10_000
-        while (phone.shell(files) != before && System.currentTimeMillis() < end) Thread.sleep(200)
-        assertEquals(before, phone.shell(files))
+        while (files("-size 0") > 0 && System.currentTimeMillis() < end) Thread.sleep(200)
+        assertEquals(0, files("-size 0"), "an empty file passes for a backup")
+        assertEquals(before + 1, files())
     }
 
     private fun position(status: String) =

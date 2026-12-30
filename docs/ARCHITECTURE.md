@@ -173,7 +173,7 @@ Larger shares use a `.vehicoule` file (root `"v":1`, 10,000 items, 5 MB). The pa
 
 - Temporary file, check the end of the response, sync, save the digest, rename. Size alone never proves a transfer finished.
 - Resume only if the remote file is unchanged. Two at once. A long file is asked for in pieces of 10 MB: some servers slow longer
-  answers down to the speed of playback.
+  answers down to the speed of playback. Without an ETag or a date, it is asked for again whole.
 - Five tries, further and further apart. A timeout counts. Losing the network waits without resetting the delay.
 - A group shows waiting or running work first, then paused, failed or done. Removing a song skips its list entries until they go.
 - Separate picture and sound stay two files: both players can play them together. Segmented streams keep their segments.

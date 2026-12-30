@@ -40,8 +40,14 @@ internal class Phone {
         start.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val app = By.pkg(APP).scrollable(true)
         context.startActivity(start)
-        // A phone in the middle of its very first start can close what it just opened.
-        if (device.wait(Until.hasObject(app), WAIT_MS) != true) context.startActivity(start)
+        if (device.wait(Until.hasObject(app), WAIT_MS) != true) {
+            // The emulator itself can be too slow after its start: this message is not about our
+            // app.
+            if (device.hasObject(By.textStartsWith("System UI isn")))
+                device.findObject(By.text("Wait"))?.click()
+            // A phone in the middle of its very first start can close what it just opened.
+            context.startActivity(start)
+        }
         find(app)
     }
 

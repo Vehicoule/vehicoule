@@ -270,14 +270,36 @@ class LocalFilesTest {
                 val _ = scan(sure.copy(album = "Quay"))
             }
             assertEquals(listOf("1|1"), phone.rows(Links.format(song.id.value)))
+            val found = "SELECT i.id FROM item_search s JOIN item i ON i.pk = s.rowid"
+            assertEquals(
+                listOf(song.id.value),
+                phone.rows("$found WHERE item_search MATCH 'quay' AND i.kind = 'track'"),
+            )
+        }
+
+    @Test
+    fun `a restored song with a download keeps its artist when its file names none`() =
+        runBlocking {
+            val backup = backupOf(song)
+            phone.run { restore(backup) }
+            phone.download(song.id)
+            phone.run {
+                val _ = scan(Tags("Lumière", isrc = "ZZNOR2600001", durationMs = 202_000))
+            }
+            assertEquals(listOf(song.id.value), phone.rows("SELECT item_id FROM file"))
+            assertEquals(
+                song.creators.map { it.name },
+                phone.rows("SELECT name FROM creator WHERE item_id = '${song.id.value}'"),
+            )
         }
 
     @Test
     fun `at once too when the song here already has a download`() = runBlocking {
         val backup = backupOf(song)
+        phone.run { library.save(listOf(song), true) }
+        // Written in two steps: a running engine would remove a download nobody asked for yet.
+        phone.download(song.id)
         phone.run {
-            library.save(listOf(song), true)
-            phone.download(song.id)
             scan(sure)
             restore(backup)
             assertTookBack(tracks().single())

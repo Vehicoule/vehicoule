@@ -152,6 +152,11 @@ private fun Tables.fill(id: String, item: Item) {
         }
     }
     for ((name, value) in codes(item.codes)) creditQueries.addCode(id, name, value)
+    reindex(id)
+}
+
+/** What search finds it by, once its creators and its parent are written. */
+internal fun Tables.reindex(id: String) {
     itemQueries.unindex(id)
     itemQueries.index(
         creditQueries.creatorsOf(listOf(id)).executeAsList().joinToString(" ") { it.name },

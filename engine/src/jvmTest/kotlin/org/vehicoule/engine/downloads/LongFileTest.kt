@@ -102,6 +102,36 @@ class LongFileTest {
         downloads.start(song)
         done(song.id)
         onlyFile(new)
+        assertEquals("bytes=0-${piece - 1}", server.calls.first().range)
+    }
+
+    @Test
+    fun `pieces that nothing ties together are not joined`() = downloadsTest {
+        val song = item()
+        val new = original("replacement", size)
+        server.assets = { listOf(Asset(it, bytes = size)) }
+        server.respond = {
+            val body = if (it.number == 1) original(song.title, size) else new
+            Response(body, tag = null, chunk = 1 shl 20)
+        }
+        downloads.start(song)
+        done(song.id)
+        onlyFile(new)
+        assertEquals(listOf("bytes=0-${piece - 1}", "bytes=0-"), server.calls.map { it.range })
+    }
+
+    @Test
+    fun `the size of an older version is not asked of the new one`() = downloadsTest {
+        val song = item()
+        val new = original("replacement", 5_000)
+        server.respond = {
+            if (it.number == 1) Response(original(song.title, 9_000), cut = 4_000)
+            else Response(new, tag = "\"second\"", announceLength = false)
+        }
+        downloads.start(song)
+        assertEquals(5_000L, done(song.id).bytes)
+        onlyFile(new)
+        assertEquals(2, server.calls.size)
     }
 
     @Test
@@ -128,5 +158,9 @@ class LongFileTest {
         downloads.start(song)
         done(song.id)
         onlyFile(bytes)
+        assertEquals(
+            listOf("bytes=0-${piece - 1}", "bytes=$piece-${2 * piece - 1}", "bytes=${piece + 99}-"),
+            server.calls.map { it.range },
+        )
     }
 }

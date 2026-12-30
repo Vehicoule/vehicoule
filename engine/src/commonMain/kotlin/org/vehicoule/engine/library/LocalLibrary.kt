@@ -1,7 +1,9 @@
 package org.vehicoule.engine.library
 
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -110,18 +112,23 @@ internal class LocalLibrary(
         var position = 0L
         var loaded = -1L
         var previous = Marks()
+        var rest = TimeSource.Monotonic.markNow()
         val entries =
             database.watch("item", "mark", "file", "folder", "download", "source", "plugin") {
                 ++revision
             }
         combine(entries, database.watch("progress") { ++position }) { version, _ ->
+                // A scan writes hundreds of times in a row, and this reads the whole library.
+                if (version != loaded && database.scanOrRestore.isLocked) delay(-rest.elapsedNow())
                 database.use {
+                    val start = TimeSource.Monotonic.markNow()
                     val progress = readProgress()
                     // A reset may be the first notification of a simultaneous finish. Read both
                     // together, just as when a new item and its availability first appear.
                     if (version != loaded || previous.progress.keys.any { it !in progress }) {
                         previous = readMarks().copy(unavailable = readUnavailable())
                         loaded = version
+                        rest = TimeSource.Monotonic.markNow() + start.elapsedNow() * 4
                     }
                     previous.copy(progress = progress).also { previous = it }
                 }

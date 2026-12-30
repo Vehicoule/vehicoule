@@ -360,7 +360,7 @@ class ScanTest {
         assertEquals(1, tracks.size)
         assertEquals(original.id, tracks.single().id)
         assertEquals("Daybreak", tracks.single().title)
-        assertTrue(original.id in env.library.marks.first().liked)
+        val _ = env.library.marks.first { original.id in it.liked }
         assertEquals(listOf("Daybreak"), env.library.entries(list).first().map { it.item.title })
         assertEquals("Daybreak", env.library.details(original).first().item.title)
         assertEquals(

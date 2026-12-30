@@ -110,34 +110,58 @@ class App : Application(), PlaybackHost {
         engine.library.addFolder(picked.first, picked.second)
     }
 
-    /** Removes a file nothing was written in. One that already held something is left alone. */
-    fun dropEmpty(file: Uri) =
-        scope.launch(Dispatchers.IO) {
+    // On disk while its place is picked: Android may stop the app behind the picker.
+    private val toSave by lazy { File(noBackupFilesDir, "to-save") }
+
+    suspend fun prepareSave(bytes: ByteArray): Boolean =
+        withContext(Dispatchers.IO) {
             try {
-                val size = contentResolver.openFileDescriptor(file, "r")?.use { it.statSize }
-                if (size == 0L) DocumentsContract.deleteDocument(contentResolver, file)
-            } catch (_: IOException) {} catch (_: SecurityException) {}
+                toSave.writeBytes(bytes)
+                true
+            } catch (_: IOException) {
+                false
+            }
         }
+
+    suspend fun finishSave(uri: Uri): Boolean {
+        if (!externalDocument(uri.scheme, uri.authority, packageName)) return false
+        return withContext(Dispatchers.IO) {
+            try {
+                toSave.inputStream().use { from ->
+                    // "w" alone may keep the end of a longer file.
+                    contentResolver.openOutputStream(uri, "wt")?.use { from.copyTo(it) } != null
+                }
+            } catch (_: IOException) {
+                false
+            } catch (_: RuntimeException) {
+                // Whatever the app that holds the file answers.
+                false
+            } finally {
+                toSave.delete()
+            }
+        }
+    }
+
+    fun finishSaveLater(uri: Uri) = scope.launch { finishSave(uri) }
 }
 
 class MainActivity : ComponentActivity() {
     private var folder: CompletableDeferred<Uri?>? = null
-    private var file = CompletableDeferred<Uri?>()
+    private var file: CompletableDeferred<Uri?>? = null
     private var saveTarget: CompletableDeferred<Uri?>? = null
     private val askFolder =
         registerForActivityResult(OpenDocumentTree()) { uri ->
             val waiting = folder
             if (waiting != null) waiting.complete(uri)
             // Android stopped the app behind the picker: this is a new screen, where nobody waits.
-            else if (uri != null) (application as App).addFolder(keep(uri))
+            else if (uri != null) keep(uri)?.let((application as App)::addFolder)
         }
-    private val askFile = registerForActivityResult(OpenDocument()) { file.complete(it) }
+    private val askFile = registerForActivityResult(OpenDocument()) { file?.complete(it) }
     private val askSave =
         registerForActivityResult(CreateDocument("application/octet-stream")) { uri ->
             val waiting = saveTarget
             if (waiting != null) waiting.complete(uri)
-            // Stopped behind the picker too: the file just made would pass for a backup.
-            else if (uri != null) (application as App).dropEmpty(uri)
+            else if (uri != null) (application as App).finishSaveLater(uri)
         }
     // Refused, nothing else changes: downloads continue and UIDT still registers in Task Manager.
     private val askNotifications =
@@ -200,6 +224,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun pickFolder(): Pair<String, String>? {
+        if (folder?.isActive == true) return null
         val answer = CompletableDeferred<Uri?>()
         folder = answer
         // Android 9 opens on "Recent" otherwise, where no folder can be seen.
@@ -208,17 +233,23 @@ class MainActivity : ComponentActivity() {
         return answer.await()?.let(::keep)
     }
 
-    private fun keep(uri: Uri): Pair<String, String> {
-        // Or the folder is lost when the phone restarts.
-        contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    private fun keep(uri: Uri): Pair<String, String>? {
+        try {
+            // Or the folder is lost when the phone restarts.
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) {
+            return null
+        }
         val name = DocumentsContract.getTreeDocumentId(uri).substringAfterLast('/')
         return "$uri" to name.substringAfterLast(':').ifEmpty { "Storage" }
     }
 
     private suspend fun pickFile(limit: Int): ByteArray? {
-        file = CompletableDeferred()
+        if (file?.isActive == true) return null
+        val answer = CompletableDeferred<Uri?>()
+        file = answer
         askFile.launch(arrayOf("*/*"))
-        val uri = file.await() ?: return null
+        val uri = answer.await() ?: return null
         val result = readDocument {
             readFileUri(uri, packageName, contentResolver::openInputStream, limit)
         }
@@ -255,19 +286,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun saveFile(name: String, bytes: ByteArray): Boolean {
+        if (saveTarget?.isActive == true) return false
         val answer = CompletableDeferred<Uri?>()
         saveTarget = answer
-        askSave.launch(name)
-        val uri = answer.await() ?: return false
-        if (!externalDocument(uri.scheme, uri.authority, packageName)) return false
-        return withContext(Dispatchers.IO) {
-            try {
-                contentResolver.openOutputStream(uri)?.use { it.write(bytes) } != null
-            } catch (_: IOException) {
-                false
-            } catch (_: SecurityException) {
-                false
-            }
+        val app = application as App
+        if (!app.prepareSave(bytes)) {
+            answer.complete(null)
+            return false
         }
+        askSave.launch(name)
+        return answer.await()?.let { app.finishSave(it) } ?: false
     }
 }
