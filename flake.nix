@@ -105,6 +105,7 @@
         outputs = [ "out" "dev" ];
         patches = (old.patches or [ ]) ++ [
           ./nix/patches/mpv-0.42-cocoa-without-swift.patch
+          ./nix/patches/mpv-0.42-drop-unwanted-prefetch.patch
         ];
         buildInputs = builtins.filter (p:
           let name = p.pname or p.name or "";

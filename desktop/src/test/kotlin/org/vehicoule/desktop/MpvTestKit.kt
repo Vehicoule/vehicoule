@@ -31,6 +31,8 @@ internal fun withPlayer(
     val collector = launch(Dispatchers.Default) { sound.events.collect { log.add(it) } }
     try {
         block(sound, log)
+    } catch (e: Throwable) {
+        throw AssertionError("${e.message}, after ${log.all()}", e)
     } finally {
         sound.close()
         collector.cancel()

@@ -44,9 +44,6 @@ internal class StreamEntry(
         if (!cancelled.get()) failure.compareAndSet(null, StreamFailure(problem, expired))
     }
 
-    /** Answered at least once: mpv can open the next song before the current one ends. */
-    @Volatile var isOpen = false
-
     fun attach(target: StreamSession) {
         // mpv asks again, at the change of song, for what it could not open early.
         failure.set(null)

@@ -33,7 +33,8 @@ done
 # Flags, FrameTimelineVsyncId, IntendedVsync, Vsync, ... : their order changes, so read the names.
 names=$(phone dumpsys gfxinfo $app framestats | grep -m1 '^Flags,')
 sort -u "$frames" | awk -F, -v names="$names" '
-  function at(list, count, share) { return list[int((count - 1) * share) + 1] }
+  # The smallest time that this share of the frames respects.
+  function at(list, count, share,  rank) { rank = int(count * share); return list[rank < count * share ? rank + 1 : rank] }
   function sorted(list, count,  i, j, x) {
     for (i = 2; i <= count; i++) {
       x = list[i]
@@ -45,7 +46,7 @@ sort -u "$frames" | awk -F, -v names="$names" '
   $1 == 0 && $col["FrameCompleted"] > 0 {
     count++
     ui[count] = ($col["SyncQueued"] - $col["HandleInputStart"]) / 1e6
-    all[count] = ($col["FrameCompleted"] - $col["HandleInputStart"]) / 1e6
+    all[count] = ($col["FrameCompleted"] - $col["IntendedVsync"]) / 1e6
   }
   END {
     if (count < 100) { print "Only " count + 0 " frames: scroll more"; exit 1 }

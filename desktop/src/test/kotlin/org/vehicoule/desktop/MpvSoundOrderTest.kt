@@ -11,6 +11,7 @@ import kotlin.time.TimeSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -194,10 +195,68 @@ class MpvSoundOrderTest {
         val start = TimeSource.Monotonic.markNow()
         log.await<SoundEvent.Moved> { it.load == 2L && it.playing }
         val gap = start.elapsedNow() - 2_000.milliseconds
-        assertTrue(gap < 300.milliseconds, "a gap of $gap")
+        assertTrue(gap < 250.milliseconds, "a gap of $gap")
         assertTrue(log.of(1).none { it is SoundEvent.Stalled })
         log.await<SoundEvent.Ended> { it.load == 2L }
     }
+
+    @Test
+    fun `a next song that is replaced is let go, and the new one is opened ahead`() =
+        withPlayer { sound, log ->
+            val closed = CompletableDeferred<Unit>()
+            val bytes = wavBytes(700)
+            fun song(onClose: () -> Unit = {}) =
+                Media(
+                    url,
+                    http =
+                        fakeHttp {
+                            var sent = false
+                            reply(200, mapOf("content-length" to "${bytes.size + 1}"), onClose) {
+                                // One byte never comes: the connection stays open.
+                                if (sent) awaitCancellation() else bytes.also { sent = true }
+                            }
+                        },
+                )
+            sound.load(1, local(3_000), 0, play = true)
+            sound.prepare(2, song { closed.complete(Unit) })
+            withTimeout(2_000) { while (sound.countsForTest().last() == 0) delay(10) }
+            val asked = CompletableDeferred<Unit>()
+            val next = fakeHttp {
+                asked.complete(Unit)
+                RangeHttp(bytes).send(it)
+            }
+            sound.prepare(3, Media(url, http = next))
+            withTimeout(1_000) {
+                closed.await()
+                asked.await()
+            }
+            assertTrue(log.of(1).none { it is SoundEvent.Ended })
+
+            sound.prepare(4, song())
+            withTimeout(1_000) { while (sound.countsForTest().last() == 0) delay(10) }
+            sound.stop()
+            withTimeout(1_000) { while (sound.countsForTest() != listOf(0, 0, 0)) delay(10) }
+        }
+
+    @Test
+    fun `a server that answers at once but sends its first bytes late is told as a stall`() =
+        withPlayer { sound, log ->
+            val gate = CompletableDeferred<Unit>()
+            val bytes = wavBytes(700)
+            val late = fakeHttp {
+                var sent = false
+                reply(200, mapOf("content-length" to "${bytes.size}")) {
+                    gate.await()
+                    bytes.takeIf { !sent.also { sent = true } }
+                }
+            }
+            sound.load(1, local(1_500), 0, play = true)
+            sound.prepare(2, Media(url, http = late))
+            log.await<SoundEvent.Stalled> { it.load == 1L }
+            assertEquals(SoundEvent.Moved(1, 0, 1_500, true), log.of(1).dropLast(1).last())
+            gate.complete(Unit)
+            log.await<SoundEvent.Started> { it.load == 2L }
+        }
 
     @Test
     fun `a file on the disk follows without a stall`() = withPlayer { sound, log ->

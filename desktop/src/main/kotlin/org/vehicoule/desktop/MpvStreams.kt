@@ -130,7 +130,6 @@ internal object MpvStreams {
             quietly { session.close() }
             return Mpv.ERROR_LOADING_FAILED
         }
-        entry.isOpen = true
         val cookieId = nextId.getAndIncrement()
         sessions[cookieId] = session
         if (session.isCancelled) {

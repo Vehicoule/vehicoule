@@ -344,8 +344,6 @@ internal suspend fun <T> Database.countQueries(
     fun count(driver: SqlDriver) = CountingDriver(driver, queries, onQuery)
     fun stop(driver: SqlDriver) = (driver as CountingDriver).inner
     // Each connection is only touched from its own turn, once it is open.
-    use {}
-    read {}
     use { swap("driver", ::count) }
     read { swap("reader", ::count) }
     return try {

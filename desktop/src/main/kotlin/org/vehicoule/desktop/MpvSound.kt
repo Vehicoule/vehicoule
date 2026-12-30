@@ -17,8 +17,6 @@ import org.vehicoule.engine.Media
 import org.vehicoule.engine.Sound
 import org.vehicoule.engine.SoundEvent
 
-private const val POLL_INTERVAL_NS = 500_000_000L
-
 /** Mac sound adapter backed by LGPL libmpv through Java FFM. */
 class MpvSound
 internal constructor(
@@ -56,10 +54,6 @@ internal constructor(
     // Only for the command thread, which creates mpv and destroys it.
     private var mpvHandle: MemorySegment = MemorySegment.NULL
     private var eventThread: Thread? = null
-
-    private class TrackEntry(val load: Long, val seq: Long, val stream: StreamEntry?)
-
-    private class PendingSeek(val seek: Long, val positionMs: Long)
 
     init {
         enqueue { ensureMpv() }
@@ -253,6 +247,7 @@ internal constructor(
         private var activeLoad = -1L
         /** The prepared one is being opened: nobody knows yet. */
         private var takingOver = false
+        private var silence: Takeover? = null
         private var restarted = false
         private var paused = false
         private var pausedForCache = false
@@ -264,12 +259,12 @@ internal constructor(
 
         fun run() {
             while (!closed.get()) {
+                val due =
+                    silence?.stallNs
+                        ?: (lastMovedNs + POLL_INTERVAL_NS).takeIf { isActivelyPlaying() }
                 val timeout =
-                    if (!isActivelyPlaying()) Mpv.WAIT_FOREVER
-                    else
-                        (lastMovedNs + POLL_INTERVAL_NS - System.nanoTime()).coerceAtLeast(
-                            10_000_000L,
-                        ) / 1e9
+                    if (due == null) Mpv.WAIT_FOREVER
+                    else (due - System.nanoTime()).coerceAtLeast(10_000_000L) / 1e9
                 when (val ev = Mpv.nextEvent(mpv, timeout)) {
                     Mpv.Event.Shutdown -> return
                     Mpv.Event.None -> Unit
@@ -282,10 +277,25 @@ internal constructor(
                         if (ev.id == Mpv.PROP_DURATION) emitLength(ev.value)
                     is Mpv.Event.EndFile -> onEndFile(ev)
                 }
+                tellSilence()
                 if (isActivelyPlaying() && System.nanoTime() - lastMovedNs >= POLL_INTERVAL_NS) {
                     emitMoved(locked { completedSeek }, playing = true)
                 }
             }
+        }
+
+        /** The next one is slow to open. First what sounded until the end. */
+        private fun tellSilence() {
+            val late = silence ?: return
+            locked {
+                if (endedBefore === late.ended) {
+                    if (System.nanoTime() < late.stallNs) return
+                    val (load, seek) = late.ended
+                    if (late.endMs != null) emit(SoundEvent.Moved(load, seek, late.endMs, true))
+                    emit(SoundEvent.Stalled(load))
+                }
+            }
+            silence = null
         }
 
         /** Open, and not replaced since. */
@@ -445,7 +455,6 @@ internal constructor(
             var endedSeek = 0L
             var followed = false
             var seekLost = false
-            var waits = false
             val entry =
                 locked {
                     seekLost = waitingSeek != null || inFlightSeek != null && !seekStartedInMpv
@@ -453,7 +462,6 @@ internal constructor(
                         inFlightSeek?.takeIf { seekStartedInMpv && waitingSeek == null }
                             ?: completedSeek
                     followed = preparedEntryId >= 0L
-                    waits = entries[preparedEntryId]?.stream?.isOpen == false
                     if (ev.entryId == currentEntryId) {
                         loadedEntryId = -1L
                         if (!followed) resetTrackLocked(-1L)
@@ -469,13 +477,8 @@ internal constructor(
             if (ev.reason == Mpv.END_EOF && failure == null) {
                 locked {
                     if (entry.seq != latestLoadSeq) return
-                    endedBefore = SoundEvent.Ended(entry.load, endedSeek)
-                    if (waits && !seekLost) {
-                        // The next one may be slow to open. First what sounded until the end.
-                        if (endMs != null)
-                            emit(SoundEvent.Moved(entry.load, endedSeek, endMs, true))
-                        emit(SoundEvent.Stalled(entry.load))
-                    }
+                    silence = Takeover(SoundEvent.Ended(entry.load, endedSeek), endMs)
+                    endedBefore = silence?.ended
                 }
                 if (!followed) tellEndedBefore() else if (seekLost) cancelTakeover()
                 return

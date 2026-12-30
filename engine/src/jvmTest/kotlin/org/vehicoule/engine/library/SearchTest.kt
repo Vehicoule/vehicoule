@@ -249,9 +249,13 @@ class SearchTest {
             delay(5_000)
             finish.complete(Unit)
         }
-        val found = env.library.search("amber", Universe.MUSIC)
-        giveUp.cancel()
-        finish.complete(Unit)
+        val found =
+            try {
+                env.library.search("amber", Universe.MUSIC)
+            } finally {
+                giveUp.cancel()
+                finish.complete(Unit)
+            }
         writing.await()
 
         assertEquals(listOf(before.id), found.map { it.id })

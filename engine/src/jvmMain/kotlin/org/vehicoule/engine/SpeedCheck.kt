@@ -23,6 +23,7 @@ import org.vehicoule.api.Item
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Source
 import org.vehicoule.api.Universe
+import org.vehicoule.engine.plugins.Locale
 
 private const val SONGS = 20_000
 
@@ -33,8 +34,9 @@ fun speedChecks(folder: File): Map<String, suspend () -> String> =
 private suspend fun measureLibrary(parent: File): String {
     val folder = Files.createTempDirectory(parent.toPath(), "speed").toFile()
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val databases = listOf("old", "new").map { Database(File(folder, "$it.db").path) }
     try {
-        val old = emptyDevice(File(folder, "old"), scope)
+        val old = emptyDevice(folder, databases[0], scope)
         old.library.save(List(SONGS, ::song), true)
         val keys = "amber song 1999".let { text -> text.indices.map { text.take(it + 1) } }
         val key = keys.map { measureTime { old.library.search(it, Universe.MUSIC, 20) } }
@@ -42,7 +44,7 @@ private suspend fun measureLibrary(parent: File): String {
         val whileSaving = searchesDuring(old, saving)
         val backup = saving.await()
 
-        val new = emptyDevice(File(folder, "new"), scope)
+        val new = emptyDevice(folder, databases[1], scope)
         val restored = measureTime { check(new.settings.restore(backup) == Answer.Ok(Unit)) }
         val scanning = scope.async { measureTime { new.library.addFolder("/m", "M") } }
         val whileScanning = searchesDuring(new, scanning)
@@ -52,6 +54,7 @@ private suspend fun measureLibrary(parent: File): String {
     } finally {
         withContext(NonCancellable + Dispatchers.IO) {
             scope.coroutineContext.job.cancelAndJoin()
+            databases.forEach { it.close() }
             folder.deleteRecursively()
         }
     }
@@ -93,7 +96,7 @@ private fun song(i: Int): Item {
 }
 
 /** Nothing around it, except a folder that holds the same songs. */
-private fun emptyDevice(folder: File, scope: CoroutineScope): LocalEngine {
+private fun emptyDevice(folder: File, database: Database, scope: CoroutineScope): LocalEngine {
     val network =
         object : Network {
             override val connection = MutableStateFlow(Connection.NONE)
@@ -105,9 +108,12 @@ private fun emptyDevice(folder: File, scope: CoroutineScope): LocalEngine {
         }
     val downloads = DiskFiles(File(folder, "downloads"))
     val backups = DiskFiles(File(folder, "backups"))
-    return localEngine(
-        folder,
+    return LocalEngine(
+        database,
         Device(http, network, SameSongs, downloads, Silence, backups),
+        Ed25519,
+        { Locale("en", "US") },
+        System::currentTimeMillis,
         scope,
     )
 }

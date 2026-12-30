@@ -11,8 +11,10 @@ import org.vehicoule.api.Shelf
 import org.vehicoule.api.Status
 import org.vehicoule.api.Universe
 
-/** Tap to sound, then the next track, heard for real with the first saved songs of this device. */
+/** Tap to sound, then the next track, heard for real with the first songs on this device. */
 internal suspend fun playerSpeed(engine: Engine): String {
+    // Or a song could come from the network.
+    check(engine.plugins.installed.value.none { it.enabled }) { "turn the plugins off first" }
     val away = engine.library.marks.value.unavailable
     val songs =
         engine.library
@@ -34,13 +36,16 @@ internal suspend fun playerSpeed(engine: Engine): String {
     }
     player.stop()
     delay(1.seconds)
-    val tap = untilHeard { player.play(songs) }
-    val next = mutableListOf<Duration>()
-    while (player.queue.value.run { current < entries.lastIndex }) {
-        delay(1.seconds)
-        next += untilHeard { player.next() }
+    try {
+        val tap = untilHeard { player.play(songs) }
+        val next = mutableListOf<Duration>()
+        while (player.queue.value.run { current < entries.lastIndex }) {
+            delay(1.seconds)
+            next += untilHeard { player.next() }
+        }
+        return "tap to sound ${tap.inWholeMilliseconds} ms, " +
+            "next tracks ${next.map { it.inWholeMilliseconds }} ms"
+    } finally {
+        player.stop()
     }
-    player.stop()
-    return "tap to sound ${tap.inWholeMilliseconds} ms, " +
-        "next tracks ${next.map { it.inWholeMilliseconds }} ms"
 }
