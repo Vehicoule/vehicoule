@@ -84,13 +84,15 @@ internal class PluginOpener(
         val able = plugins.able(item.universe, Ability.OPEN)
         return finder.first(item, able, background, touched = true) { plugin, id ->
             val key = Key(plugin.id, plugin.generation, id, item.kind)
-            val known = kept.value[key]?.takeIf { !fresh && it.opened.outlives(item) }
-            if (known != null && usable(known.opened)) return@first Answer.Ok(known)
+            val before = kept.value[key]
+            if (!fresh && before != null && before.opened.outlives(item) && usable(before.opened))
+                return@first Answer.Ok(before)
             when (val answer = runner.open(plugin, id, item.kind, background)) {
                 is Answer.Failed -> answer
                 is Answer.Ok -> {
-                    val opened = OpenedBy(answer.value, Watched(key, plugin.hosts))
-                    keep(key, opened)
+                    val opened = OpenedBy(answer.value, Watched(key, answer.value, plugin.hosts))
+                    // Another call may have brought a newer one meanwhile.
+                    if (fresh || kept.value[key] === before) keep(key, opened)
                     if (usable(opened.opened)) Answer.Ok(opened)
                     else Answer.Failed(Problem.UNAVAILABLE)
                 }
@@ -100,21 +102,27 @@ internal class PluginOpener(
 
     /** Long enough to be played whole from now on. Without a date, nobody knows. */
     private fun Opened.outlives(item: Item): Boolean =
-        expiresAtMs != null && expiresAtMs > now() + (item.durationMs ?: 0) + 60_000
+        expires() > now() + (item.durationMs ?: 0) + 60_000
+
+    private fun Opened.expires(): Long = expiresAtMs ?: 0
 
     private fun keep(key: Key, opened: OpenedBy) = kept.update { before ->
-        val others = before - key
+        val others = (before - key).filterValues { it.opened.expires() > now() }
+        if (opened.opened.expiresAtMs == null) return@update others
         others.entries.drop((others.size - KEPT + 1).coerceAtLeast(0)).associate { it.toPair() } +
             (key to opened)
     }
 
     /** An address that its server refuses, whatever the reason, is not given again. */
-    private inner class Watched(private val key: Key, hosts: List<String>) : Http {
+    private inner class Watched(private val key: Key, opened: Opened, hosts: List<String>) : Http {
         private val guarded = GuardedHttp(http, hosts)
+        // A cover goes through here too.
+        private val addresses = opened.files.mapTo(HashSet()) { it.url }
 
         override suspend fun send(request: Request): Reply {
             val reply = guarded.send(request)
-            if (reply.status >= 400) kept.update { if (it[key]?.http === this) it - key else it }
+            if (reply.status >= 400 && request.url in addresses)
+                kept.update { if (it[key]?.http === this) it - key else it }
             return reply
         }
     }
