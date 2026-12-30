@@ -24,6 +24,7 @@ private val JoinableKindNames: List<String> = JoinableKinds.map { it.name.lowerc
 private const val MergeChunkSize = 500
 
 internal fun Tables.joinRestored() {
+    joinRestoredParents()
     val loaded = loadJoinCandidates() ?: return
     val pairs = findUnambiguousPairs(loaded.restored, loaded.files)
     for ((restoredId, fileId) in pairs) {
@@ -32,6 +33,7 @@ internal fun Tables.joinRestored() {
 }
 
 internal suspend fun joinRestoredAfterScan(database: Database) {
+    joinRestoredParentsAfterScan(database)
     val loaded = database.use { loadJoinCandidates() } ?: return
     val pairs = findUnambiguousPairs(loaded.restored, loaded.files)
     if (pairs.isEmpty()) return
