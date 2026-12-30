@@ -121,13 +121,14 @@ class LocalParentsTest {
     fun `backup from local files joins on another device`() = onPhone {
         scan("a/2.mp3" to song("Dusk", "EMILE", "ETE"))
         val (alb, art) = parent()
+        val ids = tracks().map { it.id }.toSet()
         restore(
             backupOf(true) {
                 scan("1.mp3" to song("Dawn"), on = other)
                 parent().let { (a, p) -> listOf(a, person(p.value, "Émile")) }
             },
         )
-        assertTookBack(alb, art, tracks().map { it.id }.toSet())
+        assertTookBack(alb, art, ids)
     }
 
     @Test
