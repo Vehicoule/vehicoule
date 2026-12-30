@@ -97,11 +97,14 @@ internal class Phone {
 
     /** The button of a line, since every line has the same ones. */
     fun press(button: String, line: String) {
-        repeat(5) {
-            val name = scrollTo(By.text(line)).visibleBounds
-            val same = all(By.text(button)).find { abs(it.visibleCenter.y - name.bottom) < 100 }
+        repeat(60) {
+            // The same name can be in several lists, each with its own buttons.
+            val names = all(By.text(line)).map { it.visibleBounds.bottom }
+            val same =
+                all(By.text(button)).find { found ->
+                    names.any { abs(found.visibleCenter.y - it) < 100 }
+                }
             if (same != null) return same.click()
-            // Half hidden at the edge of the screen.
             find(By.scrollable(true)).scroll(Direction.DOWN, 0.3f)
         }
         throw missing(By.text(button))

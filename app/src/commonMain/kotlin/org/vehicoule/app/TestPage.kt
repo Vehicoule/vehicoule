@@ -132,10 +132,19 @@ fun TestPage(
                 }
             }
             items(plugins, key = { "plugin ${it.info.id}" }) { plugin ->
-                val state = if (plugin.failing) "failing" else "fine"
+                val state =
+                    if (!plugin.enabled) "off" else if (plugin.failing) "failing" else "fine"
                 Line("${plugin.info.name} ${plugin.info.version}", state) {
-                    TextButton({ scope.launch { engine.plugins.remove(plugin.info.id) } }) {
-                        Text("Remove")
+                    val id = plugin.info.id
+                    Row {
+                        TextButton({
+                            scope.launch { engine.plugins.enable(id, !plugin.enabled) }
+                        }) {
+                            Text(if (plugin.enabled) "Turn off" else "Turn on")
+                        }
+                        TextButton({ scope.launch { engine.plugins.remove(id) } }) {
+                            Text("Remove")
+                        }
                     }
                 }
             }
@@ -174,9 +183,6 @@ fun TestPage(
             sharingAndBackup(sharing, saved, scope)
             onlineSection(trial, marks.liked)
 
-            item { Title("Saved: ${saved.size}") }
-            tracks("saved", saved, marks.liked, engine, scope)
-
             downloads()
 
             item { Title("This device") }
@@ -204,6 +210,10 @@ fun TestPage(
                 }
             }
             items(measured.keys.toList()) { Line(it, measured[it].orEmpty()) }
+
+            // Last: nobody scrolls past 20,000 songs.
+            item { Title("Saved: ${saved.size}") }
+            tracks("saved", saved, marks.liked, engine, scope)
         }
     }
 }

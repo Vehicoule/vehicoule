@@ -1,0 +1,7 @@
+# Compiled when the app is installed, or the first tap would wait for code that is read line by line.
+HSPLandroidx/media3/**;->**(**)**
+Landroidx/media3/**;
+HSPLkotlinx/coroutines/**;->**(**)**
+Lkotlinx/coroutines/**;
+HSPLorg/vehicoule/**;->**(**)**
+Lorg/vehicoule/**;

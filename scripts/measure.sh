@@ -43,10 +43,15 @@ sort -u "$frames" | awk -F, -v names="$names" '
     }
   }
   BEGIN { n = split(names, name, ","); for (i = 1; i <= n; i++) col[name[i]] = i }
-  $1 == 0 && $col["FrameCompleted"] > 0 {
-    count++
-    ui[count] = ($col["SyncQueued"] - $col["HandleInputStart"]) / 1e6
-    all[count] = ($col["FrameCompleted"] - $col["IntendedVsync"]) / 1e6
+  # Read again while it was still being drawn, a frame comes twice: its last line is the whole one.
+  # 1: the window changed. 8: nothing was drawn. The others count, also 32, which
+  # Android does not explain: a Xiaomi gives it to most frames of a list that moves.
+  $1 % 2 == 0 && int($1 / 8) % 2 == 0 && $col["FrameCompleted"] > $col["SyncQueued"] {
+    id = $col["FrameTimelineVsyncId"]
+    if (!(id in place)) place[id] = ++count
+    line = place[id]
+    ui[line] = ($col["SyncQueued"] - $col["HandleInputStart"]) / 1e6
+    all[line] = ($col["FrameCompleted"] - $col["IntendedVsync"]) / 1e6
   }
   END {
     if (count < 100) { print "Only " count + 0 " frames: scroll more"; exit 1 }

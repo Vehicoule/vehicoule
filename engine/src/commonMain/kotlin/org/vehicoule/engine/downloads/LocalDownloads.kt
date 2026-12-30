@@ -3,6 +3,7 @@ package org.vehicoule.engine.downloads
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
@@ -72,7 +73,8 @@ internal class LocalDownloads(
     private var preferences = Preferences()
     private var otherBytes = 0L
 
-    private val owner: Job = scope.launch {
+    // Started below: what it runs asks for `owner` itself.
+    private val owner: Job = scope.launch(start = CoroutineStart.LAZY) {
         supervisorScope {
             children = this
             restore()
@@ -98,6 +100,10 @@ internal class LocalDownloads(
             }
             for (turn in turns) turn()
         }
+    }
+
+    init {
+        owner.start()
     }
 
     override suspend fun start(item: Item) {
