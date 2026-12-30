@@ -43,25 +43,6 @@ internal constructor(
         LocalPlugins(database, device.http, runner, signatures, ours = null, scope)
     private val finder = Finder(database, runner, now)
     private val opener = PluginOpener(localPlugins, runner, finder, device.http)
-    private val localOnline =
-        LocalOnline(
-            database,
-            localPlugins,
-            runner,
-            finder,
-            Pages(database, localPlugins, runner, locale, now),
-            SongLyrics(database, localPlugins, runner, now),
-        )
-    private val queue: QueuePlayer =
-        QueuePlayer(
-            database,
-            SourceOpener(FileOpener(database), opener),
-            { id, next -> localOnline.radio(inQueue(id), next) },
-            device.sound,
-            scope,
-            now,
-        )
-
     override val library: Library =
         LocalLibrary(
             database,
@@ -71,10 +52,39 @@ internal constructor(
             Sharer(database, localPlugins, runner),
             now,
         )
-    override val player: Player = queue
+    private val localOnline =
+        LocalOnline(
+            database,
+            localPlugins,
+            runner,
+            finder,
+            Pages(database, localPlugins, runner, locale, now),
+            SongLyrics(database, localPlugins, runner, now),
+        )
     override val online: Online = localOnline
     override val plugins: Plugins = localPlugins
-    override val downloads: Downloads = LocalDownloads()
+    private val transfers =
+        LocalDownloads(
+            database,
+            device.files,
+            device.network,
+            library,
+            online,
+            opener,
+            scope,
+            now,
+        )
+    override val downloads: Downloads = transfers
+    private val queue: QueuePlayer =
+        QueuePlayer(
+            database,
+            SourceOpener(FileOpener(database, device.files, transfers::missing), opener),
+            { id, next -> localOnline.radio(inQueue(id), next) },
+            device.sound,
+            scope,
+            now,
+        )
+    override val player: Player = queue
     override val settings: Settings = LocalSettings(database, scope, device.backups, now)
 
     init {

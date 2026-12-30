@@ -245,11 +245,17 @@ class LocalFilesTest {
         }
     }
 
+    /** Paused, so that nothing is asked of the network. */
+    private fun Phone.download(id: ItemId) {
+        sql("INSERT INTO download VALUES (?, 'paused', NULL, 1)", id.value)
+        sql("INSERT INTO download_reason VALUES (?, ?)", id.value, id.value)
+    }
+
     @Test
     fun `a restored song with a download keeps its ID and gets the file`() = runBlocking {
         val backup = backupOf(song)
         phone.run { restore(backup) }
-        phone.sql("INSERT INTO download VALUES (?, 'done', NULL, 1)", song.id.value)
+        phone.download(song.id)
         phone.run { assertTookBack(scan(sure).single { it.id == song.id }) }
         assertEquals(listOf(song.id.value), phone.rows("SELECT item_id FROM download"))
     }
@@ -259,7 +265,7 @@ class LocalFilesTest {
         val backup = backupOf(song)
         phone.run {
             library.save(listOf(song), true)
-            phone.sql("INSERT INTO download VALUES (?, 'done', NULL, 1)", song.id.value)
+            phone.download(song.id)
             scan(sure)
             restore(backup)
             assertTookBack(tracks().single())
