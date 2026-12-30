@@ -8,8 +8,44 @@ import kotlinx.coroutines.flow.first
 import org.vehicoule.api.DownloadStatus
 import org.vehicoule.api.Problem
 import org.vehicoule.engine.Connection
+import org.vehicoule.engine.plugins.FakeReply
 
 class NetworkChangesTest {
+    @Test
+    fun `switching networks between tries neither refunds one nor bypasses a rate limit`() =
+        downloadsTest {
+            val song = item()
+            server.respond = { Response(byteArrayOf(), error = if (it.number == 2) 429 else 500) }
+            downloads.start(song)
+            for (i in 1..2) {
+                downloads.states.first {
+                    it[song.id]?.status == DownloadStatus.WAITING && server.calls.size == i
+                }
+                network.connection.value = Connection.NONE
+                downloads.states.first { it[song.id]?.problem == Problem.OFFLINE }
+                network.connection.value = Connection.FREE
+                downloads.states.first { it[song.id]?.problem != Problem.OFFLINE }
+            }
+            status(song.id, DownloadStatus.FAILED)
+            val times = server.calls.map { it.at }
+            assertEquals(6, times.size)
+            assertEquals(2000L, times[1] - times[0])
+            assertTrue(times[2] > times[1])
+            assertEquals(8000L, times[3] - times[2])
+        }
+
+    @Test
+    fun `a busy server can ask to be left alone for longer`() = downloadsTest {
+        val song = item()
+        server.http.route("$SITE/file/${song.title}?ticket=1") {
+            FakeReply(429, mapOf("retry-after" to "3600"))
+        }
+        downloads.start(song)
+        done(song.id)
+        assertEquals(3_600_000L, server.calls.single().at)
+        assertEquals(2, server.opens.size)
+    }
+
     @Test
     fun `waiting offline and on metered data makes no request until permitted`() = downloadsTest {
         val song = item()

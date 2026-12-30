@@ -102,7 +102,7 @@ internal class DownloadJobPlanner(
     }
 }
 
-// LocalDownloads measures storage after reading the database, just before publishing the rows.
+// LocalDownloads publishes recovered rows before its first storage measurement.
 // Allow an empty database to settle only after that measurement, never time the database read.
 internal suspend fun Downloads.awaitSnapshot(emptyGraceMs: Long = 2_000L) {
     if (states.value.isNotEmpty()) return

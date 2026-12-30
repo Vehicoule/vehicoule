@@ -2,6 +2,7 @@ package org.vehicoule.engine.library
 
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Item
+import org.vehicoule.api.ItemId
 import org.vehicoule.api.Problem
 import org.vehicoule.engine.Database
 import org.vehicoule.engine.Media
@@ -17,17 +18,21 @@ import org.vehicoule.engine.known
 internal class FileOpener(
     private val database: Database,
     private val downloads: OwnFiles? = null,
+    private val missing: (ItemId) -> Unit = {},
 ) : Opener {
     override suspend fun open(item: Item, fresh: Boolean): Answer<Playable> {
-        val media =
+        val (id, file, local) =
             database.use {
                 val id = known(item)?.value ?: return@use null
-                downloads?.let { files ->
-                    downloadsQueries.playable(id).executeAsOneOrNull()?.let {
-                        Media(files.location(it.name), mime = it.mime)
-                    }
-                } ?: folderQueries.firstPresentFile(id).executeAsOneOrNull()?.let { Media(it) }
+                val file = downloads?.let { downloadsQueries.playable(id).executeAsOneOrNull() }
+                Triple(ItemId(id), file, folderQueries.firstPresentFile(id).executeAsOneOrNull())
             } ?: return Answer.Failed(Problem.NOT_FOUND)
-        return Answer.Ok(Playable(media))
+        if (downloads != null && file != null) {
+            if (file.bytes != null && downloads.size(file.name) == file.bytes)
+                return Answer.Ok(Playable(Media(downloads.location(file.name), mime = file.mime)))
+            missing(id)
+        }
+        return if (local != null) Answer.Ok(Playable(Media(local)))
+        else Answer.Failed(Problem.NOT_FOUND)
     }
 }

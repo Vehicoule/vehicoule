@@ -40,8 +40,6 @@ internal class Row(
     var dressed = false
     /** What the UI knows, which follows [bytes] from afar. */
     var shown = 0L
-    /** What [bytes] was when the folder was last measured. */
-    var measured = 0L
 
     val bytes: Long
         get() = parts.sumOf { it.bytes }
@@ -75,7 +73,7 @@ internal class Part(
     @Volatile var finished = false
 }
 
-internal class Stored(val rows: List<Row>, val groups: Map<ItemId, List<ItemId>>)
+internal class Stored(val rows: Map<ItemId, Row>, val groups: Map<ItemId, List<ItemId>>)
 
 /** Never a word of a plugin, and two items or two files never share one. */
 internal fun fileName(item: ItemId, position: Int) = hash("${item.value}:$position")
@@ -86,33 +84,37 @@ internal fun isCover(name: String) = name.startsWith("cover-")
 
 private fun hash(text: String) = sha256(text.encodeToByteArray()).toHexString()
 
-internal fun Tables.stored(): Stored {
-    val files = downloadsQueries.files().executeAsList().groupBy { it.item_id }
+internal fun Tables.stored(existing: Map<ItemId, Row>? = null): Stored {
+    val files =
+        if (existing == null) downloadsQueries.files().executeAsList().groupBy { it.item_id }
+        else emptyMap()
     val rows =
-        downloadsQueries.downloads().executeAsList().map { row ->
-            Row(
-                ItemId(row.item_id),
-                when (val status = DownloadStatus.valueOf(row.status.uppercase())) {
-                    DownloadStatus.PAUSED,
-                    DownloadStatus.DONE,
-                    DownloadStatus.FAILED -> status
-                    else -> DownloadStatus.WAITING
-                },
-                row.problem?.let { Problem.valueOf(it.uppercase()) },
-                files[row.item_id].orEmpty().map {
-                    Part(
-                        it.position.toInt(),
-                        it.name,
-                        Role.valueOf(it.role.uppercase()),
-                        it.mime,
-                        it.language,
-                        it.label,
-                        it.etag,
-                        it.bytes,
-                        it.sha256,
-                    )
-                },
-            )
+        downloadsQueries.downloads().executeAsList().associateBy({ ItemId(it.item_id) }) { row ->
+            val id = ItemId(row.item_id)
+            existing?.get(id)
+                ?: Row(
+                    id,
+                    when (val status = DownloadStatus.valueOf(row.status.uppercase())) {
+                        DownloadStatus.PAUSED,
+                        DownloadStatus.DONE,
+                        DownloadStatus.FAILED -> status
+                        else -> DownloadStatus.WAITING
+                    },
+                    row.problem?.let { Problem.valueOf(it.uppercase()) },
+                    files[row.item_id].orEmpty().map {
+                        Part(
+                            it.position.toInt(),
+                            it.name,
+                            Role.valueOf(it.role.uppercase()),
+                            it.mime,
+                            it.language,
+                            it.label,
+                            it.etag,
+                            it.bytes,
+                            it.sha256,
+                        )
+                    },
+                )
         }
     val reasons =
         downloadsQueries.reasons().executeAsList().groupBy({ it.owner_id }, { ItemId(it.item_id) })
@@ -221,38 +223,52 @@ internal fun Row.partsFor(chosen: List<OpenedFile>): List<Part> = chosen.mapInde
         )
 }
 
-/** What the UI sees, with what the network allows now. */
-internal fun Row.download(connection: Connection, allowed: Boolean): Download {
-    val (shownStatus, why) =
-        when {
-            status != DownloadStatus.WAITING -> status to problem
-            connection == Connection.NONE -> DownloadStatus.WAITING to Problem.OFFLINE
-            !allowed -> DownloadStatus.WAITING_FOR_WIFI to null
-            else -> DownloadStatus.WAITING to null
-        }
-    return Download(shownStatus, shown, total, why)
+/** Render waiting rows according to the network. Most rows stay identical between updates. */
+internal fun Row.download(connection: Connection, allowed: Boolean, before: Download?): Download {
+    val waiting = status == DownloadStatus.WAITING
+    val offline = connection == Connection.NONE
+    val phase = if (waiting && !offline && !allowed) DownloadStatus.WAITING_FOR_WIFI else status
+    val why = if (waiting && offline) Problem.OFFLINE else problem
+    val size = total
+    if (
+        before?.status == phase &&
+            before.bytes == shown &&
+            before.totalBytes == size &&
+            before.problem == why
+    )
+        return before
+    return Download(phase, shown, size, why)
 }
 
-/**
- * From the one that is furthest from the end: a failed member never lets the group say it is done.
- */
-private val leastFirst =
-    listOf(
-        DownloadStatus.FAILED,
-        DownloadStatus.PAUSED,
-        DownloadStatus.WAITING_FOR_WIFI,
-        DownloadStatus.WAITING,
-        DownloadStatus.RUNNING,
-        DownloadStatus.DONE,
-    )
+/** A group still doing work must be pausable even if another member failed. */
+private fun DownloadStatus.priority() =
+    when (this) {
+        DownloadStatus.WAITING_FOR_WIFI -> 0
+        DownloadStatus.WAITING -> 1
+        DownloadStatus.RUNNING -> 2
+        DownloadStatus.PAUSED -> 3
+        DownloadStatus.FAILED -> 4
+        DownloadStatus.DONE -> 5
+    }
 
-internal fun together(members: List<Download>): Download {
-    val least =
-        members.minByOrNull { leastFirst.indexOf(it.status) }
-            ?: return Download(DownloadStatus.DONE, 0, 0)
-    val total =
-        if (members.any { it.totalBytes == null }) null else members.sumOf { it.totalBytes ?: 0 }
-    return Download(least.status, members.sumOf { it.bytes }, total, least.problem)
+internal fun together(members: List<ItemId>, items: Map<ItemId, Download>): Download {
+    var least: Download? = null
+    var bytes = 0L
+    var total = 0L
+    var known = true
+    for (id in members) {
+        val item = items.getValue(id)
+        if (least == null || item.status.priority() < least.status.priority()) least = item
+        bytes += item.bytes
+        val size = item.totalBytes
+        if (size == null) known = false else total += size
+    }
+    return Download(
+        least?.status ?: DownloadStatus.DONE,
+        bytes,
+        total.takeIf { known },
+        least?.problem,
+    )
 }
 
 /** The disk may also fill under SQLite, which only says so in its message. */
@@ -263,7 +279,7 @@ internal fun Throwable.isDiskFull() =
 internal suspend fun <T : Any> unlessFull(write: suspend () -> T): T? =
     try {
         write()
-    } catch (e: RuntimeException) {
+    } catch (e: Exception) {
         if (!e.isDiskFull()) throw e
         null
     }
@@ -275,4 +291,54 @@ internal suspend inline fun quietly(block: () -> Unit) {
     } catch (_: Exception) {
         currentCoroutineContext().ensureActive()
     }
+}
+
+/** A finished row with a lost file goes back in the queue. */
+internal fun Row.restore(sizes: Map<String, Long>): Boolean {
+    val done = status == DownloadStatus.DONE
+    for (part in parts) {
+        val named = sizes[part.name]
+        part.finished = done && part.sha256 != null && named != null && named == part.total
+        part.bytes =
+            if (part.finished) named ?: 0
+            else sizes[part.temporary] ?: named?.takeIf { part.sha256 != null } ?: 0
+    }
+    shown = bytes
+    return done && (parts.isEmpty() || parts.any { !it.finished })
+}
+
+/** False when the disk is so full that it could not be written: then only the memory knows. */
+internal suspend fun Database.mark(
+    now: () -> Long,
+    marked: List<Row>,
+    status: DownloadStatus,
+    problem: Problem? = null,
+): Boolean {
+    val changed = marked.filter { it.status != status || it.problem != problem }
+    if (changed.isEmpty()) return true
+    for (row in changed) {
+        row.status = status
+        row.problem = problem
+    }
+    return unlessFull {
+        use {
+            for (batch in changed.chunked(500)) downloadsQueries.mark(
+                status.name.lowercase(),
+                problem?.name?.lowercase(),
+                now(),
+                batch.map { it.id.value },
+            )
+        }
+    } != null
+}
+
+/** A write may have reached disk just as it was cancelled. */
+internal suspend fun Row.measure(files: OwnFiles) {
+    for (part in parts) {
+        part.bytes =
+            (if (!part.finished) files.size(part.temporary) else null)
+                ?: (if (part.sha256 != null) files.size(part.name) else null)
+                ?: 0
+    }
+    shown = bytes
 }

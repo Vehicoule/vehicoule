@@ -1,13 +1,8 @@
 package org.vehicoule.engine.downloads
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.vehicoule.api.Answer
@@ -39,18 +34,11 @@ private class Expired : Exception()
 /** One try for one item: moves its bytes, and asks [owner] for everything else. */
 internal class ItemTransfer(private val owner: LocalDownloads, private val row: Row) {
     private val files = owner.files
-    private var showing: Job? = null
 
     /** Null once every file is whole, under its own name. */
     suspend fun run(): DownloadFailed? =
         try {
-            coroutineScope {
-                try {
-                    move()
-                } finally {
-                    showing?.cancel()
-                }
-            }
+            move()
             null
         } catch (e: DownloadFailed) {
             e
@@ -60,7 +48,7 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
             DownloadFailed(if (e.isDiskFull()) Problem.NO_SPACE else Problem.UNAVAILABLE)
         }
 
-    private suspend fun CoroutineScope.move() {
+    private suspend fun move() {
         // The app was closed between the last byte and the end: no need of the network.
         if (row.parts.isNotEmpty() && row.parts.all { it.sha256 != null && whole(it) }) return
         val item = owner.item(row)
@@ -123,7 +111,7 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
         return true
     }
 
-    private suspend fun CoroutineScope.fetch(part: Part, file: OpenedFile, http: Http) {
+    private suspend fun fetch(part: Part, file: OpenedFile, http: Http) {
         // A crash at the advertised size may have hidden extra bytes or a failed last read.
         val _ = owner.book(row, part.temporary, file.bytes ?: 0)
         val from =
@@ -138,7 +126,7 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
     }
 
     /** False when what is there cannot be continued. */
-    private suspend fun CoroutineScope.ask(
+    private suspend fun ask(
         part: Part,
         file: OpenedFile,
         http: Http,
@@ -193,7 +181,7 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
         }
     }
 
-    private suspend fun CoroutineScope.save(part: Part, reply: Reply, start: Long, total: Long?) {
+    private suspend fun save(part: Part, reply: Reply, start: Long, total: Long?) {
         var end = start
         var allowed = room(part, start, total)
         var tooLong = false
@@ -216,7 +204,7 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
                 out.write(piece)
                 end += piece.size
                 part.bytes = end
-                show()
+                owner.progress()
             }
             if (!tooLong) out.sync()
         }
@@ -234,15 +222,6 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
             val _ = owner.book(row, part.temporary, total)
             end + STEP
         }
-
-    /** At most four times a second, and the last bytes before a silence are not forgotten. */
-    private fun CoroutineScope.show() {
-        if (showing?.isActive == true) return
-        showing = launch {
-            delay(SHOW_MS)
-            owner.show(row)
-        }
-    }
 
     private suspend fun cover(item: Item, http: Http) {
         val address = item.cover?.large?.takeIf { it.startsWith("https://") } ?: return
@@ -266,7 +245,7 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
                     it.write(bytes)
                     it.sync()
                 }
-                files.rename(temporary, name)
+                owner.keepCover(row, name, bytes.size.toLong())
             } catch (e: Exception) {
                 currentCoroutineContext().ensureActive()
                 files.delete(temporary)
@@ -276,7 +255,6 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
     }
 
     private companion object {
-        const val SHOW_MS = 250L
         const val MAX_RENEWALS = 2
         const val MAX_COVER = 5 * 1024 * 1024
         /** Booked at once when the size is unknown. */

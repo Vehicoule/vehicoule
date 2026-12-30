@@ -9,6 +9,7 @@ import org.vehicoule.api.Cover
 import org.vehicoule.api.DownloadStatus
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Universe
+import org.vehicoule.engine.Connection
 import org.vehicoule.engine.DiskFull
 
 class StorageLimitTest {
@@ -188,5 +189,72 @@ class StorageLimitTest {
         assertEquals(Problem.NO_SPACE, status(b.id, DownloadStatus.PAUSED).problem)
         val part = disk.list().filterValues { it > 0 }.keys.single { it.endsWith(".part") }
         assertContentEquals(original(a.title).copyOf(CHUNK), disk.read(part))
+    }
+
+    @Test
+    fun `another app consuming space stops a large transfer before the next megabyte`() =
+        downloadsTest {
+            val song = item()
+            val chunk = 1024 * 1024
+            val bytes = original("large", 3 * chunk)
+            server.respond = {
+                Response(
+                    bytes,
+                    chunk = chunk,
+                    beforeRead = { if (it == chunk) files.free = 199_000_000 },
+                )
+            }
+            downloads.start(song)
+            assertEquals(Problem.NO_SPACE, status(song.id, DownloadStatus.PAUSED).problem)
+            storage(chunk.toLong())
+            files.free = 400_000_000
+            server.respond = { Response(bytes) }
+            downloads.resume(setOf(song.id))
+            done(song.id)
+            onlyFile(bytes)
+        }
+
+    @Test
+    fun `a lower limit pauses waiting work even while offline and keeps existing files`() =
+        downloadsTest {
+            val kept = item()
+            val next = item("waiting")
+            downloads.start(kept)
+            done(kept.id)
+            network.connection.value = Connection.NONE
+            downloads.start(next)
+            status(next.id, DownloadStatus.WAITING)
+            limit(1)
+            assertEquals(Problem.NO_SPACE, status(next.id, DownloadStatus.PAUSED).problem)
+            onlyFile(original(kept.title))
+            limit(null)
+            status(next.id, DownloadStatus.WAITING)
+        }
+
+    @Test
+    fun `two growing files and their shared cover fit exactly once`() = downloadsTest {
+        val picture = "$SITE/shared"
+        val image = original("art", 1200)
+        server.http.routeBytes(picture, image)
+        val songs = listOf(item("first"), item("second")).map { it.copy(cover = Cover(picture)) }
+        val cap = songs.sumOf { original(it.title).size.toLong() } + image.size
+        limit(cap)
+        val gates = songs.associate { it.title to Gate() }
+        server.respond = { call ->
+            Response(
+                original(call.key),
+                beforeRead = { if (it == CHUNK) gates.getValue(call.key).stop() },
+            )
+        }
+        val list = library.createList(Universe.MUSIC, "Pair", songs)
+        downloads.startList(list)
+        for (gate in gates.values) gate.reached.await()
+        storage(2L * CHUNK + image.size)
+        gates.values.forEach { it.release() }
+        done(list)
+        storage(cap)
+        assertEquals(1, server.http.requests.count { it.url == picture })
+        downloads.remove(setOf(list))
+        storage(0)
     }
 }

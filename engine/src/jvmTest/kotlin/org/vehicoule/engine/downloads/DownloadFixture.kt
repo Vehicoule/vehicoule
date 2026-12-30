@@ -45,6 +45,7 @@ import org.vehicoule.engine.FakeNetwork
 import org.vehicoule.engine.LocalEngine
 import org.vehicoule.engine.SqliteDriver
 import org.vehicoule.engine.library.FakeFolders
+import org.vehicoule.engine.merge
 import org.vehicoule.engine.playback.FakeSound
 import org.vehicoule.engine.plugins.Locale
 
@@ -197,6 +198,8 @@ internal class DownloadFixture(val test: CoroutineScope, val clock: TestCoroutin
     suspend fun linkedSource(item: Item, source: Source) {
         database.use { sourceQueries.put(source.plugin, source.id, item.id.value, "user") }
     }
+
+    suspend fun join(old: ItemId, new: ItemId) = database.use { merge(old, new) }
 
     fun reader() = SqliteDriver(path) {}
 

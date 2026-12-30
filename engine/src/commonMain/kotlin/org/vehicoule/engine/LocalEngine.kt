@@ -37,21 +37,10 @@ internal constructor(
     private val localPlugins =
         LocalPlugins(database, device.http, runner, signatures, ours = null, scope)
     private val opener = PluginOpener(database, localPlugins, runner, device.http)
-    private val queue =
-        QueuePlayer(
-            database,
-            SourceOpener(FileOpener(database, device.files), opener),
-            { _, _ -> Answer.Failed(Problem.UNAVAILABLE) },
-            device.sound,
-            scope,
-            now,
-        )
-
     override val library: Library = LocalLibrary(database, device.folders, scope, now)
-    override val player: Player = queue
     override val online: Online = LocalOnline(localPlugins, runner)
     override val plugins: Plugins = localPlugins
-    override val downloads: Downloads =
+    private val transfers =
         LocalDownloads(
             database,
             device.files,
@@ -62,6 +51,18 @@ internal constructor(
             scope,
             now,
         )
+    override val downloads: Downloads = transfers
+    private val queue =
+        QueuePlayer(
+            database,
+            SourceOpener(FileOpener(database, device.files, transfers::missing), opener),
+            { _, _ -> Answer.Failed(Problem.UNAVAILABLE) },
+            device.sound,
+            scope,
+            now,
+        )
+
+    override val player: Player = queue
     override val settings: Settings = LocalSettings(database, scope)
 
     /** Returns once the queue of the last time is back, or once it is known that there is none. */
