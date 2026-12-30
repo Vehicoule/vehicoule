@@ -1,6 +1,7 @@
 package org.vehicoule.android
 
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.datasource.DataSourceException
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -21,6 +22,48 @@ import org.vehicoule.engine.HttpFailed
 import org.vehicoule.engine.SoundEvent
 
 class Media3SoundTest {
+
+    @Test
+    fun systemPauseWhileBufferingPrecedesTheFailureOfThatLoad() = runBlocking {
+        for (reason in
+            listOf(
+                Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY,
+                Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS,
+            )) {
+            val events = TrackEvents()
+            events.reset(2, playing = true)
+            events.seek = 3
+            events.bufferingIntent(1, 100, false, reason)
+            events.bufferingIntent(2, 101, true, reason)
+            events.bufferingIntent(2, 102, false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            events.bufferingIntent(2, 103, false, reason)
+            events.send(SoundEvent.Failed(2, Problem.UNAVAILABLE, true))
+            assertEquals(SoundEvent.Moved(2, 3, 103, false), events.flow.first())
+        }
+    }
+
+    @Test
+    fun pausedOpenAfterShutdownWaitsForExplicitPlay() {
+        assertFalse(shouldPrepare(play = false, released = true))
+        assertTrue(shouldPrepare(play = true, released = true))
+        assertTrue(shouldPrepare(play = false, released = false))
+    }
+
+    @Test
+    fun malformedRangeAndShortBodyAreNotOffline() {
+        for (cause in listOf(InvalidRangeException("wrong start"), java.io.EOFException())) {
+            val error =
+                object :
+                    PlaybackException(
+                        "load",
+                        IOException(cause),
+                        ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                        android.os.Bundle.EMPTY,
+                        0L,
+                    ) {}
+            assertEquals(FailureInfo(Problem.UNAVAILABLE), mapPlaybackError(error))
+        }
+    }
 
     @Test
     fun mapsHttpStatusCodesToProblemAndExpired() {

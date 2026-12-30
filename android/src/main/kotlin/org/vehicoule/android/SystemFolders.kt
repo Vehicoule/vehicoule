@@ -105,6 +105,7 @@ class SystemFolders(context: Context, private val covers: File) : Folders {
                     }
                 if (!whole) complete = false
                 val parentUri = documentAddress(tree, at)
+                val directory = albumDirectory(parentUri)
                 siblingCovers[parentUri] =
                     coverCandidates(inside).map { documentAddress(tree, it.id) }
                 for (child in inside) {
@@ -117,7 +118,7 @@ class SystemFolders(context: Context, private val covers: File) : Folders {
                             FoundFile(
                                 location = documentAddress(tree, child.id),
                                 name = child.name,
-                                parent = parentUri,
+                                parent = directory,
                                 bytes = child.size,
                                 modifiedAtMs = child.modifiedAtMs,
                             )
@@ -220,12 +221,20 @@ class SystemFolders(context: Context, private val covers: File) : Folders {
 
     private fun openDescriptor(location: String): ParcelFileDescriptor =
         try {
-            resolver.openFileDescriptor(location.toUri(), "r")
-        } catch (e: IOException) {
+            resolver.openFileDescriptor(location.toUri(), "r") ?: throw IOException("no descriptor")
+        } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            val tree = location.toUri()
+            try {
+                checkExists(tree, DocumentsContract.getTreeDocumentId(tree))
+            } catch (lost: CancellationException) {
+                throw lost
+            } catch (lost: Exception) {
+                throw FolderLost(lost)
+            }
             throw IOException("cannot open $location", e)
-        } ?: throw IOException("cannot open $location")
+        }
 
     private fun extractTags(retriever: MediaMetadataRetriever): Tags =
         Tags(
@@ -255,22 +264,25 @@ class SystemFolders(context: Context, private val covers: File) : Folders {
                     } catch (_: Exception) {}
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FolderLost) {
+            throw e
         } catch (_: Exception) {
             null
         }
 
     private suspend fun findSiblingCovers(file: FoundFile): List<String> {
-        siblingCovers[file.parent]?.let {
-            return it
-        }
         return try {
-            val fileUri = file.location.toUri()
-            val treeId = DocumentsContract.getTreeDocumentId(fileUri)
-            val tree = DocumentsContract.buildTreeDocumentUri(fileUri.authority, treeId)
+            val tree = file.location.toUri()
             val parentId = DocumentsContract.getDocumentId(file.parent.toUri())
+            val parentUri = documentAddress(tree, parentId)
+            siblingCovers[parentUri]?.let {
+                return it
+            }
             val found =
                 coverCandidates(children(tree, parentId).first).map { documentAddress(tree, it.id) }
-            siblingCovers[file.parent] = found
+            siblingCovers[parentUri] = found
             found
         } catch (e: CancellationException) {
             throw e
@@ -367,6 +379,11 @@ private val AudioExtensions = setOf("mp3", "m4a", "aac", "flac", "ogg", "oga", "
 private val CoverExtensions = setOf("jpg", "jpeg", "png", "webp")
 private val CoverNames = listOf("cover", "folder", "front")
 private const val HexDigits = "0123456789abcdef"
+
+internal fun albumDirectory(parentUri: String): String =
+    parentUri.substringBeforeLast("/tree/") +
+        "/document/" +
+        parentUri.substringAfterLast("/document/")
 
 private fun documentAddress(tree: Uri, id: String): String =
     DocumentsContract.buildDocumentUriUsingTree(tree, id).toString()

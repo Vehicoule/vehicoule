@@ -80,6 +80,8 @@ fun TestPage(
     var online by remember { mutableStateOf(Found()) }
     val sharing = rememberSharingView(engine, pick)
 
+    val trial = remember(engine) { OnlineTrial(engine, scope) }
+
     LaunchedEffect(text) {
         val (found, time) = measureTimedValue { engine.library.search(text, Universe.MUSIC, 20) }
         here = found
@@ -166,6 +168,7 @@ fun TestPage(
             }
 
             sharingAndBackup(sharing, saved, scope)
+            onlineSection(trial, marks.liked)
 
             item { Title("Saved: ${saved.size}") }
             tracks("saved", saved, marks.liked, engine, scope)

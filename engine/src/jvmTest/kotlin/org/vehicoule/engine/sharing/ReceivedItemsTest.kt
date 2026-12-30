@@ -1,7 +1,6 @@
 package org.vehicoule.engine.sharing
 
 import kotlin.test.AfterTest
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -184,9 +183,6 @@ class ReceivedItemsTest {
         }
     }
 
-    @Ignore(
-        "Finding an item with another provider is block 5. The lead turns it on once both are in.",
-    )
     @Test
     fun `a link opens with another provider than the one it came from`() = runBlocking {
         lateinit var link: String

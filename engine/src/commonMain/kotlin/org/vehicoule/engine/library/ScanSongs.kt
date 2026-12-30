@@ -40,6 +40,22 @@ internal fun matchSongs(
         if (here.isSameSong(song)) matches[song] = here
         else if (song.root in complete) candidates.getOrPut(here.bytes) { mutableListOf() } += here
     }
+    // Only a unique exchange in both directions overrides a retag at the same path.
+    val retags = matches.filter { (song, here) -> song.root in complete && !here.sameName(song) }
+    if (retags.size >= 2) {
+        val originals = known.values.groupBy { Triple(it.bytes, it.sortTitle, it.foldedArtists) }
+        val arrivals = songs.groupBy { Triple(it.file.bytes, it.foldedTitle, it.foldedArtists) }
+        val moves = mutableMapOf<String, KnownFile>()
+        for ((song, here) in retags) {
+            val key = Triple(song.file.bytes, song.foldedTitle, song.foldedArtists)
+            val old = originals[key]?.singleOrNull() ?: continue
+            if (old.sameDuration(song) && arrivals[key]?.size == 1) moves[here.location] = old
+        }
+        for ((song, here) in retags) {
+            val old = moves[here.location] ?: continue
+            if (moves[old.location] == here) matches[song] = old
+        }
+    }
     // Reserve all name matches before considering a weaker duration-only match.
     for (byName in listOf(true, false)) {
         for (song in songs) {
@@ -100,7 +116,7 @@ internal fun Tables.storeSongs(
                 creators = creators,
                 durationMs = tags.durationMs,
                 year = tags.year,
-                cover = album?.cover ?: matched?.cover ?: song.cover,
+                cover = album?.cover ?: song.cover ?: matched?.cover,
                 codes = Codes(isrc = tags.isrc?.trim()?.ifEmpty { null }),
                 parent = album?.let { Parent(checkNotNull(song.album), ItemId(it.id)) },
                 number = tags.number,

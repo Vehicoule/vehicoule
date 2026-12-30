@@ -114,7 +114,7 @@ class AssemblyTest {
                 )
                 plugins.remove("north")
                 player.play(listOf(found))
-                player.state.first { it.problem == Problem.UNAVAILABLE }
+                player.state.first { it.problem == Problem.NOT_FOUND }
             }
         }
 

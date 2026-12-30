@@ -6,14 +6,17 @@ import kotlin.coroutines.coroutineContext
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Mutex
@@ -22,6 +25,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import org.vehicoule.api.Ability
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Details
 import org.vehicoule.api.Item
@@ -40,7 +44,13 @@ import org.vehicoule.engine.withScript
 internal data class Locale(val language: String, val region: String)
 
 /** One plugin as it is run: its code, and the hosts the user accepted. */
-internal class Plugin(val id: String, val code: String, val hosts: List<String>)
+internal class Plugin(
+    val id: String,
+    val code: String,
+    val hosts: List<String>,
+    val generation: String? = null,
+    val abilities: Set<Ability> = emptySet(),
+)
 
 internal data class SearchQuery(
     val text: String,
@@ -124,19 +134,34 @@ internal class PluginRunner(
 
     internal val failing: StateFlow<Set<String>> = _failing.asStateFlow()
 
-    /**
-     * How often each plugin was replaced: a late answer of the old code says nothing of the new.
-     */
-    private val replaced = MutableStateFlow<Map<String, Int>>(emptyMap())
+    /** A new identity even when a file replaces another with the same version. */
+    private val initial = Uuid.random().toString()
+    private val replaced = MutableStateFlow<Map<String, String>>(emptyMap())
 
     /** One answer at a time: read as JSON, a hostile one takes far more memory than its size. */
     private val reading = Mutex()
 
+    fun generation(id: String) = replaced.value[id] ?: initial
+
+    fun current(plugin: Plugin) =
+        plugin.generation == null || plugin.generation == generation(plugin.id)
+
+    suspend fun awaitChange(plugin: Plugin) {
+        replaced.first { !current(plugin) }
+    }
+
+    fun invalidate(id: String) = replaced.update { it + (id to Uuid.random().toString()) }
+
     internal fun clearState(pluginId: String) {
-        replaced.update { it + (pluginId to (it[pluginId] ?: 0) + 1) }
+        invalidate(pluginId)
         stuck.update { it - pluginId }
         _failing.update { it - pluginId }
         rateLimitedUntil.update { it - pluginId }
+    }
+
+    /** Returns once [plugin] may be asked again, at once when it never said to slow down. */
+    suspend fun awaitReady(plugin: String) {
+        rateLimitedUntil.value[plugin]?.let { delay(-it.elapsedNow()) }
     }
 
     /** What the plugin says about itself, as JSON. Null when it does not start. */
@@ -160,12 +185,14 @@ internal class PluginRunner(
             }
             ?.takeIf { it.isNotEmpty() }
 
+    /** With [isWanted] false when its turn comes, the plugin is not asked. */
     suspend fun search(
         plugin: Plugin,
         query: SearchQuery,
         background: Boolean = false,
+        isWanted: () -> Boolean = { true },
     ): Answer<ItemList> =
-        call(plugin, "search", searchQueryJson(query), background) { json ->
+        call(plugin, "search", searchQueryJson(query), background, isWanted) { json ->
             parseItemList(json, plugin)?.let { Answer.Ok(it) }
                 ?: Answer.Failed(Problem.PLUGIN_FAILED)
         }
@@ -239,6 +266,7 @@ internal class PluginRunner(
         method: String,
         arg: JsonObject,
         background: Boolean,
+        isWanted: () -> Boolean = { true },
         parse: (JsonElement) -> Answer<T>,
     ): Answer<T> {
         if (plugin.id in stuck.value) return Answer.Failed(Problem.PLUGIN_FAILED)
@@ -251,8 +279,11 @@ internal class PluginRunner(
                 if (plugin.id in stuck.value) return@withSlot Answer.Failed(Problem.PLUGIN_FAILED)
                 if (isRateLimited(plugin.id))
                     return@withSlot Answer.Failed(Problem.TOO_MANY_REQUESTS)
+                if (!current(plugin) || !isWanted())
+                    return@withSlot Answer.Failed(Problem.UNAVAILABLE)
                 runInSandbox(plugin, method, arg, isCurrent, parse)
             } ?: return Answer.Failed(Problem.UNAVAILABLE)
+        if (!current(plugin)) return Answer.Failed(Problem.UNAVAILABLE)
         if (isCurrent()) recordOutcome(plugin.id, answer)
         return answer
     }

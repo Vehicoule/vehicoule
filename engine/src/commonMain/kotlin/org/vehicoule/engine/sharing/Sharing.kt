@@ -20,11 +20,11 @@ import org.vehicoule.engine.codes
 import org.vehicoule.engine.compare
 import org.vehicoule.engine.db.Tables
 import org.vehicoule.engine.deflateRaw
-import org.vehicoule.engine.fold
 import org.vehicoule.engine.inflateRaw
 import org.vehicoule.engine.items
 import org.vehicoule.engine.known
 import org.vehicoule.engine.library.readEntries
+import org.vehicoule.engine.online.possibleCores
 import org.vehicoule.engine.plugins.LocalPlugins
 import org.vehicoule.engine.plugins.PluginRunner
 import org.vehicoule.engine.plugins.asJsonString
@@ -252,12 +252,12 @@ internal class Sharer(
     }
 }
 
-// A superset of compare's sure matches. When block 5 lands, index both title words and
-// the core without version labels here, on both sides of links and restored files.
-private fun titleKeys(title: String) = listOf("t:" + fold(title))
+private fun titleKeys(title: String) = possibleCores(title).map { "t:$it" }
 
-private fun codeKey(name: String, value: String) = "$name:" + value.lowercase()
+private fun codeKey(name: String, value: String) =
+    "$name:" + value.filter(Char::isLetterOrDigit).lowercase()
 
+/** Two items that [compare] is sure of always share one. */
 internal fun candidateKeys(item: Item) =
     codes(item.codes).map { (name, value) -> codeKey(name, value) } + titleKeys(item.title)
 

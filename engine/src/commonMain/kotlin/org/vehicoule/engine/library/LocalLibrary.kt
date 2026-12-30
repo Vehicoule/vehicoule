@@ -36,22 +36,20 @@ import org.vehicoule.engine.Database
 import org.vehicoule.engine.Folders
 import org.vehicoule.engine.clearPlays
 import org.vehicoule.engine.keep
-import org.vehicoule.engine.plugins.LocalPlugins
-import org.vehicoule.engine.plugins.PluginRunner
+import org.vehicoule.engine.online.OnlineLibrary
 import org.vehicoule.engine.sharing.Sharer
 
-/** Everything in the library that needs no network. [now] is in milliseconds since 1970. */
+/** The library. All of it works without [online]. [now] is in milliseconds since 1970. */
 internal class LocalLibrary(
     private val database: Database,
     private val device: Folders,
     private val scope: CoroutineScope,
-    plugins: LocalPlugins? = null,
-    runner: PluginRunner? = null,
+    private val online: OnlineLibrary? = null,
+    private val sharer: Sharer = Sharer(database, plugins = null, runner = null),
     private val now: () -> Long,
 ) : Library {
     private val searchGate = SearchGate()
     private val scanner = ScanCoordinator(database, device, scope, now)
-    private val sharer = Sharer(database, plugins, runner)
 
     override fun shelf(
         shelf: Shelf,
@@ -103,7 +101,8 @@ internal class LocalLibrary(
         val tables =
             if (item.kind == Kind.PERSON) arrayOf("item", "creator", "code", "play")
             else arrayOf("item", "creator", "code")
-        return database.watch("source", *tables) { readDetails(item) }
+        val local = database.watch("source", *tables) { readDetails(item) }
+        return online?.details(item, local) ?: local
     }
 
     override val marks: StateFlow<Marks> = run {
@@ -238,10 +237,12 @@ internal class LocalLibrary(
 
     override suspend fun scan() = scanner.scanAll()
 
-    // Block 5.
-    override val questions: StateFlow<List<Question>> = MutableStateFlow(emptyList())
+    override val questions: StateFlow<List<Question>> =
+        online?.questions ?: MutableStateFlow(emptyList())
 
-    override suspend fun answer(item: ItemId, choice: Item?): Unit = TODO()
+    override suspend fun answer(item: ItemId, choice: Item?) {
+        online?.answer(item, choice)
+    }
 
     override suspend fun share(item: Item): Answer<Shared> =
         withContext(Dispatchers.Default) { sharer.share(item) }
