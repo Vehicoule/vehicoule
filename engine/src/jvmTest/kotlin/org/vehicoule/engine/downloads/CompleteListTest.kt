@@ -5,12 +5,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import org.vehicoule.api.Universe
+import org.vehicoule.engine.makeList
 
 class CompleteListTest {
     @Test
     fun `a skipped copy does not keep a song when a later copy leaves`() = downloadsTest {
         val song = item()
-        val list = library.createList(Universe.MUSIC, "Copies", listOf(song))
+        val list = library.makeList(Universe.MUSIC, "Copies", listOf(song))
         downloads.startList(list)
         done(list)
         downloads.remove(setOf(song.id))
@@ -29,7 +30,7 @@ class CompleteListTest {
     @Test
     fun `an empty downloaded list still follows additions after restart and after emptying`() =
         downloadsTest {
-            val list = library.createList(Universe.MUSIC, "Soundings")
+            val list = library.makeList(Universe.MUSIC, "Soundings")
             downloads.startList(list)
             downloads.startList(list)
             downloads.states.first { list in it }
@@ -68,8 +69,8 @@ class CompleteListTest {
             val a = item()
             val b = item("beam")
             val c = item("net")
-            val left = library.createList(Universe.MUSIC, "Left", listOf(a, b, c))
-            val right = library.createList(Universe.MUSIC, "Right", listOf(a, b))
+            val left = library.makeList(Universe.MUSIC, "Left", listOf(a, b, c))
+            val right = library.makeList(Universe.MUSIC, "Right", listOf(a, b))
             downloads.startList(left)
             downloads.startList(right)
             done(left)

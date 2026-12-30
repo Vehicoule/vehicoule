@@ -1,5 +1,6 @@
 package org.vehicoule.engine.library
 
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,9 +38,11 @@ import org.vehicoule.api.UserList
 import org.vehicoule.engine.Database
 import org.vehicoule.engine.Folders
 import org.vehicoule.engine.clearPlays
+import org.vehicoule.engine.db.Tables
 import org.vehicoule.engine.keep
 import org.vehicoule.engine.online.OnlineLibrary
 import org.vehicoule.engine.sharing.Sharer
+import org.vehicoule.engine.written
 
 /** The library. All of it works without [online]. [now] is in milliseconds since 1970. */
 internal class LocalLibrary(
@@ -50,6 +53,7 @@ internal class LocalLibrary(
     private val sharer: Sharer = Sharer(database, plugins = null, runner = null),
     private val now: () -> Long,
 ) : Library {
+    private val done = Answer.Ok(Unit)
     private val searchGate = SearchGate()
     private val scanner = ScanCoordinator(database, device, scope, now)
 
@@ -59,28 +63,7 @@ internal class LocalLibrary(
         kinds: Set<Kind>,
         sort: Sort,
     ): Flow<List<Item>> {
-        if (shelf == Shelf.SAVED)
-            return flow {
-                val ids =
-                    database.watch("mark") {
-                        libraryQueries
-                            .savedIds(
-                                universe.name.lowercase(),
-                                if (kinds.isEmpty()) 1L else 0L,
-                                kinds.map { it.name.lowercase() },
-                                if (sort == Sort.ADDED) 1L else 0L,
-                            )
-                            .executeAsList()
-                    }
-                var version = 0L
-                val changes = database.watch("item", "creator", "code") { ++version }
-                emitAll(
-                    combine(ids, changes) { _, _ ->
-                            database.use { readShelf(shelf, universe, kinds, sort, now()) }
-                        }
-                        .distinctUntilChanged(),
-                )
-            }
+        if (shelf == Shelf.SAVED) return savedShelf(universe, kinds, sort)
         val tables =
             when (shelf) {
                 Shelf.SAVED,
@@ -91,8 +74,48 @@ internal class LocalLibrary(
                 Shelf.MOST_PLAYED -> arrayOf("item", "creator", "code", "play")
                 Shelf.SUGGESTED -> arrayOf("item", "creator", "code", "mark", "play")
             }
-        return database.watch(*tables) { readShelf(shelf, universe, kinds, sort, now()) }
+        if (shelf != Shelf.SUGGESTED)
+            return database.watch(*tables) { readShelf(shelf, universe, kinds, sort, now()) }
+        // Its 30 days also end while nothing is written.
+        val hours = flow {
+            while (true) {
+                emit(Unit)
+                delay(1.hours)
+            }
+        }
+        var writes = 0L
+        return combine(database.watch(*tables) { ++writes }, hours) { _, _ ->
+                database.use { readShelf(shelf, universe, kinds, sort, now()) }
+            }
+            .distinctUntilChanged()
     }
+
+    /** A like also writes to the marks: only a change of membership, order or item rebuilds it. */
+    private fun savedShelf(universe: Universe, kinds: Set<Kind>, sort: Sort): Flow<List<Item>> =
+        flow {
+            var revision = 0L
+            var likes = 0L
+            var loaded = -1L
+            var ids = emptyList<String>()
+            var items = emptyList<Item>()
+            val changes = database.watch("item", "creator", "code") { ++revision }
+            emitAll(
+                combine(changes, database.watch("mark") { ++likes }) { version, _ ->
+                        database.use {
+                            // Compared with what was shown last: between two reads, an item may
+                            // leave and come back.
+                            val found = savedIds(universe, kinds, sort)
+                            if (version != loaded || found != ids) {
+                                items = readShelf(Shelf.SAVED, universe, kinds, sort, now())
+                                ids = found
+                                loaded = version
+                            }
+                            items
+                        }
+                    }
+                    .distinctUntilChanged(),
+            )
+        }
 
     override suspend fun search(text: String, universe: Universe, limit: Int): List<Item> {
         if (text.isBlank() || limit <= 0) return emptyList()
@@ -136,9 +159,11 @@ internal class LocalLibrary(
             .stateIn(scope, SharingStarted.Eagerly, Marks())
     }
 
-    override suspend fun save(items: List<Item>, saved: Boolean) {
-        if (items.isEmpty()) return
-        database.use {
+    private suspend fun <T : Any> edit(block: Tables.() -> T) = written { database.use(block) }
+
+    override suspend fun save(items: List<Item>, saved: Boolean): Answer<Unit> {
+        if (items.isEmpty()) return done
+        return edit {
             val t = now()
             for (item in items) {
                 val id = keep(item)
@@ -148,17 +173,15 @@ internal class LocalLibrary(
         }
     }
 
-    override suspend fun like(item: Item, liked: Boolean) {
-        database.use {
-            val id = keep(item)
-            if (liked) libraryQueries.markLiked(id.value, now())
-            else libraryQueries.unmarkLiked(id.value)
-        }
+    override suspend fun like(item: Item, liked: Boolean): Answer<Unit> = edit {
+        val id = keep(item)
+        if (liked) libraryQueries.markLiked(id.value, now())
+        else libraryQueries.unmarkLiked(id.value)
     }
 
-    override suspend fun finish(items: List<Item>, finished: Boolean) {
-        if (items.isEmpty()) return
-        database.use {
+    override suspend fun finish(items: List<Item>, finished: Boolean): Answer<Unit> {
+        if (items.isEmpty()) return done
+        return edit {
             val t = now()
             for (item in items) {
                 val id = keep(item)
@@ -182,37 +205,29 @@ internal class LocalLibrary(
         universe: Universe,
         title: String,
         items: List<Item>,
-    ): ItemId = database.use { createUserList(universe, title, items, now()) }
+    ): Answer<ItemId> = edit { createUserList(universe, title, items, now()) }
 
-    override suspend fun renameList(list: ItemId, title: String) {
-        database.use { listsQueries.renameList(title, now(), list.value) }
+    override suspend fun renameList(list: ItemId, title: String): Answer<Unit> = edit {
+        listsQueries.renameList(title, now(), list.value)
     }
 
-    override suspend fun deleteList(list: ItemId) {
-        database.use { listsQueries.deleteList(list.value) }
+    override suspend fun deleteList(list: ItemId): Answer<Unit> = edit {
+        listsQueries.deleteList(list.value)
     }
 
-    override suspend fun addToList(list: ItemId, items: List<Item>) {
-        if (items.isEmpty()) return
-        database.use { addItemsToList(list, items, now()) }
-    }
+    override suspend fun addToList(list: ItemId, items: List<Item>): Answer<Unit> =
+        if (items.isEmpty()) done else edit { addItemsToList(list, items, now()) }
 
-    override suspend fun removeFromList(entries: Set<EntryId>) {
-        if (entries.isEmpty()) return
-        database.use { removeEntriesFromList(entries, now()) }
-    }
+    override suspend fun removeFromList(entries: Set<EntryId>): Answer<Unit> =
+        if (entries.isEmpty()) done else edit { removeEntriesFromList(entries, now()) }
 
-    override suspend fun moveInList(entry: EntryId, before: EntryId?) {
-        if (entry == before) return
-        database.use { moveEntryInList(entry, before, now()) }
-    }
+    override suspend fun moveInList(entry: EntryId, before: EntryId?): Answer<Unit> =
+        if (entry == before) done else edit { moveEntryInList(entry, before, now()) }
 
     override fun history(universe: Universe): Flow<List<Played>> =
         database.watch("play", "item", "creator", "code") { readHistory(universe) }
 
-    override suspend fun clearHistory() {
-        database.use { clearPlays() }
-    }
+    override suspend fun clearHistory(): Answer<Unit> = edit { clearPlays() }
 
     override val folders: StateFlow<List<Folder>> = run {
         var tick = 0L
@@ -237,19 +252,19 @@ internal class LocalLibrary(
             .stateIn(scope, SharingStarted.Eagerly, emptyList())
     }
 
-    override suspend fun addFolder(location: String, name: String) =
+    override suspend fun addFolder(location: String, name: String) = written {
         scanner.addFolder(location, name)
+    }
 
-    override suspend fun removeFolder(location: String) = scanner.removeFolder(location)
+    override suspend fun removeFolder(location: String) = written { scanner.removeFolder(location) }
 
-    override suspend fun scan() = scanner.scanAll()
+    override suspend fun scan() = written { scanner.scanAll() }
 
     override val questions: StateFlow<List<Question>> =
         online?.questions ?: MutableStateFlow(emptyList())
 
-    override suspend fun answer(item: ItemId, choice: Item?) {
-        online?.answer(item, choice)
-    }
+    override suspend fun answer(item: ItemId, choice: Item?): Answer<Unit> =
+        if (online == null) done else written { online.answer(item, choice) }
 
     override suspend fun share(item: Item): Answer<Shared> =
         withContext(Dispatchers.Default) { sharer.share(item) }

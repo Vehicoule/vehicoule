@@ -11,13 +11,13 @@ import org.vehicoule.api.ItemId
 import org.vehicoule.api.Problem
 import org.vehicoule.engine.Connection
 import org.vehicoule.engine.Database
-import org.vehicoule.engine.DiskFull
 import org.vehicoule.engine.OwnFiles
 import org.vehicoule.engine.db.Tables
 import org.vehicoule.engine.keep
 import org.vehicoule.engine.plugins.OpenedFile
 import org.vehicoule.engine.plugins.Role
 import org.vehicoule.engine.sha256
+import org.vehicoule.engine.unlessFull
 
 /**
  * One item to download. Only the coroutine that decides changes it. [status] is what is written:
@@ -270,19 +270,6 @@ internal fun together(members: List<ItemId>, items: Map<ItemId, Download>): Down
         least?.problem,
     )
 }
-
-/** The disk may also fill under SQLite, which only says so in its message. */
-internal fun Throwable.isDiskFull() =
-    this is DiskFull || message.orEmpty().contains("disk is full", ignoreCase = true)
-
-/** Null when the disk is full. */
-internal suspend fun <T : Any> unlessFull(write: suspend () -> T): T? =
-    try {
-        write()
-    } catch (e: Exception) {
-        if (!e.isDiskFull()) throw e
-        null
-    }
 
 /** For what may fail without harm. */
 internal suspend inline fun quietly(block: () -> Unit) {

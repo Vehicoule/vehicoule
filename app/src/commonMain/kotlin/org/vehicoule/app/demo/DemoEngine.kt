@@ -105,7 +105,7 @@ class DemoEngine : Engine {
 
             override suspend fun addCatalogue(url: String): Answer<Catalogue> = none
 
-            override suspend fun removeCatalogue(url: String) = Unit
+            override suspend fun removeCatalogue(url: String) = Answer.Ok(Unit)
 
             override suspend fun available(): Answer<List<AvailablePlugin>> = none
 
@@ -115,19 +115,20 @@ class DemoEngine : Engine {
 
             override suspend fun update(): Answer<Unit> = none
 
-            override suspend fun remove(id: String) = Unit
+            override suspend fun remove(id: String) = Answer.Ok(Unit)
 
-            override suspend fun enable(id: String, enabled: Boolean) = Unit
+            override suspend fun enable(id: String, enabled: Boolean) = Answer.Ok(Unit)
 
-            override suspend fun order(ids: List<String>) = Unit
+            override suspend fun order(ids: List<String>) = Answer.Ok(Unit)
         }
 
     override val settings =
         object : Settings {
             override val values = MutableStateFlow(Preferences())
 
-            override suspend fun set(values: Preferences) {
+            override suspend fun set(values: Preferences): Answer<Unit> {
                 this.values.value = values
+                return Answer.Ok(Unit)
             }
 
             override suspend fun backup() = ByteArray(0)

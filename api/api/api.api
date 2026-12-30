@@ -437,8 +437,8 @@ public abstract interface class org/vehicoule/api/Library {
 	public abstract fun addToList-NgpFSns (Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun answer-NgpFSns (Ljava/lang/String;Lorg/vehicoule/api/Item;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun clearHistory (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun createList-9d_InAo (Lorg/vehicoule/api/Universe;Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun createList-9d_InAo$default (Lorg/vehicoule/api/Library;Lorg/vehicoule/api/Universe;Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun createList (Lorg/vehicoule/api/Universe;Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun createList$default (Lorg/vehicoule/api/Library;Lorg/vehicoule/api/Universe;Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun deleteList-hdlpLnE (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun details (Lorg/vehicoule/api/Item;)Lkotlinx/coroutines/flow/Flow;
 	public abstract fun entries-wrXdkog (Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
@@ -466,7 +466,7 @@ public abstract interface class org/vehicoule/api/Library {
 }
 
 public final class org/vehicoule/api/Library$DefaultImpls {
-	public static synthetic fun createList-9d_InAo$default (Lorg/vehicoule/api/Library;Lorg/vehicoule/api/Universe;Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun createList$default (Lorg/vehicoule/api/Library;Lorg/vehicoule/api/Universe;Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun search$default (Lorg/vehicoule/api/Library;Ljava/lang/String;Lorg/vehicoule/api/Universe;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun shelf$default (Lorg/vehicoule/api/Library;Lorg/vehicoule/api/Shelf;Lorg/vehicoule/api/Universe;Ljava/util/Set;Lorg/vehicoule/api/Sort;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 }

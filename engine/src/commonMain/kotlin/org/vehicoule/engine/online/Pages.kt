@@ -25,6 +25,7 @@ import org.vehicoule.engine.plugins.Plugin
 import org.vehicoule.engine.plugins.PluginRunner
 import org.vehicoule.engine.plugins.pageJson
 import org.vehicoule.engine.plugins.parsePage
+import org.vehicoule.engine.unlessFull
 
 private const val FreshMs = 10 * 60_000L
 
@@ -144,11 +145,13 @@ internal class Pages(
         if (page.categories.any { "://" in it.place.source.id }) return
         if (page.rows.any { "://" in (it.more as? Place.Inside)?.source?.id.orEmpty() }) return
         val content = pageJson(page).toString()
-        database.use {
-            // The page of a plugin that was replaced since is not the page of the new one.
-            if (runner.current(plugin)) {
-                onlineQueries.forgetOldPages(now() - NotFoundMs)
-                onlineQueries.putPage(plugin.id, key, content, now() + FreshMs)
+        unlessFull {
+            database.use {
+                // The page of a plugin that was replaced since is not the page of the new one.
+                if (runner.current(plugin)) {
+                    onlineQueries.forgetOldPages(now() - NotFoundMs)
+                    onlineQueries.putPage(plugin.id, key, content, now() + FreshMs)
+                }
             }
         }
     }

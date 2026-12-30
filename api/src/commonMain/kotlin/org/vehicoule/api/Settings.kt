@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 interface Settings {
     val values: StateFlow<Preferences>
 
-    suspend fun set(values: Preferences)
+    suspend fun set(values: Preferences): Answer<Unit>
 
     /** The library, the list of plugins and the catalogues. Not these [values]. */
     suspend fun backup(): ByteArray

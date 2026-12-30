@@ -19,6 +19,7 @@ import org.vehicoule.engine.LocalEngine
 import org.vehicoule.engine.Tags
 import org.vehicoule.engine.library.Scan
 import org.vehicoule.engine.library.await
+import org.vehicoule.engine.makeList
 import org.vehicoule.engine.sharing.Phone
 import org.vehicoule.engine.sharing.assertSameContent
 
@@ -38,7 +39,7 @@ class LocalFilesTest {
             lateinit var backup: ByteArray
             old.run {
                 for (item in items) library.like(item, true)
-                library.createList(Universe.MUSIC, "Evenings", items.toList())
+                library.makeList(Universe.MUSIC, "Evenings", items.toList())
             }
             items.forEachIndexed { i, item ->
                 old.play(item.id, 1_000L + i)

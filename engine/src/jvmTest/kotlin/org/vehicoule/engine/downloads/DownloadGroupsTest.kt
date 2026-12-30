@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.first
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Shelf
 import org.vehicoule.api.Universe
+import org.vehicoule.engine.makeList
 
 class DownloadGroupsTest {
     @Test
@@ -63,7 +64,7 @@ class DownloadGroupsTest {
         done(album.id)
         val songs = library.shelf(Shelf.DOWNLOADED, Universe.MUSIC).first().sortedBy { it.title }
         assertEquals(3, songs.size)
-        val list = library.createList(Universe.MUSIC, "Pier", songs.take(2))
+        val list = library.makeList(Universe.MUSIC, "Pier", songs.take(2))
         downloads.startList(list)
         done(list)
         downloads.start(songs.first())
@@ -85,7 +86,7 @@ class DownloadGroupsTest {
     fun `removing a list keeps only the song also requested directly`() = downloadsTest {
         val wanted = item()
         val other = item("float")
-        val list = library.createList(Universe.MUSIC, "Pier", listOf(wanted, other))
+        val list = library.makeList(Universe.MUSIC, "Pier", listOf(wanted, other))
         downloads.startList(list)
         done(list)
         downloads.start(wanted)
@@ -104,7 +105,7 @@ class DownloadGroupsTest {
     fun `removing an item clears all its reasons without deleting list entries`() = downloadsTest {
         val song = item()
         val other = item("kept")
-        val list = library.createList(Universe.MUSIC, "West", listOf(song, other))
+        val list = library.makeList(Universe.MUSIC, "West", listOf(song, other))
         downloads.start(song)
         downloads.startList(list)
         done(list)

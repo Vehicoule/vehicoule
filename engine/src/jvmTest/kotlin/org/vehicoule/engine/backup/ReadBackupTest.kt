@@ -16,6 +16,7 @@ import org.vehicoule.api.Answer
 import org.vehicoule.api.BackupPlugin
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.LocalEngine
+import org.vehicoule.engine.makeList
 import org.vehicoule.engine.seeds
 import org.vehicoule.engine.sharing.Phone
 import org.vehicoule.engine.sharing.allocated
@@ -120,7 +121,7 @@ class ReadBackupTest {
     fun `what is not a backup is refused, a shared list included`() = runBlocking {
         phone.run {
             val list =
-                library.createList(
+                library.makeList(
                     Universe.MUSIC,
                     "Mine",
                     example("playlist of fifty").items,

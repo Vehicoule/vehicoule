@@ -18,6 +18,7 @@ import org.vehicoule.api.Kind
 import org.vehicoule.api.Shelf
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.Tags
+import org.vehicoule.engine.makeList
 import org.vehicoule.engine.recordPlay
 
 class FoldersTest {
@@ -368,7 +369,7 @@ class FoldersTest {
             env.library.like(likedAlbum, true)
             env.library.like(person(likedPerson.value, "Empty Liked Artist"), true)
             env.library.finish(listOf(finished), true)
-            val list = env.library.createList(Universe.MUSIC, "Keep", listOf(listed))
+            val list = env.library.makeList(Universe.MUSIC, "Keep", listOf(listed))
             env.database.use {
                 recordPlay(played.id, env.clock - 1_000L, 60_000L)
                 sourceQueries.put("north", "src1", sourced.id.value, "origin")

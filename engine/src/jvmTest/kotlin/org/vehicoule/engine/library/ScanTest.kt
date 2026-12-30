@@ -19,6 +19,7 @@ import org.vehicoule.api.Problem
 import org.vehicoule.api.Shelf
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.Tags
+import org.vehicoule.engine.makeList
 
 class ScanTest {
     private val env = LibraryFixture()
@@ -188,7 +189,7 @@ class ScanTest {
             val zero = initial.getValue("Zero Len")
             val sized = initial.getValue("Sized")
             for (item in listOf(ete, exact, zero, sized)) env.library.like(item, true)
-            val list = env.library.createList(Universe.MUSIC, "Keep", listOf(ete))
+            val list = env.library.makeList(Universe.MUSIC, "Keep", listOf(ete))
 
             // 1. Move within /f1 with folded-equal title/artist and duration within 2s; cover stays
             // even if new file returns null.
@@ -314,7 +315,7 @@ class ScanTest {
         env.library.addFolder("/m", "Music")
         val old = env.library.shelf(Shelf.SAVED, Universe.MUSIC, setOf(Kind.TRACK)).first().single()
         env.library.like(old, true)
-        val list = env.library.createList(Universe.MUSIC, "List", listOf(old))
+        val list = env.library.makeList(Universe.MUSIC, "List", listOf(old))
 
         env.device.put(
             "/m",
@@ -347,7 +348,7 @@ class ScanTest {
         val original =
             env.library.shelf(Shelf.SAVED, Universe.MUSIC, setOf(Kind.TRACK)).first().single()
         env.library.like(original, true)
-        val list = env.library.createList(Universe.MUSIC, "Favs", listOf(original))
+        val list = env.library.makeList(Universe.MUSIC, "Favs", listOf(original))
 
         // Retagging changes file size and mtime, while exact non-zero duration identifies the same
         // song.

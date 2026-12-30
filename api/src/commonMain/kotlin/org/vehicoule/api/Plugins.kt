@@ -13,7 +13,7 @@ interface Plugins {
 
     suspend fun addCatalogue(url: String): Answer<Catalogue>
 
-    suspend fun removeCatalogue(url: String)
+    suspend fun removeCatalogue(url: String): Answer<Unit>
 
     suspend fun available(): Answer<List<AvailablePlugin>>
 
@@ -26,11 +26,11 @@ interface Plugins {
     /** Those that ask for no new host are updated; the others wait in [InstalledPlugin.update]. */
     suspend fun update(): Answer<Unit>
 
-    suspend fun remove(id: String)
+    suspend fun remove(id: String): Answer<Unit>
 
-    suspend fun enable(id: String, enabled: Boolean)
+    suspend fun enable(id: String, enabled: Boolean): Answer<Unit>
 
-    suspend fun order(ids: List<String>)
+    suspend fun order(ids: List<String>): Answer<Unit>
 }
 
 enum class Ability {

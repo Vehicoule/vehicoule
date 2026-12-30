@@ -11,12 +11,12 @@ import org.vehicoule.api.ItemId
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.Database
-import org.vehicoule.engine.DiskFull
 import org.vehicoule.engine.OwnFiles
 import org.vehicoule.engine.codes
 import org.vehicoule.engine.db.Tables
 import org.vehicoule.engine.fold
 import org.vehicoule.engine.gzip
+import org.vehicoule.engine.isDiskFull
 import org.vehicoule.engine.items
 import org.vehicoule.engine.plugins.cleanText
 import org.vehicoule.engine.plugins.parseManifest
@@ -63,10 +63,10 @@ internal class BackupStore(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: DiskFull) {
-                return Answer.Failed(Problem.NO_SPACE)
-            } catch (_: Exception) {
-                return Answer.Failed(Problem.UNAVAILABLE)
+            } catch (e: Exception) {
+                return Answer.Failed(
+                    if (e.isDiskFull()) Problem.NO_SPACE else Problem.UNAVAILABLE,
+                )
             }
             Answer.Ok(Unit)
         }

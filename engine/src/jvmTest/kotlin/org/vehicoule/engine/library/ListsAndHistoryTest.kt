@@ -22,6 +22,7 @@ import org.vehicoule.api.Problem
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.historyGeneration
 import org.vehicoule.engine.keep
+import org.vehicoule.engine.makeList
 import org.vehicoule.engine.recordPlay
 
 class ListsAndHistoryTest {
@@ -34,7 +35,7 @@ class ListsAndHistoryTest {
         runBlocking {
             val a = track("a", "A")
             val b = track("b", "B")
-            val list = env.library.createList(Universe.MUSIC, "Mix", listOf(a, b, a))
+            val list = env.library.makeList(Universe.MUSIC, "Mix", listOf(a, b, a))
 
             val initial = env.library.entries(list).first()
             assertEquals(listOf(a.id, b.id, a.id), initial.map { it.item.id })
@@ -57,7 +58,7 @@ class ListsAndHistoryTest {
     @Test
     fun `positions stay dense from zero across adds, moves and removals`() = runBlocking {
         val items = (1..5).map { track("t$it", "Track $it") }
-        val list = env.library.createList(Universe.MUSIC, "Dense", items.take(3))
+        val list = env.library.makeList(Universe.MUSIC, "Dense", items.take(3))
         env.library.addToList(list, items.drop(3))
 
         suspend fun positions(): List<Long> =
@@ -96,7 +97,7 @@ class ListsAndHistoryTest {
 
     @Test
     fun `adding 2000 items to a list runs in one transaction`() = runBlocking {
-        val list = env.library.createList(Universe.MUSIC, "Big")
+        val list = env.library.makeList(Universe.MUSIC, "Big")
         val bulk = (0 until 2_000).map { track("b$it", "Bulk $it") }
 
         val ready = CompletableDeferred<Unit>()
@@ -126,8 +127,8 @@ class ListsAndHistoryTest {
         val b = track("b", "B")
         val c = track("c", "C")
         val d = track("d", "D")
-        val first = env.library.createList(Universe.MUSIC, "First", listOf(a, b, c))
-        val second = env.library.createList(Universe.MUSIC, "Second", listOf(d))
+        val first = env.library.makeList(Universe.MUSIC, "First", listOf(a, b, c))
+        val second = env.library.makeList(Universe.MUSIC, "Second", listOf(d))
 
         val e1 = env.library.entries(first).first()
         val e2 = env.library.entries(second).first()
@@ -162,7 +163,7 @@ class ListsAndHistoryTest {
         val movie = film("v1", "Movie")
         val novel = book("b1", "Novel")
 
-        val list = env.library.createList(Universe.MUSIC, "Music", listOf(song1, movie, novel))
+        val list = env.library.makeList(Universe.MUSIC, "Music", listOf(song1, movie, novel))
         env.library.addToList(list, listOf(movie, song2, novel))
 
         assertEquals(
@@ -192,11 +193,11 @@ class ListsAndHistoryTest {
                 )
 
             env.clock = 1_000L
-            val listA = env.library.createList(Universe.MUSIC, "A", items)
+            val listA = env.library.makeList(Universe.MUSIC, "A", items)
             env.clock = 2_000L
-            val listB = env.library.createList(Universe.MUSIC, "B", listOf(items[1], items[1]))
+            val listB = env.library.makeList(Universe.MUSIC, "B", listOf(items[1], items[1]))
             env.clock = 2_500L
-            env.library.createList(Universe.VIDEO, "Watchlist", listOf(film("v1", "Film")))
+            env.library.makeList(Universe.VIDEO, "Watchlist", listOf(film("v1", "Film")))
 
             val initial = env.library.lists(Universe.MUSIC).first()
             assertEquals(listOf(listB, listA), initial.map { it.id })
@@ -223,7 +224,7 @@ class ListsAndHistoryTest {
         val missingItem = ItemId("no-such-item")
         val missingEntry = EntryId("no-such-entry")
         val song = track("s1", "Song")
-        val list = env.library.createList(Universe.MUSIC, "Real", listOf(song))
+        val list = env.library.makeList(Universe.MUSIC, "Real", listOf(song))
         val realEntry = env.library.entries(list).first().single().id
 
         assertEquals(emptyList(), env.library.entries(missingItem).first())

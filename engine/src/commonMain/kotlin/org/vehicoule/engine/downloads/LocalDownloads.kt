@@ -37,6 +37,7 @@ import org.vehicoule.engine.items
 import org.vehicoule.engine.known
 import org.vehicoule.engine.online.PluginOpener
 import org.vehicoule.engine.plugins.OpenedFile
+import org.vehicoule.engine.unlessFull
 
 /**
  * One coroutine decides, one thing at a time, and alone touches the rows. An [ItemTransfer] only

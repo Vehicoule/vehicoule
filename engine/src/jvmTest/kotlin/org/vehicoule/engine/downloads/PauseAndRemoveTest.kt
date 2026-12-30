@@ -17,6 +17,7 @@ import org.vehicoule.api.DownloadStatus
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Shelf
 import org.vehicoule.api.Universe
+import org.vehicoule.engine.makeList
 
 class PauseAndRemoveTest {
     @Test
@@ -115,7 +116,7 @@ class PauseAndRemoveTest {
         val group = item("east", Kind.ALBUM)
         val id =
             if (album) group.id
-            else library.createList(Universe.MUSIC, "East", server.members.map { item(it) })
+            else library.makeList(Universe.MUSIC, "East", server.members.map { item(it) })
         val gate = Gate()
         server.respond = { Response(original(it.key), beforeRead = { gate.stop() }) }
         if (album) downloads.start(group) else downloads.startList(id)
@@ -138,7 +139,7 @@ class PauseAndRemoveTest {
         val group = item("west", Kind.ALBUM)
         val id =
             if (album) group.id
-            else library.createList(Universe.MUSIC, "West", server.members.map { item(it) })
+            else library.makeList(Universe.MUSIC, "West", server.members.map { item(it) })
         server.resolve = { 410 }
         if (album) downloads.start(group) else downloads.startList(id)
         downloads.states.first { map ->

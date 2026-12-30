@@ -29,6 +29,7 @@ import org.vehicoule.api.Universe
 import org.vehicoule.engine.Database
 import org.vehicoule.engine.Http
 import org.vehicoule.engine.db.Tables
+import org.vehicoule.engine.written
 
 /** The catalogue that comes with the app, with its Ed25519 public key in base64. */
 internal class OurCatalogue(val url: String, val name: String, val publicKey: String)
@@ -144,8 +145,8 @@ internal class LocalPlugins(
         return Answer.Ok(Catalogue(verified.url, verified.name, ours = false))
     }
 
-    override suspend fun removeCatalogue(url: String) {
-        if (ours != null && url == ours.url) return
+    override suspend fun removeCatalogue(url: String): Answer<Unit> = written {
+        if (ours != null && url == ours.url) return@written
         catalogueMutex.withLock {
             database.use { pluginQueries.deleteCatalogue(url) }
             sources.remove(url)
@@ -206,7 +207,7 @@ internal class LocalPlugins(
             ?: Answer.Ok(Unit)
     }
 
-    override suspend fun remove(id: String) =
+    override suspend fun remove(id: String): Answer<Unit> = written {
         withPluginLock(id) {
             database.use {
                 pluginQueries.deletePlugin(id)
@@ -217,8 +218,9 @@ internal class LocalPlugins(
             pendingUpdates.update { it - id }
             refresh()
         }
+    }
 
-    override suspend fun enable(id: String, enabled: Boolean) {
+    override suspend fun enable(id: String, enabled: Boolean): Answer<Unit> = written {
         database.use {
             val row = pluginQueries.pluginRow(id).executeAsOneOrNull() ?: return@use
             if ((row.enabled != 0L) == enabled) return@use
@@ -228,7 +230,7 @@ internal class LocalPlugins(
         refresh()
     }
 
-    override suspend fun order(ids: List<String>) {
+    override suspend fun order(ids: List<String>): Answer<Unit> = written {
         database.use {
             val current = pluginQueries.allPluginIds().executeAsList()
             val currentSet = current.toSet()

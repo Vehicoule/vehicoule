@@ -21,6 +21,7 @@ import org.vehicoule.api.Source
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.Tags
 import org.vehicoule.engine.library.track
+import org.vehicoule.engine.makeList
 import org.vehicoule.engine.plugins.loadProvider
 
 /** Rule 1: a link says what the item is, and nothing about who sends it. */
@@ -59,7 +60,7 @@ class WhatLeavesTest {
             )
         phone.run {
             assertDiscreet(library.share(item).ok(), "Lumière")
-            val list = library.createList(Universe.MUSIC, "Mine", listOf(item, item))
+            val list = library.makeList(Universe.MUSIC, "Mine", listOf(item, item))
             val entries = library.entries(list).first().map { it.id.value }
             assertDiscreet(
                 library.shareList(list).ok(),
@@ -109,7 +110,7 @@ class WhatLeavesTest {
                     )
                 }
             }
-            val list = library.createList(Universe.MUSIC, "Mine", example("playlist").items)
+            val list = library.makeList(Universe.MUSIC, "Mine", example("playlist").items)
             assertTrue("Mine" in library.shareList(list).ok().text())
             assertEquals(emptyList(), phone.http.requests.map { it.url })
         }

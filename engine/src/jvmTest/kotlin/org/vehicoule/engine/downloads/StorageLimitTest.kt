@@ -11,6 +11,7 @@ import org.vehicoule.api.Problem
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.Connection
 import org.vehicoule.engine.DiskFull
+import org.vehicoule.engine.makeList
 
 class StorageLimitTest {
     @Test
@@ -38,7 +39,7 @@ class StorageLimitTest {
                 gates[call.key]?.stop()
                 Response(bodies.getValue(call.key))
             }
-            val list = library.createList(Universe.MUSIC, "Low", big)
+            val list = library.makeList(Universe.MUSIC, "Low", big)
             files.steps.clear()
             downloads.startList(list)
             for (gate in gates.values) gate.reached.await()
@@ -246,7 +247,7 @@ class StorageLimitTest {
                 beforeRead = { if (it == CHUNK) gates.getValue(call.key).stop() },
             )
         }
-        val list = library.createList(Universe.MUSIC, "Pair", songs)
+        val list = library.makeList(Universe.MUSIC, "Pair", songs)
         downloads.startList(list)
         for (gate in gates.values) gate.reached.await()
         storage(2L * CHUNK + image.size)

@@ -9,6 +9,7 @@ import org.vehicoule.api.Answer
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.Tags
+import org.vehicoule.engine.makeList
 import org.vehicoule.engine.seeds
 import org.vehicoule.engine.sharing.Phone
 import org.vehicoule.engine.sharing.assertSameContent
@@ -52,7 +53,7 @@ class RestoreRandomTest {
                 1 -> library.like(item, false)
                 2 -> library.save(listOf(item), true)
                 3 -> library.finish(listOf(item), true)
-                4 -> library.createList(Universe.MUSIC, "List $step", listOf(item, item))
+                4 -> library.makeList(Universe.MUSIC, "List $step", listOf(item, item))
                 5 -> {
                     val list =
                         library.lists(Universe.MUSIC).first().randomOrNull(random) ?: return@repeat

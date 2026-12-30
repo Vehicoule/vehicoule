@@ -20,6 +20,7 @@ import org.vehicoule.engine.library.album
 import org.vehicoule.engine.library.await
 import org.vehicoule.engine.library.book
 import org.vehicoule.engine.library.person
+import org.vehicoule.engine.makeList
 import org.vehicoule.engine.sharing.Phone
 import org.vehicoule.engine.sharing.assertSameContent
 
@@ -53,7 +54,7 @@ class LocalParentsTest {
         other.run {
             val picked = items()
             picked.forEach { library.like(it, true) }
-            if (listed) library.createList(Universe.MUSIC, "Fav", picked)
+            if (listed) library.makeList(Universe.MUSIC, "Fav", picked)
             bytes = settings.backup()
         }
         return bytes

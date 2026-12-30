@@ -4,16 +4,28 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import org.vehicoule.api.Item
 import org.vehicoule.api.Shelf
 import org.vehicoule.api.Universe
+import org.vehicoule.engine.db.Tables
+import org.vehicoule.engine.keep
+import org.vehicoule.engine.recordPlay
 import org.vehicoule.engine.rewrite
 
 class RefreshTest {
@@ -107,4 +119,79 @@ class RefreshTest {
         assertEquals(1, fts.size)
         assertTrue("LIMIT" in fts.single())
     }
+
+    /** Holds the writer until the end of [block], which waits for the reads to queue behind it. */
+    private suspend fun holding(write: Tables.() -> Unit = {}, block: suspend () -> Unit) =
+        coroutineScope {
+            val started = CompletableDeferred<Unit>()
+            val go = CompletableDeferred<Unit>()
+            launch(Dispatchers.IO) {
+                env.database.use {
+                    write()
+                    started.complete(Unit)
+                    runBlocking { go.await() }
+                }
+            }
+            started.await()
+            block()
+            delay(200)
+            go.complete(Unit)
+        }
+
+    @Test
+    fun `an item that leaves and comes back between two reads is still on the shelf`() =
+        runBlocking {
+            val song = track("one")
+            library.save(listOf(song), true)
+            var shown = emptyList<Item>()
+            val ready = CompletableDeferred<Unit>()
+            val observer =
+                launch(Dispatchers.Default) {
+                    library.shelf(Shelf.SAVED, Universe.MUSIC).collect {
+                        shown = it
+                        ready.complete(Unit)
+                    }
+                }
+            ready.await()
+            // In this order: the edit is seen, the song leaves, the shelf is read again for the
+            // edit, the song is back, the shelf looks at the marks.
+            coroutineScope {
+                fun next(block: suspend () -> Unit) =
+                    launch(start = CoroutineStart.UNDISPATCHED) { block() }
+                holding({ rewrite(song.id, song.copy(title = "Edited")) }) {
+                    next {
+                        holding {
+                            delay(200)
+                            next {
+                                holding({ libraryQueries.unmarkSaved("one") }) {
+                                    delay(200)
+                                    next { library.save(listOf(song), true) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            delay(500)
+            assertEquals(listOf("Edited"), shown.map { it.title })
+            observer.cancelAndJoin()
+        }
+
+    @Test
+    fun `a favourite comes back after 30 days while the shelf is shown`() =
+        runTest(timeout = 20.seconds) {
+            val song = track("one")
+            env.database.use {
+                keep(song)
+                recordPlay(song.id, env.clock - 30 * DAY_MS, 60_000)
+            }
+            library.like(song, true)
+            val seen =
+                library
+                    .shelf(Shelf.SUGGESTED, Universe.MUSIC)
+                    .onEach { env.clock++ }
+                    .take(2)
+                    .toList()
+            assertEquals(listOf(emptyList(), listOf(song.id)), seen.map { l -> l.map { it.id } })
+        }
 }

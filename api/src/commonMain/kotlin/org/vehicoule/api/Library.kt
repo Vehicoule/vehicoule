@@ -3,7 +3,10 @@ package org.vehicoule.api
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
-/** What the user has, and what they did with it. Works without network, except where said. */
+/**
+ * What the user has, and what they did with it. Works without network, except where said. An edit
+ * writes all of it, or nothing and answers [Problem.NO_SPACE].
+ */
 interface Library {
     fun shelf(
         shelf: Shelf,
@@ -21,12 +24,12 @@ interface Library {
     /** Hearts, ticks and progress, apart from the lists so that a tap never rebuilds them. */
     val marks: StateFlow<Marks>
 
-    suspend fun save(items: List<Item>, saved: Boolean)
+    suspend fun save(items: List<Item>, saved: Boolean): Answer<Unit>
 
     /** On a person, this is following. */
-    suspend fun like(item: Item, liked: Boolean)
+    suspend fun like(item: Item, liked: Boolean): Answer<Unit>
 
-    suspend fun finish(items: List<Item>, finished: Boolean)
+    suspend fun finish(items: List<Item>, finished: Boolean): Answer<Unit>
 
     // Lists made by the user.
     fun lists(universe: Universe): Flow<List<UserList>>
@@ -37,39 +40,39 @@ interface Library {
         universe: Universe,
         title: String,
         items: List<Item> = emptyList(),
-    ): ItemId
+    ): Answer<ItemId>
 
-    suspend fun renameList(list: ItemId, title: String)
+    suspend fun renameList(list: ItemId, title: String): Answer<Unit>
 
-    suspend fun deleteList(list: ItemId)
+    suspend fun deleteList(list: ItemId): Answer<Unit>
 
-    suspend fun addToList(list: ItemId, items: List<Item>)
+    suspend fun addToList(list: ItemId, items: List<Item>): Answer<Unit>
 
-    suspend fun removeFromList(entries: Set<EntryId>)
+    suspend fun removeFromList(entries: Set<EntryId>): Answer<Unit>
 
     /** Null puts it last. */
-    suspend fun moveInList(entry: EntryId, before: EntryId?)
+    suspend fun moveInList(entry: EntryId, before: EntryId?): Answer<Unit>
 
     fun history(universe: Universe): Flow<List<Played>>
 
-    suspend fun clearHistory()
+    suspend fun clearHistory(): Answer<Unit>
 
     // Folders of the device. A location is what the system's folder picker gave.
     val folders: StateFlow<List<Folder>>
 
     /** One inside a folder already there adds nothing; one around others takes their place. */
-    suspend fun addFolder(location: String, name: String)
+    suspend fun addFolder(location: String, name: String): Answer<Unit>
 
-    suspend fun removeFolder(location: String)
+    suspend fun removeFolder(location: String): Answer<Unit>
 
-    suspend fun scan()
+    suspend fun scan(): Answer<Unit>
 
     // After a change of provider.
     /** Items that nothing can open yet, and whose match is doubtful. They are never played. */
     val questions: StateFlow<List<Question>>
 
     /** Null: none of them. Remembered either way. */
-    suspend fun answer(item: ItemId, choice: Item?)
+    suspend fun answer(item: ItemId, choice: Item?): Answer<Unit>
 
     // Sharing.
     /** Asks a plugin for the titles of an online playlist. The rest needs no network. */

@@ -15,6 +15,7 @@ import org.vehicoule.api.Theme
 import org.vehicoule.engine.Database
 import org.vehicoule.engine.OwnFiles
 import org.vehicoule.engine.db.Tables
+import org.vehicoule.engine.written
 
 /** The settings of this device, together with backup and restore. */
 internal class LocalSettings(
@@ -31,7 +32,7 @@ internal class LocalSettings(
         scope.launch { database.watch("setting") { preferences() }.collect { current.value = it } }
     }
 
-    override suspend fun set(values: Preferences) {
+    override suspend fun set(values: Preferences): Answer<Unit> = written {
         database.use {
             put("theme", values.theme.name.lowercase())
             put("language", values.language)

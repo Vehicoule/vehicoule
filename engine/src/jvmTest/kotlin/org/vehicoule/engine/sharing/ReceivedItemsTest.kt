@@ -18,6 +18,7 @@ import org.vehicoule.api.Shelf
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.LocalEngine
 import org.vehicoule.engine.library.track
+import org.vehicoule.engine.makeList
 import org.vehicoule.engine.plugins.loadProvider
 
 /** Rules 5 and 6: what is received is an item like any other, and nothing happens before a tap. */
@@ -178,7 +179,7 @@ class ReceivedItemsTest {
                     val items = library.receive(example.link).ok().items
                     for (item in items) library.like(item, true)
                     library.save(items, true)
-                    val list = library.createList(universe, "Received", items)
+                    val list = library.makeList(universe, "Received", items)
                     assertEquals(
                         items.map { it.id },
                         library.entries(list).first { it.size == items.size }.map { it.item.id },
