@@ -40,10 +40,8 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.back
-import org.vehicoule.design.Bare
 import org.vehicoule.design.Controls
 import org.vehicoule.design.SheetShape
-import org.vehicoule.design.closing
 import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.back
 import org.vehicoule.design.trim
@@ -85,25 +83,14 @@ internal fun PageList(
     val side = if (wide) Side else 16.dp
     val top = if (wide) 8.dp else inside.calculateTopPadding()
     val bottom = inside.calculateBottomPadding()
-    val ground = MaterialTheme.colorScheme.surface
     LazyColumn(
-        // The space left free keeps a row off the curve of the sheet, or off the edge of the
-        // window.
-        Modifier.fillMaxSize()
-            .background(ground)
-            .closing(
-                list,
-                ground,
-                side,
-                top = if (wide) 0.dp else 8.dp,
-                bottom = if (wide) 8.dp else 0.dp,
-            ),
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
         list,
         PaddingValues(side, top, side, bottom),
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
         if (title != null)
-            item("title", Bare) {
+            item("title") {
                 Text(
                     title,
                     Modifier.padding(bottom = 18.dp).semantics { heading() },
@@ -118,7 +105,7 @@ internal fun PageList(
 
 /** What a page says when it has nothing to show. */
 internal fun LazyListScope.nothing(icon: DrawableResource, why: @Composable () -> String) =
-    item("nothing", Bare) {
+    item("nothing") {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 72.dp),
             Arrangement.spacedBy(16.dp),
