@@ -33,6 +33,8 @@ import org.vehicoule.app.res.download_started
 import org.vehicoule.app.res.not_done
 import org.vehicoule.app.res.queued_last
 import org.vehicoule.app.res.queued_next
+import org.vehicoule.app.res.taken_out
+import org.vehicoule.app.res.undo
 import org.vehicoule.app.shell.Places
 
 /** What plays, for the rows that show it. */
@@ -50,7 +52,8 @@ internal class Actions(
     marks: State<Marks>,
     now: State<Now?>,
     onDevice: State<Set<ItemId>>,
-    private val say: suspend (StringResource) -> Unit,
+    /** Says what was done, and whether what it offers then was touched. */
+    private val say: suspend (what: StringResource, then: StringResource?) -> Boolean,
 ) {
     val library = engine.library
     val marks by marks
@@ -119,11 +122,42 @@ internal class Actions(
 
     fun delete(list: UserList) = ask {
         library.deleteList(list.id).also {
-            if (it is Answer.Ok) places.forget(pageOf(list.id))
+            if (it is Answer.Ok) {
+                places.forget(EDIT + list.id.value)
+                places.forget(pageOf(list.id))
+            }
         }
     }
 
-    fun takeOut(entry: EntryId) = ask { library.removeFromList(setOf(entry)) }
+    /** It can be put back before the first of [after] that is still there. */
+    fun takeOut(
+        list: ItemId,
+        entry: Entry,
+        after: List<Entry>,
+        onWritten: (done: Boolean) -> Unit = {},
+    ) {
+        scope.launch {
+            val out = library.removeFromList(setOf(entry.id))
+            onWritten(out is Answer.Ok)
+            if (out is Answer.Failed) tell(Res.string.not_done)
+            else if (say(Res.string.taken_out, Res.string.undo)) ask { putBack(list, entry, after) }
+        }
+    }
+
+    private suspend fun putBack(list: ItemId, entry: Entry, after: List<Entry>): Answer<Unit> {
+        val added = library.addToList(list, listOf(entry.item))
+        if (added is Answer.Failed) return added
+        val all = library.entries(list).firstOrNull().orEmpty()
+        val there = all.mapTo(HashSet()) { it.id }
+        val before = after.find { it.id in there } ?: return added
+        val back = all.findLast { it.item.id == entry.item.id } ?: return added
+        return library.moveInList(back.id, before.id)
+    }
+
+    /** Before another one, or last. */
+    fun move(entry: EntryId, before: EntryId?, onWritten: (done: Boolean) -> Unit) = ask {
+        library.moveInList(entry, before).also { onWritten(it is Answer.Ok) }
+    }
 
     fun clearHistory() = ask { library.clearHistory() }
 
@@ -143,18 +177,23 @@ internal class Actions(
     }
 
     /** Nothing was found, or nothing answered: no word says that it was done. */
-    private suspend fun some(items: List<Item>, what: (List<Item>) -> Unit) =
-        if (items.isEmpty()) say(Res.string.not_done) else what(items)
+    private suspend fun some(items: List<Item>, what: (List<Item>) -> Unit) {
+        if (items.isEmpty()) tell(Res.string.not_done) else what(items)
+    }
 
     private fun ask(done: StringResource? = null, what: suspend () -> Answer<*>) {
         scope.launch {
             val answer = what()
-            if (answer is Answer.Failed) say(Res.string.not_done) else if (done != null) say(done)
+            if (answer is Answer.Failed) tell(Res.string.not_done) else if (done != null) tell(done)
         }
     }
 
+    private suspend fun tell(what: StringResource) {
+        val _ = say(what, null)
+    }
+
     private fun said(what: StringResource) {
-        scope.launch { say(what) }
+        scope.launch { tell(what) }
     }
 }
 
@@ -164,7 +203,7 @@ internal val LocalActions = staticCompositionLocalOf<Actions> { error("Only insi
 internal fun rememberActions(
     engine: Engine,
     places: Places,
-    say: suspend (StringResource) -> Unit,
+    say: suspend (StringResource, StringResource?) -> Boolean,
 ): Actions {
     val scope = rememberCoroutineScope()
     val marks = engine.library.marks.collectAsState()

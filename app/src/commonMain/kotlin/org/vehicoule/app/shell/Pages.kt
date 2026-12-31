@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,12 +74,17 @@ internal val LocalFrame = compositionLocalOf { Frame(false, false, 0.dp) }
 
 /** A page opened over a tab, with its [title] in the official bar on a phone. */
 @Composable
-internal fun OpenedPage(places: Places, title: String, content: LazyListScope.() -> Unit) {
+internal fun OpenedPage(
+    places: Places,
+    title: String,
+    list: LazyListState = rememberLazyListState(),
+    content: LazyListScope.() -> Unit,
+) {
     val frame = LocalFrame.current
-    if (frame.wide) PageList(places, title, content = content)
+    if (frame.wide) PageList(places, title, list = list, content = content)
     else
         Titled(title, { places.close() }, frame.bar) { inside ->
-            PageList(places, null, inside, content)
+            PageList(places, null, inside, list, content)
         }
 }
 
@@ -88,9 +94,9 @@ internal fun PageList(
     places: Places,
     title: String?,
     inside: PaddingValues = PaddingValues(top = 24.dp, bottom = 24.dp),
+    list: LazyListState = rememberLazyListState(),
     content: LazyListScope.() -> Unit,
 ) {
-    val list = rememberLazyListState()
     val before = remember { places.toTop }
     LaunchedEffect(places.toTop) { if (places.toTop != before) list.animateScrollToItem(0) }
     val wide = LocalFrame.current.wide

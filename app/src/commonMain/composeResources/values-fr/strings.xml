@@ -91,6 +91,11 @@
     <string name="remove_saved">Retirer de la bibliothèque</string>
     <string name="rename">Renommer</string>
     <string name="take_out">Retirer de la playlist</string>
+    <string name="edit_list">Modifier la playlist</string>
+    <string name="move_down">Descendre</string>
+    <string name="move_up">Monter</string>
+    <string name="taken_out">Retiré de la playlist</string>
+    <string name="undo">Annuler</string>
     <string name="to_album">Voir l’album</string>
     <string name="to_artist">Voir l’artiste</string>
     <string name="album_empty">Cet album n’a aucun titre.</string>

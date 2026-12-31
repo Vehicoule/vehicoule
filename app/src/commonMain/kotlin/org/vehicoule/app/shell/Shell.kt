@@ -44,7 +44,6 @@ import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -148,8 +147,11 @@ internal fun Shell(
     onTests: () -> Unit,
     onImage: (Boolean) -> Unit,
 ) {
-    val said = remember { SnackbarHostState() }
-    val actions = rememberActions(engine, places) { said.showSnackbar(getString(it)) }
+    val saying = remember { Saying() }
+    val actions =
+        rememberActions(engine, places) { what, then ->
+            saying.say(getString(what), then?.let { getString(it) })
+        }
     val image = places.overImage
     var folded by rememberSaveable { mutableStateOf(false) }
     BoxWithConstraints(
@@ -184,7 +186,7 @@ internal fun Shell(
                             CompositionLocalProvider(LocalOverImage provides image) {
                                 AbovePages(places)
                             }
-                        SnackbarHost(said, Modifier.align(Alignment.BottomCenter)) {
+                        SnackbarHost(saying.host, Modifier.align(Alignment.BottomCenter)) {
                             Snackbar(it, shape = MaterialTheme.shapes.large)
                         }
                     }

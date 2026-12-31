@@ -19,6 +19,8 @@ import org.vehicoule.app.lists.ALL
 import org.vehicoule.app.lists.AllTracks
 import org.vehicoule.app.lists.Door
 import org.vehicoule.app.lists.DoorPage
+import org.vehicoule.app.lists.EDIT
+import org.vehicoule.app.lists.EditPage
 import org.vehicoule.app.lists.ITEM
 import org.vehicoule.app.lists.ItemPage
 import org.vehicoule.app.lists.ItemRow
@@ -111,6 +113,7 @@ internal fun OpenPage(places: Places, opened: Opened, onTests: () -> Unit) {
             when {
                 door != null -> DoorPage(door)
                 page.startsWith(LIST) -> ListPage("$opened", ItemId(page.removePrefix(LIST)))
+                page.startsWith(EDIT) -> EditPage(ItemId(page.removePrefix(EDIT)))
                 page.startsWith(ALL) -> itemOf(page, ALL)?.let { AllTracks(places, it) }
                 else -> itemOf(page)?.let { ItemPage("$opened", it) }
             }

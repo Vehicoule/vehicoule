@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.jetbrains.compose.resources.StringResource
+import org.vehicoule.api.Answer
 import org.vehicoule.api.Marks
 import org.vehicoule.api.Played
 import org.vehicoule.api.Status
@@ -30,11 +31,15 @@ class ListsTest {
     private val places = Places()
     private val now = mutableStateOf<Now?>(null)
     private val tracks = DemoItems.tracks.take(3)
+    private var undo = false
     private val said = mutableListOf<StringResource>()
 
     private fun actions(scope: CoroutineScope) =
         Actions(engine, places, scope, mutableStateOf(Marks()), now, mutableStateOf(emptySet())) {
-            said += it
+            what,
+            _ ->
+            said += what
+            undo
         }
 
     private fun test(what: suspend TestScope.(Actions) -> Unit) = runTest { what(actions(this)) }
@@ -115,6 +120,29 @@ class ListsTest {
         places.open("next")
         assertEquals(listOf("other", "next"), places.pages.map { it.page })
         assertEquals(listOf(1, 2), places.pages.map { it.depth })
+    }
+
+    @Test
+    fun aTrackTakenOutGoesBackWhereItWas() = test { actions ->
+        val id = (engine.library.createList(Universe.MUSIC, "Mine", tracks) as Answer.Ok).value
+        suspend fun entries() = engine.library.entries(id).first()
+        undo = true
+        actions.takeOut(id, entries()[1], entries().drop(2))
+        advanceUntilIdle()
+        assertEquals(tracks, entries().map { it.item })
+        actions.takeOut(id, entries()[2], emptyList())
+        advanceUntilIdle()
+        assertEquals(tracks, entries().map { it.item })
+        // The one after it is gone too: the next one tells the place.
+        val before = entries()
+        engine.library.removeFromList(setOf(before[1].id))
+        actions.takeOut(id, before[0], before.drop(1))
+        advanceUntilIdle()
+        assertEquals(listOf(tracks[0], tracks[2]), entries().map { it.item })
+        undo = false
+        actions.takeOut(id, entries()[0], entries().drop(1))
+        advanceUntilIdle()
+        assertEquals(listOf(tracks[2]), entries().map { it.item })
     }
 
     @Test

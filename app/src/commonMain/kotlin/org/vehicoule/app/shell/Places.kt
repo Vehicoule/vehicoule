@@ -69,6 +69,7 @@ class Places internal constructor(saved: List<String> = emptyList()) {
     /** What it showed is gone: it cannot be opened again, neither back nor forward. */
     internal fun forget(page: String) {
         slides = pages.lastOrNull()?.page == page
+        all.filter { it.page == page }.forEach { images -= "$it" }
         all.removeAll { it.page == page }
         closed.removeAll { it.page == page }
     }

@@ -50,11 +50,11 @@ import org.vehicoule.app.res.artist_empty
 import org.vehicoule.app.res.artists
 import org.vehicoule.app.res.disc
 import org.vehicoule.app.res.download
+import org.vehicoule.app.res.edit_list
 import org.vehicoule.app.res.like
 import org.vehicoule.app.res.playlist_empty
 import org.vehicoule.app.res.playlist_gone
 import org.vehicoule.app.res.playlists
-import org.vehicoule.app.res.rename
 import org.vehicoule.app.res.see_all
 import org.vehicoule.app.res.shuffle
 import org.vehicoule.app.res.top_tracks
@@ -281,8 +281,8 @@ internal fun ListPage(page: String, id: ItemId) {
                         Action(Design.drawable.shuffle, stringResource(Res.string.shuffle)) {
                             actions.play(tracks, null)
                         },
-                        Action(Design.drawable.edit, stringResource(Res.string.rename)) {
-                            open = Open.RENAME
+                        Action(Design.drawable.edit, stringResource(Res.string.edit_list)) {
+                            actions.places.open(EDIT + id.value)
                         },
                         Action(Design.drawable.download, stringResource(Res.string.download)) {
                             actions.download(list)
@@ -298,7 +298,10 @@ internal fun ListPage(page: String, id: ItemId) {
         if (all.isEmpty())
             nothing(Design.drawable.playlist) { stringResource(Res.string.playlist_empty) }
         // The same track may be there twice: its place is what tells them apart.
-        else tracks(tracks, key = { all[it].id.value }) { actions.takeOut(all[it].id) }
+        else
+            tracks(tracks, key = { all[it].id.value }) {
+                actions.takeOut(id, all[it], all.drop(it + 1))
+            }
     }
 }
 
