@@ -125,7 +125,7 @@ private fun One(it: Universe, on: Boolean, i: Int, onChoose: () -> Unit) {
         shapes = Joined.toggle(i, Universe.entries.size),
         colors =
             ToggleButtonDefaults.colors(
-                containerColor = quiet(),
+                containerColor = MaterialTheme.colorScheme.surface,
             ),
         contentPadding = PaddingValues(horizontal = 14.dp),
     ) {

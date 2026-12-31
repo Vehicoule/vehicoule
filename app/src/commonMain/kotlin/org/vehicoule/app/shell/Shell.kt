@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -82,8 +83,6 @@ import org.vehicoule.app.res.settings
 import org.vehicoule.design.Controls
 import org.vehicoule.design.Joined
 import org.vehicoule.design.PaneShape
-import org.vehicoule.design.Quiet
-import org.vehicoule.design.SheetShape
 import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.back
 import org.vehicoule.design.res.book_library
@@ -154,9 +153,9 @@ internal fun Shell(library: Library, places: Places, bar: Dp, onTests: () -> Uni
                         )
                     // The same place in the tree whatever the width: a window made narrower keeps
                     // its page as it is.
-                    Column(if (wide) Modifier.pane(bar) else Modifier.consumeBars()) {
-                        if (wide) AbovePages(places)
+                    Box(if (wide) Modifier.pane(bar) else Modifier.consumeBars()) {
                         Pages(places, onTests)
+                        if (wide) AbovePages(places)
                     }
                 }
                 if (!wide) Bar(places)
@@ -165,7 +164,7 @@ internal fun Shell(library: Library, places: Places, bar: Dp, onTests: () -> Uni
     }
 }
 
-/** The white sheet of the boards, laid on the window. */
+/** Where the pages are, inside the window. */
 @Composable
 private fun Modifier.pane(bar: Dp): Modifier {
     val sides = WindowInsetsSides.End + WindowInsetsSides.Vertical
@@ -174,7 +173,6 @@ private fun Modifier.pane(bar: Dp): Modifier {
     return windowInsetsPadding(WindowInsets.safeDrawing.only(sides))
         .padding(top = 8.dp, end = 8.dp, bottom = 8.dp)
         .trim(shape, MaterialTheme.colorScheme.surfaceDim)
-        .background(MaterialTheme.colorScheme.surface)
 }
 
 /** The bar under the page already leaves room for the system's. */
@@ -259,7 +257,7 @@ private fun TabPages(places: Places) {
             )
         val states = rememberSaveableStateHolder()
         val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-        Box(if (frame.wide) Modifier else Modifier.trim(SheetShape, grey)) {
+        Box(if (frame.wide) Modifier else Modifier.sheet()) {
             AnimatedContent(
                 places.universe to places.tab,
                 transitionSpec = {
@@ -293,17 +291,13 @@ private fun Tool(
             Modifier.size(48.dp, 40.dp),
             enabled = enabled,
             colors =
-                IconButtonDefaults.filledTonalIconButtonColors(quiet(), LocalContentColor.current),
+                IconButtonDefaults.filledTonalIconButtonColors(
+                    MaterialTheme.colorScheme.surface,
+                    LocalContentColor.current,
+                ),
         ) {
             Icon(painterResource(icon), it)
         }
-    }
-
-/** The ground of a quiet button: on the grey of a phone, or on the white page of a computer. */
-@Composable
-internal fun quiet() =
-    with(MaterialTheme.colorScheme) {
-        if (LocalFrame.current.wide) surfaceContainer else surface
     }
 
 /** Above every page of a computer: where it goes, then what is shown, then search. */
@@ -311,7 +305,7 @@ internal fun quiet() =
 @Composable
 private fun AbovePages(places: Places) =
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = Side).height(64.dp),
+        Modifier.fillMaxWidth().padding(horizontal = Side).height(Above),
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
@@ -337,7 +331,11 @@ private fun SearchButton(onClick: () -> Unit, modifier: Modifier) =
             onClick,
             Controls.button(),
             if (room) Modifier.width(220.dp) else Modifier,
-            colors = Quiet.button,
+            colors =
+                ButtonDefaults.filledTonalButtonColors(
+                    MaterialTheme.colorScheme.surface,
+                    MaterialTheme.colorScheme.onSurface,
+                ),
             contentPadding = PaddingValues(horizontal = 14.dp),
         ) {
             Icon(painterResource(Design.drawable.search), null, Modifier.size(20.dp))

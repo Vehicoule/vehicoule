@@ -93,7 +93,9 @@ Dropped: hand-made buttons, tab bar, groups and rows; clipping of anything other
 - The play button is half on, half off the edge of the cover. It is the only thing allowed to straddle an edge.
 - Nothing scrolls under the mini player or the top controls, except a full-width cover. No shadow on the mini player.
 - One curve everywhere, the continuous (G2) one of the components. The page has it at the top, where it separates what scrolls from the
-  controls. At the bottom, what scrolls is cut in a straight line until the effects.
+  controls, on the phone and on the Mac. At the bottom, what scrolls is cut in a straight line until the effects.
+- Above an image that goes up to the top, the buttons swap: ink at rest, white when chosen. On the grey, it is the other way round.
+- A row lies on the page with nothing behind it, except the one that plays, in ink. Grey blocks are for settings and for doors to other pages.
 - One heart everywhere. Episodes and chapters are ticked as seen; only works get a heart.
 - Rows always show cover, title, creator, duration. Categories are full-image tiles, any number, any name.
 - The bottom bar shows icons only, each with a spoken label, and its slots never move. The folded sidebar too: icons alone, their names
@@ -133,8 +135,9 @@ Same pages everywhere. Keyboard, right click and hover are added on the Mac.
 **On the phone**, the title is on grey and the page is a white sheet with round upper corners, as on the boards. The bar is official.
 
 **The Mac window** has no title bar. It is grey, with the navigation on it, and the page is a white sheet with round corners. The system's
-own three buttons lie on top, and an empty place of that band moves the window. macOS rounds the window at 17 dp and the sheet is
-8 dp inside it, so its corners are 9 dp. The lines of the sidebar are 20 dp from its edges and 4 dp from each other. Folded, it has the
+own three buttons lie on top, and an empty place of that band moves the window. Back, forward, the universes and search are on the
+grey, and the page starts under them with the same curve as on the phone; a large image goes up behind them instead. macOS rounds the
+window at 17 dp and the page is 8 dp inside it, so its other corners are 9 dp. The lines of the sidebar are 20 dp from its edges and 4 dp from each other. Folded, it has the
 official 96 dp: the system's buttons fit in it, in line with the icons.
 It is judged on the native app only: on the regular JVM, macOS draws the buttons of an older system.
 
