@@ -31,7 +31,7 @@ internal val SmoothShapes =
         )
     }
 
-private fun CornerBasedShape.smooth() = SmoothCornerShape(topStart, topEnd, bottomEnd, bottomStart)
+internal fun CornerBasedShape.smooth() = SmoothCornerShape(topStart, topEnd, bottomEnd, bottomStart)
 
 /** A rectangle whose corners leave the sides without a jump of curvature. */
 class SmoothCornerShape(
@@ -75,6 +75,8 @@ class SmoothCornerShape(
     override fun lerp(other: Any?, t: Float): Any? {
         val end = other as? CornerBasedShape ?: return null
         if (end !is SmoothCornerShape && end !is RoundedCornerShape) return null
+        if (t == 0f) return this
+        if (t == 1f) return end
         return SmoothCornerShape(
             between(topStart, end.topStart, t),
             between(topEnd, end.topEnd, t),
@@ -97,7 +99,8 @@ private fun between(a: CornerSize, b: CornerSize, t: Float) =
     object : CornerSize {
         override fun toPx(shapeSize: Size, density: Density): Float {
             val from = a.toPx(shapeSize, density)
-            return from + (b.toPx(shapeSize, density) - from) * t
+            // The official spring goes past its end: a corner under zero would close the app.
+            return (from + (b.toPx(shapeSize, density) - from) * t).coerceAtLeast(0f)
         }
     }
 
@@ -111,7 +114,10 @@ val SheetShape =
  */
 val PaneShape = CornerSize(9.dp).let { SmoothCornerShape(it, it, it, it) }
 
-/** Starts in the middle of the top side and goes clockwise, so that a progress can follow it. */
+/**
+ * Starts in the middle of the top side and goes clockwise, so that a progress can follow it. A
+ * corner takes half of the smallest side at most, or two of them would cross.
+ */
 internal fun Path.smoothRectangle(
     box: Rect,
     topLeft: Float,
@@ -123,10 +129,10 @@ internal fun Path.smoothRectangle(
     val right = Offset(1f, 0f)
     val down = Offset(0f, 1f)
     moveTo(box.center.x, box.top)
-    smoothCorner(box.topRight, right, down, topRight, half)
-    smoothCorner(box.bottomRight, down, -right, bottomRight, half)
-    smoothCorner(box.bottomLeft, -right, -down, bottomLeft, half)
-    smoothCorner(box.topLeft, -down, right, topLeft, half)
+    smoothCorner(box.topRight, right, down, topRight.coerceAtMost(half), half)
+    smoothCorner(box.bottomRight, down, -right, bottomRight.coerceAtMost(half), half)
+    smoothCorner(box.bottomLeft, -right, -down, bottomLeft.coerceAtMost(half), half)
+    smoothCorner(box.topLeft, -down, right, topLeft.coerceAtMost(half), half)
     close()
 }
 

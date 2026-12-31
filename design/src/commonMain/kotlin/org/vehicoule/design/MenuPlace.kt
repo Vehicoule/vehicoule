@@ -7,11 +7,13 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 /**
- * Under what opens the menu, or over it when there is no room, and never touching it. The offset of
- * the official places only goes one way: over the button, it would push the menu onto it.
+ * Under what opens the menu, or over it when there is no room, with a space between them. The
+ * offset of the official places only goes one way: over the button, it would push the menu onto it.
+ * When there is no room on either side the menu covers the button, as the official ones do.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -21,7 +23,12 @@ fun menuPlace() =
             MenuDefaults.rememberDropdownMenuPopupPositionProvider(
                 remember(gap) {
                     MenuAnchorPosition.Custom(
-                        { intListOf(anchorBounds.left, anchorBounds.right - menuSize.width) },
+                        {
+                            val left = anchorBounds.left
+                            val right = anchorBounds.right - menuSize.width
+                            if (layoutDirection == LayoutDirection.Ltr) intListOf(left, right)
+                            else intListOf(right, left)
+                        },
                         {
                             intListOf(
                                 anchorBounds.bottom + gap,

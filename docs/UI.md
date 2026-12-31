@@ -26,8 +26,8 @@ When a board and this page disagree, this page wins. The boards also say what ea
   chips, search, text fields, sidebar lines, ends of joined buttons. Its corners are 38 % of the height, a little squarer than a
   pill, as on the boards. Only play is round, at rest. The switch and the marks of the navigation bars stay round: Material 3 does
   not let them change.
-- **Shapes one inside the other** have parallel edges: the inner corner is the outer one less the space between them. A menu is
-  4 dp away from what opens it, over it as well as under it (`menuPlace`).
+- **Shapes one inside the other**, 8 dp apart or less, have parallel edges: the inner corner is the outer one less that space. A menu is
+  4 dp away from what opens it, over it as well as under it (`menuPlace`), as long as one side has room.
 - **Motion:** the official expressive scheme, unchanged. No hand-written duration or curve.
 - **Icons:** Material Symbols Rounded, one official drawing per icon, filled when it is on. An icon stands alone only if everyone knows it, otherwise a word.
 
@@ -106,8 +106,8 @@ Same pages everywhere. Keyboard, right click and hover are added on the Mac.
 
 **The Mac window** has no title bar. It is grey, with the navigation on it, and the page is a white sheet with round corners. The system's
 own three buttons lie on top, and an empty place of that band moves the window. macOS rounds the window at 17 dp and the sheet is
-8 dp inside it, so its corners are 9 dp. The lines of the sidebar fill its width, 12 dp from its edges and 2 dp from each other. It is judged on the native app only: on the regular
-JVM, macOS draws the buttons of an older system.
+8 dp inside it, so its corners are 9 dp. The lines of the sidebar fill its width, 12 dp from its edges and 4 dp from each other.
+It is judged on the native app only: on the regular JVM, macOS draws the buttons of an older system.
 
 ## Screens
 

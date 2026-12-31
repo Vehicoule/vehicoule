@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -55,6 +56,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.DrawableResource
@@ -134,10 +139,14 @@ internal fun LazyListScope.bars() {
         LargeFlexibleTopAppBar(
             { Text(stringResource(Res.string.library)) },
             navigationIcon = {
-                IconButton({}, Controls.icon) { Glyph(Design.drawable.back) }
+                IconButton({}, Controls.icon) {
+                    Glyph(Design.drawable.back, stringResource(Res.string.back))
+                }
             },
             actions = {
-                IconButton({}, Controls.icon) { Glyph(Design.drawable.search) }
+                IconButton({}, Controls.icon) {
+                    Glyph(Design.drawable.search, stringResource(Res.string.search))
+                }
             },
             windowInsets = WindowInsets(0),
         )
@@ -217,6 +226,8 @@ private fun Setting() {
         checked = on,
         onCheckedChange = { on = it },
         shapes = ListItemDefaults.segmentedShapes(0, 1),
+        // Said as the switch it holds: the row alone would be a checkbox.
+        modifier = Modifier.semantics { role = Role.Switch },
         // The switch says it is on: the row does not turn to ink as well.
         colors = blockColors(),
         trailingContent = { Switch(on, null) },
@@ -249,6 +260,8 @@ private fun Search() = BoxWithConstraints {
             SearchBarDefaults.InputField(
                 text,
                 state,
+                // Or the field would shrink when it opens.
+                modifier = Modifier.fillMaxWidth(),
                 onSearch = { scope.launch { state.animateToCollapsed() } },
                 placeholder = { Text(stringResource(Res.string.search_hint)) },
                 shape = Controls.shape,
@@ -272,16 +285,34 @@ private fun Search() = BoxWithConstraints {
                 },
             )
         }
-    SearchBar(state, field, Modifier.widthIn(max = 560.dp).fillMaxWidth(), Controls.shape)
-    if (maxWidth > 400.dp) ExpandedDockedSearchBarWithGap(state, field, colors = open) { Found() }
-    else ExpandedFullScreenContainedSearchBar(state, field, colors = open) { Found() }
+    SearchBar(state, field, Modifier.widthIn(max = 560.dp), Controls.shape)
+    if (maxWidth > 400.dp)
+        ExpandedDockedSearchBarWithGap(
+            state,
+            field,
+            shape = Controls.shape,
+            // Around rows of 16 dp, 4 dp away from them.
+            dropdownShape = MaterialTheme.shapes.largeIncreased,
+            colors = open,
+        ) {
+            Found(4.dp)
+        }
+    else
+        ExpandedFullScreenContainedSearchBar(
+            state,
+            field,
+            collapsedShape = Controls.shape,
+            colors = open,
+        ) {
+            Found(8.dp)
+        }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Found() =
+private fun Found(space: Dp) =
     Column(
-        Modifier.padding(8.dp),
+        Modifier.padding(space),
         Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
         val names = listOf("Boogie Belgique", "Blueberry Hill", "Black Train")
@@ -308,7 +339,7 @@ internal fun LazyListScope.progress() {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 internal fun LazyListScope.menus() {
-    sample("ModalBottomSheet, SegmentedListItem", Mark.M3) {
+    sample("ModalBottomSheet", Mark.M3) {
         var open by remember { mutableStateOf(false) }
         FilledTonalButton({ open = true }, Controls.button(), colors = Quiet.button) {
             Text(stringResource(Res.string.sample_menu))
@@ -347,8 +378,14 @@ internal fun LazyListScope.menus() {
                         DropdownMenuItem(
                             onClick = { open = false },
                             text = { Text(name) },
-                            shape = MenuDefaults.itemShape(i, lines.size).shape,
-                            leadingIcon = { Glyph(icon) },
+                            shape = Controls.menuItem(i, lines.size).shape,
+                            leadingIcon = {
+                                Icon(
+                                    painterResource(icon),
+                                    null,
+                                    Modifier.size(MenuDefaults.LeadingIconSize),
+                                )
+                            },
                         )
                     }
                 }

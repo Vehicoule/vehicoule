@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -36,20 +37,27 @@ import kotlinx.coroutines.withContext
 fun Cover(image: ImageBitmap?, shape: Shape, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     var place by remember { mutableStateOf(IntSize.Zero) }
-    var ready by remember { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(image, shape, place, density) {
+    val direction = LocalLayoutDirection.current
+    // Never the picture of another cover, even while this one is being cut.
+    var ready by remember(image) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(image, shape, place, density, direction) {
         if (image != null && place.width > 0 && place.height > 0)
-            ready = withContext(Dispatchers.Default) { image.cut(place, shape, density) }
+            ready = withContext(Dispatchers.Default) { image.cut(place, shape, density, direction) }
     }
     Box(modifier.onSizeChanged { place = it }.drawBehind { ready?.let { drawImage(it) } })
 }
 
-private fun ImageBitmap.cut(place: IntSize, shape: Shape, density: Density): ImageBitmap {
+private fun ImageBitmap.cut(
+    place: IntSize,
+    shape: Shape,
+    density: Density,
+    direction: LayoutDirection,
+): ImageBitmap {
     val cut = ImageBitmap(place.width, place.height)
     val size: Size = place.toSize()
     val outline =
         Path().apply {
-            addOutline(shape.createOutline(size, LayoutDirection.Ltr, density))
+            addOutline(shape.createOutline(size, direction, density))
         }
     // The middle of the picture, in the proportions of the place.
     val scale = maxOf(size.width / width, size.height / height)

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -20,8 +21,8 @@ import kotlin.math.sqrt
 
 /**
  * The shape of a full-width cover whose lower edge goes around a play button. The middle of the
- * button is on that edge, at [end] from the right. [top] rounds the upper corners of a cover that
- * does not touch the edges of the window.
+ * button is on that edge, at [end] from the end side. [top] rounds the upper corners of a cover
+ * that does not touch the edges of the window.
  */
 @Composable
 fun rememberCoverCut(button: PlayCorner, end: Dp, top: Dp = 0.dp): Shape =
@@ -37,14 +38,24 @@ private class CoverCut(
             val side = button.size.container.toPx()
             Outline.Generic(
                 cut(
-                    size,
-                    middle = size.width - end.toPx() - side / 2,
-                    half = side / 2 + 8.dp.toPx(),
-                    radius = button.radius(side) + 8.dp.toPx(),
-                    corner = 32.dp.toPx(),
-                    flow = 24.dp.toPx(),
-                    upper = top.toPx(),
-                ),
+                        size,
+                        middle = size.width - end.toPx() - side / 2,
+                        half = side / 2 + 8.dp.toPx(),
+                        radius = button.radius(side) + 8.dp.toPx(),
+                        corner = 32.dp.toPx(),
+                        flow = 24.dp.toPx(),
+                        upper = top.toPx(),
+                    )
+                    .apply {
+                        // The button changes sides with the language of the phone.
+                        if (layoutDirection == LayoutDirection.Rtl)
+                            transform(
+                                Matrix().apply {
+                                    translate(x = size.width)
+                                    scale(x = -1f)
+                                },
+                            )
+                    },
             )
         }
 }

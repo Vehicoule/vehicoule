@@ -1,5 +1,6 @@
 package org.vehicoule.design
 
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonShapes
@@ -10,6 +11,8 @@ import androidx.compose.material3.IconButtonShapes
 import androidx.compose.material3.IconToggleButtonShapes
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.MenuItemShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
 
@@ -43,6 +46,13 @@ object Controls {
     val chip
         @Composable
         get() = ChipShapes(MaterialTheme.shapes.medium, shape, MaterialTheme.shapes.small)
+
+    /** The official ones are circular, whatever the theme says. */
+    @Composable
+    fun menuItem(index: Int, count: Int) =
+        with(MenuDefaults.itemShape(index, count)) {
+            MenuItemShapes((shape as CornerBasedShape).smooth(), selectedShape)
+        }
 
     /** A line of the sidebar. */
     val line

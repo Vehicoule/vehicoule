@@ -102,7 +102,7 @@ internal fun LazyListScope.colors() {
     sample("outline, outlineVariant", mark = null) {
         with(MaterialTheme.colorScheme) {
             Side {
-                Swatch("outline", outline, surface, surface)
+                Swatch("outline", outline, Color.Black, Color.Black)
                 Swatch("outlineVariant", outlineVariant, onSurface, onSurface)
             }
         }
@@ -270,8 +270,14 @@ private fun Sections() {
                             open = false
                         },
                         text = { Text(name) },
-                        shapes = MenuDefaults.itemShape(i, names.size),
-                        selectedLeadingIcon = { Glyph(Design.drawable.check) },
+                        shapes = Controls.menuItem(i, names.size),
+                        selectedLeadingIcon = {
+                            Icon(
+                                painterResource(Design.drawable.check),
+                                null,
+                                Modifier.size(MenuDefaults.LeadingIconSize),
+                            )
+                        },
                     )
                 }
             }
@@ -284,10 +290,18 @@ internal fun LazyListScope.iconButtons() {
     sample("IconButton, FilledIconButton, FilledTonalIconButton, OutlinedIconButton") {
         val shapes = Controls.icon
         Side {
-            IconButton({}, shapes) { Glyph(Design.drawable.add) }
-            FilledIconButton({}, shapes) { Glyph(Design.drawable.add) }
-            FilledTonalIconButton({}, shapes, colors = Quiet.icon) { Glyph(Design.drawable.add) }
-            OutlinedIconButton({}, shapes) { Glyph(Design.drawable.add) }
+            IconButton({}, shapes) {
+                Glyph(Design.drawable.add, stringResource(Res.string.sample_main))
+            }
+            FilledIconButton({}, shapes) {
+                Glyph(Design.drawable.add, stringResource(Res.string.sample_main))
+            }
+            FilledTonalIconButton({}, shapes, colors = Quiet.icon) {
+                Glyph(Design.drawable.add, stringResource(Res.string.sample_main))
+            }
+            OutlinedIconButton({}, shapes) {
+                Glyph(Design.drawable.add, stringResource(Res.string.sample_main))
+            }
         }
     }
     sample("IconToggleButton, FilledIconToggleButton") {
@@ -304,13 +318,15 @@ internal fun LazyListScope.iconButtons() {
     }
     sample("FilledIconButton: S, M, L") {
         Side {
-            FilledIconButton({}, Controls.icon) { Glyph(Design.drawable.add) }
+            FilledIconButton({}, Controls.icon) {
+                Glyph(Design.drawable.add, stringResource(Res.string.sample_main))
+            }
             FilledIconButton(
                 {},
                 IconButtonShapes(Controls.shape, IconButtonDefaults.mediumPressedShape),
                 Modifier.size(IconButtonDefaults.mediumContainerSize()),
             ) {
-                Glyph(Design.drawable.add)
+                Glyph(Design.drawable.add, stringResource(Res.string.sample_main))
             }
             FilledIconButton(
                 {},
@@ -319,7 +335,7 @@ internal fun LazyListScope.iconButtons() {
             ) {
                 Icon(
                     painterResource(Design.drawable.add),
-                    null,
+                    stringResource(Res.string.sample_main),
                     Modifier.size(IconButtonDefaults.largeIconSize),
                 )
             }
@@ -327,4 +343,6 @@ internal fun LazyListScope.iconButtons() {
     }
 }
 
-@Composable internal fun Glyph(icon: DrawableResource) = Icon(painterResource(icon), null)
+/** [name] is what a screen reader says: none when a word next to the icon says it already. */
+@Composable
+internal fun Glyph(icon: DrawableResource, name: String? = null) = Icon(painterResource(icon), name)

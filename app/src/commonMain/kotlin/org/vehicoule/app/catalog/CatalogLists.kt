@@ -18,7 +18,10 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
@@ -30,6 +33,7 @@ import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
@@ -53,6 +57,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -175,7 +181,8 @@ private fun Actions() {
             Design.drawable.playlist_add to stringResource(Res.string.add_to_playlist),
             Design.drawable.download to stringResource(Res.string.download),
         )
-    ButtonGroup({}, Modifier.widthIn(max = 360.dp)) {
+    // What does not fit goes in a menu, behind an official button.
+    ButtonGroup({ ButtonGroupDefaults.OverflowIndicator(it) }, Modifier.widthIn(max = 360.dp)) {
         for ((icon, name) in actions) customItem(
             {
                 val touch = remember { MutableInteractionSource() }
@@ -189,7 +196,19 @@ private fun Actions() {
                     Icon(painterResource(icon), name)
                 }
             },
-            {},
+            { menu ->
+                DropdownMenuItem(
+                    onClick = { menu.dismiss() },
+                    text = { Text(name) },
+                    leadingIcon = {
+                        Icon(
+                            painterResource(icon),
+                            null,
+                            Modifier.size(MenuDefaults.LeadingIconSize),
+                        )
+                    },
+                )
+            },
         )
     }
 }
@@ -203,7 +222,7 @@ private fun Connected(names: List<StringResource>, icons: List<DrawableResource>
     val equal = icons.isEmpty() && LocalDensity.current.fontScale <= 1.3f
     val scroll = if (equal) Modifier else Modifier.horizontalScroll(rememberScrollState())
     Row(
-        scroll.widthIn(max = 560.dp).fillMaxWidth(),
+        scroll.widthIn(max = 560.dp).fillMaxWidth().selectableGroup(),
         Arrangement.spacedBy(Joined.space),
     ) {
         names.forEachIndexed { i, name ->
@@ -211,7 +230,10 @@ private fun Connected(names: List<StringResource>, icons: List<DrawableResource>
             ToggleButton(
                 i == chosen,
                 { chosen = i },
-                if (equal) Modifier.weight(1f) else Modifier,
+                (if (equal) Modifier.weight(1f) else Modifier).semantics {
+                    // Only one is on at a time.
+                    role = Role.RadioButton
+                },
                 shapes = Joined.toggle(i, names.size),
                 contentPadding = PaddingValues(horizontal = if (equal) 4.dp else 14.dp),
             ) {

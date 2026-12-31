@@ -53,13 +53,13 @@ fun PlayProgress(
             val side = corner.size.container.toPx()
             val away = gap.toPx() + stroke.width / 2
             val ends = gap.toPx() + stroke.width
+            // Here and not below: made again when the button changes its shape, not when the
+            // progress moves.
+            val round = corner.radius(side) + away
+            val box = Rect(Offset(size.width / 2, size.height / 2), side / 2 + away)
+            around.smoothRectangle(box, round, round, round, round)
+            measure.setPath(around, forceClosed = true)
             onDrawBehind {
-                around.rewind()
-                val half = side / 2 + away
-                val round = corner.radius(side) + away
-                val box = Rect(Offset(size.width / 2, size.height / 2), half)
-                around.smoothRectangle(box, round, round, round, round)
-                measure.setPath(around, forceClosed = true)
                 val part = if (step >= 0) progress().coerceIn(0f, 1f) else 0f
                 val played = part * measure.length
                 if (part == 0f) {

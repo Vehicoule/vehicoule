@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -43,6 +43,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.DrawableResource
@@ -172,13 +175,13 @@ private fun Sidebar(chosen: Int, onChoose: (Int) -> Unit, bar: Dp) =
     LazyColumn(
         Modifier.width(232.dp),
         contentPadding = PaddingValues(12.dp, bar + 4.dp, 12.dp, 12.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         items(families.size) { i ->
             ListItem(
                 selected = i == chosen,
                 onClick = { onChoose(i) },
-                modifier = Modifier.height(44.dp),
+                modifier = Modifier.heightIn(min = 44.dp).semantics { role = Role.Tab },
                 leadingContent = {
                     Icon(painterResource(families[i].icon), null)
                 },
@@ -192,7 +195,6 @@ private fun Sidebar(chosen: Int, onChoose: (Int) -> Unit, bar: Dp) =
             ) {
                 Text(
                     stringResource(families[i].name),
-                    maxLines = 1,
                     style = MaterialTheme.typography.labelLarge,
                 )
             }

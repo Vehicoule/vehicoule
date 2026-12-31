@@ -38,7 +38,7 @@
     <string name="family_bars">Barres</string>
     <string name="family_fields">Champs et réglages</string>
     <string name="family_progress">Progression</string>
-    <string name="family_menus">Menus et feuilles</string>
+    <string name="family_menus">Menus et panneaux</string>
     <string name="family_images">Images</string>
     <string name="family_ours">Nos pièces</string>
     <string name="position">Position dans le titre</string>
@@ -50,6 +50,6 @@
     <string name="films">Films</string>
     <string name="series">Séries</string>
     <string name="animes">Animés</string>
-    <string name="sections">Rayons</string>
+    <string name="sections">Sections</string>
     <string name="menu">Menu</string>
 </resources>
