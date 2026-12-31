@@ -55,6 +55,9 @@ internal data class Frame(val wide: Boolean, val narrow: Boolean, val bar: Dp)
 /** The margin of a page on a computer. */
 internal val Side = 24.dp
 
+/** Of the controls above the pages of a computer. */
+internal val Above = 64.dp
+
 internal val LocalFrame = compositionLocalOf { Frame(false, false, 0.dp) }
 
 /** A page opened over a tab, with its [title] in the official bar on a phone. */
@@ -81,12 +84,11 @@ internal fun PageList(
     LaunchedEffect(places.toTop) { if (places.toTop != before) list.animateScrollToItem(0) }
     val wide = LocalFrame.current.wide
     val side = if (wide) Side else 16.dp
-    val top = if (wide) 8.dp else inside.calculateTopPadding()
-    val bottom = inside.calculateBottomPadding()
     LazyColumn(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
+        if (wide) Modifier.fillMaxSize().padding(top = Above).sheet()
+        else Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
         list,
-        PaddingValues(side, top, side, bottom),
+        PaddingValues(side, inside.calculateTopPadding(), side, inside.calculateBottomPadding()),
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
         if (title != null)
@@ -102,6 +104,12 @@ internal fun PageList(
         content()
     }
 }
+
+/** The page itself, under its controls: white, with our curve at its top. */
+@Composable
+internal fun Modifier.sheet() =
+    trim(SheetShape, MaterialTheme.colorScheme.surfaceDim)
+        .background(MaterialTheme.colorScheme.surface)
 
 /** What a page says when it has nothing to show. */
 internal fun LazyListScope.nothing(icon: DrawableResource, why: @Composable () -> String) =
@@ -154,10 +162,7 @@ internal fun Titled(
         containerColor = grey,
     ) { inside ->
         Box(
-            Modifier.fillMaxSize()
-                .padding(top = inside.calculateTopPadding())
-                .trim(SheetShape, grey)
-                .background(MaterialTheme.colorScheme.surface),
+            Modifier.fillMaxSize().padding(top = inside.calculateTopPadding()).sheet(),
         ) {
             content(PaddingValues(top = 24.dp, bottom = inside.calculateBottomPadding() + 24.dp))
         }

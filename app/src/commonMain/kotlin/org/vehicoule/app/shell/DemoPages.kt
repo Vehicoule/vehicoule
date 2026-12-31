@@ -88,7 +88,9 @@ internal fun DemoPage(places: Places, page: String, onTests: () -> Unit) {
     when (page) {
         SETTINGS ->
             OpenedPage(places, stringResource(Res.string.settings)) {
-                item { Row(0, 1, onTests) { Text(stringResource(Res.string.test_page)) } }
+                item {
+                    Row(0, 1, onTests, block = true) { Text(stringResource(Res.string.test_page)) }
+                }
             }
         SEARCH ->
             OpenedPage(places, stringResource(Res.string.search)) {
@@ -128,6 +130,7 @@ private fun Row(
     onClick: () -> Unit,
     leading: @Composable (() -> Unit)? = null,
     supporting: @Composable (() -> Unit)? = null,
+    block: Boolean = false,
     content: @Composable () -> Unit,
 ) =
     SegmentedListItem(
@@ -135,6 +138,6 @@ private fun Row(
         ListItemDefaults.segmentedShapes(index, count),
         leadingContent = leading,
         supportingContent = supporting,
-        colors = blockColors(),
+        colors = if (block) blockColors() else ListItemDefaults.segmentedColors(),
         content = content,
     )
