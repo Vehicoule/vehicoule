@@ -107,7 +107,10 @@ class MarksTest {
         val afterSave = env.library.marks.await { song.id in it.saved }
         assertTrue(song.id in afterSave.unavailable)
 
-        env.setDownload(song.id, "done", 1_000L)
+        env.database.use {
+            downloadsQueries.add(song.id.value, 1_000L)
+            downloadsQueries.mark("done", null, 1_000L, listOf(song.id.value))
+        }
         val afterDownload = env.library.marks.await { song.id !in it.unavailable }
         assertTrue(song.id in afterDownload.saved)
 
