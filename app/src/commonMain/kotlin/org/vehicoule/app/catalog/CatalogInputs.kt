@@ -4,15 +4,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.DropdownMenuGroup
@@ -25,7 +24,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItemDefaults
@@ -33,7 +31,6 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SearchBarValue
@@ -43,6 +40,7 @@ import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.WideNavigationRail
 import androidx.compose.material3.WideNavigationRailItem
 import androidx.compose.material3.WideNavigationRailValue
@@ -57,6 +55,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.DrawableResource
@@ -71,18 +74,22 @@ import org.vehicoule.app.res.explore
 import org.vehicoule.app.res.home
 import org.vehicoule.app.res.library
 import org.vehicoule.app.res.like
+import org.vehicoule.app.res.menu
 import org.vehicoule.app.res.sample_menu
 import org.vehicoule.app.res.sample_name
 import org.vehicoule.app.res.sample_switch
 import org.vehicoule.app.res.sample_switch_why
 import org.vehicoule.app.res.search
 import org.vehicoule.app.res.search_hint
+import org.vehicoule.design.Controls
 import org.vehicoule.design.Quiet
+import org.vehicoule.design.menuPlace
 import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.back
 import org.vehicoule.design.res.download
 import org.vehicoule.design.res.explore
 import org.vehicoule.design.res.explore_on
+import org.vehicoule.design.res.fold
 import org.vehicoule.design.res.heart
 import org.vehicoule.design.res.home
 import org.vehicoule.design.res.home_on
@@ -90,6 +97,7 @@ import org.vehicoule.design.res.music_library
 import org.vehicoule.design.res.music_library_on
 import org.vehicoule.design.res.playlist_add
 import org.vehicoule.design.res.search
+import org.vehicoule.design.res.unfold
 
 private class Tab(val name: StringResource, val off: DrawableResource, val on: DrawableResource)
 
@@ -126,33 +134,49 @@ internal fun LazyListScope.bars() {
             }
         }
     }
-    sample("WideNavigationRail: Collapsed, Expanded") {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Rail(WideNavigationRailValue.Collapsed)
-            Rail(WideNavigationRailValue.Expanded)
-        }
-    }
+    sample("WideNavigationRail") { Rail() }
     sample("LargeFlexibleTopAppBar") {
         LargeFlexibleTopAppBar(
             { Text(stringResource(Res.string.library)) },
             navigationIcon = {
-                IconButton({}, IconButtonDefaults.shapes()) { Glyph(Design.drawable.back) }
+                IconButton({}, Controls.icon) {
+                    Glyph(Design.drawable.back, stringResource(Res.string.back))
+                }
             },
             actions = {
-                IconButton({}, IconButtonDefaults.shapes()) { Glyph(Design.drawable.search) }
+                IconButton({}, Controls.icon) {
+                    Glyph(Design.drawable.search, stringResource(Res.string.search))
+                }
             },
             windowInsets = WindowInsets(0),
         )
     }
 }
 
+/** It folds with the official movement: the arrow opens and closes it. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Rail(value: WideNavigationRailValue) {
+private fun Rail() {
     var tab by rememberSaveable { mutableIntStateOf(2) }
+    val state = rememberWideNavigationRailState()
+    val scope = rememberCoroutineScope()
+    val expanded = state.targetValue == WideNavigationRailValue.Expanded
     WideNavigationRail(
-        Modifier.height(300.dp),
-        rememberWideNavigationRailState(value),
+        Modifier.height(340.dp),
+        state,
+        header = {
+            IconButton(
+                { scope.launch { state.toggle() } },
+                Controls.icon,
+                // Over the icons of the tabs, which are in the middle of the folded rail.
+                Modifier.padding(start = 24.dp),
+            ) {
+                Icon(
+                    painterResource(if (expanded) Design.drawable.fold else Design.drawable.unfold),
+                    stringResource(Res.string.menu),
+                )
+            }
+        },
         windowInsets = WindowInsets(0),
     ) {
         tabs.forEachIndexed { i, it ->
@@ -161,7 +185,7 @@ private fun Rail(value: WideNavigationRailValue) {
                 { tab = i },
                 { Glyph(if (i == tab) it.on else it.off) },
                 { Text(stringResource(it.name)) },
-                railExpanded = value == WideNavigationRailValue.Expanded,
+                railExpanded = expanded,
             )
         }
     }
@@ -169,19 +193,21 @@ private fun Rail(value: WideNavigationRailValue) {
 
 internal fun LazyListScope.fields() {
     sample("SearchBar") { Search() }
-    sample("TextField") {
+    sample("TextField", Mark.M3) {
         TextField(
             rememberTextFieldState(),
             label = { Text(stringResource(Res.string.sample_name)) },
+            shape = Controls.shape,
+            colors =
+                TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                ),
         )
     }
-    sample("OutlinedTextField") {
-        OutlinedTextField(
-            rememberTextFieldState(),
-            label = { Text(stringResource(Res.string.sample_name)) },
-        )
-    }
-    sample("Switch") {
+    sample("Switch", Mark.M3) {
         var on by rememberSaveable { mutableStateOf(true) }
         Side {
             Switch(on, { on = it })
@@ -200,6 +226,8 @@ private fun Setting() {
         checked = on,
         onCheckedChange = { on = it },
         shapes = ListItemDefaults.segmentedShapes(0, 1),
+        // Said as the switch it holds: the row alone would be a checkbox.
+        modifier = Modifier.semantics { role = Role.Switch },
         // The switch says it is on: the row does not turn to ink as well.
         colors = blockColors(),
         trailingContent = { Switch(on, null) },
@@ -232,14 +260,17 @@ private fun Search() = BoxWithConstraints {
             SearchBarDefaults.InputField(
                 text,
                 state,
+                // Or the field would shrink when it opens.
+                modifier = Modifier.fillMaxWidth(),
                 onSearch = { scope.launch { state.animateToCollapsed() } },
                 placeholder = { Text(stringResource(Res.string.search_hint)) },
+                shape = Controls.shape,
                 colors = open.inputFieldColors,
                 leadingIcon = {
                     if (state.currentValue == SearchBarValue.Expanded)
                         IconButton(
                             { scope.launch { state.animateToCollapsed() } },
-                            IconButtonDefaults.shapes(),
+                            Controls.icon,
                         ) {
                             Icon(
                                 painterResource(Design.drawable.back),
@@ -254,16 +285,34 @@ private fun Search() = BoxWithConstraints {
                 },
             )
         }
-    SearchBar(state, field, Modifier.widthIn(max = 560.dp).fillMaxWidth())
-    if (maxWidth > 400.dp) ExpandedDockedSearchBarWithGap(state, field, colors = open) { Found() }
-    else ExpandedFullScreenContainedSearchBar(state, field, colors = open) { Found() }
+    SearchBar(state, field, Modifier.widthIn(max = 560.dp), Controls.shape)
+    if (maxWidth > 400.dp)
+        ExpandedDockedSearchBarWithGap(
+            state,
+            field,
+            shape = Controls.shape,
+            // Around rows of 16 dp, 4 dp away from them.
+            dropdownShape = MaterialTheme.shapes.largeIncreased,
+            colors = open,
+        ) {
+            Found(4.dp)
+        }
+    else
+        ExpandedFullScreenContainedSearchBar(
+            state,
+            field,
+            collapsedShape = Controls.shape,
+            colors = open,
+        ) {
+            Found(8.dp)
+        }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Found() =
+private fun Found(space: Dp) =
     Column(
-        Modifier.padding(8.dp),
+        Modifier.padding(space),
         Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
         val names = listOf("Boogie Belgique", "Blueberry Hill", "Black Train")
@@ -290,9 +339,9 @@ internal fun LazyListScope.progress() {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 internal fun LazyListScope.menus() {
-    sample("ModalBottomSheet, SegmentedListItem") {
+    sample("ModalBottomSheet", Mark.M3) {
         var open by remember { mutableStateOf(false) }
-        FilledTonalButton({ open = true }, ButtonDefaults.shapes(), colors = Quiet.button) {
+        FilledTonalButton({ open = true }, Controls.button(), colors = Quiet.button) {
             Text(stringResource(Res.string.sample_menu))
         }
         if (open) {
@@ -319,18 +368,24 @@ internal fun LazyListScope.menus() {
     sample("DropdownMenuPopup, DropdownMenuGroup, DropdownMenuItem") {
         var open by remember { mutableStateOf(false) }
         Box {
-            FilledTonalButton({ open = true }, ButtonDefaults.shapes(), colors = Quiet.button) {
+            FilledTonalButton({ open = true }, Controls.button(), colors = Quiet.button) {
                 Text(stringResource(Res.string.sample_menu))
             }
-            DropdownMenuPopup(open, { open = false }) {
+            DropdownMenuPopup(open, { open = false }, popupPositionProvider = menuPlace()) {
                 DropdownMenuGroup(MenuDefaults.groupShapes()) {
                     val lines = choices()
                     lines.forEachIndexed { i, (icon, name) ->
                         DropdownMenuItem(
                             onClick = { open = false },
                             text = { Text(name) },
-                            shape = MenuDefaults.itemShape(i, lines.size).shape,
-                            leadingIcon = { Glyph(icon) },
+                            shape = Controls.menuItem(i, lines.size).shape,
+                            leadingIcon = {
+                                Icon(
+                                    painterResource(icon),
+                                    null,
+                                    Modifier.size(MenuDefaults.LeadingIconSize),
+                                )
+                            },
                         )
                     }
                 }

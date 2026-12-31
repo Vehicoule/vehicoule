@@ -9,11 +9,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonShapes
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,7 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -31,6 +30,8 @@ import org.vehicoule.app.res.next
 import org.vehicoule.app.res.play
 import org.vehicoule.app.res.position
 import org.vehicoule.app.res.previous
+import org.vehicoule.design.Cover
+import org.vehicoule.design.Joined
 import org.vehicoule.design.PlayButton
 import org.vehicoule.design.PlayProgress
 import org.vehicoule.design.PlaySize
@@ -41,6 +42,7 @@ import org.vehicoule.design.rememberPlayCorner
 import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.next
 import org.vehicoule.design.res.previous
+import org.vehicoule.design.trim
 
 private const val LENGTH_MS = 244_000L
 
@@ -64,7 +66,7 @@ private class Playback {
 }
 
 internal fun LazyListScope.ours() {
-    sample("SeekBar = Slider + LinearWavyProgressIndicator") {
+    sample("SeekBar = Slider + LinearWavyProgressIndicator", Mark.OURS) {
         val playback = remember { Playback() }
         SeekBar(
             playback::position,
@@ -74,7 +76,7 @@ internal fun LazyListScope.ours() {
             Modifier.widthIn(max = 420.dp),
         )
     }
-    sample("PlayButton = FilledIconToggleButton") {
+    sample("PlayButton = FilledIconToggleButton", Mark.OURS) {
         val playback = remember { Playback() }
         Side {
             for (size in PlaySize.entries) {
@@ -82,14 +84,14 @@ internal fun LazyListScope.ours() {
             }
         }
     }
-    sample("PlayProgress") {
+    sample("PlayProgress", Mark.OURS) {
         val playback = remember { Playback() }
         val corner = rememberPlayCorner(playback.playing, PlaySize.MEDIUM)
         PlayProgress(corner, playback.playing, playback::position) {
             PlayButton(playback.playing, playback::play, stringResource(Res.string.play), corner)
         }
     }
-    sample("CoverCut") { CutCover() }
+    sample("CoverCut", Mark.OURS) { CutCover() }
 }
 
 @Composable
@@ -108,10 +110,14 @@ private fun CutCover() {
     // Half of the play button hangs below the cover.
     Box(Modifier.widthIn(max = 420.dp).fillMaxWidth().height(300.dp)) {
         Cover(
-            "zero",
+            picture("zero"),
+            RectangleShape,
             Modifier.fillMaxWidth()
                 .height(252.dp)
-                .clip(rememberCoverCut(corner, end = 16.dp, top = 32.dp)),
+                .trim(
+                    rememberCoverCut(corner, end = 16.dp, top = 32.dp),
+                    MaterialTheme.colorScheme.surface,
+                ),
         )
         Skip(
             Modifier.align(Alignment.BottomStart)
@@ -133,13 +139,10 @@ private fun CutCover() {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Skip(modifier: Modifier) =
-    Row(modifier, Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+    Row(modifier, Arrangement.spacedBy(Joined.space)) {
         FilledTonalIconButton(
             {},
-            IconButtonShapes(
-                ButtonGroupDefaults.connectedLeadingButtonShape,
-                ButtonGroupDefaults.connectedLeadingButtonPressShape,
-            ),
+            Joined.icon(0, 2),
             Modifier.weight(1f).fillMaxHeight(),
             colors = Quiet.icon,
         ) {
@@ -147,10 +150,7 @@ private fun Skip(modifier: Modifier) =
         }
         FilledTonalIconButton(
             {},
-            IconButtonShapes(
-                ButtonGroupDefaults.connectedTrailingButtonShape,
-                ButtonGroupDefaults.connectedTrailingButtonPressShape,
-            ),
+            Joined.icon(1, 2),
             Modifier.weight(1f).fillMaxHeight(),
             colors = Quiet.icon,
         ) {

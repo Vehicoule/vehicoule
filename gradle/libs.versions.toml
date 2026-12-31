@@ -2,7 +2,6 @@
 kotlin = "2.5.0"
 compose = "1.13.0"
 nucleus = "3.0.10"
-coil = "3.7.0"
 navigation3 = "1.2.0"
 quickjs = "1.1.5"
 sqlite = "2.7.1"
@@ -25,7 +24,6 @@ compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose" }
 compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose" }
 compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "compose" }
 compose-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "compose" }
-coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 navigation3-ui = { module = "org.jetbrains.androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
 nucleus-application = { module = "dev.nucleusframework:nucleus.nucleus-application", version.ref = "nucleus" }
 nucleus-graalvm-runtime = { module = "dev.nucleusframework:nucleus.graalvm-runtime", version.ref = "nucleus" }

@@ -1,6 +1,7 @@
 package org.vehicoule.app.catalog
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,12 +18,14 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -30,6 +33,7 @@ import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
@@ -49,26 +53,30 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
-import coil3.compose.LocalPlatformContext
-import coil3.request.ImageRequest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.decodeToImageBitmap
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.app.res.Res
+import org.vehicoule.app.res.add_to_playlist
 import org.vehicoule.app.res.albums
 import org.vehicoule.app.res.artists
 import org.vehicoule.app.res.books
+import org.vehicoule.app.res.download
 import org.vehicoule.app.res.downloaded
 import org.vehicoule.app.res.like
 import org.vehicoule.app.res.liked
@@ -77,17 +85,26 @@ import org.vehicoule.app.res.music
 import org.vehicoule.app.res.playlists
 import org.vehicoule.app.res.remove
 import org.vehicoule.app.res.sample_put_back
+import org.vehicoule.app.res.shuffle
 import org.vehicoule.app.res.tracks
 import org.vehicoule.app.res.video
+import org.vehicoule.design.Controls
+import org.vehicoule.design.Cover
+import org.vehicoule.design.Joined
+import org.vehicoule.design.Quiet
 import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.books
 import org.vehicoule.design.res.delete
+import org.vehicoule.design.res.download
 import org.vehicoule.design.res.downloaded
 import org.vehicoule.design.res.heart
 import org.vehicoule.design.res.heart_on
 import org.vehicoule.design.res.more
 import org.vehicoule.design.res.music
+import org.vehicoule.design.res.playlist_add
+import org.vehicoule.design.res.shuffle
 import org.vehicoule.design.res.video
+import org.vehicoule.design.trim
 
 private class Track(
     val cover: String,
@@ -113,35 +130,33 @@ private val tracks =
 
 private val covers = listOf("berry", "yates", "sunday", "zero", "aydio", "red", "neo", "blue")
 
-/** Read whole then decoded at the size shown, like the covers of the app. */
+/** The covers of the app come from its engine and are read by Coil: these are only files. */
 @Composable
-internal fun Cover(name: String, modifier: Modifier = Modifier) {
-    val bytes by
-        produceState<ByteArray?>(null, name) { value = Res.readBytes("files/covers/$name.jpg") }
-    val context = LocalPlatformContext.current
-    AsyncImage(
-        remember(bytes) {
-            ImageRequest.Builder(context).data(bytes).memoryCacheKey("sample $name").build()
-        },
-        contentDescription = null,
-        modifier,
-        contentScale = ContentScale.Crop,
-    )
+internal fun picture(name: String): ImageBitmap? {
+    val image by
+        produceState<ImageBitmap?>(null, name) {
+            value =
+                withContext(Dispatchers.Default) {
+                    Res.readBytes("files/covers/$name.jpg").decodeToImageBitmap()
+                }
+        }
+    return image
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun LazyListScope.groups() {
-    sample("ToggleButton, connectedButtonShapes: icons") {
+    sample("ToggleButton: icons") {
         Connected(
             listOf(Res.string.music, Res.string.video, Res.string.books),
             listOf(Design.drawable.music, Design.drawable.video, Design.drawable.books),
         )
     }
-    sample("ToggleButton, connectedButtonShapes: words") {
+    sample("ToggleButton: words") {
         Connected(
             listOf(Res.string.albums, Res.string.tracks, Res.string.playlists, Res.string.artists),
         )
     }
+    sample("ButtonGroup") { Actions() }
     sample("FilterChip") {
         var chosen by rememberSaveable { mutableIntStateOf(0) }
         val names =
@@ -149,9 +164,52 @@ internal fun LazyListScope.groups() {
                 listOf("Jazz", "Swing", "Trip-hop", "Ambient", "Folk")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             itemsIndexed(names) { i, name ->
-                FilterChip(chosen == i, { chosen = i }, { Text(name) }, FilterChipDefaults.shapes())
+                FilterChip(chosen == i, { chosen = i }, { Text(name) }, Controls.chip)
             }
         }
+    }
+}
+
+/** What can be done with an album. The button under the finger grows, its neighbours give way. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Actions() {
+    val actions =
+        listOf(
+            Design.drawable.shuffle to stringResource(Res.string.shuffle),
+            Design.drawable.heart to stringResource(Res.string.like),
+            Design.drawable.playlist_add to stringResource(Res.string.add_to_playlist),
+            Design.drawable.download to stringResource(Res.string.download),
+        )
+    // What does not fit goes in a menu, behind an official button.
+    ButtonGroup({ ButtonGroupDefaults.OverflowIndicator(it) }, Modifier.widthIn(max = 360.dp)) {
+        for ((icon, name) in actions) customItem(
+            {
+                val touch = remember { MutableInteractionSource() }
+                FilledTonalIconButton(
+                    {},
+                    Controls.icon,
+                    Modifier.weight(1f).height(48.dp).animateWidth(touch),
+                    colors = Quiet.icon,
+                    interactionSource = touch,
+                ) {
+                    Icon(painterResource(icon), name)
+                }
+            },
+            { menu ->
+                DropdownMenuItem(
+                    onClick = { menu.dismiss() },
+                    text = { Text(name) },
+                    leadingIcon = {
+                        Icon(
+                            painterResource(icon),
+                            null,
+                            Modifier.size(MenuDefaults.LeadingIconSize),
+                        )
+                    },
+                )
+            },
+        )
     }
 }
 
@@ -164,16 +222,19 @@ private fun Connected(names: List<StringResource>, icons: List<DrawableResource>
     val equal = icons.isEmpty() && LocalDensity.current.fontScale <= 1.3f
     val scroll = if (equal) Modifier else Modifier.horizontalScroll(rememberScrollState())
     Row(
-        scroll.widthIn(max = 560.dp).fillMaxWidth(),
-        Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        scroll.widthIn(max = 560.dp).fillMaxWidth().selectableGroup(),
+        Arrangement.spacedBy(Joined.space),
     ) {
         names.forEachIndexed { i, name ->
             val text = stringResource(name)
             ToggleButton(
                 i == chosen,
                 { chosen = i },
-                if (equal) Modifier.weight(1f) else Modifier,
-                shapes = connectedShapes(i, names.size),
+                (if (equal) Modifier.weight(1f) else Modifier).semantics {
+                    // Only one is on at a time.
+                    role = Role.RadioButton
+                },
+                shapes = Joined.toggle(i, names.size),
                 contentPadding = PaddingValues(horizontal = if (equal) 4.dp else 14.dp),
             ) {
                 icons.getOrNull(i)?.let {
@@ -199,29 +260,23 @@ private fun Connected(names: List<StringResource>, icons: List<DrawableResource>
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun connectedShapes(index: Int, count: Int) =
-    when (index) {
-        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-        count - 1 -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-    }
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun LazyListScope.rows() {
     sample("SegmentedListItem") {
         Column {
-            tracks.forEachIndexed { i, track -> Line(track, i, tracks.size, playing = i == 0) }
+            tracks.forEachIndexed { i, track -> Line(track, playing = i == 0) }
         }
     }
     sample("SegmentedListItem: 1, 2, 3") {
-        Column { for (i in 0..2) Line(tracks[i], i, 3, number = i + 1) }
+        Column { for (i in 0..2) Line(tracks[i], number = i + 1) }
     }
-    sample("SwipeToDismissBox") {
+    sample("SwipeToDismissBox", Mark.M3) {
         var there by remember { mutableStateOf(true) }
-        if (there) Swiped({ there = false }) { Line(tracks[1], 0, 1) }
+        if (there)
+            Swiped({ there = false }) {
+                Line(tracks[1], ground = MaterialTheme.colorScheme.surface)
+            }
         else
-            TextButton({ there = true }, ButtonDefaults.shapes()) {
+            TextButton({ there = true }, Controls.button()) {
                 Text(stringResource(Res.string.sample_put_back))
             }
     }
@@ -231,26 +286,36 @@ internal fun LazyListScope.rows() {
 @Composable
 private fun Line(
     track: Track,
-    index: Int,
-    count: Int,
     number: Int? = null,
     playing: Boolean = false,
+    // Nothing behind a row that rests on the page: the page is already there.
+    ground: Color = Color.Transparent,
 ) {
     val colors = MaterialTheme.colorScheme
     // Not its `selected` version: a screen reader would call the row a radio button.
     SegmentedListItem(
         onClick = {},
         shapes =
-            if (playing) ListItemDefaults.shapes(MaterialTheme.shapes.large)
-            else ListItemDefaults.segmentedShapes(index, count),
+            // Its corners are trimmed below: the component would cut them again on each frame.
+            if (playing)
+                ListItemDefaults.shapes(
+                    RectangleShape,
+                    pressedShape = RectangleShape,
+                    focusedShape = RectangleShape,
+                    hoveredShape = RectangleShape,
+                )
+            else ListItemDefaults.shapes(),
         modifier =
-            Modifier.padding(bottom = ListItemDefaults.SegmentedGap).semantics {
-                selected = playing
-            },
+            Modifier.padding(bottom = ListItemDefaults.SegmentedGap)
+                .then(
+                    if (playing) Modifier.trim(MaterialTheme.shapes.large, colors.surface)
+                    else Modifier,
+                )
+                .semantics { selected = playing },
         enabled = track.within,
         leadingContent = {
             if (number == null)
-                Cover(track.cover, Modifier.size(48.dp).clip(MaterialTheme.shapes.medium))
+                Cover(picture(track.cover), MaterialTheme.shapes.medium, Modifier.size(48.dp))
             else
                 Text(
                     "$number",
@@ -266,7 +331,7 @@ private fun Line(
                 Heart(liked, if (playing) LocalContentColor.current else colors.onSurface) {
                     liked = it
                 }
-                IconButton({}, IconButtonDefaults.shapes()) {
+                IconButton({}, Controls.icon) {
                     Icon(painterResource(Design.drawable.more), stringResource(Res.string.more))
                 }
             }
@@ -291,7 +356,7 @@ private fun Line(
                     trailingContentColor = colors.onSecondaryContainer,
                     supportingContentColor = colors.outlineVariant,
                 )
-            else ListItemDefaults.segmentedColors(),
+            else ListItemDefaults.segmentedColors(containerColor = ground),
         contentPadding = PaddingValues(start = 12.dp, top = 8.dp, end = 0.dp, bottom = 8.dp),
     ) {
         Text(
@@ -309,7 +374,7 @@ private fun Heart(liked: Boolean, on: Color, onChange: (Boolean) -> Unit) =
     IconToggleButton(
         liked,
         onChange,
-        IconButtonDefaults.toggleableShapes(),
+        Controls.toggle,
         colors = IconButtonDefaults.iconToggleButtonColors(checkedContentColor = on),
     ) {
         Icon(
@@ -336,11 +401,11 @@ private fun Swiped(onRemove: () -> Unit, content: @Composable () -> Unit) =
 
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun LazyListScope.images() {
-    sample("LazyRow") {
+    sample("LazyRow", mark = null) {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             itemsIndexed(covers) { i, cover ->
                 Column(Modifier.width(144.dp)) {
-                    Cover(cover, Modifier.size(144.dp).clip(MaterialTheme.shapes.large))
+                    Cover(picture(cover), MaterialTheme.shapes.large, Modifier.size(144.dp))
                     val track = tracks[i % tracks.size]
                     Text(
                         track.title,
@@ -360,14 +425,18 @@ internal fun LazyListScope.images() {
             }
         }
     }
-    sample("HorizontalMultiBrowseCarousel") {
+    sample("HorizontalMultiBrowseCarousel", Mark.M3) {
         HorizontalMultiBrowseCarousel(
             rememberCarouselState { covers.size },
             preferredItemWidth = 200.dp,
             Modifier.fillMaxWidth().height(200.dp),
             itemSpacing = 8.dp,
         ) { i ->
-            Cover(covers[i], Modifier.fillMaxSize().maskClip(MaterialTheme.shapes.extraLarge))
+            Cover(
+                picture(covers[i]),
+                RectangleShape,
+                Modifier.fillMaxSize().maskClip(MaterialTheme.shapes.extraLarge),
+            )
         }
     }
 }
