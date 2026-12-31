@@ -199,19 +199,6 @@ class GroupsTest {
     }
 
     @Test
-    fun `a pause before the last session is back is kept too`() = runTest {
-        player = harness.run { player(sound = sound, inside = inside) }
-        player.playAll(album("x"))
-        player.pause()
-        page("x", "a")
-        player.restored()
-        runCurrent()
-        assertEquals("a", current)
-        assertEquals(Status.PAUSED, player.state.value.status)
-        assertEquals(false, sound.loads.any { it.play })
-    }
-
-    @Test
     fun `what is added before the first page joins the album`() = runTest {
         start("old")
         player.playAll(album("x"))
@@ -244,6 +231,20 @@ class GroupsTest {
         assertEquals("film", shown)
         player.resume(Universe.MUSIC)
         player.queue.first { it.entries.size == 2 }
+        assertEquals("old l", shown)
+    }
+
+    @Test
+    fun `what is added to the music is there when it comes back before the album`() = runTest {
+        start("old")
+        player.play(listOf(mediaItem("film", Kind.FILM)))
+        player.playAll(album("x"))
+        player.addLast(listOf(track("l")))
+        player.resume(Universe.MUSIC)
+        player.flush()
+        runCurrent()
+        assertEquals("old l", shown)
+        page("x", "a")
         assertEquals("old l", shown)
     }
 

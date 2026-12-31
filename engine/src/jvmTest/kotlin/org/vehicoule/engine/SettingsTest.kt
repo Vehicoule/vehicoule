@@ -8,6 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
@@ -62,6 +63,18 @@ class SettingsTest {
     }
 
     @Test
+    fun `once ready, the date of the last backup is there too`() = runBlocking {
+        val database = Database(File(folder, "library.db").path)
+        // It never listens to the changes.
+        val stopped = CoroutineScope(Job().apply { cancel() })
+        LocalSettings(database, stopped, now = { 42 }).backup()
+        val settings = LocalSettings(database, stopped)
+        settings.ready()
+        assertEquals(42, settings.lastBackupMs.value)
+        database.close()
+    }
+
+    @Test
     fun `the date of the last backup is there after a restart`() {
         run { settings ->
             assertNull(settings.lastBackupMs.value)
@@ -69,9 +82,5 @@ class SettingsTest {
             assertEquals(42, settings.lastBackupMs.first { it != null })
         }
         run { settings -> assertEquals(42, settings.lastBackupMs.first { it != null }) }
-        run { settings ->
-            settings.ready()
-            assertEquals(42, settings.lastBackupMs.value)
-        }
     }
 }

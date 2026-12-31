@@ -367,9 +367,9 @@ class DownloadJobTest {
 
         override fun resume(ids: Set<ItemId>) = error("Unexpected resume")
 
-        override suspend fun start(item: Item) = error("Unexpected start")
+        override fun start(item: Item) = error("Unexpected start")
 
-        override suspend fun startList(list: ItemId) = error("Unexpected list")
+        override fun startList(list: ItemId) = error("Unexpected list")
 
         override suspend fun remove(ids: Set<ItemId>) = error("Unexpected removal")
     }

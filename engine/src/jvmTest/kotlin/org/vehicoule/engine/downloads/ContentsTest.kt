@@ -69,6 +69,14 @@ class ContentsTest {
     }
 
     @Test
+    fun `an episode of a season is not given again by its series`() {
+        holds("series", listOf(item("s1", Kind.SEASON)), next = "series+")
+        holds("s1", listOf(item("1")))
+        more["series+"] = Answer.Ok(ItemList(listOf(item("1"), item("2"))))
+        assertEquals(listOf(listOf("1"), listOf("2")) to null, read(item("series", Kind.SERIES)))
+    }
+
+    @Test
     fun `a playlist may hold the same song twice, and gives only what plays`() {
         val songs = listOf(item("1"), item("person", Kind.PERSON), item("2"), item("1"))
         holds("list", songs, next = "list+")

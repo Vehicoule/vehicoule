@@ -1,5 +1,6 @@
 package org.vehicoule.engine.playback
 
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -282,14 +283,17 @@ internal class SessionStore(private val database: Database, private val scope: C
             absorb(next)
         }
 
+        var left = emptyList<SessionSnapshot>()
+        suspend fun tryNow(now: List<SessionSnapshot>, sides: List<SideWrite> = emptyList()) {
+            if (now.isEmpty() && sides.isEmpty()) return
+            if (!write(now, sides)) left = left + now
+            // The one used last is written: those before it no longer are.
+            else if (now.any { it.present }) left = left.map { it.copy(present = false) }
+        }
         // First, and each on its own: what comes now is newer, and must not fail with them.
-        for (old in unwritten.values) {
-            if (old.universe in sessions || write(listOf(old), emptyList()))
-                unwritten = unwritten - old.universe
-        }
-        if (sessions.isNotEmpty() || sides.isNotEmpty()) {
-            if (!write(sessions.values.toList(), sides)) unwritten = unwritten + sessions
-        }
+        for (old in unwritten.values) if (old.universe !in sessions) tryNow(listOf(old))
+        tryNow(sessions.values.toList(), sides)
+        unwritten = left.associateBy { it.universe }
         for (ack in flushes) ack.complete(Unit)
     }
 

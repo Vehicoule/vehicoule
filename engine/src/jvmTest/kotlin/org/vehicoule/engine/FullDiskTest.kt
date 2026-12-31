@@ -47,6 +47,7 @@ private class FullDriver(
     val inner: SqlDriver,
     private val what: String,
     private val refused: MutableList<String>,
+    private val times: Int,
 ) : SqlDriver by inner {
     override fun execute(
         identifier: Int?,
@@ -54,7 +55,8 @@ private class FullDriver(
         parameters: Int,
         binders: (SqlPreparedStatement.() -> Unit)?,
     ): QueryResult<Long> {
-        if (what !in sql) return inner.execute(identifier, sql, parameters, binders)
+        if (what !in sql || refused.size >= times)
+            return inner.execute(identifier, sql, parameters, binders)
         refused += sql
         throw RuntimeException(FULL)
     }
@@ -63,12 +65,16 @@ private class FullDriver(
 /** The writes that were refused while [block] ran. */
 internal suspend fun Database.whileFull(
     what: String = "",
+    times: Int = Int.MAX_VALUE,
     block: suspend () -> Unit,
 ): List<String> {
     val field = Database::class.java.getDeclaredField("driver").apply { isAccessible = true }
     val refused = CopyOnWriteArrayList<String>()
     use {
-        field.set(this@whileFull, FullDriver(field.get(this@whileFull) as SqlDriver, what, refused))
+        field.set(
+            this@whileFull,
+            FullDriver(field.get(this@whileFull) as SqlDriver, what, refused, times),
+        )
     }
     try {
         block()

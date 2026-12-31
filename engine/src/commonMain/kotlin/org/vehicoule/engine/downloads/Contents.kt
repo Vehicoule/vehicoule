@@ -51,12 +51,11 @@ internal suspend fun readContents(
     if (!seen.add(group.id)) return null
     val details = read(group).firstOrNull { !it.loading } ?: return null
     var page = details.content
-    val given = HashSet<ItemId>()
     repeat(MAX_PAGES) {
         val found = ArrayList<Item>()
         for (item in page.items) {
             if (item.kind in playable) {
-                if (given.add(item.id) || group.kind == Kind.PLAYLIST) found += item
+                if (group.kind == Kind.PLAYLIST || seen.add(item.id)) found += item
             } else if (item.kind in groupKinds && group.kind != Kind.PERSON) {
                 if (found.isNotEmpty()) onPage(found.toList())
                 found.clear()

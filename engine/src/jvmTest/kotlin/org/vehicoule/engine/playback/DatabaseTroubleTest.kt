@@ -1,13 +1,17 @@
 package org.vehicoule.engine.playback
 
+import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -24,6 +28,8 @@ import org.vehicoule.engine.whileUnreadable
 class DatabaseTroubleTest {
     private val harness = PlaybackHarness()
     private val film = mediaItem("film", Kind.FILM)
+    private val album = track("x").copy(kind = Kind.ALBUM)
+    private val inside = FakeInside()
     private lateinit var scope: CoroutineScope
     private lateinit var player: QueuePlayer
 
@@ -34,8 +40,31 @@ class DatabaseTroubleTest {
 
     private suspend fun TestScope.launch() {
         scope = harness.childScope(backgroundScope.coroutineContext)
-        player = harness.run { player(scope = scope) }
+        player = harness.run { player(scope = scope, inside = inside) }
         player.restored()
+    }
+
+    /** The last session comes back after what [asked] does. */
+    private suspend fun TestScope.launchSlowly(asked: QueuePlayer.() -> Unit) {
+        val hold = CompletableDeferred<Unit>()
+        val held = CompletableDeferred<Unit>()
+        val reading =
+            backgroundScope.launch(Dispatchers.IO) {
+                harness.database.read {
+                    held.complete(Unit)
+                    runBlocking { hold.await() }
+                }
+            }
+        held.await()
+        scope = harness.childScope(backgroundScope.coroutineContext)
+        player = harness.run { player(scope = scope, inside = inside) }
+        player.asked()
+        runCurrent()
+        shows("", null, Status.STOPPED)
+        hold.complete(Unit)
+        reading.join()
+        player.restored()
+        runCurrent()
     }
 
     private suspend fun stop() {
@@ -56,6 +85,58 @@ class DatabaseTroubleTest {
         assertEquals(items, player.queue.value.entries.joinToString(" ") { it.item.id.value })
         assertEquals(current, player.state.value.current?.item?.id?.value)
         assertEquals(status, player.state.value.status)
+    }
+
+    @Test
+    fun `a pause before the last session is back is kept for an album`() = runTest {
+        launch()
+        play(track("old"))
+        stop()
+        launchSlowly {
+            playAll(album)
+            pause()
+            inside.page("x", "a")
+        }
+        shows("a", "a", Status.PAUSED)
+    }
+
+    @Test
+    fun `an album is whole when the last session comes back after its first page`() = runTest {
+        launch()
+        play(track("old"))
+        stop()
+        launchSlowly {
+            playAll(album)
+            resume(Universe.MUSIC)
+            inside.page("x", "a")
+        }
+        inside.page("x", "b")
+        runCurrent()
+        shows("a b", "a", Status.PLAYING)
+    }
+
+    @Test
+    fun `an older queue written late is not the one used last`() = runTest {
+        launch()
+        val store = SessionStore(harness.database, backgroundScope)
+        fun submit(item: Item) {
+            val queue = PlayQueue().replace(listOf(item), null, false, Random(1))
+            store.submitSession(
+                SessionSnapshot(item.universe, true, queue, 0L, false, null, null),
+            )
+        }
+        harness.database.whileFull {
+            submit(track("a"))
+            store.flush()
+        }
+        // The music is refused once more, the film is not.
+        harness.database.whileFull("DELETE FROM queue_entry", times = 1) {
+            submit(film)
+            store.flush()
+        }
+        store.flush()
+        assertEquals(Universe.VIDEO, store.loadLast()?.universe)
+        assertEquals("a", store.load(Universe.MUSIC)?.queue?.currentEntry?.item?.id?.value)
     }
 
     @Test
