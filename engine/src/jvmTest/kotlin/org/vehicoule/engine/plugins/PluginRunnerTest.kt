@@ -1,6 +1,7 @@
 package org.vehicoule.engine.plugins
 
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -11,12 +12,15 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
@@ -207,22 +211,22 @@ class PluginRunnerTest {
 
     @Test
     fun `caps concurrent requests at 8 per call while extra requests wait`() = runBlocking {
-        val inFlight = AtomicInteger(0)
         val maxInFlight = AtomicInteger(0)
         val inFlightFlow = MutableStateFlow(0)
+        val inFlight = AtomicInteger(0)
         val gates = ConcurrentLinkedQueue<CompletableDeferred<Unit>>()
 
         val fake = FakeHttp {
-            val now = inFlight.incrementAndGet()
-            maxInFlight.accumulateAndGet(now, ::maxOf)
-            inFlightFlow.value = now
+            maxInFlight.accumulateAndGet(inFlight.incrementAndGet(), ::maxOf)
+            inFlightFlow.update { it + 1 }
             val gate = CompletableDeferred<Unit>()
             gates += gate
             try {
                 gate.await()
                 FakeReply.text("ok")
             } finally {
-                inFlightFlow.value = inFlight.decrementAndGet()
+                inFlight.decrementAndGet()
+                inFlightFlow.update { it - 1 }
             }
         }
         val runner = PluginRunner(fake, { Locale("en", "US") })
@@ -231,14 +235,9 @@ class PluginRunnerTest {
         withTimeout(5_000) {
             inFlightFlow.first { it == 8 }
             assertEquals(8, maxInFlight.get())
-            repeat(4) { checkNotNull(gates.poll()).complete(Unit) }
-            while (fake.requests.size < 12) {
-                yield()
+            while (!call.isCompleted) {
                 gates.poll()?.complete(Unit)
-            }
-            while (true) {
-                val gate = gates.poll() ?: break
-                gate.complete(Unit)
+                yield()
             }
             val result = assertIs<Answer.Ok<ItemList>>(call.await())
             assertEquals("ok-12", result.value.items.single().title)
@@ -261,6 +260,45 @@ class PluginRunnerTest {
         val uncaught = runner.search(hostile, SearchQuery("huge-fetch-uncaught"))
         assertEquals(Answer.Failed(Problem.PLUGIN_FAILED), uncaught)
     }
+
+    @Test
+    fun `an answer of 4 MB can be read as JSON, whatever its alphabet`() =
+        runBlocking<Unit> {
+            val entry = """{"id":1234567,"title":"\u6f22 a title of some thirty letters"}"""
+            val count = 4 * 1024 * 1024 / (entry.encodeToByteArray().size + 1) - 1
+            val fake = FakeHttp {
+                FakeReply.text(List(count) { entry }.joinToString(",", "[", "]"))
+            }
+            val body =
+                """async search(q, host) {
+                const all = JSON.parse((await host.fetch("https://big.example/")).body);
+                return { items: [{ id: "1", universe: "music", kind: "track", title: "" + all.length }] }; }"""
+            val plugin = Plugin("big", makePluginJs("big", body = body), listOf("big.example"))
+            val answer = PluginRunner(fake, { Locale("en", "US") }).search(plugin, SearchQuery("x"))
+            assertEquals("$count", assertIs<Answer.Ok<ItemList>>(answer).value.items.single().title)
+        }
+
+    @Test
+    fun `the thread that asks does none of the work`() =
+        runBlocking<Unit> {
+            val name = "asking thread"
+            val workers = ConcurrentLinkedQueue<String>()
+            val fake = FakeHttp {
+                workers += Thread.currentThread().name
+                FakeReply.text("ok")
+            }
+            val body =
+                "async search(q, host) { await host.fetch('https://a.example/'); return { items: [] }; }"
+            val plugin = Plugin("a", makePluginJs("a", body = body), listOf("a.example"))
+            Executors.newSingleThreadExecutor { Thread(it, name) }
+                .asCoroutineDispatcher()
+                .use { asking ->
+                    withContext(asking) {
+                        PluginRunner(fake, { Locale("en", "US") }).search(plugin, SearchQuery("x"))
+                    }
+                }
+            assertFalse(workers.single().startsWith(name), workers.single())
+        }
 
     @Test
     fun `an answer over 2 MB is refused, whatever memory the script has`() =

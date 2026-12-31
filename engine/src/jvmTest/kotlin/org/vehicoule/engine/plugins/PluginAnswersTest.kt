@@ -198,12 +198,12 @@ class PluginAnswersTest {
         }
 
     @Test
-    fun `caps lists at 500 items, pages at 50 rows and 200 categories`() = runBlocking {
+    fun `a long list, page or book is kept whole`() = runBlocking {
         val p =
             plugin(
-                "caps",
-                listOf("caps.example"),
-                listOf("search", "browse"),
+                "long",
+                listOf("long.example"),
+                listOf("search", "browse", "open"),
                 """
                 async search() {
                   const items = Array.from({ length: 600 }, (_, i) => ({
@@ -224,19 +224,27 @@ class PluginAnswersTest {
                     title: "Cat " + i,
                   }));
                   return { rows, categories };
+                },
+                async open() {
+                  return { files: Array.from({ length: 600 }, (_, i) => ({
+                    url: "https://long.example/" + i,
+                    mime: "image/jpeg",
+                    role: "page",
+                  })) };
                 }
                 """
                     .trimIndent(),
             )
         val r = runner()
         val list = assertIs<Answer.Ok<ItemList>>(r.search(p, SearchQuery("q"))).value
-        assertEquals(500, list.items.size)
-        assertEquals("Track 0", list.items.first().title)
-        assertEquals("Track 499", list.items.last().title)
+        assertEquals(List(600) { "Track $it" }, list.items.map { it.title })
 
         val page = assertIs<Answer.Ok<Page>>(r.browse(p, At.Explore, Universe.MUSIC)).value
-        assertEquals(50, page.rows.size)
-        assertEquals(200, page.categories.size)
+        assertEquals(70, page.rows.size)
+        assertEquals(250, page.categories.size)
+
+        val book = assertIs<Answer.Ok<Opened>>(r.open(p, "b", Kind.CHAPTER)).value
+        assertEquals(List(600) { "https://long.example/$it" }, book.files.map { it.url })
     }
 
     @Test
