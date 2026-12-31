@@ -406,7 +406,10 @@ private fun coverRank(name: String): Int? {
     return CoverNames.indexOf(name.substring(0, dot).lowercase(Locale.ROOT)).takeIf { it >= 0 }
 }
 
-private fun String.clean(): String? = trim().takeIf { it.isNotEmpty() }
+private fun Char.isHidden() =
+    isISOControl() || this in '\u202a'..'\u202e' || this in '\u2066'..'\u2069'
+
+private fun String.clean(): String? = filterNot(Char::isHidden).trim().takeIf { it.isNotEmpty() }
 
 private fun Tag?.firstText(key: FieldKey): String? =
     this?.let { runCatching { getFirst(key) }.getOrNull()?.clean() }

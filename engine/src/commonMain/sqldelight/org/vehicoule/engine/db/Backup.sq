@@ -12,11 +12,20 @@ SELECT count(*)
 FROM user_list_entry
 WHERE list_id = :listId;
 
-candidateTitles:
-SELECT id, kind, title, parent_title, number FROM item ORDER BY id;
+mergedByIds:
+SELECT id, item_id FROM merged WHERE id IN :ids;
 
-candidateCodes:
-SELECT item_id, name, value FROM code ORDER BY item_id;
+candidateTitles:
+SELECT id, kind, title, parent_title, number
+FROM item
+WHERE universe IN :universes AND kind IN :kinds
+ORDER BY id;
+
+codesByNames:
+SELECT item_id, name, value
+FROM code
+WHERE name IN :names
+ORDER BY item_id;
 
 -- Backup export.
 
@@ -153,10 +162,17 @@ insertRestoredIgnore:
 INSERT OR IGNORE INTO restored(item_id)
 VALUES (:itemId);
 
+fillParentId:
+UPDATE item SET parent_id = :parentId WHERE id = :id AND parent_id IS NULL;
+
+fillCreatorPersonByName:
+UPDATE creator SET person_id = :personId
+WHERE item_id = :itemId AND name = :name AND person_id IS NULL;
+
 -- Joining restored items with local files (rule 14).
 
 restoredTracks:
-SELECT r.item_id FROM restored r JOIN item i ON i.id = r.item_id WHERE i.kind = 'track';
+SELECT r.item_id FROM restored r CROSS JOIN item i ON i.id = r.item_id WHERE i.kind = 'track';
 
 presentTracks:
 SELECT DISTINCT f.item_id FROM file f JOIN item i ON i.id = f.item_id

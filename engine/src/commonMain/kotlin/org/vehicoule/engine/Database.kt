@@ -53,16 +53,16 @@ class Database(private val path: String) {
         }
     }
 
+    /** Emits now, then again after each write to one of [tables], without opening a transaction. */
+    internal fun changes(vararg tables: String): Flow<Long> =
+        writes.map { now -> tables.sumOf { now[it] ?: 0L } }.distinctUntilChanged()
+
     /**
      * Asks now, then again after each write to one of [tables]. Two quick writes may give one
      * answer.
      */
     internal fun <T> watch(vararg tables: String, query: Tables.() -> T): Flow<T> =
-        writes
-            .map { now -> tables.map { now[it] } }
-            .distinctUntilChanged()
-            .map { use(query) }
-            .distinctUntilChanged()
+        changes(*tables).map { use(query) }.distinctUntilChanged()
 
     suspend fun close() = reading.withLock {
         withContext(oneAtATime) {

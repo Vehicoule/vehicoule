@@ -3,12 +3,18 @@ package org.vehicoule.engine.backup
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.encoding.CompositeDecoder
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonEncoder
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
@@ -33,21 +39,30 @@ import org.vehicoule.engine.sharing.universeCode
 import org.vehicoule.engine.sharing.universeFromCode
 
 internal const val MAX_BACKUP_BYTES = 200 shl 20
+internal const val MAX_FUTURE_SKEW_MS = 24L * 3_600_000L
+private const val MAX_BACKUP_LIST = 500_000
+internal const val MAX_BACKUP_SMALL_LIST = 1_000
+
+internal fun latestAllowed(now: Long): Long {
+    val base = now.coerceAtLeast(0L)
+    return if (base > Long.MAX_VALUE - MAX_FUTURE_SKEW_MS) Long.MAX_VALUE
+    else base + MAX_FUTURE_SKEW_MS
+}
 
 @Serializable
 internal class BackupSnapshot(
     val format: JsonElement,
     val madeAtMs: Long,
-    val items: List<BackupItem>,
-    val marks: List<BackupMark> = emptyList(),
-    val progress: List<BackupProgress> = emptyList(),
-    val plays: List<BackupPlay> = emptyList(),
-    val lists: List<BackupList> = emptyList(),
-    val pins: List<BackupPin> = emptyList(),
-    val refused: List<BackupRefused> = emptyList(),
-    val merged: List<BackupMerged> = emptyList(),
-    val plugins: List<BackupPluginEntry> = emptyList(),
-    val catalogues: List<String> = emptyList(),
+    @Serializable(with = BoundedItems::class) val items: List<BackupItem>,
+    @Serializable(with = BoundedMarks::class) val marks: List<BackupMark> = emptyList(),
+    @Serializable(with = BoundedProgress::class) val progress: List<BackupProgress> = emptyList(),
+    @Serializable(with = BoundedPlays::class) val plays: List<BackupPlay> = emptyList(),
+    @Serializable(with = BoundedLists::class) val lists: List<BackupList> = emptyList(),
+    @Serializable(with = BoundedPins::class) val pins: List<BackupPin> = emptyList(),
+    @Serializable(with = BoundedRefused::class) val refused: List<BackupRefused> = emptyList(),
+    @Serializable(with = BoundedMerged::class) val merged: List<BackupMerged> = emptyList(),
+    @Serializable(with = BoundedPlugins::class) val plugins: List<BackupPluginEntry> = emptyList(),
+    @Serializable(with = BoundedCatalogues::class) val catalogues: List<String> = emptyList(),
 ) {
     fun toSummary() =
         BackupSummary(
@@ -103,7 +118,7 @@ internal class BackupList(
     val title: String,
     val createdAtMs: Long,
     val updatedAtMs: Long,
-    val entries: List<BackupEntry> = emptyList(),
+    @Serializable(with = BoundedEntries::class) val entries: List<BackupEntry> = emptyList(),
 )
 
 @Serializable
@@ -142,11 +157,62 @@ internal class BackupPluginEntry(
     val enabled: Boolean = true,
 )
 
+private open class BoundedListSerializer<T>(
+    private val element: KSerializer<T>,
+    private val max: Int,
+) : KSerializer<List<T>> {
+    private val delegate = ListSerializer(element)
+    override val descriptor = delegate.descriptor
+
+    override fun serialize(encoder: Encoder, value: List<T>) = delegate.serialize(encoder, value)
+
+    override fun deserialize(decoder: Decoder): List<T> {
+        val composite = decoder.beginStructure(descriptor)
+        val result = ArrayList<T>()
+        while (true) {
+            val index = composite.decodeElementIndex(descriptor)
+            if (index == CompositeDecoder.DECODE_DONE) break
+            require(result.size < max)
+            result.add(composite.decodeSerializableElement(descriptor, index, element))
+        }
+        composite.endStructure(descriptor)
+        return result
+    }
+}
+
+private object BoundedItems : BoundedListSerializer<BackupItem>(BackupItem.serializer(), MAX_BACKUP_LIST)
+
+private object BoundedMarks : BoundedListSerializer<BackupMark>(BackupMark.serializer(), MAX_BACKUP_LIST)
+
+private object BoundedProgress :
+    BoundedListSerializer<BackupProgress>(BackupProgress.serializer(), MAX_BACKUP_LIST)
+
+private object BoundedPlays : BoundedListSerializer<BackupPlay>(BackupPlay.serializer(), MAX_BACKUP_LIST)
+
+private object BoundedLists : BoundedListSerializer<BackupList>(BackupList.serializer(), MAX_BACKUP_LIST)
+
+private object BoundedEntries :
+    BoundedListSerializer<BackupEntry>(BackupEntry.serializer(), MAX_BACKUP_LIST)
+
+private object BoundedPins : BoundedListSerializer<BackupPin>(BackupPin.serializer(), MAX_BACKUP_LIST)
+
+private object BoundedRefused :
+    BoundedListSerializer<BackupRefused>(BackupRefused.serializer(), MAX_BACKUP_LIST)
+
+private object BoundedMerged :
+    BoundedListSerializer<BackupMerged>(BackupMerged.serializer(), MAX_BACKUP_LIST)
+
+private object BoundedPlugins :
+    BoundedListSerializer<BackupPluginEntry>(BackupPluginEntry.serializer(), MAX_BACKUP_SMALL_LIST)
+
+private object BoundedCatalogues :
+    BoundedListSerializer<String>(String.serializer(), MAX_BACKUP_SMALL_LIST)
+
 // Signed queries, fragments and user information must not travel with a backup.
 internal fun publicAddress(url: String) =
     '?' !in url && '#' !in url && parseHttpsUrl(url.replace(" ", "%20")) != null
 
-private fun validId(id: String) = id.length in 1..MAX_ID && cleanText(id) == id
+internal fun validId(id: String) = id.length in 1..MAX_ID && cleanText(id) == id
 
 internal fun portableSource(id: String) =
     !id.startsWith('/') &&
@@ -165,6 +231,17 @@ internal object BackupItemSerializer : KSerializer<BackupItem> {
             buildJsonObject {
                 put("id", item.id.value)
                 describe(item)
+                item.parent?.id?.value?.let { put("parentId", it) }
+                if (item.creators.any { it.person != null }) {
+                    put(
+                        "creatorIds",
+                        JsonArray(
+                            item.creators.map {
+                                it.person?.value?.let(::JsonPrimitive) ?: JsonNull
+                            },
+                        ),
+                    )
+                }
                 item.cover
                     ?.takeIf { publicAddress(it.large) }
                     ?.let { cover ->
@@ -180,15 +257,34 @@ internal object BackupItemSerializer : KSerializer<BackupItem> {
     override fun deserialize(decoder: Decoder): BackupItem {
         val obj = (decoder as JsonDecoder).decodeJsonElement().jsonObject
         val id = requireNotNull(obj["id"].asJsonString())
-        val item = requireNotNull(parseDescription(obj, ItemId(id)))
+        val base = requireNotNull(parseDescription(obj, ItemId(id)))
+        val parent =
+            obj["parentId"]?.let { el ->
+                val pid = requireNotNull(el.asJsonString())
+                requireNotNull(base.parent).copy(id = ItemId(pid))
+            } ?: base.parent
+        val creators =
+            obj["creatorIds"]?.let { el ->
+                val arr = el as? JsonArray ?: error("bad creatorIds")
+                require(arr.size == base.creators.size)
+                base.creators.mapIndexed { index, creator ->
+                    val entry = arr[index]
+                    val pid = if (entry is JsonNull) null else requireNotNull(entry.asJsonString())
+                    creator.copy(person = pid?.let(::ItemId))
+                }
+            } ?: base.creators
         fun address(name: String) =
             obj[name]?.let { requireNotNull(it.asJsonString()?.takeIf(::publicAddress)) }
         val cover = address("cover")?.let { Cover(it, address("coverSmall")) }
         val sources =
             obj["sources"]
-                ?.let { exchangeJson.decodeFromJsonElement<List<BackupSource>>(it) }
+                ?.let { el ->
+                    val arr = el as? JsonArray ?: error("bad sources")
+                    require(arr.size <= MAX_BACKUP_SMALL_LIST)
+                    exchangeJson.decodeFromJsonElement<List<BackupSource>>(arr)
+                }
                 .orEmpty()
-        return BackupItem(item.copy(cover = cover), sources)
+        return BackupItem(base.copy(parent = parent, creators = creators, cover = cover), sources)
     }
 }
 
@@ -200,7 +296,8 @@ internal fun parseBackup(bytes: ByteArray, now: Long): BackupSnapshot? =
     }
 
 private fun BackupSnapshot.validate(now: Long) {
-    require(format.asExactLong() == 1L && madeAtMs in 0..now)
+    val latest = latestAllowed(now)
+    require(format.asExactLong() == 1L && madeAtMs in 0..latest)
     val ids = HashMap<String, String>(items.size)
     for (entry in items) {
         val item = entry.item
@@ -213,6 +310,13 @@ private fun BackupSnapshot.validate(now: Long) {
             require(s.decidedBy == "origin" || s.decidedBy == "match" || s.decidedBy == "user")
         }
     }
+    for (entry in items) {
+        val item = entry.item
+        item.parent?.id?.value?.let { pid -> require(pid in ids && pid != item.id.value) }
+        for (creator in item.creators) {
+            creator.person?.value?.let { pid -> require(pid in ids && pid != item.id.value) }
+        }
+    }
     val aliases = hashSetOf<String>()
     for (m in merged) {
         // A joined ID always points straight to a live item. No chains or cycles.
@@ -220,15 +324,15 @@ private fun BackupSnapshot.validate(now: Long) {
     }
     for (m in marks) {
         val dates = listOfNotNull(m.savedAtMs, m.likedAtMs, m.finishedAtMs)
-        require(m.itemId in ids && dates.isNotEmpty() && dates.all { it in 0..now })
+        require(m.itemId in ids && dates.isNotEmpty() && dates.all { it in 0..latest })
     }
     for (p in progress) {
-        require(p.itemId in ids && p.fraction in 0.0..1.0 && p.updatedAtMs in 0..now)
+        require(p.itemId in ids && p.fraction in 0.0..1.0 && p.updatedAtMs in 0..latest)
         require(p.positionMs == null || p.positionMs in 0..MAX_DURATION_MS)
         require(p.place == null || validId(p.place))
     }
     for (p in plays) require(
-        p.itemId in ids && p.startedAtMs in 0..now && p.playedMs in 0..MAX_DURATION_MS,
+        p.itemId in ids && p.startedAtMs in 0..latest && p.playedMs in 0..MAX_DURATION_MS,
     )
     val listsSeen = hashSetOf<String>()
     val entries = hashSetOf<String>()
@@ -238,14 +342,14 @@ private fun BackupSnapshot.validate(now: Long) {
         )
         require(
             cleanText(list.title).isNotEmpty() &&
-                list.createdAtMs in 0..now &&
-                list.updatedAtMs in 0..now,
+                list.createdAtMs in 0..latest &&
+                list.updatedAtMs in 0..latest,
         )
         for (e in list.entries) {
             require(
                 validId(e.id) &&
                     entries.add(e.id) &&
-                    e.addedAtMs in 0..now &&
+                    e.addedAtMs in 0..latest &&
                     ids[e.itemId] == list.universe,
             )
         }
@@ -254,7 +358,7 @@ private fun BackupSnapshot.validate(now: Long) {
         require((p.itemId == null) != (p.listId == null))
         require(if (p.itemId != null) p.itemId in ids else p.listId in listsSeen)
     }
-    for (r in refused) require(r.itemId in ids && validId(r.pluginId) && r.checkedAtMs in 0..now)
+    for (r in refused) require(r.itemId in ids && validId(r.pluginId) && r.checkedAtMs in 0..latest)
     for (p in plugins) {
         require(validId(p.id) && cleanText(p.name).isNotEmpty() && p.order >= 0)
         require(p.catalogue == null || publicAddress(p.catalogue))

@@ -76,6 +76,7 @@ internal actual fun gunzip(bytes: ByteArray, maxBytes: Int): BackupSnapshot? {
     val stream =
         object : GZIPInputStream(ByteArrayInputStream(bytes)) {
             private var left = maxBytes
+            private val depth = JsonDepth()
             // decodeFromStream replaces malformed UTF-8. Never silently change an ID.
             private val utf8 = Charsets.UTF_8.newDecoder()
             private val pending = ByteBuffer.allocate(8192)
@@ -86,6 +87,7 @@ internal actual fun gunzip(bytes: ByteArray, maxBytes: Int): BackupSnapshot? {
                 require(n <= left)
                 if (n > 0) {
                     left -= n
+                    depth.feed(buffer, offset, n)
                     pending.put(buffer, offset, n)
                 }
                 pending.flip()

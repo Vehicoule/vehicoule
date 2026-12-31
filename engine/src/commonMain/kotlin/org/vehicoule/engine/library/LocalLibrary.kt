@@ -29,6 +29,7 @@ import org.vehicoule.api.Library
 import org.vehicoule.api.Marks
 import org.vehicoule.api.Pin
 import org.vehicoule.api.Played
+import org.vehicoule.api.Problem
 import org.vehicoule.api.Question
 import org.vehicoule.api.Received
 import org.vehicoule.api.Shared
@@ -42,6 +43,7 @@ import org.vehicoule.engine.clearPlays
 import org.vehicoule.engine.db.Tables
 import org.vehicoule.engine.keep
 import org.vehicoule.engine.online.OnlineLibrary
+import org.vehicoule.engine.plugins.cleanText
 import org.vehicoule.engine.sharing.Sharer
 import org.vehicoule.engine.written
 
@@ -84,8 +86,7 @@ internal class LocalLibrary(
                 delay(1.hours)
             }
         }
-        var writes = 0L
-        return combine(database.watch(*tables) { ++writes }, hours) { _, _ ->
+        return combine(database.changes(*tables), hours) { _, _ ->
                 database.use { readShelf(shelf, universe, kinds, sort, now()) }
             }
             .distinctUntilChanged()
@@ -94,14 +95,13 @@ internal class LocalLibrary(
     /** A like also writes to the marks: only a change of membership, order or item rebuilds it. */
     private fun savedShelf(universe: Universe, kinds: Set<Kind>, sort: Sort): Flow<List<Item>> =
         flow {
-            var revision = 0L
-            var likes = 0L
             var loaded = -1L
             var ids = emptyList<String>()
             var items = emptyList<Item>()
-            val changes = database.watch("item", "creator", "code") { ++revision }
             emitAll(
-                combine(changes, database.watch("mark") { ++likes }) { version, _ ->
+                combine(database.changes("item", "creator", "code"), database.changes("mark")) {
+                        version,
+                        _ ->
                         database.use {
                             // Compared with what was shown last: between two reads, an item may
                             // leave and come back.
@@ -132,16 +132,12 @@ internal class LocalLibrary(
     }
 
     override val marks: StateFlow<Marks> = run {
-        var revision = 0L
-        var position = 0L
         var loaded = -1L
         var previous = Marks()
         var rest = TimeSource.Monotonic.markNow()
         val entries =
-            database.watch("item", "mark", "file", "folder", "download", "source", "plugin") {
-                ++revision
-            }
-        combine(entries, database.watch("progress") { ++position }) { version, _ ->
+            database.changes("item", "mark", "file", "folder", "download", "source", "plugin")
+        combine(entries, database.changes("progress")) { version, _ ->
                 // A scan writes hundreds of times in a row, and this reads the whole library.
                 if (version != loaded && database.scanOrRestore.isLocked) delay(-rest.elapsedNow())
                 database.use {
@@ -206,10 +202,16 @@ internal class LocalLibrary(
         universe: Universe,
         title: String,
         items: List<Item>,
-    ): Answer<ItemId> = edit { createUserList(universe, title, items, now()) }
+    ): Answer<ItemId> {
+        val clean = cleanText(title)
+        if (clean.isEmpty()) return Answer.Failed(Problem.UNAVAILABLE)
+        return edit { createUserList(universe, clean, items, now()) }
+    }
 
-    override suspend fun renameList(list: ItemId, title: String): Answer<Unit> = edit {
-        listsQueries.renameList(title, now(), list.value)
+    override suspend fun renameList(list: ItemId, title: String): Answer<Unit> {
+        val clean = cleanText(title)
+        if (clean.isEmpty()) return Answer.Failed(Problem.UNAVAILABLE)
+        return edit { listsQueries.renameList(clean, now(), list.value) }
     }
 
     override suspend fun deleteList(list: ItemId): Answer<Unit> = edit {
@@ -244,11 +246,8 @@ internal class LocalLibrary(
 
     override suspend fun clearHistory(): Answer<Unit> = edit { clearPlays() }
 
-    override val folders: StateFlow<List<Folder>> = run {
-        var tick = 0L
-        combine(database.watch("folder", "file") { ++tick }, scanner.scanning) { _, active ->
-                active
-            }
+    override val folders: StateFlow<List<Folder>> =
+        combine(database.changes("folder", "file"), scanner.scanning) { _, active -> active }
             .map { active ->
                 database
                     .use { folderQueries.folders().executeAsList() }
@@ -265,7 +264,6 @@ internal class LocalLibrary(
             }
             .distinctUntilChanged()
             .stateIn(scope, SharingStarted.Eagerly, emptyList())
-    }
 
     override suspend fun addFolder(location: String, name: String) = written {
         scanner.addFolder(location, name)

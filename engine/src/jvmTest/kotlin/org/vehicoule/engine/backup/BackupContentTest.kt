@@ -6,12 +6,22 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import org.vehicoule.api.Answer
+import org.vehicoule.api.Creator
+import org.vehicoule.api.Parent
+import org.vehicoule.api.Source
+import org.vehicoule.engine.itemId
+import org.vehicoule.engine.library.album
+import org.vehicoule.engine.library.person
+import org.vehicoule.engine.library.track
 import org.vehicoule.engine.sharing.Phone
 import org.vehicoule.engine.sharing.assertSameContent
 import org.vehicoule.engine.sharing.ok
@@ -133,6 +143,61 @@ class BackupContentTest {
             assertEquals(null, byId.getValue(unknown.id).explicit)
         }
     }
+
+    @Test
+    fun `restored album and artist keep their track links and older backups still restore`() =
+        runBlocking {
+            val artSrc = Source("north", "p1")
+            val albSrc = Source("north", "a1")
+            val trkSrc = Source("north", "t1")
+            val art = person(itemId(artSrc).value, "Ana Ferreira", source = artSrc)
+            val alb =
+                album(
+                    itemId(albSrc).value,
+                    "Low Tide",
+                    creators = listOf(Creator("Ana Ferreira", art.id, artSrc)),
+                    source = albSrc,
+                )
+            val trk =
+                track(
+                    itemId(trkSrc).value,
+                    "Lumière",
+                    creators = listOf(Creator("Ana Ferreira", art.id, artSrc)),
+                    parent = Parent("Low Tide", alb.id, albSrc),
+                    source = trkSrc,
+                )
+            lateinit var backup: ByteArray
+            phone.run {
+                library.like(art, true)
+                library.like(alb, true)
+                library.like(trk, true)
+                backup = settings.backup()
+            }
+            other.run {
+                assertEquals(Answer.Ok(Unit), settings.restore(backup))
+                assertEquals(listOf(trk.id), library.details(alb).first().content.items.map { it.id })
+                assertEquals(listOf(trk.id), library.details(art).first().content.items.map { it.id })
+            }
+
+            // An older backup without parentId or creatorIds must still read and restore cleanly.
+            val root = Json.parseToJsonElement(gunzip(backup)).jsonObject
+            val strippedItems =
+                JsonArray(
+                    root.getValue("items").jsonArray.map {
+                        JsonObject(it.jsonObject - "parentId" - "creatorIds")
+                    },
+                )
+            val older = gzip("${JsonObject(root + ("items" to strippedItems))}")
+            val legacy = Phone()
+            try {
+                legacy.run {
+                    assertIs<Answer.Ok<*>>(settings.readBackup(older))
+                    assertEquals(Answer.Ok(Unit), settings.restore(older))
+                }
+            } finally {
+                legacy.close()
+            }
+        }
 
     private fun objects(json: JsonElement): List<JsonObject> =
         when (json) {

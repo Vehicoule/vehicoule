@@ -233,4 +233,33 @@ class ScanGroupingTest {
             env.library.scan()
             assertEquals(0, env.device.coverCalls.get())
         }
+
+    @Test
+    fun `artists and albums whose names differ only by voiced marks stay separate`() = runBlocking {
+        env.device.put(
+            "/music",
+            "1.mp3",
+            Tags("One", artist = "ハル", album = "ハル", durationMs = 100_000),
+        )
+        env.device.put(
+            "/music",
+            "2.mp3",
+            Tags("Two", artist = "バル", album = "バル", durationMs = 101_000),
+        )
+        env.library.addFolder("/music", "Music")
+
+        val tracks =
+            env.library.shelf(Shelf.SAVED, Universe.MUSIC, setOf(Kind.TRACK)).first()
+        val personIds = tracks.map { it.creators.single().person }.toSet()
+        val albums =
+            env.library
+                .shelf(Shelf.SAVED, Universe.MUSIC, setOf(Kind.ALBUM))
+                .first()
+                .map { it.title }
+                .toSet()
+
+        assertEquals(2, personIds.size)
+        assertEquals(setOf("ハル", "バル"), albums)
+    }
 }
+

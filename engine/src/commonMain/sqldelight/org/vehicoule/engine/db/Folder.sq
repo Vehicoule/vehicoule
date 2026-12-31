@@ -125,6 +125,17 @@ SELECT
 hasChildItems:
 SELECT EXISTS (SELECT 1 FROM item WHERE parent_id = :id);
 
+hasBackedChild:
+SELECT EXISTS (
+    SELECT 1 FROM item t
+    WHERE t.parent_id = :id
+      AND (
+          EXISTS (SELECT 1 FROM file f WHERE f.item_id = t.id AND f.folder IS NOT NULL)
+          OR EXISTS (SELECT 1 FROM source s WHERE s.item_id = t.id)
+          OR EXISTS (SELECT 1 FROM download d WHERE d.item_id = t.id)
+      )
+);
+
 hasCreatorReferences:
 SELECT EXISTS (SELECT 1 FROM creator WHERE person_id = :id);
 

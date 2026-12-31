@@ -58,5 +58,9 @@ UPDATE OR REPLACE download_reason SET owner_id = :new WHERE owner_id = :old;
 earlier:
 UPDATE merged SET item_id = :new WHERE item_id = :old;
 
+codes:
+INSERT OR IGNORE INTO code(item_id, name, value)
+SELECT :new, name, value FROM code WHERE item_id = :old;
+
 remember:
 INSERT INTO merged(id, item_id) VALUES (:old, :new);
