@@ -57,7 +57,8 @@ class ReleaseTest {
         phone.press("Play", line = "Second")
         phone.player("PLAYING, .* 2 of 2")
         phone.find(By.text("+30 s")).click()
-        phone.player("PLAYING, 3[2-9] / 60 s, 2 of 2")
+        // A slow emulator took 11 s to come back up to the button.
+        phone.player("PLAYING, [345]\\d / 60 s, 2 of 2")
         val before = position("PLAYING")
 
         phone.kill()
