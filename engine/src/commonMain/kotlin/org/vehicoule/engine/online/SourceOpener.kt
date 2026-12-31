@@ -26,16 +26,16 @@ import org.vehicoule.engine.plugins.Plugin
 import org.vehicoule.engine.plugins.PluginRunner
 import org.vehicoule.engine.plugins.Role
 
-/** The file on the device, else the plugins. */
+/** The file on the device, else the plugins. The other way round once it could not be played. */
 internal class SourceOpener(
     private val files: Opener,
     private val plugins: PluginOpener,
 ) : Opener {
     override suspend fun open(item: Item, fresh: Boolean): Answer<Playable> {
         val file = files.open(item, fresh)
-        if (file is Answer.Ok) return file
+        if (!fresh && file is Answer.Ok) return file
         return when (val answer = plugins.open(item, fresh) { bestAudio(it) != null }) {
-            is Answer.Failed -> answer
+            is Answer.Failed -> file as? Answer.Ok ?: answer
             is Answer.Ok -> {
                 val (opened, http) = answer.value
                 val best = checkNotNull(bestAudio(opened))
