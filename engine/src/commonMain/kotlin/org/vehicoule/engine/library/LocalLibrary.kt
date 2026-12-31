@@ -203,13 +203,13 @@ internal class LocalLibrary(
         title: String,
         items: List<Item>,
     ): Answer<ItemId> {
-        val clean = cleanText(title).trim()
+        val clean = cleanText(title)
         if (clean.isEmpty()) return Answer.Failed(Problem.UNAVAILABLE)
         return edit { createUserList(universe, clean, items, now()) }
     }
 
     override suspend fun renameList(list: ItemId, title: String): Answer<Unit> {
-        val clean = cleanText(title).trim()
+        val clean = cleanText(title)
         if (clean.isEmpty()) return Answer.Failed(Problem.UNAVAILABLE)
         return edit { listsQueries.renameList(clean, now(), list.value) }
     }

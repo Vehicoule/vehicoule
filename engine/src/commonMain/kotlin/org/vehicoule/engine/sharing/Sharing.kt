@@ -15,10 +15,10 @@ import org.vehicoule.api.Received
 import org.vehicoule.api.Shared
 import org.vehicoule.api.Source
 import org.vehicoule.engine.Database
+import org.vehicoule.engine.Described
 import org.vehicoule.engine.Match
 import org.vehicoule.engine.codes
 import org.vehicoule.engine.compare
-import org.vehicoule.engine.db.Tables
 import org.vehicoule.engine.deflateRaw
 import org.vehicoule.engine.inflateRaw
 import org.vehicoule.engine.items
@@ -208,7 +208,7 @@ internal class Sharer(
                 val item = parseDescriptionWithId(root) ?: return Answer.Failed(Problem.UNAVAILABLE)
                 Received(title = null, items = listOf(item))
             }
-        val resolved = database.use { resolveAgainstLibrary(parsed.items) }
+        val resolved = resolveAgainstLibrary(parsed.items)
         return Answer.Ok(parsed.copy(items = resolved))
     }
 
@@ -217,38 +217,57 @@ internal class Sharer(
         return parsed.copy(id = descriptionId(parsed))
     }
 
-    // One pass over light rows for the whole list. Only load full descriptions for candidates.
-    private fun Tables.resolveAgainstLibrary(received: List<Item>): List<Item> {
+    // Brief reads only: never hold the writer during key extraction or item comparisons.
+    private suspend fun resolveAgainstLibrary(received: List<Item>): List<Item> {
         if (received.isEmpty()) return emptyList()
         val wanted = received.mapTo(mutableSetOf()) { it.id.value }
-        val direct =
-            backupQueries
-                .allMergedRows()
-                .executeAsList()
-                .filter { it.id in wanted }
-                .associate { it.id to ItemId(it.item_id) }
-                .toMutableMap()
-        val keys = received.flatMapTo(hashSetOf(), ::candidateKeys)
+        val receivedKeys = received.map(::candidateKeys)
+        val keys = receivedKeys.flatten().toHashSet()
+        val universes = received.mapTo(mutableSetOf()) { it.universe.name.lowercase() }
+        val kinds = received.mapTo(mutableSetOf()) { it.kind.name.lowercase() }
+        val codeNames = received.flatMapTo(mutableSetOf()) { codes(it.codes).keys }
+
+        val (direct, titleRows, codeRows) =
+            database.read {
+                val merged = mutableMapOf<String, ItemId>()
+                for (chunk in wanted.chunked(500)) {
+                    for (row in backupQueries.mergedByIds(chunk).executeAsList()) {
+                        merged[row.id] = ItemId(row.item_id)
+                    }
+                }
+                val titles = backupQueries.candidateTitles(universes, kinds).executeAsList()
+                val codeMatches =
+                    if (codeNames.isEmpty()) emptyList()
+                    else backupQueries.codesByNames(codeNames).executeAsList()
+                Triple(merged, titles, codeMatches)
+            }
+
         val ids = direct.values.toMutableSet()
-        for (row in backupQueries.candidateTitles().executeAsList()) {
+        for (row in titleRows) {
             if (row.id in wanted) direct[row.id] = ItemId(row.id)
             val kind = Kind.valueOf(row.kind.uppercase())
             val rowKeys = titleKeys(kind, row.title, row.parent_title, row.number?.toInt())
             if (row.id in wanted || rowKeys.any { it in keys }) ids += ItemId(row.id)
         }
-        for (row in backupQueries.candidateCodes().executeAsList()) {
+        for (row in codeRows) {
             if (codeKey(row.name, row.value_) in keys) ids += ItemId(row.item_id)
         }
-        val candidates = items(ids.toList())
+        if (ids.isEmpty()) return received
+
+        val candidates = database.read { items(ids.toList()) }
         val byId = candidates.associateBy { it.id }
-        val byKey = mutableMapOf<String, MutableList<Item>>()
+        val byKey = mutableMapOf<String, MutableList<Described>>()
         for (item in candidates) {
-            for (key in candidateKeys(item)) byKey.getOrPut(key) { mutableListOf() } += item
+            val described = Described(item)
+            for (key in candidateKeys(item)) byKey.getOrPut(key) { mutableListOf() } += described
         }
-        return received.map { item ->
+        return received.mapIndexed { index, item ->
             direct[item.id.value]?.let(byId::get)
-                ?: candidateKeys(item).firstNotNullOfOrNull { key ->
-                    byKey[key]?.firstOrNull { compare(item, it) == Match.SURE }
+                ?: run {
+                    val target = Described(item)
+                    receivedKeys[index].firstNotNullOfOrNull { key ->
+                        byKey[key]?.firstOrNull { compare(target, it) == Match.SURE }?.item
+                    }
                 }
                 ?: item
         }

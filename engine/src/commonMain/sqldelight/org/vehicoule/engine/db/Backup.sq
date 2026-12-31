@@ -12,11 +12,20 @@ SELECT count(*)
 FROM user_list_entry
 WHERE list_id = :listId;
 
-candidateTitles:
-SELECT id, kind, title, parent_title, number FROM item ORDER BY id;
+mergedByIds:
+SELECT id, item_id FROM merged WHERE id IN :ids;
 
-candidateCodes:
-SELECT item_id, name, value FROM code ORDER BY item_id;
+candidateTitles:
+SELECT id, kind, title, parent_title, number
+FROM item
+WHERE universe IN :universes AND kind IN :kinds
+ORDER BY id;
+
+codesByNames:
+SELECT item_id, name, value
+FROM code
+WHERE name IN :names
+ORDER BY item_id;
 
 -- Backup export.
 
