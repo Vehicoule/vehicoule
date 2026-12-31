@@ -52,6 +52,16 @@ When a board and this page disagree, this page wins. The boards also say what ea
 | Loading | `LoadingIndicator` |
 | Add, sort, settings | official buttons, switches, text fields |
 
+**From the guidelines,** what is easy to forget:
+
+- Buttons are joined only when one of them is chosen, except previous and next in the player. An action that is an icon alone has no ground, and its name comes under the pointer.
+- What is chosen is filled, its icon too. A page has one filled button at most.
+- No name of a tab or a button is cut. No bar at the bottom of a computer.
+- The arrow of a split button turns, and its menu is on the edge of the arrow.
+- A loading of 0.2 to 5 s is a `LoadingIndicator`; longer, or known, it is a progress. One for a group, never one per row.
+- What a swipe does is also in the menu of the row. A carousel leads to a page that shows all of it.
+- A sheet opens at half the height. A dialog only for what cannot be undone, with the verb on its button.
+
 **Player buttons:** play is an official large button (96 dp), previous and next are joined and 40 dp high, all resting on the same bottom
 line. At 56 dp they covered the edge of the cover. Play goes from round to soft square with the official shape change. Its icon is
 half the button, as on the boards: the official one looks lost in it.
@@ -83,17 +93,18 @@ Dropped: hand-made buttons, tab bar, groups and rows; clipping of anything other
 - Nothing scrolls under the mini player or the top controls, except a full-width cover. No shadow on the mini player.
 - One heart everywhere. Episodes and chapters are ticked as seen; only works get a heart.
 - Rows always show cover, title, creator, duration. Categories are full-image tiles, any number, any name.
-- The bottom bar shows icons only, each with a spoken label, and its slots never move.
+- The slots of the bottom bar never move. Each has its icon and its name, on the phone as on the Mac.
 - On the Mac, the folded sidebar keeps pinned items reachable, and the folded player shows the whole cover with the name along it.
 
 - **Moving around.** Each tab of each universe keeps its open pages and its scroll position. Changing universe stays on the same tab, so
   the bar never moves. Touching the current tab closes its pages, then goes back to the top. Back closes the page, then goes to
   Home, then leaves the app. On the phone a page slides in and follows the finger back; a tab, and any page of the Mac, fades in
   over the one before.
-- **Sidebar of the Mac:** the official rail. A menu button at its top, which never moves, then universes, tabs, pinned items, and settings at
-  the bottom. Open, the mark of the page fills the width, as the guidelines allow. Folded, names go under the icons, and pins are covers
-  alone. Pinning is offered while the page
-  of an album or a list is open; a right click removes a pin.
+- **At the top of every page:** the universes, on the left, then search on the right. A computer has back and forward before them; a phone
+  has the settings after search, and a page opened over a tab shows the back arrow instead.
+- **Sidebar of the Mac:** the official rail. A menu button at its top, which never moves, then tabs, pinned items, and settings at the
+  bottom. Open, the mark of the page fills the width, as the guidelines allow, so lines are 4 dp apart. Folded, names go under the
+  icons, and pins are covers alone. Pinning is offered while the page of an album or a list is open; a right click removes a pin.
 - **Keyboard:** ⌘1, ⌘2, ⌘3 change universe, ⌘[ and ⌘] go back and forward.
 
 ## Performance rules

@@ -51,6 +51,9 @@ import org.vehicoule.design.trim
  */
 internal data class Frame(val wide: Boolean, val narrow: Boolean, val bar: Dp)
 
+/** The margin of a page on a computer. */
+internal val Side = 24.dp
+
 internal val LocalFrame = compositionLocalOf { Frame(false, false, 0.dp) }
 
 /** A page opened over a tab, with its [title] in the official bar on a phone. */
@@ -76,13 +79,13 @@ internal fun PageList(
     val before = remember { places.toTop }
     LaunchedEffect(places.toTop) { if (places.toTop != before) list.animateScrollToItem(0) }
     val wide = LocalFrame.current.wide
-    val side = if (wide) 28.dp else 16.dp
+    val side = if (wide) Side else 16.dp
     LazyColumn(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
         list,
         PaddingValues(
             side,
-            if (wide) 12.dp else inside.calculateTopPadding(),
+            if (wide) 8.dp else inside.calculateTopPadding(),
             side,
             inside.calculateBottomPadding(),
         ),

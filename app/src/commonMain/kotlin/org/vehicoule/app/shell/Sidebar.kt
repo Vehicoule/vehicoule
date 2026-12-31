@@ -1,10 +1,6 @@
 package org.vehicoule.app.shell
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +10,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,7 +34,6 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.WideNavigationRail
 import androidx.compose.material3.WideNavigationRailDefaults
 import androidx.compose.material3.WideNavigationRailItem
-import androidx.compose.material3.WideNavigationRailItemDefaults
 import androidx.compose.material3.WideNavigationRailValue.Collapsed
 import androidx.compose.material3.WideNavigationRailValue.Expanded
 import androidx.compose.material3.rememberTooltipState
@@ -52,6 +48,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -106,17 +103,13 @@ internal fun Sidebar(places: Places, library: Library, folded: Boolean, onFold: 
     val rail = rememberWideNavigationRailState(if (folded) Collapsed else Expanded)
     LaunchedEffect(folded) { if (folded) rail.collapse() else rail.expand() }
     val page = places.pages.lastOrNull()?.page
-    val fade =
-        with(MaterialTheme.motionScheme) {
-            fadeIn(defaultEffectsSpec()) togetherWith fadeOut(fastEffectsSpec())
-        }
     val space by
         animateDpAsState(
-            if (folded) 16.dp else 0.dp,
+            if (folded) 16.dp else 4.dp,
             MaterialTheme.motionScheme.defaultSpatialSpec(),
         )
     // Half way, when the official item has faded its name out to bring it to its other place.
-    val beside by remember { derivedStateOf { space < 8.dp } }
+    val beside by remember { derivedStateOf { space < 10.dp } }
     WideNavigationRail(
         Modifier.widthIn(max = Open),
         rail,
@@ -124,7 +117,7 @@ internal fun Sidebar(places: Places, library: Library, folded: Boolean, onFold: 
         windowInsets =
             WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical),
         contentPadding =
-            PaddingValues(top = LocalFrame.current.bar.coerceAtLeast(8.dp), bottom = 8.dp),
+            PaddingValues(top = if (LocalFrame.current.bar > 0.dp) 52.dp else 8.dp, bottom = 12.dp),
     ) {
         // One column, because the pins scroll: the rail itself never does.
         Column(Modifier.fillMaxHeight()) {
@@ -133,15 +126,6 @@ internal fun Sidebar(places: Places, library: Library, folded: Boolean, onFold: 
                 Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 Arrangement.spacedBy(space.coerceAtLeast(0.dp)),
             ) {
-                AnimatedContent(folded, transitionSpec = { fade }) { small ->
-                    if (small) Box(Modifier.padding(start = 24.dp)) { UniverseColumn(places) }
-                    else
-                        Universes(
-                            places,
-                            Modifier.padding(start = 20.dp, bottom = 12.dp).width(Open - 40.dp),
-                            fills = true,
-                        )
-                }
                 Tab.entries.forEach { tab ->
                     val on = tab == places.tab && page != SETTINGS && pins.none { it.page == page }
                     Item(on, { places.choose(tab) }, stringResource(tab.title), folded, beside) {
@@ -226,7 +210,7 @@ private fun Pins(
     if (!folded && (pins.isNotEmpty() || missing))
         Text(
             stringResource(Res.string.pinned),
-            Modifier.padding(start = 36.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
+            Modifier.padding(start = 36.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
             MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.labelMedium,
         )
@@ -238,18 +222,18 @@ private fun Pins(
                     pin.page == page,
                     { places.open(pin.page) },
                     {
-                        DemoCover(pin.cover, MaterialTheme.shapes.small, Modifier.size(32.dp))
+                        // Larger than an icon, in the room of one: the names stay in line.
+                        Box(Modifier.size(24.dp), Alignment.Center) {
+                            DemoCover(
+                                pin.cover,
+                                MaterialTheme.shapes.small,
+                                Modifier.requiredSize(28.dp),
+                            )
+                        }
                     },
                     { if (beside) Name(name, true) },
                     railExpanded = !folded,
                     Modifier.semantics { contentDescription = name },
-                    // A cover is larger than an icon: the mark around it is not.
-                    indicatorPadding =
-                        WideNavigationRailItemDefaults.indicatorPadding(
-                            !folded,
-                            PaddingValues(12.dp, 4.dp),
-                            PaddingValues(12.dp, 12.dp),
-                        ),
                 )
             }
         }
@@ -269,9 +253,16 @@ private fun Pins(
 /** The name of an icon that stands alone, under the pointer or a long press. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun Named(name: String, on: Boolean = true, content: @Composable (String) -> Unit) =
+internal fun Named(
+    name: String,
+    on: Boolean = true,
+    under: Boolean = false,
+    content: @Composable (String) -> Unit,
+) =
     TooltipBox(
-        TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.End),
+        TooltipDefaults.rememberTooltipPositionProvider(
+            if (under) TooltipAnchorPosition.Below else TooltipAnchorPosition.End,
+        ),
         { PlainTooltip { Text(name) } },
         rememberTooltipState(),
         enableUserInput = on,

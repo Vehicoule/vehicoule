@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -33,9 +34,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShortNavigationBar
@@ -79,7 +79,6 @@ import org.vehicoule.app.res.library
 import org.vehicoule.app.res.search
 import org.vehicoule.app.res.settings
 import org.vehicoule.design.Controls
-import org.vehicoule.design.Joined
 import org.vehicoule.design.PaneShape
 import org.vehicoule.design.Quiet
 import org.vehicoule.design.SheetShape
@@ -243,7 +242,10 @@ private fun TabPages(places: Places) {
             TopAppBar(
                 { Universes(places) },
                 Modifier.padding(top = frame.bar),
-                actions = { Tools(places) },
+                actions = {
+                    Tool(Design.drawable.search, Res.string.search) { places.open(SEARCH) }
+                    Tool(Design.drawable.settings, Res.string.settings) { places.open(SETTINGS) }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(grey),
             )
         val states = rememberSaveableStateHolder()
@@ -261,67 +263,38 @@ private fun TabPages(places: Places) {
     }
 }
 
-/** As wide as a finger needs: the room added around a narrower one would part them. */
-private val JoinedSize = Modifier.size(48.dp, 40.dp)
-
-/** Search and settings, at the same place on every tab. */
+/** An icon alone, without a ground: only what is chosen stands out. Its name comes under it. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Tools(places: Places) =
-    Row(Modifier.padding(end = 12.dp), Arrangement.spacedBy(Joined.space)) {
-        val colors = onGrey()
-        FilledTonalIconButton(
-            { places.open(SEARCH) },
-            Joined.icon(0, 2),
-            JoinedSize,
-            colors = colors,
-        ) {
-            Icon(painterResource(Design.drawable.search), stringResource(Res.string.search))
-        }
-        FilledTonalIconButton(
-            { places.open(SETTINGS) },
-            Joined.icon(1, 2),
-            JoinedSize,
-            colors = colors,
-        ) {
-            Icon(painterResource(Design.drawable.settings), stringResource(Res.string.settings))
-        }
+private fun Tool(
+    icon: DrawableResource,
+    name: StringResource,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) =
+    Named(stringResource(name), under = true) {
+        IconButton(onClick, Controls.icon, enabled = enabled) { Icon(painterResource(icon), it) }
     }
 
-@Composable
-private fun onGrey() =
-    IconButtonDefaults.filledTonalIconButtonColors(
-        MaterialTheme.colorScheme.surface,
-        MaterialTheme.colorScheme.onSurface,
-    )
-
-/** Above every page of a wide window: back, forward, search. */
+/** Above every page of a computer: where it goes, then what is shown, then search. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AbovePages(places: Places) =
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        Arrangement.spacedBy(Joined.space),
+        // The arrow itself, not its touch area, is in line with the page under it.
+        Modifier.fillMaxWidth().padding(start = Side - 12.dp, end = Side).height(64.dp),
+        Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
-        FilledTonalIconButton(
-            { places.close() },
-            Joined.icon(0, 2),
-            JoinedSize,
-            enabled = places.pages.isNotEmpty(),
-            colors = Quiet.icon,
-        ) {
-            Icon(painterResource(Design.drawable.back), stringResource(Res.string.back))
+        Row {
+            Tool(Design.drawable.back, Res.string.back, places.pages.isNotEmpty()) {
+                places.close()
+            }
+            Tool(Design.drawable.forward, Res.string.forward, places.canGoForward) {
+                places.forward()
+            }
         }
-        FilledTonalIconButton(
-            places::forward,
-            Joined.icon(1, 2),
-            JoinedSize,
-            enabled = places.canGoForward,
-            colors = Quiet.icon,
-        ) {
-            Icon(painterResource(Design.drawable.forward), stringResource(Res.string.forward))
-        }
+        Universes(places)
         Spacer(Modifier.weight(1f))
         FilledTonalButton({ places.open(SEARCH) }, Controls.button(), colors = Quiet.button) {
             Icon(
@@ -346,12 +319,9 @@ private fun Bar(places: Places) =
                 on,
                 { places.choose(tab) },
                 {
-                    Icon(
-                        painterResource(tab.icon(places.universe, on)),
-                        stringResource(tab.title),
-                    )
+                    Icon(painterResource(tab.icon(places.universe, on)), null)
                 },
-                label = null,
+                label = { Text(stringResource(tab.title), maxLines = 1) },
             )
         }
     }
