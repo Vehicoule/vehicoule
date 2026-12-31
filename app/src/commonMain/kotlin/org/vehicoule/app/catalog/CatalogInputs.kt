@@ -90,15 +90,15 @@ import org.vehicoule.design.res.back
 import org.vehicoule.design.res.download
 import org.vehicoule.design.res.explore
 import org.vehicoule.design.res.explore_on
-import org.vehicoule.design.res.fold
 import org.vehicoule.design.res.heart
 import org.vehicoule.design.res.home
 import org.vehicoule.design.res.home_on
+import org.vehicoule.design.res.menu
+import org.vehicoule.design.res.menu_open
 import org.vehicoule.design.res.music_library
 import org.vehicoule.design.res.music_library_on
 import org.vehicoule.design.res.playlist_add
 import org.vehicoule.design.res.search
-import org.vehicoule.design.res.unfold
 
 private class Tab(val name: StringResource, val off: DrawableResource, val on: DrawableResource)
 
@@ -173,7 +173,9 @@ private fun Rail() {
                 Modifier.padding(start = 24.dp),
             ) {
                 Icon(
-                    painterResource(if (expanded) Design.drawable.fold else Design.drawable.unfold),
+                    painterResource(
+                        if (expanded) Design.drawable.menu_open else Design.drawable.menu,
+                    ),
                     stringResource(Res.string.menu),
                 )
             }

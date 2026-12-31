@@ -32,6 +32,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.DrawableResource
@@ -39,8 +40,10 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.back
+import org.vehicoule.design.Bare
 import org.vehicoule.design.Controls
 import org.vehicoule.design.SheetShape
+import org.vehicoule.design.closing
 import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.back
 import org.vehicoule.design.trim
@@ -50,6 +53,9 @@ import org.vehicoule.design.trim
  * height of the window's own buttons, which only a computer has.
  */
 internal data class Frame(val wide: Boolean, val narrow: Boolean, val bar: Dp)
+
+/** The margin of a page on a computer. */
+internal val Side = 24.dp
 
 internal val LocalFrame = compositionLocalOf { Frame(false, false, 0.dp) }
 
@@ -76,23 +82,33 @@ internal fun PageList(
     val before = remember { places.toTop }
     LaunchedEffect(places.toTop) { if (places.toTop != before) list.animateScrollToItem(0) }
     val wide = LocalFrame.current.wide
-    val side = if (wide) 28.dp else 16.dp
+    val side = if (wide) Side else 16.dp
+    val top = if (wide) 8.dp else inside.calculateTopPadding()
+    val bottom = inside.calculateBottomPadding()
+    val ground = MaterialTheme.colorScheme.surface
     LazyColumn(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
+        // The space left free keeps a row off the curve of the sheet, or off the edge of the
+        // window.
+        Modifier.fillMaxSize()
+            .background(ground)
+            .closing(
+                list,
+                ground,
+                side,
+                top = if (wide) 0.dp else 8.dp,
+                bottom = if (wide) 8.dp else 0.dp,
+            ),
         list,
-        PaddingValues(
-            side,
-            if (wide) 12.dp else inside.calculateTopPadding(),
-            side,
-            inside.calculateBottomPadding(),
-        ),
+        PaddingValues(side, top, side, bottom),
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
         if (title != null)
-            item("title") {
+            item("title", Bare) {
                 Text(
                     title,
                     Modifier.padding(bottom = 18.dp).semantics { heading() },
+                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 2,
                     style = MaterialTheme.typography.displaySmall,
                 )
             }
@@ -102,7 +118,7 @@ internal fun PageList(
 
 /** What a page says when it has nothing to show. */
 internal fun LazyListScope.nothing(icon: DrawableResource, why: @Composable () -> String) =
-    item("nothing") {
+    item("nothing", Bare) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 72.dp),
             Arrangement.spacedBy(16.dp),
@@ -134,7 +150,7 @@ internal fun Titled(
         Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
             LargeFlexibleTopAppBar(
-                { Text(title) },
+                { Text(title, overflow = TextOverflow.Ellipsis, maxLines = 2) },
                 Modifier.background(grey).padding(top = bar),
                 navigationIcon = {
                     IconButton(onBack, Controls.icon) {

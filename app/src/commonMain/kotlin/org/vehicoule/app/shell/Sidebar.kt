@@ -1,29 +1,22 @@
 package org.vehicoule.app.shell
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuGroup
@@ -31,13 +24,9 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.PlainTooltip
@@ -50,8 +39,10 @@ import androidx.compose.material3.WideNavigationRailDefaults
 import androidx.compose.material3.WideNavigationRailItem
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -60,22 +51,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Library
-import org.vehicoule.api.Pin
 import org.vehicoule.app.demo.DemoCover
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.fold
@@ -88,257 +81,241 @@ import org.vehicoule.design.Controls
 import org.vehicoule.design.menuPlace
 import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.add
-import org.vehicoule.design.res.fold
+import org.vehicoule.design.res.menu
+import org.vehicoule.design.res.menu_open
 import org.vehicoule.design.res.settings
-import org.vehicoule.design.res.unfold
 
-private val Folded = 80.dp
-private val Open = 256.dp
+// The official width. The three buttons of a Mac window are in its middle, over the icons.
+private val Folded = 96.dp
+private val Open = 240.dp
 
-/** [onFold] is null when the window is too narrow to open it. */
+// Around the mark of a line, as the official item does, and inside it before its icon: together
+// they keep every icon in the
+// middle of the folded rail, open or not.
+private val Margin = 20.dp
+private val Start = 16.dp
+
+/** What is left for a name, once the icon and the official space after it are placed. */
+private val NameWidth = Open - Margin * 2 - Start * 2 - 24.dp - 8.dp
+
+/**
+ * The official rail with its official lines, folded as the owner chose: icons alone, and nothing
+ * moves but the width. The names fade. [onFold] is null when the window is too narrow to open it.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun Sidebar(places: Places, library: Library, folded: Boolean, onFold: (() -> Unit)?) {
     val pins by
         remember(library, places.universe) { library.pins(places.universe) }
             .collectAsState(emptyList())
-    val motion = MaterialTheme.motionScheme
-    val width by animateDpAsState(if (folded) Folded else Open, motion.defaultEffectsSpec())
-    Box(Modifier.width(width).fillMaxHeight().clipToBounds()) {
-        AnimatedContent(
-            folded,
-            transitionSpec = {
-                fadeIn(motion.defaultEffectsSpec()) togetherWith
-                    fadeOut(motion.fastEffectsSpec()) using
-                    null
-            },
-        ) { small ->
-            // Each keeps its own width while the bar takes the other one.
-            Box(
-                Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
-                    .width(if (small) Folded else Open),
-            ) {
-                if (small) Rail(places, library, pins, onFold)
-                else Lines(places, library, pins, onFold ?: {})
-            }
-        }
-    }
-}
-
-@Composable
-private fun Lines(places: Places, library: Library, pins: List<Pin>, onFold: () -> Unit) {
     val scope = rememberCoroutineScope()
     val page = places.pages.lastOrNull()?.page
-    Column(
-        Modifier.fillMaxHeight()
-            .windowInsetsPadding(
-                WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical),
-            ),
-    ) {
-        // On the line of the window's own buttons.
-        Box(
-            Modifier.fillMaxWidth()
-                .height(LocalFrame.current.bar.coerceAtLeast(52.dp))
-                .padding(horizontal = 8.dp),
-            Alignment.CenterEnd,
-        ) {
-            IconButton(onFold, Controls.icon) {
-                Icon(painterResource(Design.drawable.fold), stringResource(Res.string.fold))
-            }
-        }
-        Universes(places, Modifier.fillMaxWidth().padding(horizontal = 12.dp), fills = true)
-        LazyColumn(
-            Modifier.weight(1f),
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            items(Tab.entries) { tab ->
-                val on = tab == places.tab && page != SETTINGS && pins.none { it.page == page }
-                Line(on, { places.choose(tab) }, stringResource(tab.title)) {
-                    Icon(painterResource(tab.icon(places.universe, on)), null)
-                }
-            }
-            val item = pinnable(page)
-            val missing = item != null && pins.none { it.page == page }
-            if (pins.isNotEmpty() || missing)
-                item("pinned") {
-                    Text(
-                        stringResource(Res.string.pinned),
-                        Modifier.padding(start = 14.dp, top = 18.dp, bottom = 2.dp).semantics {
-                            heading()
-                        },
-                        MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-            items(pins, { it.page }) { pin ->
-                Unpinnable({ scope.launch { library.unpin(pin) } }, Modifier.animateItem()) { menu
-                    ->
-                    Line(
-                        pin.page == page,
-                        { places.open(pin.page) },
-                        pin.title,
-                        onLongClick = menu,
-                    ) {
-                        DemoCover(pin.cover, MaterialTheme.shapes.small, Modifier.size(32.dp))
-                    }
-                }
-            }
-            if (missing)
-                item("pin") {
-                    Line(
-                        false,
-                        { scope.launch { library.pin(item, true) } },
-                        stringResource(Res.string.pin_page),
-                        Modifier.animateItem(),
-                    ) {
-                        Icon(painterResource(Design.drawable.add), null)
-                    }
-                }
-        }
-        Line(
-            page == SETTINGS,
-            { places.open(SETTINGS) },
-            stringResource(Res.string.settings),
-            Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
-        ) {
-            Icon(painterResource(Design.drawable.settings), null)
-        }
-    }
-}
-
-/** As wide as the sidebar: the one of the open page is ink. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun Line(
-    selected: Boolean,
-    onClick: () -> Unit,
-    text: String,
-    modifier: Modifier = Modifier,
-    onLongClick: (() -> Unit)? = null,
-    leading: @Composable () -> Unit,
-) =
-    ListItem(
-        selected = selected,
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 44.dp).semantics { role = Role.Tab },
-        leadingContent = leading,
-        onLongClick = onLongClick,
-        shapes = Controls.line,
-        colors =
-            ListItemDefaults.colors(
-                containerColor = Color.Transparent,
-                leadingContentColor = MaterialTheme.colorScheme.onSurface,
-            ),
-        contentPadding = PaddingValues(horizontal = 14.dp),
-    ) {
-        Text(
-            text,
-            overflow = TextOverflow.Ellipsis,
-            maxLines = 1,
-            style = MaterialTheme.typography.labelLarge,
+    // Read while measuring and drawing only: folding composes nothing again.
+    val open =
+        animateFloatAsState(
+            if (folded) 0f else 1f,
+            MaterialTheme.motionScheme.defaultSpatialSpec(),
         )
-    }
-
-/** The official rail, folded: icons alone, whose names come under the pointer. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun Rail(places: Places, library: Library, pins: List<Pin>, onUnfold: (() -> Unit)?) {
-    val scope = rememberCoroutineScope()
-    val page = places.pages.lastOrNull()?.page
     WideNavigationRail(
-        Modifier.width(Folded),
+        Modifier.width { lerp(Folded, Open, open.value) }.clipToBounds(),
         colors = WideNavigationRailDefaults.colors(containerColor = Color.Transparent),
         windowInsets =
             WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical),
         contentPadding =
-            PaddingValues(top = LocalFrame.current.bar.coerceAtLeast(8.dp), bottom = 8.dp),
+            PaddingValues(
+                top = if (LocalFrame.current.bar > 0.dp) 52.dp else 8.dp,
+                bottom = 12.dp,
+            ),
     ) {
-        // One column that scrolls: a phone on its side has no room for all of it.
-        Column(Modifier.width(Folded).fillMaxHeight(), Arrangement.Top, Middle) {
+        // One column, because the pins scroll: the rail itself never does.
+        Column(Modifier.fillMaxSize()) {
+            if (onFold != null) Menu(folded, onFold)
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 Arrangement.spacedBy(4.dp),
-                Middle,
             ) {
-                UniverseColumn(places)
-                Box(Modifier.height(8.dp))
                 Tab.entries.forEach { tab ->
                     val on = tab == places.tab && page != SETTINGS && pins.none { it.page == page }
-                    Named(stringResource(tab.title)) { name ->
-                        WideNavigationRailItem(
-                            on,
-                            { places.choose(tab) },
-                            { Icon(painterResource(tab.icon(places.universe, on)), name) },
-                            label = null,
-                            railExpanded = false,
-                        )
+                    Line(on, { places.choose(tab) }, stringResource(tab.title), folded, open) {
+                        Icon(painterResource(tab.icon(places.universe, on)), null)
                     }
                 }
-                if (pins.isNotEmpty())
-                    HorizontalDivider(
-                        Modifier.width(48.dp).padding(vertical = 8.dp),
-                        color = MaterialTheme.colorScheme.outline,
-                    )
-                for (pin in pins) Unpinnable({ scope.launch { library.unpin(pin) } }) {
-                    Named(pin.title) { name ->
-                        // Ink around the cover when its page is open.
-                        FilledIconToggleButton(
+                val item = pinnable(page)
+                val missing = item != null && pins.none { it.page == page }
+                if (pins.isNotEmpty() || missing) PinnedTitle(open)
+                for (pin in pins) key(pin.page) {
+                    Unpinnable({ scope.launch { library.unpin(pin) } }) {
+                        Line(
                             pin.page == page,
                             { places.open(pin.page) },
-                            Controls.toggle,
-                            Modifier.size(48.dp, 44.dp).semantics {
-                                contentDescription = name
-                                role = Role.Tab
-                            },
-                            colors =
-                                IconButtonDefaults.filledIconToggleButtonColors(Color.Transparent),
+                            pin.title,
+                            folded,
+                            open,
                         ) {
-                            DemoCover(pin.cover, MaterialTheme.shapes.small, Modifier.size(36.dp))
+                            // Larger than an icon, in the room of one: the names stay in line.
+                            DemoCover(
+                                pin.cover,
+                                MaterialTheme.shapes.small,
+                                Modifier.requiredSize(28.dp),
+                            )
                         }
                     }
                 }
-            }
-            if (onUnfold != null)
-                Named(stringResource(Res.string.unfold)) { name ->
-                    IconButton(onUnfold, Controls.icon) {
-                        Icon(painterResource(Design.drawable.unfold), name)
+                if (missing)
+                    Line(
+                        false,
+                        { scope.launch { library.pin(item, true) } },
+                        stringResource(Res.string.pin_page),
+                        folded,
+                        open,
+                    ) {
+                        Icon(painterResource(Design.drawable.add), null)
                     }
-                }
-            Named(stringResource(Res.string.settings)) { name ->
-                WideNavigationRailItem(
-                    page == SETTINGS,
-                    { places.open(SETTINGS) },
-                    { Icon(painterResource(Design.drawable.settings), name) },
-                    label = null,
-                    railExpanded = false,
-                )
+            }
+            Line(
+                page == SETTINGS,
+                { places.open(SETTINGS) },
+                stringResource(Res.string.settings),
+                folded,
+                open,
+            ) {
+                Icon(painterResource(Design.drawable.settings), null)
             }
         }
     }
 }
 
-private val Middle = Alignment.CenterHorizontally
+/** A width that is only measured again when it changes. */
+private fun Modifier.width(of: () -> Dp) = layout { measurable, constraints ->
+    val width = constraints.constrainWidth(of().roundToPx())
+    val placed = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+    layout(width, placed.height) { placed.placeRelative(0, 0) }
+}
+
+/** Over the icons of the rail. It says what it does, and never moves. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Menu(folded: Boolean, onFold: () -> Unit) =
+    Box(Modifier.padding(start = Folded / 2 - 24.dp, bottom = 8.dp)) {
+        Named(stringResource(if (folded) Res.string.unfold else Res.string.fold)) { name ->
+            IconButton(onFold, Controls.icon) {
+                Icon(
+                    painterResource(
+                        if (folded) Design.drawable.menu else Design.drawable.menu_open,
+                    ),
+                    name,
+                )
+            }
+        }
+    }
+
+/**
+ * An official line of the rail, always the wide one. Its mark is as wide as the rail, so it becomes
+ * a circle around the icon when the rail folds. Its name then comes under the pointer.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Line(
+    selected: Boolean,
+    onClick: () -> Unit,
+    name: String,
+    folded: Boolean,
+    open: State<Float>,
+    icon: @Composable () -> Unit,
+) =
+    Named(name, folded) {
+        WideNavigationRailItem(
+            selected,
+            onClick,
+            { Box(Modifier.size(24.dp), Alignment.Center) { icon() } },
+            {
+                Box(
+                    Modifier.width { NameWidth * open.value.coerceAtLeast(0f) }
+                        .clipToBounds()
+                        .graphicsLayer { alpha = open.value.coerceIn(0f, 1f) },
+                ) {
+                    Text(
+                        name,
+                        // Its own width does not change, or its end would be cut again and again.
+                        Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
+                            .width(NameWidth),
+                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 1,
+                    )
+                }
+            },
+            railExpanded = true,
+            indicatorPadding = remember(open) { MarkPadding(open) },
+        )
+    }
+
+/** Folded, the official space after the icon already makes half of the end of the mark. */
+private class MarkPadding(private val open: State<Float>) : PaddingValues {
+    private val end
+        get() = lerp(Start - 8.dp, Start, open.value.coerceIn(0f, 1f))
+
+    override fun calculateLeftPadding(layoutDirection: LayoutDirection) =
+        if (layoutDirection == LayoutDirection.Ltr) Start else end
+
+    override fun calculateRightPadding(layoutDirection: LayoutDirection) =
+        if (layoutDirection == LayoutDirection.Ltr) end else Start
+
+    override fun calculateTopPadding() = 16.dp
+
+    override fun calculateBottomPadding() = 16.dp
+}
+
+/**
+ * Folded, a line takes its place, as on the boards: what is under it does not move. One is gone
+ * before the other comes, or the line would strike the word out.
+ */
+@Composable
+private fun PinnedTitle(open: State<Float>) =
+    Box(Modifier.fillMaxWidth().height(32.dp), Alignment.CenterStart) {
+        HorizontalDivider(
+            Modifier.padding(horizontal = Margin).width(Folded - Margin * 2).graphicsLayer {
+                alpha = (1 - open.value * 2).coerceIn(0f, 1f)
+            },
+            color = MaterialTheme.colorScheme.outline,
+        )
+        Text(
+            stringResource(Res.string.pinned),
+            Modifier.padding(start = Margin + Start)
+                .graphicsLayer { alpha = (open.value * 2 - 1).coerceIn(0f, 1f) }
+                .semantics { heading() },
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            softWrap = false,
+            style = MaterialTheme.typography.labelMedium,
+        )
+    }
 
 /** The name of an icon that stands alone, under the pointer or a long press. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun Named(name: String, content: @Composable (String) -> Unit) =
+internal fun Named(
+    name: String,
+    on: Boolean = true,
+    under: Boolean = false,
+    content: @Composable (String) -> Unit,
+) =
     TooltipBox(
-        TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.End),
+        TooltipDefaults.rememberTooltipPositionProvider(
+            if (under) TooltipAnchorPosition.Below else TooltipAnchorPosition.End,
+        ),
         { PlainTooltip { Text(name) } },
         rememberTooltipState(),
+        enableUserInput = on,
     ) {
         content(name)
     }
 
-/** A right click or a long press offers to take the pin away. */
+/** A right click offers to take the pin away. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Unpinnable(
     onUnpin: () -> Unit,
     modifier: Modifier = Modifier,
-    content: @Composable (menu: () -> Unit) -> Unit,
+    content: @Composable () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     Box(
@@ -354,7 +331,7 @@ private fun Unpinnable(
             }
         },
     ) {
-        content { open = true }
+        content()
         DropdownMenuPopup(open, { open = false }, popupPositionProvider = menuPlace()) {
             DropdownMenuGroup(MenuDefaults.groupShapes()) {
                 DropdownMenuItem(

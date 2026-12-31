@@ -15,6 +15,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.rememberWindowState
@@ -40,7 +41,13 @@ internal fun NucleusApplicationScope.AppWindow(
     onKey: (KeyEvent) -> Boolean = { false },
     content: @Composable (bar: Dp) -> Unit,
 ) =
-    DecoratedWindow(onClose, state, title = "Vehicoule", onPreviewKeyEvent = onKey) {
+    DecoratedWindow(
+        onClose,
+        state,
+        title = "Vehicoule",
+        minimumSize = DpSize(640.dp, 480.dp),
+        onPreviewKeyEvent = onKey,
+    ) {
         WindowScaffold(
             Modifier.macOSLargeCornerRadius(),
             titleBar = { Box(Modifier.fillMaxWidth().height(Bar).windowDragArea()) },
