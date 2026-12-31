@@ -1,5 +1,6 @@
 package org.vehicoule.app.shell
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -158,6 +160,12 @@ private fun RowScope.Word(it: Universe, name: String?, spoken: String?) {
 @Composable
 private fun Split(places: Places, modifier: Modifier, fills: Boolean) {
     var open by remember { mutableStateOf(false) }
+    val turn by
+        animateFloatAsState(
+            if (open) 180f else 0f,
+            // The guidelines ask for no bounce here.
+            MaterialTheme.motionScheme.defaultEffectsSpec(),
+        )
     val universe = places.universe
     val touch = LocalMinimumInteractiveComponentSize.current > 0.dp
     Box(modifier) {
@@ -184,12 +192,15 @@ private fun Split(places: Places, modifier: Modifier, fills: Boolean) {
                     Icon(
                         painterResource(Design.drawable.open),
                         stringResource(Res.string.sections),
-                        Modifier.size(SplitButtonDefaults.TrailingIconSize),
+                        Modifier.size(SplitButtonDefaults.TrailingIconSize).graphicsLayer {
+                            rotationZ = turn
+                        },
                     )
                 }
+                // On the edge of the arrow that opens it.
+                Sections(places, open) { open = false }
             },
         )
-        Sections(places, open) { open = false }
     }
 }
 

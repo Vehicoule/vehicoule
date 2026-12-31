@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -23,6 +24,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
@@ -35,6 +37,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.DrawableResource
@@ -59,7 +66,6 @@ import org.vehicoule.app.res.family_texts
 import org.vehicoule.app.res.mark_m3
 import org.vehicoule.app.res.mark_m3e
 import org.vehicoule.app.res.mark_ours
-import org.vehicoule.app.shell.Line
 import org.vehicoule.app.shell.Titled
 import org.vehicoule.app.shell.blockColors
 import org.vehicoule.design.Controls
@@ -173,6 +179,36 @@ private fun Sidebar(chosen: Int, onChoose: (Int) -> Unit, bar: Dp) =
                 Icon(painterResource(families[i].icon), null)
             }
         }
+    }
+
+/** As wide as the sidebar: the one of the open page is ink. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Line(
+    selected: Boolean,
+    onClick: () -> Unit,
+    text: String,
+    leading: @Composable () -> Unit,
+) =
+    ListItem(
+        selected = selected,
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = 44.dp).semantics { role = Role.Tab },
+        leadingContent = leading,
+        shapes = Controls.line,
+        colors =
+            ListItemDefaults.colors(
+                containerColor = Color.Transparent,
+                leadingContentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+        contentPadding = PaddingValues(horizontal = 14.dp),
+    ) {
+        Text(
+            text,
+            overflow = TextOverflow.Ellipsis,
+            maxLines = 1,
+            style = MaterialTheme.typography.labelLarge,
+        )
     }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

@@ -133,7 +133,8 @@ internal fun Shell(library: Library, places: Places, bar: Dp, onTests: () -> Uni
     BoxWithConstraints(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceDim),
     ) {
-        val wide = maxWidth >= 600.dp
+        // A bar at the bottom is not for a computer.
+        val wide = maxWidth >= 600.dp || bar > 0.dp
         val narrow = maxWidth < 400.dp || LocalDensity.current.fontScale > 1.2f
         // A phone on its side is wide, but the sidebar would take a third of what it shows.
         val roomy = maxWidth >= 840.dp && maxHeight >= 480.dp

@@ -8,7 +8,8 @@ When a board and this page disagree, this page wins. The boards also say what ea
 1. Official components first, with our tokens, and always in their expressive version: the one that takes `shapes`,
    `FilledIconToggleButton` for play, `DropdownMenuPopup` with its groups, the search bars "with gap" and "contained". A custom part
    needs the owner's agreement and a reason, and is listed below.
-2. Before a screen is coded, its components are named. After, the owner tries it on the Xiaomi 17. Not before that is it done.
+2. Before a component is used, its page on `m3.material.io/components` is read, guidelines included: the code does not say how it is
+   meant to be used. Before a screen is coded, its components are named. After, the owner tries it on the Xiaomi 17. Not before that is it done.
 3. One block at a time. Phone first, then the same block on the Mac.
 4. Screens are built on the demo engine, then connected.
 5. Each block is measured against the budgets of `ARCHITECTURE.md` before the next one starts.
@@ -36,8 +37,7 @@ When a board and this page disagree, this page wins. The boards also say what ea
 
 | Need | Official component |
 | --- | --- |
-| Tabs on the phone / in a narrow window, or when the sidebar is folded | `ShortNavigationBar` / `WideNavigationRail` |
-| Sidebar of the Mac | `ListItem` lines: those of the official rail do not fill its width |
+| Tabs on the phone / on the Mac | `ShortNavigationBar` / `WideNavigationRail`, one component that folds and opens |
 | Rows of tracks, episodes, chapters | `SegmentedListItem` |
 | Rows of covers | lazy row, or the official carousel for featured items |
 | Page title and actions | flexible top app bar |
@@ -90,8 +90,10 @@ Dropped: hand-made buttons, tab bar, groups and rows; clipping of anything other
   the bar never moves. Touching the current tab closes its pages, then goes back to the top. Back closes the page, then goes to
   Home, then leaves the app. On the phone a page slides in and follows the finger back; a tab, and any page of the Mac, fades in
   over the one before.
-- **Sidebar of the Mac:** universes, tabs, pinned items, settings. The line of the open page is ink. Pinning is offered while the page
-  of an album or a list is open; a right click, or a long press, removes a pin.
+- **Sidebar of the Mac:** the official rail. A menu button at its top, which never moves, then universes, tabs, pinned items, and settings at
+  the bottom. Open, the mark of the page fills the width, as the guidelines allow. Folded, names go under the icons, and pins are covers
+  alone. Pinning is offered while the page
+  of an album or a list is open; a right click removes a pin.
 - **Keyboard:** ⌘1, ⌘2, ⌘3 change universe, ⌘[ and ⌘] go back and forward.
 
 ## Performance rules
@@ -106,7 +108,7 @@ Dropped: hand-made buttons, tab bar, groups and rows; clipping of anything other
 
 | Width | Navigation | Player |
 | --- | --- | --- |
-| under 600 dp | bottom bar | mini player, then sheet |
+| under 600 dp, never on a computer | bottom bar | mini player, then sheet |
 | 600 to 840 dp | rail | mini player, then sheet |
 | over 840 dp | rail or full sidebar | its own pane, which can fold |
 
