@@ -71,6 +71,7 @@ internal class FakeSound(var autoStart: Boolean = false) : Sound {
     private val _calls = MutableStateFlow<List<SoundCall>>(emptyList())
 
     override val events: Flow<SoundEvent> = channel.receiveAsFlow()
+    override var isTaken = false
 
     val calls: StateFlow<List<SoundCall>> = _calls.asStateFlow()
     val loads: List<SoundCall.Load>

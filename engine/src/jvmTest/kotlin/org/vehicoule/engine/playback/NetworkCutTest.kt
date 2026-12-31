@@ -81,6 +81,15 @@ class NetworkCutTest {
     }
 
     @Test
+    fun `another app that plays when the network is back is left alone`() = runTest {
+        cut()
+        sound.isTaken = true
+        back()
+        wait(1.minutes)
+        assertSilent()
+    }
+
+    @Test
     fun `the network back after 9 minutes plays again at the same place`() = runTest {
         playing()
         sound.emit(SoundEvent.Moved(sound.loads.last().load, 0, 42_000, true))

@@ -485,7 +485,7 @@ internal class Transport(
     /** Trying again and failing does not make the wait longer. */
     fun resumeAfterCut() {
         val since = stoppedAtMs ?: return
-        if (status != Status.PAUSED || problem != Problem.OFFLINE) return
+        if (status != Status.PAUSED || problem != Problem.OFFLINE || sound.isTaken) return
         if (now() - since in 0..<600_000L) resume()
     }
 
