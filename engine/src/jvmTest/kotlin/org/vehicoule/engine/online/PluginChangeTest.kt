@@ -5,11 +5,19 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.jsonObject
+import org.vehicoule.api.Answer
 import org.vehicoule.api.ItemId
+import org.vehicoule.api.Lyrics
+import org.vehicoule.api.Place
+import org.vehicoule.api.Problem
+import org.vehicoule.api.Source
 import org.vehicoule.api.Status
+import org.vehicoule.api.Universe
 import org.vehicoule.engine.LocalEngine
 import org.vehicoule.engine.SoundEvent
 import org.vehicoule.engine.playback.SoundCall
@@ -109,6 +117,19 @@ class PluginChangeTest {
 
     @Test fun `disable keeps playing an already opened track`() = uninterrupted(false)
 
+    @Test
+    fun `a plugin that only finds does not make a track available`() = runBlocking {
+        env.http.routeMethod("old", "search") { result("found") }
+        env.run {
+            install(bridgePluginJs("old", methods = listOf("search")))
+            val item = searchDone("Beryl").list.items.single()
+            library.like(item, true)
+            assertTrue(item.id in library.marks.awaitFirst { item.id in it.liked }.unavailable)
+            install(bridgePluginJs("old", version = 2))
+            library.marks.awaitFirst { item.id !in it.unavailable }
+        }
+    }
+
     private fun uninterrupted(remove: Boolean) = runBlocking {
         env.http.routeMethod("old", "search") { result("playing") }
         env.http.routeMethod("old", "open") {
@@ -131,6 +152,122 @@ class PluginChangeTest {
             assertEquals(Status.PLAYING, continuing.status)
             assertEquals(listOf(load), sound.loads)
             assertTrue(sound.calls.value.none { it is SoundCall.Pause || it is SoundCall.Stop })
+        }
+    }
+
+    @Test
+    fun `removing or disabling a hanging lyrics plugin moves on to the next plugin immediately`() =
+        runBlocking {
+            val started = CompletableDeferred<Unit>()
+            env.http.routeMethod("slow", "lyrics") {
+                started.complete(Unit)
+                kotlinx.coroutines.awaitCancellation()
+            }
+            env.http.routeMethod("fast", "lyrics") {
+                FakeReply.text(
+                    """[{"title":"Harbour Lights","creators":["Ana Ferreira"],"durationMs":200000,"plain":"Fast words"}]""",
+                )
+            }
+
+            env.run {
+                install(bridgePluginJs("slow", methods = listOf("lyrics")))
+                install(bridgePluginJs("fast", methods = listOf("lyrics")))
+                plugins.order(listOf("slow", "fast"))
+                val pending =
+                    this@runBlocking.async { online.lyrics(sampleTrack("Harbour Lights")) }
+                withTimeout(AWAIT_MS) { started.await() }
+                plugins.remove("slow")
+                val result = withTimeout(AWAIT_MS) { pending.await() }
+                assertEquals(Answer.Ok(Lyrics.Plain("Fast words")), result)
+            }
+        }
+
+    @Test
+    fun `removing or disabling a hanging browse plugin ends page loading without stale rows or error`() =
+        runBlocking {
+            var hang = false
+            val started = CompletableDeferred<Unit>()
+            env.http.routeMethod("stale", "browse") {
+                if (hang) {
+                    started.complete(Unit)
+                    awaitCancellation()
+                }
+                FakeReply.text("""{"rows":[{"title":"Stale Row","items":[]}]}""")
+            }
+            env.http.routeMethod("good", "browse") {
+                FakeReply.text("""{"rows":[{"title":"Good Row","items":[]}]}""")
+            }
+
+            env.run {
+                install(bridgePluginJs("stale", methods = listOf("browse")))
+                install(bridgePluginJs("good", methods = listOf("browse")))
+                // Warm cache for stale, then expire it so stale rows show while refreshing.
+                online.page(Place.Home(Universe.MUSIC)).awaitFirst { !it.loading }
+                env.clock += 11 * MINUTE_MS
+                hang = true
+                val pending =
+                    this@runBlocking.async {
+                        online.page(Place.Home(Universe.MUSIC)).awaitFirst { !it.loading }
+                    }
+                withTimeout(AWAIT_MS) { started.await() }
+                plugins.enable("stale", false)
+                val page = withTimeout(AWAIT_MS) { pending.await() }
+                assertEquals(listOf("Good Row"), page.rows.map { it.title })
+                assertTrue(page.problems.isEmpty(), "unexpected problems: ${page.problems}")
+            }
+        }
+
+    @Test
+    fun `removing or updating a hanging search plugin ends search immediately without error`() =
+        runBlocking {
+            val started = CompletableDeferred<Unit>()
+            env.http.routeMethod("hang", "search") {
+                started.complete(Unit)
+                awaitCancellation()
+            }
+            env.http.routeMethod("ok", "search") {
+                FakeReply.text(
+                    """{"items":[{"id":"o1","universe":"music","kind":"track","title":"Beryl Crossing","creators":[{"name":"Ana Ferreira"}],"durationMs":200000}]}""",
+                )
+            }
+
+            env.run {
+                install(bridgePluginJs("hang", version = 1, methods = listOf("search")))
+                install(bridgePluginJs("ok", methods = listOf("search")))
+                val pending = this@runBlocking.async { searchDone("Beryl") }
+                withTimeout(AWAIT_MS) { started.await() }
+                install(bridgePluginJs("hang", version = 2, methods = listOf("search")))
+                val found = withTimeout(AWAIT_MS) { pending.await() }
+                assertEquals(listOf("Beryl Crossing"), found.list.items.map { it.title })
+                assertTrue(found.problems.isEmpty(), "unexpected problems: ${found.problems}")
+            }
+        }
+
+    @Test
+    fun `removing a hanging plugin interrupts details pagination immediately`() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val albumJson =
+            """{"id":"a1","universe":"music","kind":"album","title":"Low Tide","creators":[{"name":"Ana Ferreira"}],"count":2}"""
+        env.http.routeMethod("paged", "details") { body ->
+            if (body["arg"]?.toString()?.contains("p2") == true) {
+                started.complete(Unit)
+                awaitCancellation()
+            }
+            FakeReply.text(
+                """{"item":$albumJson,"content":{"items":[{"id":"t1","universe":"music","kind":"track","title":"One","creators":[{"name":"Ana Ferreira"}],"durationMs":200000}],"next":"p2"}}""",
+            )
+        }
+
+        env.run {
+            install(bridgePluginJs("paged", methods = listOf("details")))
+            val album = sampleAlbum("Low Tide", count = 2).copy(source = Source("paged", "a1"))
+            val first = library.details(album).awaitFirst { !it.loading }
+            val next = checkNotNull(first.content.next)
+            val pending = this@runBlocking.async { online.more(next) }
+            withTimeout(AWAIT_MS) { started.await() }
+            plugins.remove("paged")
+            val result = withTimeout(AWAIT_MS) { pending.await() }
+            assertEquals(Answer.Failed(Problem.NOT_FOUND), result)
         }
     }
 }

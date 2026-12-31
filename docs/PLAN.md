@@ -37,6 +37,7 @@ The owner agrees before any code.
 | 6. Downloads | network cut in the middle: it resumes, no damaged file |
 | 7. Sharing and backup | a link opens with another provider; restoring twice adds nothing |
 | 8. Assembly | everything together, measured in release on the phone, then checked on the Mac |
+| 9. After reading all of it again: corrections, then what `api` lacks for step 3, then the demo engine replaced | every defect found has a test that failed before; each screen of step 3 has what it needs in few large calls |
 
 Order: 1, then 2 + 3 + 4 together, then 5 + 6 + 7 together, then 8. **The owner tries the app and gives a go** after 1, after 4 and
 after 8. Every block adds its buttons to the test page, so the engine never grows without a screen.

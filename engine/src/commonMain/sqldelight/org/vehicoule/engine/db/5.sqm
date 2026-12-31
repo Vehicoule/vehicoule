@@ -1,0 +1,2 @@
+DROP INDEX play_item;
+CREATE INDEX play_item ON play(item_id, started_at_ms);

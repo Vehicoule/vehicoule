@@ -257,7 +257,6 @@ class SharedListsTest {
                 "/Evenings/",
                 "///",
                 "..",
-                " ",
                 "Evenings ".repeat(100),
                 "帰り道".repeat(100),
             )

@@ -32,15 +32,16 @@ internal fun parseLrc(text: String): Lyrics.Synced? {
             at = time.range.last + 1
         }
         if (times.isEmpty()) continue
-        val (said, timed) = timedWords(line.substring(at))
+        val base = times.min()
+        val (said, timed) = timedWords(line.substring(at), base)
         // Repeated timestamps must not expand into megabytes when rendered as plain text.
         val size = said.encodeToByteArray().size + 1
         for (time in times) {
             bytes += size
             words += timed.size
             if (bytes > MaxBytes || lines.size == MaxLines || words > MaxWords) break@reading
-            // The words are timed for the first place of the line: they move with it.
-            val move = time - times.first() - offset
+            // The words are timed for the earliest place of the line: they move with it.
+            val move = time - base - offset
             lines +=
                 Lyrics.Line(
                     (time - offset).coerceAtLeast(0),
@@ -54,15 +55,23 @@ internal fun parseLrc(text: String): Lyrics.Synced? {
 }
 
 /** The text without its times, and its words when they have some. */
-private fun timedWords(text: String): Pair<String, List<Lyrics.Word>> {
+private fun timedWords(text: String, lineStart: Long): Pair<String, List<Lyrics.Word>> {
     val times = wordTime.findAll(text).toList()
-    val words = times.mapIndexedNotNull { i, time ->
+    val after = times.mapIndexedNotNull { i, time ->
         val end = times.getOrNull(i + 1)?.range?.first ?: text.length
         val word = text.substring(time.range.last + 1, end)
         // An empty one only says when the last word ends.
         if (word.isBlank()) null else Lyrics.Word(time.ms(), word)
     }
-    return wordTime.replace(text, "").trim() to words
+    val before =
+        if (after.isEmpty()) null
+        else
+            text
+                .substring(0, times.first().range.first)
+                .trimStart()
+                .takeIf { it.isNotBlank() }
+                ?.let { Lyrics.Word(lineStart, it) }
+    return wordTime.replace(text, "").trim() to (listOfNotNull(before) + after)
 }
 
 private fun MatchResult.ms(): Long {

@@ -103,15 +103,16 @@ class MarksTest {
     @Test
     fun `marks follows table changes at once`() = runBlocking {
         val song = track("t1", "Song")
-        env.setPlugin("north", enabled = true)
-
         env.library.save(listOf(song), true)
         val afterSave = env.library.marks.await { song.id in it.saved }
         assertTrue(song.id in afterSave.unavailable)
 
-        env.database.use { sourceQueries.put("north", "t1", song.id.value, "origin") }
-        val afterSource = env.library.marks.await { song.id !in it.unavailable }
-        assertTrue(song.id in afterSource.saved)
+        env.database.use {
+            downloadsQueries.add(song.id.value, 1_000L)
+            downloadsQueries.mark("done", null, 1_000L, listOf(song.id.value))
+        }
+        val afterDownload = env.library.marks.await { song.id !in it.unavailable }
+        assertTrue(song.id in afterDownload.saved)
 
         env.library.like(song, true)
         val afterLike = env.library.marks.await { song.id in it.liked }
@@ -294,7 +295,7 @@ class MarksTest {
     }
 
     @Test
-    fun `marks unavailable covers only opened kinds with no present file, done download or enabled plugin`() =
+    fun `marks unavailable covers only opened kinds with no present file, done download or plugin that opens`() =
         runBlocking {
             val bareTrack = track("bare-track")
             val bareFilm = film("bare-film")
@@ -350,8 +351,6 @@ class MarksTest {
                 sourceQueries.put("off", "d2", doneDownload.id.value, "origin")
             }
 
-            env.setPlugin("on", enabled = true)
-            env.setPlugin("off", enabled = false)
             env.setFolderAndFile(
                 "/ok",
                 "/ok/present.mp3",
@@ -397,8 +396,6 @@ class MarksTest {
             env.setDownload(pendingDownload.id, "running", 1_000L)
             env.setDownload(doneDownload.id, "done", 1_000L)
 
-            val library = env.newLibrary()
-            val marks = library.marks.await { bareTrack.id in it.unavailable }
             assertEquals(
                 setOf(
                     bareTrack.id,
@@ -413,7 +410,7 @@ class MarksTest {
                     disabledPlugin.id,
                     removedPlugin.id,
                 ),
-                marks.unavailable,
+                env.database.use { readUnavailable(setOf("music/on", "video/off")) },
             )
         }
 

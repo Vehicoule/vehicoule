@@ -13,19 +13,25 @@ import org.vehicoule.engine.db.Tables
 import org.vehicoule.engine.fold
 import org.vehicoule.engine.keep
 import org.vehicoule.engine.newItemId
+import org.vehicoule.engine.plugins.cleanText
 import org.vehicoule.engine.rewrite
 
 internal class ScannedSong(val root: String, val file: FoundFile, val tags: Tags) {
     val title =
-        tags.title?.trim()?.ifEmpty { null }
-            ?: file.name.substringBeforeLast('.').ifEmpty { file.name }
+        tags.title?.let(::cleanTag)
+            ?: cleanTag(file.name.substringBeforeLast('.'))
+            ?: cleanTag(file.name)
+            ?: "Untitled"
     val foldedTitle by lazy { fold(title) }
-    val foldedArtists by lazy { foldArtists(tags.artist.orEmpty()) }
-    val album = tags.album?.trim()?.ifEmpty { null }
-    val albumArtist = tags.albumArtist?.trim()?.ifEmpty { null }
+    val artist = tags.artist?.let(::cleanTag)
+    val foldedArtists by lazy { foldArtists(artist.orEmpty()) }
+    val album = tags.album?.let(::cleanTag)
+    val albumArtist = tags.albumArtist?.let(::cleanTag)
     val albumKey = album?.let { albumKey(it, albumArtist, file.parent) }
     var cover: Cover? = null
 }
+
+private fun cleanTag(text: String): String? = cleanText(text).trim().ifEmpty { null }
 
 internal fun matchSongs(
     songs: List<ScannedSong>,
@@ -40,20 +46,29 @@ internal fun matchSongs(
         if (here.isSameSong(song)) matches[song] = here
         else if (song.root in complete) candidates.getOrPut(here.bytes) { mutableListOf() } += here
     }
-    // Only a unique exchange in both directions overrides a retag at the same path.
+    // A song at the same path with a new title is only a retag if the old one did not move away.
     val retags = matches.filter { (song, here) -> song.root in complete && !here.sameName(song) }
-    if (retags.size >= 2) {
+    if (retags.isNotEmpty()) {
         val originals = known.values.groupBy { Triple(it.bytes, it.sortTitle, it.foldedArtists) }
         val arrivals = songs.groupBy { Triple(it.file.bytes, it.foldedTitle, it.foldedArtists) }
-        val moves = mutableMapOf<String, KnownFile>()
+        val moved = mutableListOf<Pair<ScannedSong, ScannedSong>>()
         for ((song, here) in retags) {
-            val key = Triple(song.file.bytes, song.foldedTitle, song.foldedArtists)
-            val old = originals[key]?.singleOrNull() ?: continue
-            if (old.sameDuration(song) && arrivals[key]?.size == 1) moves[here.location] = old
+            val key = Triple(here.bytes, here.sortTitle, here.foldedArtists)
+            if (originals[key]?.size != 1) continue
+            val arrival = arrivals[key]?.singleOrNull() ?: continue
+            if (arrival.file.location == here.location || !here.sameDuration(arrival)) continue
+            if (arrival in matches && arrival !in retags) continue
+            moved += song to arrival
         }
-        for ((song, here) in retags) {
-            val old = moves[here.location] ?: continue
-            if (moves[old.location] == here) matches[song] = old
+        for ((song, arrival) in moved) {
+            matches.remove(song)?.let { here ->
+                candidates.getOrPut(here.bytes) { mutableListOf() } += here
+            }
+            if (arrival in retags) {
+                matches.remove(arrival)?.let { other ->
+                    candidates.getOrPut(other.bytes) { mutableListOf() } += other
+                }
+            }
         }
     }
     // Reserve all name matches before considering a weaker duration-only match.
@@ -92,7 +107,7 @@ internal fun Tables.storeSongs(
         val file = song.file
         val tags = song.tags
         val matched = matches[song]
-        val creators = resolveCreators(folderItems, splitArtists(tags.artist))
+        val creators = resolveCreators(folderItems, splitArtists(song.artist))
         val album =
             song.album?.let {
                 resolveAlbum(folderItems, it, song.albumArtist, file.parent, tags.year, now)
@@ -117,14 +132,17 @@ internal fun Tables.storeSongs(
                 durationMs = tags.durationMs,
                 year = tags.year,
                 cover = album?.cover ?: song.cover ?: matched?.cover,
-                codes = Codes(isrc = tags.isrc?.trim()?.ifEmpty { null }),
+                codes = Codes(isrc = tags.isrc?.let(::cleanTag)),
                 parent = album?.let { Parent(checkNotNull(song.album), ItemId(it.id)) },
                 number = tags.number,
                 group = tags.disc,
             )
         if (matched != null) rewrite(id, item) else keep(item)
         // New, or back with a folder that had been removed.
-        if (matched?.folder == null) libraryQueries.markSaved(id.value, now)
+        if (matched?.folder == null) {
+            libraryQueries.markSaved(id.value, now)
+            album?.let { libraryQueries.markSaved(it.id, now) }
+        }
         folderQueries.setFileAside(file.location, id.value)
         folderQueries.putFile(file.location, song.root, id.value, file.bytes, file.modifiedAtMs)
     }

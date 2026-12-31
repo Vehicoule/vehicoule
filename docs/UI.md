@@ -11,7 +11,7 @@ When a board and this page disagree, this page wins. The boards also say what ea
 2. Before a component is used, its page on `m3.material.io/components` is read, guidelines included: the code does not say how it is
    meant to be used. Before a screen is coded, its components are named. After, the owner tries it on the Xiaomi 17. Not before that is it done.
 3. One block at a time. Phone first, then the same block on the Mac.
-4. Screens are built on the demo engine, then connected.
+4. Screens are built on the real engine with made-up plugins and folders, then tried on a real library.
 5. Each block is measured against the budgets of `ARCHITECTURE.md` before the next one starts.
 
 ## Tokens

@@ -36,7 +36,7 @@ internal class Row(
     var retry: Job? = null
     /** The file being written, and how large it may become. */
     var booked: Pair<String, Long>? = null
-    /** Its cover and lyrics were asked once since the app started. */
+    /** Its cover was settled since the app started. */
     var dressed = false
     /** What the UI knows, which follows [bytes] from afar. */
     var shown = 0L
@@ -328,4 +328,29 @@ internal suspend fun Row.measure(files: OwnFiles) {
                 ?: 0
     }
     shown = bytes
+}
+
+/** One sample per growing file, so a byte cannot be both written and reserved. */
+internal fun roomLeft(
+    rows: Collection<Row>,
+    limitBytes: Long?,
+    otherBytes: Long,
+    free: Long,
+    except: Row? = null,
+): Long {
+    var limit = (limitBytes ?: Long.MAX_VALUE) - otherBytes
+    var left = free
+    for (row in rows) {
+        val booking = row.booked?.takeUnless { row === except }
+        var reserved = booking?.second ?: 0L
+        for (part in row.parts) {
+            val bytes = part.bytes
+            limit -= bytes
+            if (booking != null && part.temporary == booking.first)
+                reserved = (reserved - bytes).coerceAtLeast(0)
+        }
+        left -= reserved
+        limit -= reserved
+    }
+    return minOf(limit, left)
 }

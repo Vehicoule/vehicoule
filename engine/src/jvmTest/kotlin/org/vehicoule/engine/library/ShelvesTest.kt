@@ -295,6 +295,26 @@ class ShelvesTest {
     }
 
     @Test
+    fun `rolled-up most played counts a play once per person even when credited twice`() =
+        runBlocking {
+            val ana = person("ana", "Ana")
+            val bob = person("bob", "Bob")
+            val duet = track("t1", "Duet", listOf(Creator("Ana", ana.id), Creator("Ana", ana.id)))
+            val solo = track("t2", "Solo", listOf(Creator("Bob", bob.id)))
+
+            env.database.use {
+                for (item in listOf(ana, bob, duet, solo)) keep(item)
+                repeat(2) { recordPlay(duet.id, 100L + it * 10L, 60_000L) }
+                repeat(3) { recordPlay(solo.id, 200L + it * 10L, 60_000L) }
+            }
+
+            assertEquals(
+                listOf(bob.id, ana.id),
+                shelfIds(Shelf.MOST_PLAYED, kinds = setOf(Kind.PERSON)),
+            )
+        }
+
+    @Test
     fun `resume, recent, most played and suggested ignore sort and cap at 100 items`() =
         runBlocking {
             val oldBase = env.clock - 40L * DAY_MS

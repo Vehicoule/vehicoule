@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Looper
 import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -21,6 +22,7 @@ import androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTre
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
+import androidx.core.view.doOnPreDraw
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -41,6 +43,7 @@ import org.vehicoule.app.App as Screens
 import org.vehicoule.app.Incoming
 import org.vehicoule.app.IncomingInbox
 import org.vehicoule.app.Pickers
+import org.vehicoule.engine.Connection
 import org.vehicoule.engine.Device
 import org.vehicoule.engine.DiskFiles
 import org.vehicoule.engine.OkHttp
@@ -66,7 +69,9 @@ class App : Application(), PlaybackHost {
         val downloads = DiskFiles(File(filesDir, "downloads")) { "${Uri.fromFile(it)}" }
         val folders = SystemFolders(this, coversDir)
         val backups = DiskFiles(File(filesDir, "backups"))
-        val device = Device(OkHttp(), SystemNetwork(this), folders, downloads, sound, backups)
+        val network = SystemNetwork(this)
+        val http = OkHttp(hasNetwork = { network.connection.value != Connection.NONE })
+        val device = Device(http, network, folders, downloads, sound, backups)
         localEngine(filesDir, device, scope).also { engine ->
             scope.launch(Dispatchers.Main) {
                 downloadJobs.watch(engine.downloads, engine.settings.values, visible)
@@ -204,6 +209,10 @@ class MainActivity : ComponentActivity() {
                 ::onDownload,
                 speedChecks(cacheDir),
             )
+        }
+        // Once the first frame is out: the first song would wait for it otherwise.
+        window.decorView.doOnPreDraw {
+            Looper.myQueue().addIdleHandler { false.also { app.sound.requirePlayerOnMain() } }
         }
     }
 

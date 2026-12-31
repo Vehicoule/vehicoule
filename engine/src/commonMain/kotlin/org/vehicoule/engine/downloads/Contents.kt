@@ -1,12 +1,15 @@
 package org.vehicoule.engine.downloads
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
 import org.vehicoule.api.Answer
+import org.vehicoule.api.Details
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Kind
-import org.vehicoule.api.Library
 import org.vehicoule.api.Online
+import org.vehicoule.api.Problem
 
 /** What is brought is inside them. */
 internal val groupKinds = setOf(Kind.ALBUM, Kind.PLAYLIST, Kind.SERIES, Kind.SEASON)
@@ -17,13 +20,25 @@ private const val MAX_PAGES = 500
 /** All of it, page after page: a part of an album would look like the whole. */
 internal suspend fun contents(
     group: Item,
-    library: Library,
     online: Online,
-    seen: MutableSet<ItemId> = mutableSetOf(),
+    details: (Item) -> Flow<Details>,
+): Answer<List<Item>> =
+    try {
+        contents(group, online, details, mutableSetOf())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        Answer.Failed(Problem.UNAVAILABLE)
+    }
+
+private suspend fun contents(
+    group: Item,
+    online: Online,
+    read: (Item) -> Flow<Details>,
+    seen: MutableSet<ItemId>,
 ): Answer<List<Item>> {
     if (!seen.add(group.id)) return Answer.Ok(emptyList())
-    val details =
-        library.details(group).firstOrNull { !it.loading } ?: return Answer.Ok(emptyList())
+    val details = read(group).firstOrNull { !it.loading } ?: return Answer.Ok(emptyList())
     details.problem?.let {
         return Answer.Failed(it)
     }
@@ -33,7 +48,7 @@ internal suspend fun contents(
         for (item in page.items) {
             if (item.kind !in groupKinds) found += item
             else
-                when (val inside = contents(item, library, online, seen)) {
+                when (val inside = contents(item, online, read, seen)) {
                     is Answer.Failed -> return inside
                     is Answer.Ok -> found += inside.value
                 }
@@ -44,5 +59,5 @@ internal suspend fun contents(
             is Answer.Ok -> page = more.value
         }
     }
-    return Answer.Ok(found)
+    return Answer.Failed(Problem.PLUGIN_FAILED)
 }

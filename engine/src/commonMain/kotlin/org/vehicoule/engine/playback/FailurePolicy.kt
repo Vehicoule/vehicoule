@@ -13,7 +13,6 @@ internal enum class FailureAction {
 internal class FailurePolicy {
     private var expiryRefreshCount = 0
     private var otherRetryCount = 0
-    private var consecutiveFailures = 0
     private val failedEntryIds = mutableSetOf<EntryId>()
 
     fun resetRetries() {
@@ -22,7 +21,6 @@ internal class FailurePolicy {
     }
 
     fun resetConsecutive() {
-        consecutiveFailures = 0
         failedEntryIds.clear()
     }
 
@@ -50,9 +48,8 @@ internal class FailurePolicy {
         if (problem == Problem.OFFLINE || problem == Problem.TOO_MANY_REQUESTS) return null
         val cur = queue.currentEntry
         if (cur != null) failedEntryIds += cur.id
-        consecutiveFailures++
         // As if the user pressed next: repeating a track that cannot play leads nowhere.
-        if (consecutiveFailures >= 5) return null
+        if (failedEntryIds.size >= 5) return null
         var index = queue.current
         repeat(queue.entries.size) {
             index = queue.copy(current = index).nextIndex(manual = true) ?: return null
@@ -61,3 +58,12 @@ internal class FailurePolicy {
         return null
     }
 }
+
+/** False when the sound refused. */
+internal fun runSound(block: () -> Unit): Boolean =
+    try {
+        block()
+        true
+    } catch (_: Exception) {
+        false
+    }

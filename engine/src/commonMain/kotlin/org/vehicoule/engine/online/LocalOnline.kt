@@ -1,13 +1,16 @@
 package org.vehicoule.engine.online
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.vehicoule.api.Ability
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Found
@@ -47,26 +50,30 @@ internal class LocalOnline(
             val able = plugins.able(universe, Ability.SEARCH)
             val ask = Ask(Ask.What.SEARCH, universe, text = text, kinds = kinds)
             val answers = arrayOfNulls<Answer<Results>>(able.size)
+            val loading = BooleanArray(able.size) { true }
             val oneAtATime = Mutex()
-            suspend fun report() = send(found(ask, able, answers.toList()))
+            suspend fun report() = send(found(ask, able, answers.toList(), loading.any { it }))
             report()
             able.forEachIndexed { i, plugin ->
                 launch {
                     val answer = search(plugin, ask, next = null)
                     oneAtATime.withLock {
                         answers[i] = answer
+                        loading[i] = false
                         report()
                     }
                 }
             }
         }
+        .flowOn(Dispatchers.Default)
 
     /** What one plugin found, read once for all the comparisons that follow. */
     private class Results(val items: List<Described>, val rest: Ask.Rest?)
 
-    private suspend fun search(plugin: Plugin, ask: Ask, next: Next?): Answer<Results> {
+    private suspend fun search(plugin: Plugin, ask: Ask, next: Next?): Answer<Results>? {
         val query = SearchQuery(ask.text, ask.kinds, next = next)
-        return when (val answer = runner.search(plugin, query)) {
+        val answer = runner.whileCurrent(plugin) { runner.search(plugin, query) } ?: return null
+        return when (answer) {
             is Answer.Failed -> answer
             is Answer.Ok -> {
                 val list = answer.value
@@ -81,16 +88,24 @@ internal class LocalOnline(
         }
     }
 
-    private fun found(ask: Ask, able: List<Plugin>, answers: List<Answer<Results>?>): Found {
+    private fun found(
+        ask: Ask,
+        able: List<Plugin>,
+        answers: List<Answer<Results>?>,
+        loading: Boolean = false,
+    ): Found {
         val given = answers.filterIsInstance<Answer.Ok<Results>>().map { it.value }
         val rest =
             able.zip(answers).mapNotNull { (plugin, answer) ->
-                if (answer is Answer.Ok) answer.value.rest
-                else ask.rest.find { it.belongsTo(plugin) }
+                when (answer) {
+                    is Answer.Ok -> answer.value.rest
+                    is Answer.Failed -> ask.rest.find { it.belongsTo(plugin) }
+                    null -> null
+                }
             }
         return Found(
             ItemList(joined(given.map { it.items }), ask.next(rest)),
-            loading = null in answers,
+            loading = loading,
             problems =
                 able.zip(answers).mapNotNull { (plugin, answer) ->
                     (answer as? Answer.Failed)?.let { PluginProblem(plugin.id, it.problem) }
@@ -104,26 +119,35 @@ internal class LocalOnline(
 
     override suspend fun lyrics(item: Item): Answer<Lyrics> = lyrics.of(item)
 
-    override suspend fun more(next: Next): Answer<ItemList> {
-        val ask = Ask.read(next) ?: return notFound
-        val ability =
-            when (ask.what) {
-                Ask.What.SEARCH -> return moreResults(ask)
-                Ask.What.CONTENT -> Ability.DETAILS
-                Ask.What.RADIO -> Ability.RADIO
-                else -> return notFound
+    suspend fun lyrics(item: Item, background: Boolean): Answer<Lyrics> =
+        lyrics.of(item, background)
+
+    override suspend fun more(next: Next): Answer<ItemList> =
+        withContext(Dispatchers.Default) {
+            val ask = Ask.read(next) ?: return@withContext notFound
+            val ability =
+                when (ask.what) {
+                    Ask.What.SEARCH -> return@withContext moreResults(ask)
+                    Ask.What.CONTENT -> Ability.DETAILS
+                    Ask.What.RADIO -> Ability.RADIO
+                    else -> return@withContext notFound
+                }
+            val rest = ask.rest.singleOrNull() ?: return@withContext notFound
+            val kind = ask.kinds.singleOrNull() ?: return@withContext notFound
+            val plugin =
+                plugins.able(ask.universe, ability).find(rest::belongsTo)
+                    ?: return@withContext notFound
+            val from = Next(rest.next)
+            if (ability == Ability.RADIO) return@withContext radio(ask, plugin, from)
+            val item = Item(ItemId(""), ask.universe, kind, "", source = Source(plugin.id, ask.id))
+            val answer =
+                runner.whileCurrent(plugin) { runner.details(plugin, item, from) }
+                    ?: return@withContext notFound
+            when (answer) {
+                is Answer.Failed -> answer
+                is Answer.Ok -> Answer.Ok(ours(answer.value.content, ask, plugin, from))
             }
-        val rest = ask.rest.singleOrNull() ?: return notFound
-        val kind = ask.kinds.singleOrNull() ?: return notFound
-        val plugin = plugins.able(ask.universe, ability).find(rest::belongsTo) ?: return notFound
-        val from = Next(rest.next)
-        if (ability == Ability.RADIO) return radio(ask, plugin, from)
-        val item = Item(ItemId(""), ask.universe, kind, "", source = Source(plugin.id, ask.id))
-        return when (val answer = runner.details(plugin, item, from)) {
-            is Answer.Failed -> answer
-            is Answer.Ok -> Answer.Ok(ours(answer.value.content, ask, plugin, from))
         }
-    }
 
     private suspend fun moreResults(ask: Ask): Answer<ItemList> {
         val rest = ask.rest.associateBy { it.plugin }
@@ -158,14 +182,18 @@ internal class LocalOnline(
         }
     }
 
-    private suspend fun radio(ask: Ask, plugin: Plugin, from: Next?): Answer<ItemList> =
-        when (val answer = runner.radio(plugin, ask.id, ask.kinds.single(), from)) {
+    private suspend fun radio(ask: Ask, plugin: Plugin, from: Next?): Answer<ItemList> {
+        val answer =
+            runner.whileCurrent(plugin) { runner.radio(plugin, ask.id, ask.kinds.single(), from) }
+                ?: return notFound
+        return when (answer) {
             is Answer.Failed -> answer
             is Answer.Ok -> {
                 val list = ours(answer.value, ask, plugin, from)
                 if (from == null && list.items.isEmpty()) notFound else Answer.Ok(list)
             }
         }
+    }
 
     private val notFound = Answer.Failed(Problem.NOT_FOUND)
 }

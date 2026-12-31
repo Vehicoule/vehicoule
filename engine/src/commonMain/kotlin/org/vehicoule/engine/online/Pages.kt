@@ -1,13 +1,16 @@
 package org.vehicoule.engine.online
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import org.vehicoule.api.Ability
 import org.vehicoule.api.Answer
@@ -49,7 +52,11 @@ internal class Pages(
         val ask = ask(place)
         val able = able(ask).filter { place !is Place.Inside || it.id == place.source.plugin }
         if (place is Place.Inside && able.isEmpty()) {
-            send(Page(problems = listOf(PluginProblem(place.source.plugin, Problem.UNAVAILABLE))))
+            send(
+                Page(
+                    problems = listOf(PluginProblem(place.source.plugin, Problem.UNAVAILABLE)),
+                ),
+            )
             return@channelFlow
         }
         val key = key(ask)
@@ -70,18 +77,21 @@ internal class Pages(
                 }
         }
     }
+        .flowOn(Dispatchers.Default)
 
-    suspend fun more(next: Next): Answer<Page> {
-        val notFound = Answer.Failed(Problem.NOT_FOUND)
-        val ask = Ask.read(next)?.takeIf { it.what in pages } ?: return notFound
-        val rest = ask.rest.associateBy { it.plugin }
-        val active = able(ask).filter { rest[it.id]?.belongsTo(it) == true }
-        val parts = coroutineScope {
-            active.map { async { browse(it, ask, Next(rest.getValue(it.id).next)) } }.awaitAll()
+    suspend fun more(next: Next): Answer<Page> =
+        withContext(Dispatchers.Default) {
+            val notFound = Answer.Failed(Problem.NOT_FOUND)
+            val ask = Ask.read(next)?.takeIf { it.what in pages } ?: return@withContext notFound
+            val rest = ask.rest.associateBy { it.plugin }
+            val active = able(ask).filter { rest[it.id]?.belongsTo(it) == true }
+            val parts = coroutineScope {
+                active.map { async { browse(it, ask, Next(rest.getValue(it.id).next)) } }.awaitAll()
+            }
+            if (parts.all { it.page == null })
+                return@withContext failure(parts.mapNotNull { it.problem })
+            Answer.Ok(whole(ask, parts))
         }
-        if (parts.all { it.page == null }) return failure(parts.mapNotNull { it.problem })
-        return Answer.Ok(whole(ask, parts))
-    }
 
     private suspend fun able(ask: Ask) = plugins.able(ask.universe, Ability.BROWSE)
 
@@ -92,7 +102,10 @@ internal class Pages(
                 Ask.What.INSIDE -> At.Inside(ask.id)
                 else -> At.Home
             }
-        return when (val answer = runner.browse(plugin, at, ask.universe, next)) {
+        val answer =
+            runner.whileCurrent(plugin) { runner.browse(plugin, at, ask.universe, next) }
+                ?: return Part(plugin)
+        return when (answer) {
             is Answer.Failed -> Part(plugin, stale, answer.problem)
             is Answer.Ok -> {
                 val page = answer.value

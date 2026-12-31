@@ -76,9 +76,14 @@ interface Writing : AutoCloseable {
 
 class DiskFull(cause: Throwable? = null) : Exception(cause)
 
-/** The disk may also fill under SQLite, which only says so in its message. */
-internal fun Throwable.isDiskFull() =
-    this is DiskFull || message.orEmpty().contains("disk is full", ignoreCase = true)
+/** The disk may also fill under SQLite or the system, which only says so in its message. */
+internal fun Throwable.isDiskFull(): Boolean {
+    if (this is DiskFull) return true
+    val text = message ?: return false
+    return diskFullWords.any { text.contains(it, ignoreCase = true) }
+}
+
+private val diskFullWords = listOf("disk is full", "no space", "not enough space", "quota")
 
 /** Null when the disk is full. */
 internal suspend fun <T : Any> unlessFull(write: suspend () -> T): T? =
@@ -99,8 +104,9 @@ internal suspend fun <T : Any> written(write: suspend () -> T): Answer<T> =
  */
 interface Http {
     /**
-     * Follows no redirect and never repeats by itself. Every status is a [Reply]; throws
-     * [HttpFailed] when there is none. The caller closes the reply, read to the end or not.
+     * Follows no redirect, and repeats only a GET sent on a connection that was already closed.
+     * Every status is a [Reply]; throws [HttpFailed] when there is none. The caller closes the
+     * reply, read to the end or not.
      */
     suspend fun send(request: Request): Reply
 }
@@ -182,6 +188,10 @@ data class Tags(
 interface Sound {
     /** For one reader. None is lost, even when it is late. */
     val events: Flow<SoundEvent>
+
+    /** Another app plays: ours does not start by itself. */
+    val isTaken: Boolean
+        get() = false
 
     fun load(load: Long, media: Media, startMs: Long, play: Boolean)
 

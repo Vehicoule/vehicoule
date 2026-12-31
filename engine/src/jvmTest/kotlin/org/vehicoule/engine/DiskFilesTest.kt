@@ -2,12 +2,16 @@ package org.vehicoule.engine
 
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.IOException
+import java.io.SyncFailedException
 import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -83,7 +87,7 @@ class DiskFilesTest {
         val link = File(files.location("link"))
         try {
             Files.createSymbolicLink(link.toPath(), File(files.location("kept")).toPath())
-        } catch (_: java.io.IOException) {
+        } catch (_: IOException) {
             // Windows may refuse creating links.
             return@runBlocking
         }
@@ -118,5 +122,44 @@ class DiskFilesTest {
                 "é",
                 "a:b",
             )) assertFailsWith<IllegalArgumentException>(name) { files.write(name) }
+    }
+
+    @Test
+    fun `system disk full messages are recognised without confusing other IO errors`() {
+        for (message in
+            listOf(
+                "database or disk is full",
+                "No space left on device",
+                "Disk quota exceeded",
+                "There is not enough space on the disk",
+            )) assertTrue(IOException(message).isDiskFull(), message)
+        assertTrue(DiskFull().isDiskFull())
+        assertFalse(IOException("broken").isDiskFull())
+        assertFalse(SyncFailedException("sync failed").isDiskFull())
+    }
+
+    @Test
+    fun `open, sync and rename report a full disk when space has run out`(): Unit = runBlocking {
+        var free = 0L
+        val target = File(folder, "tight")
+        val tight = DiskFiles(target, File::getPath) { free }
+        target.mkdirs()
+        // Opening a directory with RandomAccessFile fails with IOException on every OS.
+        File(target, "dir").mkdir()
+        assertFailsWith<DiskFull> { tight.write("dir") }
+        tight.write("a").use { out ->
+            out.write("hi".encodeToByteArray())
+            out.close()
+            assertFailsWith<DiskFull> { out.sync() }
+        }
+        assertFailsWith<DiskFull> { tight.rename("missing", "b") }
+
+        free = 100L shl 20
+        assertFailsWith<IOException> { tight.write("dir") }
+        tight.write("a").use { out ->
+            out.close()
+            assertFailsWith<SyncFailedException> { out.sync() }
+        }
+        assertFailsWith<IOException> { tight.rename("missing", "b") }
     }
 }

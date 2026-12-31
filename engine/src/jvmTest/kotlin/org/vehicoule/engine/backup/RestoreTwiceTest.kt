@@ -133,7 +133,11 @@ class RestoreTwiceTest {
                     listOf("a"),
                     other.rows("SELECT item_id FROM mark WHERE liked_at_ms IS NOT NULL"),
                 )
-                assertEquals(listOf("b"), other.rows("SELECT item_id FROM source"))
+                // Two items may be found in the same place: each keeps it.
+                assertEquals(
+                    listOf("a", "b"),
+                    other.rows("SELECT item_id FROM source ORDER BY item_id"),
+                )
             }
             other.assertNothingMore(backup)
         }

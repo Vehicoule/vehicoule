@@ -17,10 +17,17 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /** Files right inside [folder], which is made when needed. */
-class DiskFiles(
+class DiskFiles
+internal constructor(
     private val folder: File,
-    private val address: (File) -> String = File::getPath,
+    private val address: (File) -> String,
+    private val space: (() -> Long)?,
 ) : OwnFiles {
+    constructor(
+        folder: File,
+        address: (File) -> String = File::getPath,
+    ) : this(folder, address, null)
+
     override suspend fun list(): Map<String, Long> = io {
         folder.listFiles().orEmpty().filter { it.regular() }.associate { it.name to it.length() }
     }
@@ -33,27 +40,23 @@ class DiskFiles(
         folder.mkdirs()
         val path = file(name)
         require(!Files.isSymbolicLink(path.toPath()))
-        val file = RandomAccessFile(path, "rw")
+        val file = checkFull { RandomAccessFile(path, "rw") }
         try {
             require(from in 0..file.length()) { "$name has ${file.length()} bytes, not $from" }
-            file.setLength(from)
-            file.seek(from)
+            checkFull {
+                file.setLength(from)
+                file.seek(from)
+            }
         } catch (e: Throwable) {
             file.close()
             throw e
         }
         object : Writing {
             override suspend fun write(bytes: ByteArray) = io {
-                try {
-                    file.write(bytes)
-                } catch (e: IOException) {
-                    // Java has no error of its own for a full disk.
-                    if (free() < bytes.size + NearlyNothing) throw DiskFull(e)
-                    throw e
-                }
+                checkFull(bytes.size.toLong()) { file.write(bytes) }
             }
 
-            override suspend fun sync() = io { file.fd.sync() }
+            override suspend fun sync() = io { checkFull { file.fd.sync() } }
 
             override fun close() = file.close()
         }
@@ -68,7 +71,9 @@ class DiskFiles(
     }
 
     override suspend fun rename(from: String, to: String) = io {
-        Files.move(file(from).toPath(), file(to).toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+        checkFull {
+            Files.move(file(from).toPath(), file(to).toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+        }
         // The new name must be on the disk too. Windows does not open folders and needs no such
         // thing.
         try {
@@ -88,9 +93,21 @@ class DiskFiles(
 
     override fun location(name: String): String = address(file(name))
 
+    private fun <T> checkFull(needed: Long = 0, block: () -> T): T =
+        try {
+            block()
+        } catch (e: IOException) {
+            // Java has no error of its own for a full disk.
+            if (e.isDiskFull() || free() < needed + NearlyNothing) throw DiskFull(e)
+            throw e
+        }
+
     // Android could also empty the caches of other apps to make room. We never ask for that.
     //noinspection UsableSpace
-    private fun free(): Long = folder.usableSpace
+    private fun free(): Long =
+        space?.invoke()
+            ?: generateSequence(folder) { it.parentFile }.firstOrNull(File::exists)?.usableSpace
+            ?: 0L
 
     private fun File.regular() = Files.isRegularFile(toPath(), NOFOLLOW_LINKS)
 

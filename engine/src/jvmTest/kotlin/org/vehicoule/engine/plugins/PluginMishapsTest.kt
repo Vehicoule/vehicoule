@@ -1,19 +1,28 @@
 package org.vehicoule.engine.plugins
 
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executors
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.vehicoule.api.Answer
@@ -297,20 +306,100 @@ class PluginMishapsTest {
         }
 
     @Test
-    fun `a catalogue write failure is reported as no space`() = runBlocking {
+    fun `a plugin installed from elsewhere is not offered`() = runBlocking {
+        db.withPlugins(http, ours) { plugins, _ ->
+            suspend fun offered() =
+                assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value.map {
+                    it.info.id
+                }
+            publish(CataloguePluginSpec("alpha"), CataloguePluginSpec("beta"))
+            assertEquals(listOf("alpha", "beta"), offered())
+            val file = plugins.readFile(makePluginJs("alpha").encodeToByteArray())
+            assertEquals(Answer.Ok(Unit), plugins.install(file))
+            assertEquals(listOf("beta"), offered())
+            assertEquals(Answer.Ok(Unit), plugins.remove("alpha"))
+            assertEquals(listOf("alpha", "beta"), offered())
+        }
+    }
+
+    @Test
+    fun `a catalogue added again, with another key or not, no longer updates its old plugins`() =
+        runBlocking {
+            db.withPlugins(http) { plugins, _ ->
+                publish(CataloguePluginSpec("alpha"))
+                assertIs<Answer.Ok<*>>(plugins.addCatalogue(url))
+                assertEquals(Answer.Ok(Unit), plugins.installOnly())
+                val next = listOf(CataloguePluginSpec("alpha", version = 2))
+                for (signedBy in listOf(SigningKey(), key)) {
+                    plugins.removeCatalogue(url)
+                    serveCatalogue(http, url, "Ours", signedBy, next)
+                    assertIs<Answer.Ok<*>>(plugins.addCatalogue(url))
+                    assertEquals(Answer.Ok(Unit), plugins.update())
+                    assertEquals(1, plugins.installed.value.single().info.version)
+                    assertNotNull(plugins.plugin("alpha"))
+                }
+                // Only the user can choose this catalogue for it, by installing it again.
+                assertEquals(Answer.Ok(emptyList()), plugins.available())
+                assertEquals(Answer.Ok(Unit), plugins.remove("alpha"))
+                assertEquals(Answer.Ok(Unit), plugins.installOnly())
+                assertEquals(2, plugins.installed.value.single().info.version)
+            }
+        }
+
+    @Test
+    fun `the thread that asks checks no signature`() = runBlocking {
+        val name = "asking thread"
+        val checkers = ConcurrentLinkedQueue<String>()
+        val signatures = Signatures { key, message, signature ->
+            checkers += Thread.currentThread().name
+            JvmSignatures.isValid(key, message, signature)
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val runner = PluginRunner(http, { Locale("en", "US") })
+        val plugins = LocalPlugins(db.database, http, runner, signatures, null, scope)
+        publish(CataloguePluginSpec("alpha"))
+        Executors.newSingleThreadExecutor { Thread(it, name) }
+            .asCoroutineDispatcher()
+            .use { asking ->
+                withContext(asking) {
+                    assertIs<Answer.Ok<*>>(plugins.addCatalogue(url))
+                    assertEquals(Answer.Ok(Unit), plugins.installOnly())
+                    assertEquals(Answer.Ok(Unit), plugins.update())
+                }
+            }
+        scope.cancel()
+        assertEquals(4, checkers.size)
+        assertTrue(checkers.none { it.startsWith(name) }, "$checkers")
+    }
+
+    @Test
+    fun `only a full disk is reported as no space`() = runBlocking {
         db.withPlugins(http) { plugins, _ ->
             publish(CataloguePluginSpec("alpha"))
             db.database.use { pluginQueries.catalogues().executeAsList() }
-            SqliteDriver(db.path) {}
-                .use { driver ->
-                    driver.execute(
-                        null,
-                        "CREATE TRIGGER full BEFORE INSERT ON catalogue BEGIN SELECT RAISE(ABORT, 'full'); END",
-                        0,
-                    )
-                }
+            fun refuse(table: String, message: String) =
+                SqliteDriver(db.path) {}
+                    .use { driver ->
+                        driver.execute(null, "DROP TRIGGER IF EXISTS refuse", 0)
+                        driver.execute(
+                            null,
+                            "CREATE TRIGGER refuse BEFORE INSERT ON $table BEGIN SELECT RAISE(ABORT, '$message'); END",
+                            0,
+                        )
+                    }
+            val full = "database or disk is full"
+            refuse("catalogue", full)
             assertEquals(Answer.Failed(Problem.NO_SPACE), plugins.addCatalogue(url))
+            refuse("catalogue", "broken")
+            assertFailsWith<RuntimeException> { plugins.addCatalogue(url) }
             assertTrue(plugins.catalogues.value.isEmpty())
+
+            val file = plugins.readFile(makePluginJs("alpha").encodeToByteArray())
+            refuse("plugin", full)
+            assertEquals(Answer.Failed(Problem.NO_SPACE), plugins.install(file))
+            refuse("plugin", "broken")
+            assertFailsWith<RuntimeException> { plugins.install(file) }
+            assertTrue(plugins.installed.value.isEmpty())
         }
     }
 

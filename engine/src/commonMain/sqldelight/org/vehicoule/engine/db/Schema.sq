@@ -65,7 +65,7 @@ CREATE TABLE play (
     played_ms     INTEGER NOT NULL,
     UNIQUE (started_at_ms, item_id)                -- restoring twice adds nothing
 );
-CREATE INDEX play_item ON play(item_id);
+CREATE INDEX play_item ON play(item_id, started_at_ms);
 
 CREATE TABLE user_list (
     id            TEXT    PRIMARY KEY NOT NULL,

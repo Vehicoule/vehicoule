@@ -23,8 +23,8 @@ import org.vehicoule.engine.Connection
 import org.vehicoule.engine.HttpFailed
 import org.vehicoule.engine.Tags
 import org.vehicoule.engine.plugins.FakeReply
-import org.vehicoule.engine.plugins.Locale
 import org.vehicoule.engine.plugins.loadProvider
+import org.vehicoule.engine.plugins.makePluginJs
 
 /** Rules 16, 17 and 18: pages and cache, item details, and radio selection. */
 class PageDetailsRadioTest {
@@ -117,14 +117,12 @@ class PageDetailsRadioTest {
                 assertEquals(1, hits())
 
                 // Different language gets its own cache entry.
-                env.locale = Locale("fr", "FR")
                 settings.set(Preferences(language = "fr"))
                 val french = online.page(Place.Home(Universe.MUSIC)).awaitFirst { !it.loading }
                 assertEquals(listOf("v1-fr"), french.rows.map { it.title })
                 assertEquals(2, hits())
 
                 // Back to English within 10 min: still cached.
-                env.locale = Locale("en", "US")
                 settings.set(Preferences(language = "en"))
                 val backEn = online.page(Place.Home(Universe.MUSIC)).awaitFirst { !it.loading }
                 assertEquals(listOf("v1-en"), backEn.rows.map { it.title })
@@ -310,6 +308,31 @@ class PageDetailsRadioTest {
     }
 
     @Test
+    fun `rule 17 - details falls back to another enabled plugin when the origin plugin fails`() =
+        runBlocking {
+            val album =
+                sampleAlbum("Low Tide", count = 5)
+                    .copy(source = org.vehicoule.api.Source("north", "a1"))
+            val southAlbum =
+                """{"id":"sa1","universe":"music","kind":"album","title":"Low Tide","creators":[{"name":"Ana Ferreira"}],"count":5}"""
+            env.http.routeMethod("north", "details") { FakeReply.text("", status = 503) }
+            env.http.routeMethod("south", "search") {
+                FakeReply.text("""{"items":[$southAlbum]}""")
+            }
+            env.http.routeMethod("south", "details") {
+                FakeReply.text("""{"item":$southAlbum,"description":"From South"}""")
+            }
+
+            env.run {
+                install(bridgePluginJs("north", methods = listOf("search", "details")))
+                install(bridgePluginJs("south", methods = listOf("search", "details")))
+                library.save(listOf(album), true)
+                val details = library.details(album).awaitFirst { !it.loading }
+                assertEquals("From South", details.description)
+            }
+        }
+
+    @Test
     fun `rule 18 - radio picks first plugin in order that can, has or SURE-finds the item, and returns non-empty`() =
         runBlocking {
             routeNorthOpen(env.http)
@@ -353,6 +376,23 @@ class PageDetailsRadioTest {
                 assertEquals(1, env.http.callsTo("https://empty-radio.example/radio").size)
                 assertEquals(0, env.http.callsTo("https://doubt-radio.example/radio").size)
                 assertTrue("Too Late" !in addedTitles)
+            }
+        }
+
+    @Test
+    fun `a plugin is told the language and region the user chose, else those of the system`() =
+        runBlocking {
+            env.run {
+                val body =
+                    """async search(query, host) { return { items: [{ id: "1", universe: "music",
+                    kind: "track", title: host.locale.language + "-" + host.locale.region }] }; }"""
+                install(makePluginJs("echo", body = body))
+                suspend fun told() = searchDone("x").list.items.single().title
+                assertEquals("en-US", told())
+                settings.set(Preferences(language = "ja"))
+                assertEquals("ja-US", told())
+                settings.set(Preferences(language = "ja", region = "JP"))
+                assertEquals("ja-JP", told())
             }
         }
 }

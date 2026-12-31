@@ -10,6 +10,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
@@ -143,7 +144,10 @@ internal class PluginRunner(
     private val refusals =
         MutableStateFlow<Map<Pair<String, String>, Pair<Int, ComparableTimeMark>>>(emptyMap())
 
-    /** Each one holds a thread: not a second time before the app restarts. */
+    /**
+     * Each one holds a thread: not a second time before the app restarts. Plugin IDs, and the
+     * SHA-256 of code that got stuck while starting.
+     */
     private val stuck = MutableStateFlow<Set<String>>(emptySet())
     private val stopping = MutableStateFlow<Map<Job, Pair<String, Boolean>>>(emptyMap())
     private val _failing = MutableStateFlow<Set<String>>(emptySet())
@@ -183,11 +187,19 @@ internal class PluginRunner(
     }
 
     /** What the plugin says about itself, as JSON. Null when it does not start. */
-    suspend fun manifest(code: String): String? =
-        gate
+    suspend fun manifest(code: String): String? {
+        val digest = sha256Hex(code.encodeToByteArray())
+        return gate
             .withSlot(plugin = "", isBackground = false, limits.totalMs) {
+                if (digest in stuck.value) return@withSlot ""
                 try {
-                    withScript(limits) {
+                    withScript(
+                            limits,
+                            onStopping = { timedOut -> if (timedOut) stuck.update { it + digest } },
+                            onStopped = { lost ->
+                                stuck.update { if (lost) it + digest else it - digest }
+                            },
+                        ) {
                             limited {
                                 js.evaluate<Any?>(code)
                                 js.evaluate<String>(READ_MANIFEST_JS)
@@ -202,6 +214,7 @@ internal class PluginRunner(
                 }
             }
             ?.takeIf { it.isNotEmpty() }
+    }
 
     /** With [isWanted] false when its turn comes, the plugin is not asked. */
     suspend fun search(
@@ -220,9 +233,8 @@ internal class PluginRunner(
         at: At,
         universe: Universe,
         next: Next? = null,
-        background: Boolean = false,
     ): Answer<Page> =
-        call(plugin, "browse", browseQueryJson(at, universe, next), background) { json ->
+        call(plugin, "browse", browseQueryJson(at, universe, next)) { json ->
             parsePage(json, plugin, universe)?.let { Answer.Ok(it) }
                 ?: Answer.Failed(Problem.PLUGIN_FAILED)
         }
@@ -232,13 +244,11 @@ internal class PluginRunner(
         plugin: Plugin,
         item: Item,
         next: Next? = null,
-        background: Boolean = false,
     ): Answer<Details> =
         call(
             plugin,
             "details",
             refQueryJson(item.source?.id ?: item.id.value, item.kind, next),
-            background,
         ) { json ->
             parseDetails(json, plugin, item, next)?.let { Answer.Ok(it) }
                 ?: Answer.Failed(Problem.PLUGIN_FAILED)
@@ -249,9 +259,8 @@ internal class PluginRunner(
         id: String,
         kind: Kind,
         next: Next? = null,
-        background: Boolean = false,
     ): Answer<ItemList> =
-        call(plugin, "radio", refQueryJson(id, kind, next), background) { json ->
+        call(plugin, "radio", refQueryJson(id, kind, next)) { json ->
             parseItemList(json, plugin)?.let { Answer.Ok(it) }
                 ?: Answer.Failed(Problem.PLUGIN_FAILED)
         }
@@ -289,7 +298,7 @@ internal class PluginRunner(
         plugin: Plugin,
         method: String,
         arg: JsonObject,
-        background: Boolean,
+        background: Boolean = false,
         isWanted: () -> Boolean = { true },
         parse: (JsonElement) -> Answer<T>,
     ): Answer<T> {
@@ -328,58 +337,61 @@ internal class PluginRunner(
         isCurrent: () -> Boolean,
         parse: (JsonElement) -> Answer<T>,
         onRateLimited: (retryMs: Long?) -> Unit,
-    ): Answer<T> {
-        val bridge = FetchBridge(GuardedHttp(http, plugin.hosts), limits.totalMs)
-        var callLogs = 0
-        val currentLocale = locale()
-        // Child of caller's job so caller cancellation stops every in-flight fetch immediately.
-        val requestsJob = SupervisorJob(coroutineContext.job)
-        val requestsScope = CoroutineScope(coroutineContext + requestsJob)
+    ): Answer<T> =
+        withContext(Dispatchers.Default) {
+            // Reading and checking what comes in is work too, and the caller may be the UI.
+            val bridge = FetchBridge(GuardedHttp(http, plugin.hosts), limits.totalMs)
+            var callLogs = 0
+            val currentLocale = locale()
+            // Child of caller's job so caller cancellation stops every in-flight fetch immediately.
+            val requestsJob = SupervisorJob(coroutineContext.job)
+            val requestsScope = CoroutineScope(coroutineContext + requestsJob)
 
-        try {
-            val raw =
-                withScript(
-                    limits,
-                    onStopping = { timedOut ->
-                        stopping.update {
-                            if (isCurrent()) it + (requestsJob to (plugin.id to timedOut)) else it
-                        }
-                    },
-                    onStopped = { lost ->
-                        if (lost) stuck.update { if (isCurrent()) it + plugin.id else it }
-                        stopping.update { it - requestsJob }
-                    },
-                ) {
-                    limited {
-                        js.evaluate<Any?>(plugin.code)
-                        function(BRIDGE_FETCH) { args ->
-                            val reqJson = args.firstOrNull() as? String ?: ""
-                            requestsScope.async { bridge.handle(reqJson) }.await()
-                        }
-                        js.function(BRIDGE_LOG) { args ->
-                            if (callLogs < MAX_LOGS_PER_CALL) {
-                                callLogs++
-                                appendLog(
-                                    plugin.id,
-                                    args.getOrNull(0) as? String,
-                                    args.getOrNull(1) as? String,
-                                )
+            try {
+                val raw =
+                    withScript(
+                        limits,
+                        onStopping = { timedOut ->
+                            stopping.update {
+                                if (isCurrent()) it + (requestsJob to (plugin.id to timedOut))
+                                else it
                             }
+                        },
+                        onStopped = { lost ->
+                            if (lost) stuck.update { if (isCurrent()) it + plugin.id else it }
+                            stopping.update { it - requestsJob }
+                        },
+                    ) {
+                        limited {
+                            js.evaluate<Any?>(plugin.code)
+                            function(BRIDGE_FETCH) { args ->
+                                val reqJson = args.firstOrNull() as? String ?: ""
+                                requestsScope.async { bridge.handle(reqJson) }.await()
+                            }
+                            js.function(BRIDGE_LOG) { args ->
+                                if (callLogs < MAX_LOGS_PER_CALL) {
+                                    callLogs++
+                                    appendLog(
+                                        plugin.id,
+                                        args.getOrNull(0) as? String,
+                                        args.getOrNull(1) as? String,
+                                    )
+                                }
+                            }
+                            js.evaluate<String>(invokePluginJs(method, arg, currentLocale))
                         }
-                        js.evaluate<String>(invokePluginJs(method, arg, currentLocale))
                     }
+                reading.withLock {
+                    handleRawResult(raw, bridge.observedErrors, parse, onRateLimited)
                 }
-            return reading.withLock {
-                handleRawResult(raw, bridge.observedErrors, parse, onRateLimited)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                Answer.Failed(Problem.PLUGIN_FAILED)
+            } finally {
+                withContext(NonCancellable) { requestsJob.cancelAndJoin() }
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            return Answer.Failed(Problem.PLUGIN_FAILED)
-        } finally {
-            withContext(NonCancellable) { requestsJob.cancelAndJoin() }
         }
-    }
 
     private suspend fun <T> handleRawResult(
         raw: String,

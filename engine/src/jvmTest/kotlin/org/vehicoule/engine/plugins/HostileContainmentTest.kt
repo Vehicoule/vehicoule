@@ -124,6 +124,27 @@ class HostileContainmentTest {
         }
 
     @Test
+    fun `a script that hears nothing is left at the computing limit, not at the total one`() =
+        runBlocking<Unit> {
+            val patient = Limits(computeMs = 300, totalMs = 9_000)
+            val runner = PluginRunner(FakeHttp(), { Locale("en", "US") }, patient)
+            val call = apart { runner.search(plugin("deaf", deaf), SearchQuery("x")) }
+            assertNotNull(withTimeoutOrNull(3_000) { call.await() }, "still running")
+        }
+
+    @Test
+    fun `code that got stuck while starting is not started again`() =
+        runBlocking<Unit> {
+            val runner = PluginRunner(FakeHttp(), { Locale("en", "US") }, limits)
+            suspend fun manifest() = apart { runner.manifest(deaf) ?: "none" }
+            assertEquals("none", withTimeoutOrNull(3_000) { manifest().await() })
+            // At once, then when its thread is known to be lost.
+            assertEquals("none", withTimeoutOrNull(300) { manifest().await() })
+            delay(1_000)
+            assertEquals("none", withTimeoutOrNull(300) { manifest().await() })
+        }
+
+    @Test
     fun `reading the manifest of a stuck plugin ends too`() =
         runBlocking<Unit> {
             val runner = PluginRunner(FakeHttp(), { Locale("en", "US") }, limits)

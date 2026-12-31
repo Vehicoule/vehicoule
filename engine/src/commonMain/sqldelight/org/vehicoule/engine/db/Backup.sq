@@ -12,21 +12,38 @@ SELECT count(*)
 FROM user_list_entry
 WHERE list_id = :listId;
 
-candidateTitles:
-SELECT id, kind, title, parent_title, number FROM item ORDER BY id;
+mergedByIds:
+SELECT id, item_id FROM merged WHERE id IN :ids;
 
-candidateCodes:
-SELECT item_id, name, value FROM code ORDER BY item_id;
+candidateTitles:
+SELECT id, kind, title, parent_title, number
+FROM item
+WHERE universe IN :universes AND kind IN :kinds
+ORDER BY id;
+
+codesByNames:
+SELECT item_id, name, value
+FROM code
+WHERE name IN :names
+ORDER BY item_id;
 
 -- Backup export.
 
+-- What the user touched, with the album and the artists it leads to.
 touchedIds:
-SELECT item_id FROM mark WHERE coalesce(saved_at_ms, liked_at_ms, finished_at_ms) IS NOT NULL
-UNION SELECT item_id FROM play
-UNION SELECT item_id FROM progress
-UNION SELECT item_id FROM user_list_entry
-UNION SELECT item_id FROM pin WHERE item_id IS NOT NULL
-ORDER BY item_id;
+WITH touched(id) AS (
+    SELECT item_id FROM mark WHERE coalesce(saved_at_ms, liked_at_ms, finished_at_ms) IS NOT NULL
+    UNION SELECT item_id FROM play
+    UNION SELECT item_id FROM progress
+    UNION SELECT item_id FROM user_list_entry
+    UNION SELECT item_id FROM pin WHERE item_id IS NOT NULL
+)
+SELECT id FROM touched
+UNION
+SELECT i.parent_id FROM touched t CROSS JOIN item i ON i.id = t.id WHERE i.parent_id IS NOT NULL
+UNION
+SELECT c.person_id FROM touched t CROSS JOIN creator c ON c.item_id = t.id
+WHERE c.person_id IS NOT NULL;
 
 backupSources:
 SELECT item_id, plugin_id, external_id, decided_by FROM source ORDER BY item_id, plugin_id, external_id;
@@ -153,10 +170,17 @@ insertRestoredIgnore:
 INSERT OR IGNORE INTO restored(item_id)
 VALUES (:itemId);
 
+fillParentId:
+UPDATE item SET parent_id = :parentId WHERE id = :id AND parent_id IS NULL;
+
+fillCreatorPersonByName:
+UPDATE creator SET person_id = :personId
+WHERE item_id = :itemId AND name = :name AND person_id IS NULL;
+
 -- Joining restored items with local files (rule 14).
 
 restoredTracks:
-SELECT r.item_id FROM restored r JOIN item i ON i.id = r.item_id WHERE i.kind = 'track';
+SELECT r.item_id FROM restored r CROSS JOIN item i ON i.id = r.item_id WHERE i.kind = 'track';
 
 presentTracks:
 SELECT DISTINCT f.item_id FROM file f JOIN item i ON i.id = f.item_id

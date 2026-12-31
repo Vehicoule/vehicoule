@@ -78,6 +78,26 @@ class DatabaseTest {
         assertEquals(2, asked)
     }
 
+    @Test
+    fun `a change signal never opens the database or waits for the writer`() = runBlocking {
+        assertEquals(0L, database.changes("item").first())
+        assertFalse(File(folder, "library.db").exists())
+
+        val first = CompletableDeferred<Unit>()
+        val seen = async {
+            database.changes("item").onEach { first.complete(Unit) }.take(2).toList()
+        }
+        withTimeout(5_000) {
+            first.await()
+            duringAWrite { assertEquals(0L, database.changes("item").first()) }
+            database.use { settingQueries.setSetting("theme", "dark") }
+            database.use { add("1") }
+            val ticks = seen.await()
+            assertEquals(2, ticks.size)
+            assertTrue(ticks[1] > ticks[0])
+        }
+    }
+
     /** [block] runs once the write is under way, or [atOnce] behind it, before anything is open. */
     private suspend fun duringAWrite(atOnce: Boolean = false, block: suspend () -> Unit) =
         coroutineScope {
@@ -147,8 +167,8 @@ class DatabaseTest {
 
     @Test
     fun `an older library becomes the same as a new one and keeps its content`() = runBlocking {
-        assertEquals(5L, Tables.Schema.version)
-        for (version in 1..4) migrate(version)
+        assertEquals(6L, Tables.Schema.version)
+        for (version in 1..5) migrate(version)
     }
 
     private suspend fun migrate(version: Int) {
@@ -161,6 +181,11 @@ class DatabaseTest {
                     null,
                     "INSERT INTO item(id, universe, kind, title, sort_title) " +
                         "VALUES ('1', 'music', 'track', 'Song 1', 'song 1')",
+                    0,
+                )
+                driver.execute(
+                    null,
+                    "INSERT INTO play(item_id, started_at_ms, played_ms) VALUES ('1', 1000, 60000)",
                     0,
                 )
                 driver.execute(null, "INSERT INTO source VALUES ('north', 't1', '1', 'origin')", 0)
@@ -186,6 +211,7 @@ class DatabaseTest {
             assertEquals(null, session.duration_ms)
             assertEquals(null, session.started_at_ms)
             assertEquals("1", sourceQueries.itemOf("north", "t1").executeAsOne())
+            assertEquals(1, libraryQueries.historyOf("music").executeAsList().size)
         }
         if (version >= 2) {
             fun skips() =

@@ -5,7 +5,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.vehicoule.api.Creator
@@ -13,6 +15,7 @@ import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Problem
+import org.vehicoule.api.Source
 import org.vehicoule.api.Status
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.plugins.FakeReply
@@ -249,6 +252,62 @@ class QuestionsTest {
             assertEquals(Problem.NOT_FOUND, playAndAwaitSettled(item).problem)
             assertEquals(searches, env.http.requests.size)
             assertTrue(library.questions.value.none { it.item.id == item.id })
+        }
+    }
+
+    @Test
+    fun `questions never offer choices from plugins that cannot open the item`() = runBlocking {
+        env.http.routeMethod("radio-only", "search") { body ->
+            FakeReply.text("""{"items":[${doubtfulJson("r1", body.likeTitle(), 194_000L)}]}""")
+        }
+        env.http.routeMethod("meta", "search") { body ->
+            FakeReply.text("""{"items":[${doubtfulJson("m1", body.likeTitle(), 194_000L)}]}""")
+        }
+        env.http.routeMethod("dropped", "search") { body ->
+            FakeReply.text("""{"items":[${doubtfulJson("d1", body.likeTitle(), 194_000L)}]}""")
+        }
+
+        env.run {
+            install(bridgePluginJs("radio-only", methods = listOf("search", "radio")))
+            install(bridgePluginJs("meta", methods = listOf("search", "details")))
+
+            // 1. playRadio with a search+radio plugin records doubtful choices, not openable.
+            val radioTrack = wanted("radio-track")
+            library.save(listOf(radioTrack), true)
+            player.playRadio(radioTrack)
+            withTimeout(AWAIT_MS) {
+                while (env.http.callsTo("https://radio-only.example/search").isEmpty()) {
+                    delay(20)
+                }
+            }
+
+            // 2. details on a track from a removed origin plugin searches meta (details-only).
+            val sourced = wanted("sourced-track", "Salt Air").copy(source = Source("gone", "g1"))
+            library.save(listOf(sourced), true)
+            library.details(sourced).awaitFirst { !it.loading }
+            assertTrue(env.http.callsTo("https://meta.example/search").isNotEmpty())
+
+            // 3. A plugin that loses OPEN on update must stop showing its pending choices.
+            install(bridgePluginJs("dropped", version = 1, methods = listOf("search", "open")))
+            val updated = wanted("dropped-track", "Cold Pier")
+            library.save(listOf(updated), true)
+            assertEquals(Problem.NOT_FOUND, playAndAwaitSettled(updated).problem)
+            library.questions.awaitFirst { qs -> qs.any { it.item.id == updated.id } }
+            assertTrue(
+                library.questions.value.all { q ->
+                    q.choices.none { it.source?.plugin in setOf("radio-only", "meta") }
+                },
+                "non-openable plugin choices leaked: ${library.questions.value}",
+            )
+            install(bridgePluginJs("dropped", version = 2, methods = listOf("search")))
+
+            library.questions.awaitFirst { qs -> qs.none { it.item.id == updated.id } }
+            assertTrue(
+                library.questions.value.none {
+                    it.item.id in setOf(radioTrack.id, sourced.id, updated.id)
+                },
+                "unexpected questions: ${library.questions.value}",
+            )
         }
     }
 }
