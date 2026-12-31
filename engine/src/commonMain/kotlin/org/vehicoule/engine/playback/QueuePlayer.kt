@@ -15,6 +15,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import org.vehicoule.api.EntryId
 import org.vehicoule.api.Item
@@ -25,6 +27,7 @@ import org.vehicoule.api.Queue
 import org.vehicoule.api.Repeat
 import org.vehicoule.api.Sleep
 import org.vehicoule.api.Status
+import org.vehicoule.engine.Connection
 import org.vehicoule.engine.Database
 import org.vehicoule.engine.Opener
 import org.vehicoule.engine.Sound
@@ -62,6 +65,7 @@ internal class QueuePlayer(
     private val opener: Opener,
     private val radio: Radio,
     private val sound: Sound,
+    connection: StateFlow<Connection>,
     private val scope: CoroutineScope,
     private val now: () -> Long,
     private val random: Random = Random,
@@ -164,6 +168,13 @@ internal class QueuePlayer(
                 sound.events.collect { event -> post { transport.onSoundEvent(event) } }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
+            }
+        }
+        scope.launch {
+            connection.drop(1).collectLatest {
+                // One that comes and goes is not back, and a new one takes a moment to answer.
+                delay(2_000L)
+                if (it != Connection.NONE) post(transport::resumeAfterCut)
             }
         }
         restoreJob =

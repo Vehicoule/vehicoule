@@ -36,7 +36,9 @@ import org.vehicoule.api.Next
 import org.vehicoule.api.Parent
 import org.vehicoule.api.Source
 import org.vehicoule.api.Universe
+import org.vehicoule.engine.Connection
 import org.vehicoule.engine.Database
+import org.vehicoule.engine.FakeNetwork
 import org.vehicoule.engine.Media
 import org.vehicoule.engine.Opener
 import org.vehicoule.engine.Playable
@@ -248,10 +250,21 @@ internal class PlaybackHarness(val baseNowMs: Long = 1_700_000_000_000L) {
         radio: Radio = FakeRadio(),
         now: () -> Long = { baseNowMs },
         random: Random = Random(42),
+        connection: StateFlow<Connection> = FakeNetwork().connection,
     ): QueuePlayer {
         val dispatcher = scope.coroutineContext[ContinuationInterceptor] as? TestDispatcher
         val timeSource = dispatcher?.scheduler?.timeSource ?: TimeSource.Monotonic
-        return QueuePlayer(database, opener, radio, sound, scope, now, random, timeSource)
+        return QueuePlayer(
+            database,
+            opener,
+            radio,
+            sound,
+            connection,
+            scope,
+            now,
+            random,
+            timeSource,
+        )
     }
 
     fun TestScope.player(
@@ -260,6 +273,7 @@ internal class PlaybackHarness(val baseNowMs: Long = 1_700_000_000_000L) {
         radio: Radio = FakeRadio(),
         random: Random = Random(42),
         scope: CoroutineScope = childScope(backgroundScope.coroutineContext),
+        connection: StateFlow<Connection> = FakeNetwork().connection,
     ): QueuePlayer =
         player(
             scope,
@@ -268,6 +282,7 @@ internal class PlaybackHarness(val baseNowMs: Long = 1_700_000_000_000L) {
             radio,
             now = { baseNowMs + testScheduler.currentTime },
             random = random,
+            connection = connection,
         )
 
     suspend fun close() {

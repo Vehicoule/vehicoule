@@ -22,6 +22,7 @@ import org.vehicoule.api.Problem
 import org.vehicoule.api.Sleep
 import org.vehicoule.api.Status
 import org.vehicoule.engine.Database
+import org.vehicoule.engine.FakeNetwork
 import org.vehicoule.engine.Media
 import org.vehicoule.engine.Playable
 import org.vehicoule.engine.SoundEvent
@@ -318,6 +319,7 @@ class RadioAndSleepTest {
                     opener = FakeOpener(),
                     radio = FakeRadio(),
                     sound = FakeSound(autoStart = true),
+                    connection = FakeNetwork().connection,
                     scope = brokenScope,
                     now = { harness.run { nowMs() } },
                 )

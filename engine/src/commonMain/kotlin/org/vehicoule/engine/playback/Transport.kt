@@ -482,6 +482,13 @@ internal class Transport(
         host.advanceTo(next)
     }
 
+    /** Trying again and failing does not make the wait longer. */
+    fun resumeAfterCut() {
+        val since = stoppedAtMs ?: return
+        if (status != Status.PAUSED || problem != Problem.OFFLINE) return
+        if (now() - since in 0..<600_000L) resume()
+    }
+
     fun runSound(block: () -> Unit): Boolean =
         try {
             block()
