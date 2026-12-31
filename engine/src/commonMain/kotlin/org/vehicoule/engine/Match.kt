@@ -4,6 +4,7 @@ import kotlin.math.abs
 import org.vehicoule.api.Item
 import org.vehicoule.api.Kind
 import org.vehicoule.engine.online.Title
+import org.vehicoule.engine.online.coveredBy
 import org.vehicoule.engine.online.names
 import org.vehicoule.engine.online.plain
 import org.vehicoule.engine.online.words
@@ -179,6 +180,8 @@ private fun people(a: Described, b: Described): Match =
     when {
         a.people.isEmpty() || b.people.isEmpty() -> Match.DOUBTFUL
         a.people.none { it in b.people } -> Match.NONE
+        a.title.withGuests.any { !coveredBy(it, b.people) } ||
+            b.title.withGuests.any { !coveredBy(it, a.people) } -> Match.DOUBTFUL
         else -> Match.SURE
     }
 
@@ -190,14 +193,18 @@ private fun performance(a: Described, b: Described): Match {
         a.players.none { it in b.players } ||
             (a.isWork || b.isWork) && a.players != b.players ||
             x.guests.isNotEmpty() && y.guests.isNotEmpty() && x.guests.none { it in y.guests } ||
-            // "(Remix)" does not say whose: its guests are all there is to know it by.
-            "remix" in x.versions &&
-                x.remixers.isEmpty() &&
-                !(b.people.containsAll(x.guests) && a.people.containsAll(y.guests)) ||
+            // "(Remix)" does not say whose: every creator and guest must agree.
+            "remix" in x.versions && x.remixers.isEmpty() && !samePeople(a, b) ||
             // "(Live)" does not say where, but its album does.
             "live" in x.versions && x.others.isEmpty() && areOtherNights(a.album, b.album)
     return if (isOther) Match.DOUBTFUL else Match.SURE
 }
+
+private fun samePeople(a: Described, b: Described): Boolean =
+    a.item.creators.all { coveredBy(plain(it.name), b.people) } &&
+        b.item.creators.all { coveredBy(plain(it.name), a.people) } &&
+        a.title.guestParts.all { coveredBy(it, b.people) } &&
+        b.title.guestParts.all { coveredBy(it, a.people) }
 
 /** Whether the album says "(Live)" as well changes nothing. */
 private fun areOtherNights(a: Title?, b: Title?) =

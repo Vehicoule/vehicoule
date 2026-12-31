@@ -1,11 +1,13 @@
 package org.vehicoule.engine.online
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.json.Json
@@ -42,28 +44,33 @@ internal class OnlineLibrary(
         database
             .watch("unmatched", "plugin", "source", "file", "folder", "download") { ++changes }
             .map { ask() }
+            .flowOn(Dispatchers.Default)
             .stateIn(scope, SharingStarted.Eagerly, emptyList())
     }
 
     private suspend fun ask(): List<Question> {
         val enabled = database.use { plugins.enabled(this) }.associateBy { it.id }
+        fun canOpen(pluginId: String, item: Item): Boolean {
+            val info = enabled[pluginId] ?: return false
+            val ability = if (item.kind in playable) Ability.OPEN else Ability.DETAILS
+            return item.universe in info.universes && ability in info.abilities
+        }
         val rows = database.use { onlineQueries.doubtful().executeAsList() }.groupBy { it.item_id }
         return rows.keys.chunked(100).flatMap { ids ->
             val lost = database.use {
                 val sources = onlineQueries.sourcesOf(ids).executeAsList().groupBy { it.item_id }
                 items(ids.map(::ItemId)).filter { item ->
-                    val ability = if (item.kind in playable) Ability.OPEN else Ability.DETAILS
-                    sources[item.id.value].orEmpty().none {
-                        val info = enabled[it.plugin_id]
-                        info != null && item.universe in info.universes && ability in info.abilities
-                    }
+                    sources[item.id.value].orEmpty().none { canOpen(it.plugin_id, item) }
                 }
             }
             lost.mapNotNull { item ->
                 val choices =
                     rows.getValue(item.id.value).flatMap { row ->
-                        val hosts = enabled[row.plugin_id]?.hosts.orEmpty()
-                        choices(row.choices.orEmpty(), Plugin(row.plugin_id, "", hosts))
+                        if (!canOpen(row.plugin_id, item)) emptyList()
+                        else {
+                            val hosts = enabled.getValue(row.plugin_id).hosts
+                            choices(row.choices.orEmpty(), Plugin(row.plugin_id, "", hosts))
+                        }
                     }
                 if (choices.isEmpty()) null else Question(item, choices)
             }
@@ -105,27 +112,64 @@ internal class OnlineLibrary(
     /** Keep the local identity even when another item shares this plugin source. */
     fun details(item: Item, local: Flow<Details>): Flow<Details> =
         combine(local, remote(item)) { here, there ->
-            when {
-                there == null -> here
-                there.loading || there.problem != null ->
-                    here.copy(loading = there.loading, problem = there.problem)
-                else -> {
-                    val identity = here.item
-                    val remote =
-                        there.item.copy(
-                            id = identity.id,
-                            source = identity.source,
-                            cover = there.item.cover ?: identity.cover,
-                        )
-                    val content = there.content.takeIf { it.items.isNotEmpty() || it.next != null }
-                    there.copy(
-                        item = remote,
-                        content = content ?: here.content,
-                        rows = there.rows.ifEmpty { here.rows },
-                    )
+                when {
+                    there == null -> here
+                    there.loading || there.problem != null ->
+                        here.copy(loading = there.loading, problem = there.problem)
+                    else -> mergeDetails(here, there)
                 }
             }
+            .flowOn(Dispatchers.Default)
+
+    private suspend fun mergeDetails(here: Details, there: Details): Details {
+        val identity = here.item
+        val localFiles = hasPresentFiles(here)
+        val remote =
+            if (localFiles)
+                identity.copy(
+                    cover = identity.cover ?: there.item.cover,
+                    creators = identity.creators.ifEmpty { there.item.creators },
+                    year = identity.year ?: there.item.year,
+                )
+            else
+                there.item.copy(
+                    id = identity.id,
+                    source = identity.source,
+                    cover = there.item.cover ?: identity.cover,
+                )
+        val remoteContent = there.content.takeIf { it.items.isNotEmpty() || it.next != null }
+        val content =
+            if (localFiles && here.content.items.isNotEmpty()) here.content
+            else remoteContent ?: here.content
+        val rows =
+            if (localFiles && here.rows.isNotEmpty()) here.rows
+            else there.rows.ifEmpty { here.rows }
+        return there.copy(
+            item = remote,
+            description =
+                if (localFiles) here.description ?: there.description else there.description,
+            content = content,
+            rows = rows,
+        )
+    }
+
+    private suspend fun hasPresentFiles(here: Details): Boolean {
+        val kind = here.item.kind
+        if (kind != Kind.ALBUM && kind != Kind.PERSON) return false
+        if (here.content.items.isEmpty() && here.rows.isEmpty()) return false
+        return database.use {
+            here.content.items.any {
+                folderQueries.firstPresentFile(it.id.value).executeAsOneOrNull() != null
+            } ||
+                here.rows.any { row ->
+                    row.items.any { album ->
+                        folderQueries.albumTrackStats(album.id.value).executeAsList().any {
+                            it.present
+                        }
+                    }
+                }
         }
+    }
 
     private fun remote(item: Item): Flow<Details?> = flow {
         val places = database.use {
@@ -141,7 +185,7 @@ internal class OnlineLibrary(
         }
         emit(Details(item, loading = true))
         val able = plugins.able(item.universe, Ability.DETAILS)
-        val preferred = able.filter { it.id in places }.ifEmpty { able }
+        val preferred = able.filter { it.id in places } + able.filter { it.id !in places }
         val result =
             finder.first(item, preferred) { plugin, id ->
                 val asked = item.copy(source = Source(plugin.id, id))

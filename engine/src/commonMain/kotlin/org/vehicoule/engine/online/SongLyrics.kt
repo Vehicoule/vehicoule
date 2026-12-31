@@ -1,6 +1,8 @@
 package org.vehicoule.engine.online
 
 import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.vehicoule.api.Ability
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Creator
@@ -42,47 +44,52 @@ internal class SongLyrics(
                 ?: Lyrics.Instrumental.takeIf { instrumental }
     }
 
-    suspend fun of(item: Item): Answer<Lyrics> {
-        val notFound = Answer.Failed(Problem.NOT_FOUND)
-        if (item.kind != Kind.TRACK) return notFound
-        val (kept, wanted) =
-            database.use {
-                val id = known(item)
-                id?.let { kept(it) } to (id?.let { items(listOf(it)).singleOrNull() } ?: item)
-            }
-        if (kept != null) return kept.read()?.let { Answer.Ok(it) } ?: notFound
-
-        val asked = plugins.able(item.universe, Ability.LYRICS)
-        var best: Text? = null
-        var problem: Problem? = null
-        for (plugin in asked) {
-            when (val answer = runner.lyrics(plugin, wanted)) {
-                is Answer.Failed ->
-                    if (answer.problem != Problem.NOT_FOUND) problem = answer.problem
-                is Answer.Ok -> {
-                    val found = choose(wanted, answer.value) ?: continue
-                    // The times of a later plugin are worth more than the words of an earlier one.
-                    if (best == null || found.synced != null) best = found
-                    if (best.synced != null) break
-                }
-            }
-        }
-        val lyrics = best?.read()
-        // After a failure nobody knows yet. After a change of plugins, neither.
-        if (asked.isNotEmpty() && (lyrics != null || problem == null))
-            unlessFull {
+    suspend fun of(item: Item, background: Boolean = false): Answer<Lyrics> =
+        withContext(Dispatchers.Default) {
+            val notFound = Answer.Failed(Problem.NOT_FOUND)
+            if (item.kind != Kind.TRACK) return@withContext notFound
+            val (kept, wanted) =
                 database.use {
-                    val id = known(item) ?: return@use
-                    if (id != wanted.id || !asked.all(runner::current)) return@use
-                    val current =
-                        plugins.enabled(this).filter {
-                            item.universe in it.universes && Ability.LYRICS in it.abilities
-                        }
-                    if (current.map { it.id } == asked.map { it.id }) write(id, best ?: Text())
+                    val id = known(item)
+                    id?.let { kept(it) } to (id?.let { items(listOf(it)).singleOrNull() } ?: item)
+                }
+            if (kept != null) return@withContext kept.read()?.let { Answer.Ok(it) } ?: notFound
+
+            val asked = plugins.able(item.universe, Ability.LYRICS)
+            var best: Text? = null
+            var problem: Problem? = null
+            for (plugin in asked) {
+                val answer =
+                    runner.whileCurrent(plugin) { runner.lyrics(plugin, wanted, background) }
+                        ?: continue
+                when (answer) {
+                    is Answer.Failed ->
+                        if (answer.problem != Problem.NOT_FOUND) problem = answer.problem
+                    is Answer.Ok -> {
+                        val found = choose(wanted, answer.value) ?: continue
+                        // The times of a later plugin are worth more than the words of an earlier
+                        // one.
+                        if (best == null || found.synced != null) best = found
+                        if (best.synced != null) break
+                    }
                 }
             }
-        return lyrics?.let { Answer.Ok(it) } ?: Answer.Failed(problem ?: Problem.NOT_FOUND)
-    }
+            val lyrics = best?.read()
+            // After a failure nobody knows yet. After a change of plugins, neither.
+            if (asked.isNotEmpty() && (lyrics != null || problem == null))
+                unlessFull {
+                    database.use {
+                        val id = known(item) ?: return@use
+                        if (id != wanted.id || !asked.all(runner::current)) return@use
+                        val current =
+                            plugins.enabled(this).filter {
+                                item.universe in it.universes && Ability.LYRICS in it.abilities
+                            }
+                        if (current.map { it.id } == asked.map { it.id }) write(id, best ?: Text())
+                    }
+                }
+            lyrics?.let { Answer.Ok(it) } ?: Answer.Failed(problem ?: Problem.NOT_FOUND)
+        }
 
     /** Null when the plugins must be asked. */
     private fun Tables.kept(id: ItemId): Text? {
