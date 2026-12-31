@@ -50,15 +50,7 @@ internal object Mpv {
     const val PROP_DURATION = 3L
     const val WAIT_FOREVER = -1.0
 
-    val REMOTE_OPTIONS =
-        listOf(
-            "access-references=no",
-            "demuxer=lavf",
-            "cache=yes",
-            "demuxer-lavf-probesize=65536",
-            "demuxer-lavf-analyzeduration=0.5",
-        )
-
+    /** The same for a file on the disk: a change between two songs would undo the prefetch. */
     private val BASE_OPTIONS =
         listOf(
             "vid" to "no",
@@ -68,6 +60,11 @@ internal object Mpv {
             "terminal" to "no",
             "idle" to "yes",
             "keep-open" to "no",
+            "prefetch-playlist" to "yes",
+            "demuxer" to "lavf",
+            "cache" to "yes",
+            "demuxer-lavf-probesize" to "65536",
+            "demuxer-lavf-analyzeduration" to "0.5",
             "gapless-audio" to "yes",
             "access-references" to "no",
             "load-unsafe-playlists" to "no",
@@ -399,16 +396,11 @@ internal object Mpv {
         mpv: MemorySegment,
         uri: String,
         mode: String,
-        remote: Boolean,
         startMs: Long = 0L,
     ): Long? {
-        val opts = buildList {
-            if (remote) addAll(REMOTE_OPTIONS)
-            if (startMs > 0L) add("start=${seconds(startMs)}")
-        }
         val (code, id) =
-            if (opts.isEmpty()) commandWithEntryId(mpv, "loadfile", uri, mode)
-            else commandWithEntryId(mpv, "loadfile", uri, mode, "-1", opts.joinToString(","))
+            if (startMs <= 0L) commandWithEntryId(mpv, "loadfile", uri, mode)
+            else commandWithEntryId(mpv, "loadfile", uri, mode, "-1", "start=${seconds(startMs)}")
         return if (code < 0) null else id
     }
 

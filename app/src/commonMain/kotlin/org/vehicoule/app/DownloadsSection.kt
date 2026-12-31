@@ -47,7 +47,8 @@ internal fun downloadsSection(
             .collectAsState(emptyList())
     val lists by
         remember(engine) { engine.library.lists(Universe.MUSIC) }.collectAsState(emptyList())
-    val tracks = remember(found, downloaded, saved) { downloadTracks(found, downloaded, saved) }
+    val tracks =
+        remember(found, downloaded, saved) { downloadTracks(found, downloaded, saved.take(20)) }
     val shown = remember(tracks, lists) { tracks.map { it.id }.toSet() + lists.map { it.id } }
 
     @Composable

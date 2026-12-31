@@ -105,6 +105,7 @@
         outputs = [ "out" "dev" ];
         patches = (old.patches or [ ]) ++ [
           ./nix/patches/mpv-0.42-cocoa-without-swift.patch
+          ./nix/patches/mpv-0.42-drop-unwanted-prefetch.patch
         ];
         buildInputs = builtins.filter (p:
           let name = p.pname or p.name or "";
@@ -155,13 +156,49 @@
           license = pkgs.lib.licenses.lgpl21Plus;
         };
       });
+
+      # libmpv and all it needs in one folder, each finding the others next to itself: what the app
+      # ships, and what the tests play through.
+      libmpv-bundle = pkgs.runCommand "libmpv-bundle" {
+        nativeBuildInputs = [ pkgs.cctools pkgs.darwin.sigtool ];
+      } ''
+        mkdir $out
+        needs() { otool -L "$1" | sed -n '2,$s|^[[:space:]]*\(/nix/store/[^ ]*\) (.*|\1|p'; }
+        take() {
+          local name=$(basename "$1")
+          [ -e "$out/$name" ] && return
+          cp -L "$1" "$out/$name"
+          for lib in $(needs "$1"); do take "$lib"; done
+        }
+        take ${libmpv-lgpl}/lib/libmpv.2.dylib
+        chmod u+w $out/*
+        for file in $out/*; do
+          for lib in $(needs "$file"); do
+            install_name_tool -change "$lib" "@loader_path/$(basename "$lib")" "$file"
+          done
+          install_name_tool -id "@loader_path/$(basename "$file")" "$file"
+          codesign -f -s - "$file"
+          if [ -n "$(needs "$file")" ]; then exit 1; fi
+        done
+      '';
+
+      # The native app links against it, and must then look for the one of macOS.
+      zlib-of-macos = pkgs.runCommand "zlib-of-macos" {
+        nativeBuildInputs = [ pkgs.cctools pkgs.darwin.sigtool ];
+      } ''
+        mkdir -p $out/lib
+        cp -L ${pkgs.zlib}/lib/libz.dylib $out/lib/libz.dylib
+        chmod u+w $out/lib/libz.dylib
+        install_name_tool -id /usr/lib/libz.1.dylib $out/lib/libz.dylib
+        codesign -f -s - $out/lib/libz.dylib
+      '';
     in
     {
-      packages.${system} = { inherit libmpv-lgpl; };
+      packages.${system} = { inherit libmpv-bundle; };
 
       devShells.${system}.default = pkgs.mkShell {
         # SDK 27 gives native window chrome on current macOS. native-image links against zlib.
-        buildInputs = [ pkgs.apple-sdk_27 pkgs.zlib ];
+        buildInputs = [ pkgs.apple-sdk_27 zlib-of-macos ];
         packages = [
           jdk
           # Nucleus calls vtool for `run`. Only that tool: all of cctools would replace the linker.
@@ -169,7 +206,7 @@
         ];
         JAVA_HOME = jdk.home;
         GRAALVM_HOME = pkgs.graalvmPackages.graalvm-ce.home;
-        LIBMPV_LGPL_DIR = "${libmpv-lgpl}/lib";
+        LIBMPV_LGPL_DIR = libmpv-bundle;
       };
     };
 }

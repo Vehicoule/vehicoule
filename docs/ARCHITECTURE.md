@@ -186,7 +186,7 @@ Larger shares use a `.vehicoule` file (root `"v":1`, 10,000 items, 5 MB). The pa
 
 ## Data
 
-- One SQLite file, one writer. The UI thread never touches it. The schema is `Schema.sq`, with its reasons.
+- One SQLite file (`Schema.sq`), one writer. A search reads beside it and never waits. The UI thread never touches the file.
 - What the user did is in its own tables, so refreshing an item cannot erase it.
 - A song keeps its likes and history when its file moves or is renamed, and when its folder is removed then added again. One case
   cannot be told from a copy, and counts as a new song: a file moved while the folder it was in is unplugged.
@@ -209,8 +209,8 @@ Release build, on the Xiaomi 17, with a 20,000-track library. A step over budget
 | Next track | under 250 ms |
 | Local search, per keystroke | under 50 ms |
 
-Start time and memory get a budget after the first measurement. No live blur, no effect that needs an extra layer on every
-list row. One script runs the measurements and its result goes in the pull request. The Mac gets the same table on its own screen.
+Start time and memory get a budget after the first measurement. No live blur, no effect that needs an extra layer on every list row.
+One script measures and its result goes in the pull request; the Mac gets the same table. `baseline-prof.txt` compiles the player at install.
 
 ## Tests
 

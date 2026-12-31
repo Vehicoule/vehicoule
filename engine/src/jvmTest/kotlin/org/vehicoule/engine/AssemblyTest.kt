@@ -2,13 +2,18 @@ package org.vehicoule.engine
 
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
@@ -57,6 +62,30 @@ class AssemblyTest {
     @AfterTest
     fun clean() {
         folder.deleteRecursively()
+    }
+
+    @Test
+    fun `what a part starts never overtakes the one who starts it`() = runBlocking {
+        val errors = CopyOnWriteArrayList<Throwable>()
+        val starter = Thread.currentThread()
+        // What is launched gets a good head start on the engine being put together.
+        val slow =
+            object : CoroutineDispatcher() {
+                override fun dispatch(context: CoroutineContext, block: Runnable) {
+                    Dispatchers.Default.dispatch(context, block)
+                    if (Thread.currentThread() === starter) Thread.sleep(100)
+                }
+            }
+        val scope =
+            CoroutineScope(
+                SupervisorJob() + slow + CoroutineExceptionHandler { _, error -> errors += error },
+            )
+        val engine = localEngine(folder, device(FakeSound()), scope)
+        engine.restored()
+        // Behind everything the downloads do when they start.
+        engine.downloads.remove(emptySet())
+        scope.coroutineContext.job.cancelAndJoin()
+        assertEquals(emptyList(), errors.toList())
     }
 
     @Test

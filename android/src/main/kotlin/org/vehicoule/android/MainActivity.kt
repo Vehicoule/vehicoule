@@ -46,6 +46,7 @@ import org.vehicoule.engine.DiskFiles
 import org.vehicoule.engine.OkHttp
 import org.vehicoule.engine.deviceChecks
 import org.vehicoule.engine.localEngine
+import org.vehicoule.engine.speedChecks
 
 private const val DOWNLOAD_PREFS = "download_notifications"
 private const val KEY_ASKED_NOTIFICATIONS = "asked_post_notifications"
@@ -201,6 +202,7 @@ class MainActivity : ComponentActivity() {
                 ),
                 app.checks,
                 ::onDownload,
+                speedChecks(cacheDir),
             )
         }
     }

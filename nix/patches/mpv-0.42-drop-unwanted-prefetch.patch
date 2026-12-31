@@ -1,0 +1,34 @@
+From: Vehicoule packaging
+Subject: [PATCH] Drop what was opened ahead once it is no longer next
+
+mpv keeps the file it opened ahead until another one has to be opened: a next song that is replaced
+is not opened ahead, and after "stop" its connection stays open. No command can ask for it.
+--- a/player/loadfile.c
++++ b/player/loadfile.c
+@@ -1430,10 +1430,16 @@
+ 
+ void prefetch_next(struct MPContext *mpctx)
+ {
+-    if (!mpctx->opts->prefetch_open || mpctx->open_active)
++    if (!mpctx->opts->prefetch_open)
+         return;
+ 
+     struct playlist_entry *new_entry = mp_next_file(mpctx, +1, false, false);
++    if (mpctx->open_active) {
++        if (new_entry && new_entry->filename &&
++            strcmp(mpctx->open_url, new_entry->filename) == 0)
++            return;
++        cancel_open(mpctx);
++    }
+     if (new_entry && new_entry->filename) {
+         MP_VERBOSE(mpctx, "Prefetching: %s\n", new_entry->filename);
+         start_open(mpctx, new_entry->filename, new_entry->stream_flags, true);
+@@ -2295,6 +2301,8 @@
+     prepare_playlist(mpctx, mpctx->playlist, false);
+ 
+     for (;;) {
++        if (mpctx->stop_play == PT_STOP)
++            cancel_open(mpctx);
+         idle_loop(mpctx);
+ 
+         if (mpctx->stop_play == PT_QUIT)

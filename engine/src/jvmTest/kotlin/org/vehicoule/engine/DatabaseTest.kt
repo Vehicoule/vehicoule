@@ -7,13 +7,21 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.vehicoule.engine.db.Tables
@@ -68,6 +76,60 @@ class DatabaseTest {
             assertEquals(listOf(emptyList(), listOf("Song 1")), seen.await())
         }
         assertEquals(2, asked)
+    }
+
+    /** [block] runs once the write is under way, or [atOnce] behind it, before anything is open. */
+    private suspend fun duringAWrite(atOnce: Boolean = false, block: suspend () -> Unit) =
+        coroutineScope {
+            val started = CompletableDeferred<Unit>()
+            val finish = CompletableDeferred<Unit>()
+            val writing =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    database.use {
+                        add("2")
+                        started.complete(Unit)
+                        runBlocking { finish.await() }
+                    }
+                }
+            if (!atOnce) started.await()
+            // A wait for the writer cannot be cancelled: let it end, or this test never would.
+            val giveUp = launch {
+                delay(5_000)
+                finish.complete(Unit)
+            }
+            try {
+                block()
+                assertTrue(writing.isActive, "it waited for the write")
+            } finally {
+                giveUp.cancel()
+                finish.complete(Unit)
+            }
+        }
+
+    @Test
+    fun `the first read of a known library does not wait for the first write`() = runBlocking {
+        database.use { add("1") }
+        database.close()
+        duringAWrite(atOnce = true) {
+            assertEquals(listOf("Song 1"), database.read { titles() })
+        }
+    }
+
+    @Test
+    fun `nothing stays open when a read meets the end`() = runBlocking {
+        database.use { add("1") }
+        database.read { titles() }
+        lateinit var closing: Job
+        lateinit var reading: Job
+        duringAWrite {
+            closing = launch(Dispatchers.IO) { database.close() }
+            delay(200)
+            reading = launch(Dispatchers.IO) { database.read { titles() } }
+            delay(200)
+            assertFalse(reading.isCompleted, "it read while the library was closing")
+        }
+        closing.join()
+        reading.join()
     }
 
     @Test
@@ -193,6 +255,21 @@ class DatabaseTest {
                     )
                     .value
             }
+
+    @Test
+    fun `the first search and the first write may open the library together`() = runBlocking {
+        database.use { add("1") }
+        // Opening is a race: enough times to lose it.
+        repeat(60) {
+            database.close()
+            listOf(
+                    async(Dispatchers.IO) { database.read { titles() } },
+                    async(Dispatchers.IO) { database.use { titles() } },
+                )
+                .awaitAll()
+                .forEach { assertEquals(listOf("Song 1"), it) }
+        }
+    }
 
     @Test
     fun `deleting an item leaves nothing in the search`() = runBlocking {

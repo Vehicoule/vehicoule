@@ -22,6 +22,7 @@ import app.cash.sqldelight.db.SqlPreparedStatement
 // ponytail: statements are prepared on every call; cache them by identifier if imports get slow.
 internal class SqliteDriver(
     path: String,
+    private val begin: String = "BEGIN IMMEDIATE",
     private val changed: (tables: Array<out String>) -> Unit,
 ) : SqlDriver {
     private val connection = BundledSQLiteDriver().open(path)
@@ -58,7 +59,7 @@ internal class SqliteDriver(
 
     override fun newTransaction(): QueryResult<Transacter.Transaction> {
         val enclosing = transaction
-        if (enclosing == null) connection.execSQL("BEGIN IMMEDIATE")
+        if (enclosing == null) connection.execSQL(begin)
         return QueryResult.Value(Transaction(enclosing).also { transaction = it })
     }
 

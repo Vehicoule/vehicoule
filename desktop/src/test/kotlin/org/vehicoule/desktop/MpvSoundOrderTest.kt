@@ -1,14 +1,20 @@
 package org.vehicoule.desktop
 
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder.LITTLE_ENDIAN
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -151,6 +157,13 @@ class MpvSoundOrderTest {
             }
         }
 
+    /** Plays once the next one is prepared: a busy computer could need more than these 400 ms. */
+    private fun MpvSound.playThenFollow(next: Media) {
+        load(1, local(400), 0, play = false)
+        prepare(2, next)
+        play()
+    }
+
     @Test
     fun `the last audible position precedes the stall while the next song opens`() =
         withPlayer { sound, log ->
@@ -159,8 +172,7 @@ class MpvSoundOrderTest {
                 gate.await()
                 RangeHttp(wavBytes(700)).send(it)
             }
-            sound.load(1, local(400), 0, play = true)
-            sound.prepare(2, Media(url, http = slow))
+            sound.playThenFollow(Media(url, http = slow))
             log.await<SoundEvent.Stalled> { it.load == 1L }
             assertEquals(SoundEvent.Moved(1, 0, 400, true), log.of(1).dropLast(1).last())
             assertEquals(emptyList(), log.of(2))
@@ -169,10 +181,148 @@ class MpvSoundOrderTest {
             assertTrue(log.of(1).none { it is SoundEvent.Ended })
         }
 
+    private fun slow(durationMs: Int) =
+        Media(
+            url,
+            http =
+                fakeHttp { request ->
+                    delay(400)
+                    RangeHttp(wavBytes(durationMs)).send(request)
+                },
+        )
+
+    @Test
+    fun `an online song follows another without a gap, even from a slow server`() =
+        noGapAfter(slow(2_000))
+
+    @Test fun `nor after a file on the disk`() = noGapAfter(local(2_000))
+
+    private fun noGapAfter(first: Media) = withPlayer { sound, log ->
+        sound.load(1, first, 0, play = true)
+        sound.prepare(2, slow(700))
+        log.await<SoundEvent.Moved> { it.load == 1L && it.playing }
+        val start = TimeSource.Monotonic.markNow()
+        log.await<SoundEvent.Moved> { it.load == 2L && it.playing }
+        val gap = start.elapsedNow() - 2_000.milliseconds
+        assertTrue(gap < 250.milliseconds, "a gap of $gap")
+        assertTrue(log.of(1).none { it is SoundEvent.Stalled })
+        log.await<SoundEvent.Ended> { it.load == 2L }
+    }
+
+    @Test
+    fun `a next song that is replaced is let go, and the new one is opened ahead`() =
+        withPlayer { sound, log ->
+            val opened = CompletableDeferred<Unit>()
+            val closed = CompletableDeferred<Unit>()
+            sound.load(1, local(3_000), 0, play = true)
+            sound.prepare(2, unfinished(opened) { closed.complete(Unit) })
+            withTimeout(2_000) { opened.await() }
+            val asked = CompletableDeferred<Unit>()
+            sound.prepare(3, unfinished(asked))
+            withTimeout(1_000) {
+                closed.await()
+                asked.await()
+            }
+            assertTrue(log.of(1).none { it is SoundEvent.Ended })
+
+            val last = CompletableDeferred<Unit>()
+            sound.prepare(4, unfinished(last))
+            withTimeout(1_000) { last.await() }
+            sound.stop()
+            withTimeout(1_000) { while (sound.countsForTest() != listOf(0, 0, 0)) delay(10) }
+        }
+
+    /** Longer than what mpv reads ahead: its connection then waits, and nobody reads it. */
+    private suspend fun MpvSound.prepareLongSong(onClose: () -> Unit) {
+        val sent = AtomicInteger()
+        val size = 64 shl 20
+        val http = fakeHttp {
+            val start = wavBytes(60_000)
+            // The sizes that a WAV announces at its start.
+            ByteBuffer.wrap(start).order(LITTLE_ENDIAN).putInt(4, size - 8).putInt(40, size - 44)
+            reply(200, mapOf("content-length" to "$size"), onClose) {
+                sent.incrementAndGet()
+                start
+            }
+        }
+        prepare(2, Media(url, http = http))
+        withTimeout(10_000) {
+            var before = -1
+            while (before < 2 || before != sent.get()) {
+                before = sent.get()
+                delay(300)
+            }
+        }
+    }
+
+    @Test
+    fun `it is let go too when the song playing went back and is far from its end`() =
+        withPlayer { sound, log ->
+            val closed = CompletableDeferred<Unit>()
+            // More than what mpv reads ahead, so its end is not known any more once back at the
+            // start.
+            sound.load(1, local(600_000), 590_000, play = true)
+            sound.prepareLongSong { closed.complete(Unit) }
+            sound.seek(5, 0)
+            log.await<SoundEvent.Moved> { it.seek == 5L && it.playing }
+            sound.prepare(3, null)
+            withTimeout(2_000) { closed.await() }
+        }
+
+    @Test
+    fun `a connection slow to close does not hold the player`() = withPlayer { sound, log ->
+        val closing = CompletableDeferred<Unit>()
+        sound.load(1, local(30_000), 0, play = true)
+        sound.prepareLongSong {
+            closing.complete(Unit)
+            Thread.sleep(1_000)
+        }
+        log.await<SoundEvent.Moved> { it.load == 1L && it.playing }
+        // Another next song: mpv lets the first one go at once.
+        sound.prepare(3, local(400))
+        withTimeout(2_000) { closing.await() }
+        val start = TimeSource.Monotonic.markNow()
+        sound.pause()
+        log.await<SoundEvent.Moved> { !it.playing }
+        assertTrue(start.elapsedNow() < 400.milliseconds, "paused after ${start.elapsedNow()}")
+    }
+
+    /** All but its last byte comes, so its connection stays open. */
+    private fun unfinished(asked: CompletableDeferred<Unit>, onClose: () -> Unit = {}): Media {
+        val bytes = wavBytes(700)
+        val http = fakeHttp {
+            asked.complete(Unit)
+            var sent = false
+            reply(200, mapOf("content-length" to "${bytes.size + 1}"), onClose) {
+                if (sent) awaitCancellation() else bytes.also { sent = true }
+            }
+        }
+        return Media(url, http = http)
+    }
+
+    @Test
+    fun `a server that answers at once but sends its first bytes late is told as a stall`() =
+        withPlayer { sound, log ->
+            val gate = CompletableDeferred<Unit>()
+            val bytes = wavBytes(700)
+            val late = fakeHttp {
+                var sent = false
+                reply(200, mapOf("content-length" to "${bytes.size}")) {
+                    gate.await()
+                    bytes.takeIf { !sent.also { sent = true } }
+                }
+            }
+            sound.load(1, local(1_500), 0, play = true)
+            sound.prepare(2, Media(url, http = late))
+            log.await<SoundEvent.Stalled> { it.load == 1L }
+            assertEquals(SoundEvent.Moved(1, 0, 1_500, true), log.of(1).dropLast(1).last())
+            gate.complete(Unit)
+            log.await<SoundEvent.Started> { it.load == 2L }
+        }
+
     @Test
     fun `a file on the disk follows without a stall`() = withPlayer { sound, log ->
-        sound.load(1, local(400), 0, play = true)
-        sound.prepare(2, local(700))
+        sound.playThenFollow(local(700))
         log.await<SoundEvent.Started> { it.load == 2L }
         assertTrue(log.of(1).none { it is SoundEvent.Stalled })
     }
@@ -188,8 +338,7 @@ class MpvSoundOrderTest {
                 gate.await()
                 song.send(it)
             }
-            sound.load(1, local(400), 0, play = true)
-            sound.prepare(2, Media(url, http = slow))
+            sound.playThenFollow(Media(url, http = slow))
             withTimeout(5_000) { asked.await() }
             delay(200)
             assertEquals(emptyList(), log.of(2))
@@ -217,8 +366,7 @@ class MpvSoundOrderTest {
                 gate.await()
                 song.send(it)
             }
-            sound.load(1, local(400), 0, play = true)
-            sound.prepare(2, Media(url, http = slow))
+            sound.playThenFollow(Media(url, http = slow))
             withTimeout(5_000) { asked.await() }
             delay(200)
             assertTrue(log.of(1).none { it is SoundEvent.Ended })

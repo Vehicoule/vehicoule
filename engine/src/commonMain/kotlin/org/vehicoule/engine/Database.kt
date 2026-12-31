@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.vehicoule.engine.db.Tables
 
@@ -26,12 +27,31 @@ class Database(private val path: String) {
     /** Opened by the first call. Only touched from [oneAtATime]. */
     private var driver: SqlDriver? = null
 
+    private val reading = Mutex()
+
+    /** Only touched with [reading]. */
+    private var reader: SqlDriver? = null
+
     /** A transaction, all or nothing. */
     internal suspend fun <T> use(block: Tables.() -> T): T =
         withContext(oneAtATime) {
             val tables = Tables(driver ?: open().also { driver = it })
             tables.transactionWithResult { tables.block() }
         }
+
+    /** Sees what is written so far, and never waits for a write. */
+    internal suspend fun <T> read(block: Tables.() -> T): T = reading.withLock {
+        withContext(Dispatchers.IO) {
+            if (reader == null) reader = openReader()
+            if (reader == null) {
+                // Only the writer creates or updates the tables.
+                use {}
+                reader = openReader()
+            }
+            val tables = Tables(checkNotNull(reader))
+            tables.transactionWithResult { tables.block() }
+        }
+    }
 
     /**
      * Asks now, then again after each write to one of [tables]. Two quick writes may give one
@@ -44,11 +64,29 @@ class Database(private val path: String) {
             .map { use(query) }
             .distinctUntilChanged()
 
-    suspend fun close() =
+    suspend fun close() = reading.withLock {
         withContext(oneAtATime) {
+            reader?.close()
+            reader = null
             driver?.close()
             driver = null
         }
+    }
+
+    /** Null when the tables are not those of this version. */
+    private fun openReader(): SqlDriver? {
+        val reader = SqliteDriver(path, begin = "BEGIN") {}
+        try {
+            reader.number("PRAGMA busy_timeout = 5000")
+            reader.number("PRAGMA query_only = ON")
+            if (reader.number("PRAGMA user_version") == Tables.Schema.version) return reader
+        } catch (e: Throwable) {
+            reader.close()
+            throw e
+        }
+        reader.close()
+        return null
+    }
 
     private fun open(): SqlDriver {
         val driver =
@@ -68,10 +106,11 @@ class Database(private val path: String) {
         // Not all of these answer with a row, but reading none is harmless.
         for (setting in
             listOf(
+                // First: the reader may be opening the same file.
+                "busy_timeout = 5000",
                 "foreign_keys = ON",
                 "journal_mode = WAL",
                 "synchronous = NORMAL",
-                "busy_timeout = 5000",
             )) driver.number("PRAGMA $setting")
         Tables(driver).transaction {
             val version = checkNotNull(driver.number("PRAGMA user_version"))
