@@ -76,10 +76,11 @@ Only these, in `design`:
 3. **Progress around the play button.** It follows the button's shape, round then soft square, which the official ring cannot do.
    It takes the thickness, round ends and gap of the official indicator, but no wave: the owner does not want one there. It is around
    the small button of the mini player; the full player has the seek bar instead.
-4. **Closing edge:** what leaves a list closes with an ellipse. Drawn once over the list, never in the rows.
+4. **Closing edge**, with the effects at the very end: what leaves a list closes with an ellipse that follows, on both sides, the shape
+   of the component it cuts. Nothing of it is written before.
 5. **Handle** that moves a row, and **letter** shown while dragging along a long list. Nothing official does either.
 
-**Effects come last.** Curves that match the screen's corners wait until every useful screen works. One version of each, in one place: improving an effect replaces it, never adds a second.
+**Effects come last.** The closing edge and curves that match the screen's corners wait until every useful screen works. One version of each, in one place: improving an effect replaces it, never adds a second.
 
 Dropped: hand-made buttons, tab bar, groups and rows; clipping of anything other than covers.
 
@@ -91,8 +92,8 @@ Dropped: hand-made buttons, tab bar, groups and rows; clipping of anything other
   sliding the mini player down ends playback and keeps the queue.
 - The play button is half on, half off the edge of the cover. It is the only thing allowed to straddle an edge.
 - Nothing scrolls under the mini player or the top controls, except a full-width cover. No shadow on the mini player.
-- Nothing that scrolls is cut in a straight line. At both ends, a cover or a row with a ground closes with its own curve: its corners
-  become ellipses and it narrows. Words without a ground fade over 18 dp. No gradient over anything else.
+- One curve everywhere, the continuous (G2) one of the components. The page has it at the top, where it separates what scrolls from the
+  controls. At the bottom, what scrolls is cut in a straight line until the effects.
 - One heart everywhere. Episodes and chapters are ticked as seen; only works get a heart.
 - Rows always show cover, title, creator, duration. Categories are full-image tiles, any number, any name.
 - The bottom bar shows icons only, each with a spoken label, and its slots never move. The folded sidebar too: icons alone, their names
