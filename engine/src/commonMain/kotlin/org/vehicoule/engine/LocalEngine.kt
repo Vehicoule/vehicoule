@@ -75,7 +75,7 @@ internal constructor(
             device.files,
             device.network,
             library,
-            online,
+            localOnline,
             opener,
             scope,
             now,

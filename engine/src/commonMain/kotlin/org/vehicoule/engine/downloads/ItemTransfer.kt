@@ -17,7 +17,6 @@ import org.vehicoule.engine.HttpFailed
 import org.vehicoule.engine.Reply
 import org.vehicoule.engine.Request
 import org.vehicoule.engine.isDiskFull
-import org.vehicoule.engine.online.LocalOnline
 import org.vehicoule.engine.online.OpenedBy
 import org.vehicoule.engine.online.bestAudio
 import org.vehicoule.engine.plugins.FetchTimeout
@@ -84,9 +83,7 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
             if (item.kind == Kind.TRACK) {
                 if (!row.dressed) row.dressed = cover(item, http)
                 quietly {
-                    val _ =
-                        (owner.online as? LocalOnline)?.lyrics(item, background = true)
-                            ?: owner.online.lyrics(item)
+                    val _ = owner.online.lyrics(item, background = true)
                 }
             }
             try {

@@ -23,7 +23,6 @@ import org.vehicoule.api.Downloads
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Library
-import org.vehicoule.api.Online
 import org.vehicoule.api.Preferences
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Storage
@@ -35,6 +34,7 @@ import org.vehicoule.engine.backup.preferences
 import org.vehicoule.engine.db.Tables
 import org.vehicoule.engine.items
 import org.vehicoule.engine.known
+import org.vehicoule.engine.online.LocalOnline
 import org.vehicoule.engine.online.PluginOpener
 import org.vehicoule.engine.plugins.OpenedFile
 import org.vehicoule.engine.unlessFull
@@ -49,7 +49,7 @@ internal class LocalDownloads(
     val files: OwnFiles,
     private val network: Network,
     private val library: Library,
-    val online: Online,
+    val online: LocalOnline,
     val opener: PluginOpener,
     scope: CoroutineScope,
     private val now: () -> Long,
