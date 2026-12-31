@@ -8,7 +8,6 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.fail
 import kotlinx.coroutines.*
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.vehicoule.api.*
@@ -47,26 +46,6 @@ class PlayerGroupsRandomTest {
 private data class Op(val k: String, val a: Int = 0, val b: Int = 0, val c: Int = 0)
 
 private class Broken(message: String) : Exception(message)
-
-/** An album being read: for `playAll` when [whole], else added. */
-private class Group(val id: String, val u: Universe, val whole: Boolean) {
-    val ch = Channel<List<Item>>(Channel.UNLIMITED)
-    var at: ItemId? = null
-    var sh = false
-    var problem: Problem? = null
-    var closed = false
-    var opened = false
-    var pages = 0
-    var items = 0
-}
-
-/** What the queue of a universe must hold, by the rules and not by the player. */
-private class Expected {
-    val added = mutableSetOf<ItemId>()
-    val pending = mutableListOf<Group>()
-    val albums = HashMap<String, MutableList<ItemId>>()
-    var moved = false
-}
 
 private val SONGS = listOf(Kind.TRACK, Kind.EPISODE, Kind.CHAPTER)
 private val GROUPS = listOf(Kind.ALBUM, Kind.SERIES, Kind.PLAYLIST)
@@ -310,11 +289,13 @@ private class World(private val seed: Long) : AutoCloseable {
             "add" -> {
                 val tu = u(op.a)
                 val xs =
-                    when (op.b % 3) {
+                    when (op.b) {
                         0 -> listOf(addSong(tu))
-                        1 -> {
+                        1,
+                        3 -> {
+                            val song = if (op.b == 3) listOf(addSong(tu)) else emptyList()
                             val g = newGroup(tu, false).also { expect(tu, emptyList(), it) }
-                            listOf(album(tu, g.id))
+                            song + album(tu, g.id)
                         }
                         else -> listOf(addSong(tu), addSong(u(op.a + 1)))
                     }
@@ -336,6 +317,7 @@ private class World(private val seed: Long) : AutoCloseable {
                 playAllSounds = true
                 player.resume(tu)
                 settle()
+                if (tu != u0) isBack(tu)
                 if (tu != u0 && shown() == tu && player.queue.value.entries.isNotEmpty()) {
                     settled(false)
                     unread = false
@@ -369,7 +351,11 @@ private class World(private val seed: Long) : AutoCloseable {
                     expected.getValue(u0).added -= e.item.id
                     expected.getValue(u0).albums.values.forEach { it -= e.item.id }
                 }
-                if (es.size == 1) settled(false).also { silent = true }
+                if (es.size == 1) {
+                    settled(false)
+                    silent = true
+                    u0?.let { expected.getValue(it).kept = PlayQueue() }
+                }
             }
             "shuffle" -> player.shuffle(op.a % 2 == 0)
             "repeat" -> player.repeat(Repeat.entries[op.a % 3])
@@ -387,8 +373,7 @@ private class World(private val seed: Long) : AutoCloseable {
                 val exact = !full && !unreadable && !unread
                 val before = player.playQueue
                 reset(true)
-                if (full)
-                    expected.values.forEach { it.added.clear().also { _ -> it.albums.clear() } }
+                if (full) Universe.entries.forEach { expected[it] = Expected() }
                 else if (exact) eq("restart", before, player.playQueue)
                 return checkInvariants(op)
             }
@@ -412,11 +397,11 @@ private class World(private val seed: Long) : AutoCloseable {
         val tu = u(op.a)
         val g = newGroup(tu, true)
         val fresh = song(tu)
-        val mode = op.b % 3
+        val mode = op.b
         silent = false
         if (mode == 0) player.pause()
-        else if (mode == 1) player.addLast(listOf(song(tu))) else player.resume(u(op.a + 1))
-        player.playAll(album(tu, g.id))
+        else if (mode != 2) player.addLast(listOf(song(tu))) else player.resume(u(op.a + 1))
+        if (mode == 3) player.play(listOf(fresh)) else player.playAll(album(tu, g.id))
         g.ch.trySend(listOf(fresh)).also { g.ch.close() }
         g.closed = true
         expected[tu] = Expected()
@@ -428,7 +413,8 @@ private class World(private val seed: Long) : AutoCloseable {
         when (mode) {
             0 ->
                 check(player.state.value.status == Status.PLAYING && audible, "cold pause->playAll")
-            1 -> check(ids == listOf(fresh.id), "cold addLast->playAll")
+            1,
+            3 -> check(ids == listOf(fresh.id), "cold addLast->play")
             else -> check(shown() == tu && ids == listOf(fresh.id), "cold resume->playAll")
         }
         checkInvariants(op)
@@ -461,6 +447,7 @@ private class World(private val seed: Long) : AutoCloseable {
         }
         if (unread || u == null) return
         val st = expected.getValue(u)
+        st.kept = if (s.status == Status.ENDED) pq.copy(current = 0) else pq
         val present = es.map { it.item.id }.toSet()
         check(st.added.all { it in present }, "added lost from $u after $op")
         if (!st.moved) {
@@ -470,14 +457,27 @@ private class World(private val seed: Long) : AutoCloseable {
         }
     }
 
+    /** The queue of [u] comes back, with what was added to it meanwhile. */
+    private fun isBack(u: Universe) {
+        val kept = expected.getValue(u).kept
+        if (kept.entries.isEmpty() || unreadable || unread) return
+        val now = player.playQueue
+        val ids = now.entries.map { it.id }
+        check(shown() == u && ids.containsAll(kept.entries.map { it.id }), "$u is not back")
+        if (ids.size == kept.entries.size)
+            check(now.currentEntry?.id == kept.currentEntry?.id, "$u is back elsewhere")
+    }
+
     private fun finish() {
         if (unread) return
         val snap = HashMap<Universe, PlayQueue>()
         // Twice: what waited for an album goes to its queue when another universe comes.
         for (u in Universe.entries + Universe.entries) {
             silent = false
+            val other = shown() != u
             player.resume(u)
             settle()
+            if (other) isBack(u)
             if (shown() == u && player.queue.value.entries.isNotEmpty()) {
                 checkInvariants(Op("resU", u.ordinal))
                 snap[u] = player.playQueue

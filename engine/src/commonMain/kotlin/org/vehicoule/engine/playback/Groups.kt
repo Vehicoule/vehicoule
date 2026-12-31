@@ -140,12 +140,9 @@ internal class Additions(
         val mine = Pending(universe, queueOf(universe).place(next))
         pending.add(if (next) 0 else pending.size, mine)
         val known = part.takeWhile { it.kind in playable }
-        try {
-            if (known.isNotEmpty()) put(mine, known)
-        } finally {
-            if (known.size == part.size) pending -= mine
-        }
-        if (known.size < part.size) mine.job = scope.launch { read(mine, part.drop(known.size)) }
+        if (known.isNotEmpty()) attempt { put(mine, known) }
+        if (known.size == part.size) pending -= mine
+        else mine.job = scope.launch { read(mine, part.drop(known.size)) }
     }
 
     /** That queue is replaced. */

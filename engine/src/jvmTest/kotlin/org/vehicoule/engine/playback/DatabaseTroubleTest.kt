@@ -138,13 +138,20 @@ class DatabaseTroubleTest {
         launch()
         play(track("old"))
         stop()
+        var seen: List<String>? = null
         launchSlowly {
             playAll(album)
             addLast(listOf(track("n")))
             play(listOf(track("b")))
             inside.page("x", "a")
+            // As Android asks what to resume.
+            scope.launch {
+                restored()
+                seen = queue.value.entries.map { it.item.id.value }
+            }
         }
         shows("b", "b", Status.PLAYING)
+        assertEquals(listOf("b"), seen)
     }
 
     @Test
@@ -155,6 +162,36 @@ class DatabaseTroubleTest {
             does { addLast(listOf(track("n"), mediaItem("other", Kind.FILM))) }
         }
         shows("film other", "film", Status.PLAYING)
+    }
+
+    @Test
+    fun `a series is read even if the film added with it cannot be`() = runTest {
+        launch()
+        play(film)
+        play(track("a"))
+        val found = mutableSetOf<String>()
+        for (reads in 0..12) {
+            harness.database.whileUnreadable(reads) {
+                does {
+                    addLast(
+                        listOf(
+                            mediaItem("film$reads", Kind.FILM),
+                            mediaItem("s$reads", Kind.SERIES),
+                        ),
+                    )
+                }
+            }
+            inside.page("s$reads", "episode")
+            inside.end("s$reads")
+            runCurrent()
+            does { resume(Universe.VIDEO) }
+            val ids = player.queue.value.entries.map { it.item.id.value }
+            found += (ids - "film").joinToString(" ")
+            play(film)
+            play(track("a"))
+        }
+        assertTrue("episode" in found, "$found")
+        assertTrue(found.none { it.startsWith("film") && "episode" !in it }, "$found")
     }
 
     @Test

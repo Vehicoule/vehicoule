@@ -5,6 +5,7 @@ import app.cash.sqldelight.db.SqlCursor
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.db.SqlPreparedStatement
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -84,9 +85,10 @@ internal suspend fun Database.whileFull(
     return refused
 }
 
-/** Nothing can be read while [block] runs, but by what also writes. */
-internal suspend fun Database.whileUnreadable(block: suspend () -> Unit) {
+/** Nothing can be read while [block] runs, but by what also writes and by the first [reads]. */
+internal suspend fun Database.whileUnreadable(reads: Int = 0, block: suspend () -> Unit) {
     read {}
+    val left = AtomicInteger(reads)
     val field = Database::class.java.getDeclaredField("reader").apply { isAccessible = true }
     val reader = field.get(this) as SqlDriver
     val broken =
@@ -97,7 +99,10 @@ internal suspend fun Database.whileUnreadable(block: suspend () -> Unit) {
                 mapper: (SqlCursor) -> QueryResult<R>,
                 parameters: Int,
                 binders: (SqlPreparedStatement.() -> Unit)?,
-            ): QueryResult<R> = throw RuntimeException("cannot read")
+            ): QueryResult<R> {
+                if (left.getAndDecrement() <= 0) throw RuntimeException("cannot read")
+                return reader.executeQuery(identifier, sql, mapper, parameters, binders)
+            }
         }
     field.set(this, broken)
     try {

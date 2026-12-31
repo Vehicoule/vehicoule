@@ -288,7 +288,7 @@ internal class QueuePlayer(
 
     /** Nothing more comes into the queue by itself. */
     private suspend fun stopFeeding() {
-        replaceUnread()
+        replaceLastSession()
         radioFeed.cancel()
         wholeGroup.cancel()
     }
@@ -315,6 +315,7 @@ internal class QueuePlayer(
         unread = false
         transport.beginOpen(play = sounds)
         persistSession(includeProgress = false)
+        restoredDone.complete(Unit)
     }
 
     private fun switchTo(index: Int) {
@@ -488,12 +489,11 @@ internal class QueuePlayer(
     }
 
     /** What plays now takes the place of the last session, which is not back yet. */
-    private suspend fun replaceUnread() {
+    private suspend fun replaceLastSession() {
         if (isRestored || userMutated) return
         userMutated = true
         // In the order they were asked, so before what plays now.
         runWaiting()
         isRestored = true
-        restoredDone.complete(Unit)
     }
 }
