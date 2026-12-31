@@ -35,9 +35,6 @@ import org.vehicoule.engine.itemId
 private const val MAX_TEXT = 1_000
 private const val MAX_DESCRIPTION = 20_000
 private const val MAX_LYRICS = 200_000
-private const val MAX_ITEMS = 500
-private const val MAX_ROWS = 50
-private const val MAX_CATEGORIES = 200
 private const val MAX_DURATION_MS = 30L * 24 * 3600 * 1000
 private const val MAX_NUMBER = 100_000
 private const val MAX_YEAR = 9_999
@@ -152,15 +149,11 @@ internal fun parseDetails(
 internal fun parseOpened(element: JsonElement, plugin: Plugin): Answer<Opened> {
     val obj = element as? JsonObject ?: return Answer.Failed(Problem.PLUGIN_FAILED)
     val array = obj["files"] as? JsonArray ?: return Answer.Failed(Problem.PLUGIN_FAILED)
-    val files = ArrayList<OpenedFile>(minOf(array.size, MAX_ITEMS))
-    for (entry in array) {
-        if (files.size >= MAX_ITEMS) break
-        parseOpenedFile(entry, plugin.hosts)?.let { files += it }
-    }
+    val files = array.mapNotNull { parseOpenedFile(it, plugin.hosts) }
     if (files.isEmpty()) return Answer.Failed(Problem.UNAVAILABLE)
     val expiresAtMs = obj["expiresAt"].asJsonLong()?.takeIf { it >= 0 }
     val reading = obj["reading"].asJsonString()?.takeIf { it == "rtl" || it == "vertical" }
-    val skips = (obj["skip"] as? JsonArray)?.mapNotNull(::parseSkip)?.take(MAX_ITEMS).orEmpty()
+    val skips = (obj["skip"] as? JsonArray)?.mapNotNull(::parseSkip).orEmpty()
     return Answer.Ok(
         Opened(files = files, expiresAtMs = expiresAtMs, reading = reading, skip = skips),
     )
@@ -168,16 +161,14 @@ internal fun parseOpened(element: JsonElement, plugin: Plugin): Answer<Opened> {
 
 internal fun parseLyrics(element: JsonElement): List<FoundLyrics>? {
     val array = element as? JsonArray ?: return null
-    val out = ArrayList<FoundLyrics>(minOf(array.size, MAX_ITEMS))
+    val out = ArrayList<FoundLyrics>(array.size)
     for (entry in array) {
-        if (out.size >= MAX_ITEMS) break
         val obj = entry as? JsonObject ?: continue
         val title =
             obj["title"].asJsonString()?.let(::cleanText)?.takeIf { it.isNotEmpty() } ?: continue
         val creators =
             (obj["creators"] as? JsonArray)
                 ?.mapNotNull { it.asJsonString()?.let(::cleanText)?.takeIf(String::isNotEmpty) }
-                ?.take(MAX_ITEMS)
                 .orEmpty()
         val album = obj["album"].asJsonString()?.let(::cleanText)?.takeIf { it.isNotEmpty() }
         val durationMs = obj["durationMs"].asJsonLong()?.takeIf { it in 0L..MAX_DURATION_MS }
@@ -208,9 +199,8 @@ internal fun parseLyrics(element: JsonElement): List<FoundLyrics>? {
 
 private fun parseItems(array: JsonArray, plugin: Plugin): List<Item> {
     val seen = HashSet<ItemId>()
-    val out = ArrayList<Item>(minOf(array.size, MAX_ITEMS))
+    val out = ArrayList<Item>(array.size)
     for (entry in array) {
-        if (out.size >= MAX_ITEMS) break
         val item = parseItem(entry, plugin) ?: continue
         if (seen.add(item.id)) out += item
     }
@@ -218,9 +208,8 @@ private fun parseItems(array: JsonArray, plugin: Plugin): List<Item> {
 }
 
 private fun parseRows(array: JsonArray, plugin: Plugin, universe: Universe): List<Row> {
-    val out = ArrayList<Row>(minOf(array.size, MAX_ROWS))
+    val out = ArrayList<Row>(array.size)
     for (entry in array) {
-        if (out.size >= MAX_ROWS) break
         val obj = entry as? JsonObject ?: continue
         val title =
             obj["title"].asJsonString()?.let(::cleanText)?.takeIf { it.isNotEmpty() } ?: continue
@@ -243,9 +232,8 @@ private fun parseCategories(
     universe: Universe,
 ): List<Category> {
     val seen = HashSet<String>()
-    val out = ArrayList<Category>(minOf(array.size, MAX_CATEGORIES))
+    val out = ArrayList<Category>(array.size)
     for (entry in array) {
-        if (out.size >= MAX_CATEGORIES) break
         val obj = entry as? JsonObject ?: continue
         val id = obj["id"].asId() ?: continue
         val title =
@@ -276,7 +264,6 @@ private fun parseItem(element: JsonElement, plugin: Plugin): Item? {
                 val cSource = cid?.let { Source(plugin.id, it) }
                 Creator(name = name, person = cSource?.let(::itemId), source = cSource)
             }
-            ?.take(MAX_ITEMS)
             .orEmpty()
     val parent =
         (obj["parent"] as? JsonObject)?.let { pObj ->

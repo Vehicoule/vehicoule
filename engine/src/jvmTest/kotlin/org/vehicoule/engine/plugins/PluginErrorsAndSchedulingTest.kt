@@ -258,22 +258,22 @@ class PluginErrorsAndSchedulingTest {
 
     @Test
     fun `runs at most 3 scripts at once`() = runBlocking {
-        val inFlight = AtomicInteger(0)
         val maxInFlight = AtomicInteger(0)
         val inFlightFlow = MutableStateFlow(0)
+        val inFlight = AtomicInteger(0)
         val gates = ConcurrentLinkedQueue<CompletableDeferred<Unit>>()
 
         val fake = FakeHttp {
-            val now = inFlight.incrementAndGet()
-            maxInFlight.accumulateAndGet(now, ::maxOf)
-            inFlightFlow.value = now
+            maxInFlight.accumulateAndGet(inFlight.incrementAndGet(), ::maxOf)
+            inFlightFlow.update { it + 1 }
             val gate = CompletableDeferred<Unit>()
             gates += gate
             try {
                 gate.await()
                 FakeReply.text("ok")
             } finally {
-                inFlightFlow.value = inFlight.decrementAndGet()
+                inFlight.decrementAndGet()
+                inFlightFlow.update { it - 1 }
             }
         }
         val code =
@@ -296,13 +296,9 @@ class PluginErrorsAndSchedulingTest {
         withTimeout(5_000) {
             inFlightFlow.first { it == 3 }
             assertEquals(3, maxInFlight.get())
-            while (fake.requests.size < 5) {
+            while (!jobs.all { it.isCompleted }) {
                 gates.poll()?.complete(Unit)
                 yield()
-            }
-            while (true) {
-                val gate = gates.poll() ?: break
-                gate.complete(Unit)
             }
             assertTrue(jobs.awaitAll().all { it is Answer.Ok })
         }

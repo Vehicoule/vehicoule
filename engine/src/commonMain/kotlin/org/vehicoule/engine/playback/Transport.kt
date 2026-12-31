@@ -53,6 +53,9 @@ internal class Transport(
     var wantPlay = false
         private set
 
+    /** Since when the music is silent though nobody asked for it: it may go on by itself. */
+    var stoppedAtMs: Long? = null
+
     /** The user's last play or pause, while the events of the sound may still be older than it. */
     private var asked: Boolean? = null
     private var opening = false
@@ -383,20 +386,15 @@ internal class Transport(
         }
         val nowMs = elapsed()
         if (!startGate.accept(event.positionMs, event.playing, nowMs)) return
+        stoppedAtMs = null
 
         val prevStatus = status
-        val newStatus =
-            when {
-                event.playing -> Status.PLAYING
-                else -> Status.PAUSED
-            }
+        val newStatus = if (event.playing) Status.PLAYING else Status.PAUSED
         val newSpeed = if (newStatus == Status.PLAYING) 1f else 0f
+        wantPlay = event.playing
         if (event.playing) {
-            wantPlay = true
             problem = null
             failures.resetConsecutive()
-        } else if (newStatus == Status.PAUSED) {
-            wantPlay = false
         }
 
         val drift = abs(event.positionMs - currentPositionMs())
@@ -457,11 +455,11 @@ internal class Transport(
     private fun handleRealFailure(failProblem: Problem, posMs: Long) {
         cancelOpen()
         resetLoad()
-        opening = false
         problem = failProblem
 
         val nextIdx = if (wantPlay) failures.nextAfterFailure(failProblem, host.playQueue) else null
         if (nextIdx == null) {
+            if (wantPlay) stoppedAtMs = stoppedAtMs ?: now()
             wantPlay = false
             status = Status.PAUSED
             setClock(posMs, 0f)
@@ -473,6 +471,22 @@ internal class Transport(
             finalizeTrack(naturalEnd = false)
             host.advanceTo(nextIdx)
         }
+    }
+
+    /** Songs came after the one that failed. */
+    fun goOn() {
+        val failed = problem.takeIf { stoppedAtMs != null && status == Status.PAUSED }
+        stoppedAtMs = null
+        val next = failed?.let { failures.nextAfterFailure(it, host.playQueue) } ?: return
+        finalizeTrack(naturalEnd = false)
+        host.advanceTo(next)
+    }
+
+    /** Trying again and failing does not make the wait longer. */
+    fun resumeAfterCut() {
+        val since = stoppedAtMs ?: return
+        if (status != Status.PAUSED || problem != Problem.OFFLINE || sound.isTaken) return
+        if (now() - since in 0..<600_000L) resume()
     }
 
     fun runSound(block: () -> Unit): Boolean =

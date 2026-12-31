@@ -1,7 +1,7 @@
 package org.vehicoule.engine.plugins
 
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -112,43 +112,45 @@ internal class LocalPlugins(
         )
     }
 
-    override suspend fun addCatalogue(url: String): Answer<Catalogue> {
-        if (ours != null && url == ours.url) {
-            return when (val fetched = fetchCatalogue(http, signatures, url, ours.publicKey)) {
-                is Answer.Ok -> Answer.Ok(Catalogue(ours.url, ours.name, ours = true))
-                is Answer.Failed -> fetched
+    override suspend fun addCatalogue(url: String): Answer<Catalogue> =
+        withContext(Dispatchers.Default) {
+            if (ours != null && url == ours.url) {
+                return@withContext when (
+                    val fetched = fetchCatalogue(http, signatures, url, ours.publicKey)
+                ) {
+                    is Answer.Ok -> Answer.Ok(Catalogue(ours.url, ours.name, ours = true))
+                    is Answer.Failed -> fetched
+                }
+            }
+            val existingKey = database.use {
+                pluginQueries.catalogueByUrl(url).executeAsOneOrNull()?.public_key
+            }
+            val verified =
+                when (val fetched = fetchCatalogue(http, signatures, url, existingKey)) {
+                    is Answer.Ok -> fetched.value
+                    is Answer.Failed -> return@withContext fetched
+                }
+            written {
+                database.use {
+                    pluginQueries.putCatalogue(
+                        verified.url,
+                        verified.name,
+                        verified.publicKeyBase64,
+                    )
+                }
+                refreshCatalogues()
+                Catalogue(verified.url, verified.name, ours = false)
             }
         }
-        val existingKey =
-            try {
-                database.use { pluginQueries.catalogueByUrl(url).executeAsOneOrNull()?.public_key }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                return Answer.Failed(Problem.NO_SPACE)
-            }
-        val verified =
-            when (val fetched = fetchCatalogue(http, signatures, url, existingKey)) {
-                is Answer.Ok -> fetched.value
-                is Answer.Failed -> return fetched
-            }
-        try {
-            database.use {
-                pluginQueries.putCatalogue(verified.url, verified.name, verified.publicKeyBase64)
-            }
-            refreshCatalogues()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            return Answer.Failed(Problem.NO_SPACE)
-        }
-        return Answer.Ok(Catalogue(verified.url, verified.name, ours = false))
-    }
 
     override suspend fun removeCatalogue(url: String): Answer<Unit> = written {
         if (ours != null && url == ours.url) return@written
         catalogueMutex.withLock {
-            database.use { pluginQueries.deleteCatalogue(url) }
+            database.use {
+                pluginQueries.deleteCatalogue(url)
+                // Added again it may have another key, and nobody accepted that one for them.
+                pluginQueries.unlinkCatalogue(url)
+            }
             sources.remove(url)
             pendingUpdates.update { all -> all.filterValues { it.catalogue != url } }
         }
@@ -157,16 +159,23 @@ internal class LocalPlugins(
     }
 
     override suspend fun available(): Answer<List<AvailablePlugin>> =
-        availablePlugins(database, http, signatures, knownCatalogues())
-
-    override suspend fun install(plugin: AvailablePlugin): Answer<Unit> =
-        withPluginLock(plugin.info.id) {
-            val catalogue = plugin.catalogue
-            if (catalogue == null) installFromFile(plugin)
-            else installFromCatalogue(plugin, catalogue)
+        withContext(Dispatchers.Default) {
+            availablePlugins(database, http, signatures, knownCatalogues())
         }
 
-    override suspend fun read(file: ByteArray): Answer<AvailablePlugin> {
+    override suspend fun install(plugin: AvailablePlugin): Answer<Unit> =
+        withContext(Dispatchers.Default) {
+            withPluginLock(plugin.info.id) {
+                val catalogue = plugin.catalogue
+                if (catalogue == null) installFromFile(plugin)
+                else installFromCatalogue(plugin, catalogue)
+            }
+        }
+
+    override suspend fun read(file: ByteArray): Answer<AvailablePlugin> =
+        withContext(Dispatchers.Default) { readFile(file) }
+
+    private suspend fun readFile(file: ByteArray): Answer<AvailablePlugin> {
         if (file.isEmpty() || file.size > MAX_PLUGIN_BYTES) {
             return Answer.Failed(Problem.PLUGIN_FAILED)
         }
@@ -185,27 +194,30 @@ internal class LocalPlugins(
         return Answer.Ok(available)
     }
 
-    override suspend fun update(): Answer<Unit> {
-        val current = database.use { loadStoredPlugins() }
-        val known = knownCatalogues().associateBy { it.url }
-        val needed = current.mapNotNull { known[it.catalogue] }.distinct()
-        val fetched = coroutineScope {
-            needed
-                .map { source ->
-                    async { source.url to fetchCatalogue(http, signatures, source.url, source.key) }
-                }
-                .awaitAll()
-                .toMap()
+    override suspend fun update(): Answer<Unit> =
+        withContext(Dispatchers.Default) {
+            val current = database.use { loadStoredPlugins() }
+            val known = knownCatalogues().associateBy { it.url }
+            val needed = current.mapNotNull { known[it.catalogue] }.distinct()
+            val fetched = coroutineScope {
+                needed
+                    .map { source ->
+                        async {
+                            source.url to fetchCatalogue(http, signatures, source.url, source.key)
+                        }
+                    }
+                    .awaitAll()
+                    .toMap()
+            }
+            val results = current.mapNotNull { stored ->
+                val source = known[stored.catalogue] ?: return@mapNotNull null
+                val catalogue = fetched[source.url] as? Answer.Ok ?: return@mapNotNull null
+                updateOnePlugin(stored.info.id, source, catalogue.value)
+            }
+            results.firstOrNull { it is Answer.Failed }
+                ?: fetched.values.filterIsInstance<Answer.Failed>().firstOrNull()
+                ?: Answer.Ok(Unit)
         }
-        val results = current.mapNotNull { stored ->
-            val source = known[stored.catalogue] ?: return@mapNotNull null
-            val catalogue = fetched[source.url] as? Answer.Ok ?: return@mapNotNull null
-            updateOnePlugin(stored.info.id, source, catalogue.value)
-        }
-        return results.firstOrNull { it is Answer.Failed }
-            ?: fetched.values.filterIsInstance<Answer.Failed>().firstOrNull()
-            ?: Answer.Ok(Unit)
-    }
 
     override suspend fun remove(id: String): Answer<Unit> = written {
         withPluginLock(id) {
@@ -361,14 +373,11 @@ internal class LocalPlugins(
     ): Answer<Unit> {
         currentCoroutineContext().ensureActive()
         return withContext(NonCancellable) {
-            try {
+            written {
                 write(manifest, catalogue, code, sha256)
-            } catch (_: Exception) {
-                return@withContext Answer.Failed(Problem.NO_SPACE)
+                pendingUpdates.update { it - manifest.id }
+                refresh()
             }
-            pendingUpdates.update { it - manifest.id }
-            refresh()
-            Answer.Ok(Unit)
         }
     }
 

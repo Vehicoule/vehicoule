@@ -99,8 +99,9 @@ internal suspend fun <T : Any> written(write: suspend () -> T): Answer<T> =
  */
 interface Http {
     /**
-     * Follows no redirect and never repeats by itself. Every status is a [Reply]; throws
-     * [HttpFailed] when there is none. The caller closes the reply, read to the end or not.
+     * Follows no redirect, and repeats only a GET sent on a connection that was already closed.
+     * Every status is a [Reply]; throws [HttpFailed] when there is none. The caller closes the
+     * reply, read to the end or not.
      */
     suspend fun send(request: Request): Reply
 }
@@ -182,6 +183,10 @@ data class Tags(
 interface Sound {
     /** For one reader. None is lost, even when it is late. */
     val events: Flow<SoundEvent>
+
+    /** Another app plays: ours does not start by itself. */
+    val isTaken: Boolean
+        get() = false
 
     fun load(load: Long, media: Media, startMs: Long, play: Boolean)
 

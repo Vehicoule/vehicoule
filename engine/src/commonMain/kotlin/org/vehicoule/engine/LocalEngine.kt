@@ -38,7 +38,13 @@ internal constructor(
     now: () -> Long,
     scope: CoroutineScope,
 ) : Engine {
-    private val runner = PluginRunner(device.http, locale)
+    override val settings: Settings = LocalSettings(database, scope, device.backups, now)
+    private val chosenLocale = {
+        val chosen = settings.values.value
+        val system = locale()
+        Locale(chosen.language ?: system.language, chosen.region ?: system.region)
+    }
+    private val runner = PluginRunner(device.http, chosenLocale)
     private val localPlugins =
         LocalPlugins(database, device.http, runner, signatures, ours = null, scope)
     private val finder = Finder(database, runner, now)
@@ -58,7 +64,7 @@ internal constructor(
             localPlugins,
             runner,
             finder,
-            Pages(database, localPlugins, runner, locale, now),
+            Pages(database, localPlugins, runner, chosenLocale, now),
             SongLyrics(database, localPlugins, runner, now),
         )
     override val online: Online = localOnline
@@ -81,11 +87,11 @@ internal constructor(
             SourceOpener(FileOpener(database, device.files, transfers::missing), opener),
             { id, next -> localOnline.radio(inQueue(id), next) },
             device.sound,
+            device.network.connection,
             scope,
             now,
         )
     override val player: Player = queue
-    override val settings: Settings = LocalSettings(database, scope, device.backups, now)
 
     init {
         Rematch(database, localPlugins, runner, finder, device.network.connection, now).start(scope)

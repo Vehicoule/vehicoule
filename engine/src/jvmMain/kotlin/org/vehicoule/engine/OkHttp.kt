@@ -4,6 +4,7 @@ import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.Inet6Address
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.NoRouteToHostException
 import java.net.Proxy
@@ -28,12 +29,15 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.ConnectionPool
 import okhttp3.ConnectionSpec
+import okhttp3.Dispatcher
 import okhttp3.Dns
+import okhttp3.EventListener
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.MediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request as OkRequest
 import okhttp3.RequestBody
 import okhttp3.Response
@@ -42,8 +46,8 @@ import okio.BufferedSink
 import okio.BufferedSource
 
 /**
- * JVM and Android [Http] adapter backed by one OkHttp client: no redirects, cookies, disk cache,
- * proxy or automatic retries, and private or local addresses are refused after DNS.
+ * JVM and Android [Http] adapter backed by one OkHttp client: no redirects, cookies, disk cache or
+ * proxy, one retry only (see [ask]), and private or local addresses are refused after DNS.
  */
 class OkHttp
 internal constructor(
@@ -68,6 +72,9 @@ internal constructor(
     private val client: OkHttpClient =
         OkHttpClient.Builder()
             .connectionPool(ConnectionPool(4, 5, TimeUnit.MINUTES))
+            // Five by default. Each plugin and the downloads have their own limits.
+            .dispatcher(Dispatcher().apply { maxRequestsPerHost = maxRequests })
+            .eventListener(Opened)
             .connectionSpecs(
                 if (allowLoopback) listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.CLEARTEXT)
                 else listOf(ConnectionSpec.MODERN_TLS),
@@ -76,11 +83,14 @@ internal constructor(
             // A proxy would resolve the names itself, out of reach of our check.
             .proxy(Proxy.NO_PROXY)
             .retryOnConnectionFailure(false)
-            .dns(CheckedDns())
+            .dns(CheckedDns(oneFamily = true))
             .addInterceptor(::applyTimeouts)
             .addNetworkInterceptor(::singleExchange)
             .apply(customize)
             .build()
+
+    /** For a host that [family] does not reach. The others keep asking with [client] meanwhile. */
+    private val anyFamily = client.newBuilder().dns(CheckedDns(oneFamily = false)).build()
 
     override suspend fun send(request: Request): Reply {
         if (closed.get()) throw HttpFailed(HttpFailed.Reason.FAILED)
@@ -114,21 +124,19 @@ internal constructor(
                 throw HttpFailed(HttpFailed.Reason.FAILED, e)
             }
 
-        var call = client.newCall(okRequest)
         var received: Response? = null
         try {
             withTimeoutOrNull(request.timeoutMs) {
                 try {
                     val kept = family.get()
                     try {
-                        received = awaitResponse(call)
+                        received = ask(client, okRequest, state)
                     } catch (e: IOException) {
                         coroutineContext.ensureActive()
                         // Nothing was sent: the network may have changed, so try every address.
                         if (kept == null || state.exchanges.get() > 0) throw e
-                        family.compareAndSet(kept, null)
-                        call = client.newCall(okRequest)
-                        received = awaitResponse(call)
+                        state.anyFamily = true
+                        received = ask(anyFamily, okRequest, state)
                     }
                 } catch (e: IOException) {
                     coroutineContext.ensureActive()
@@ -143,7 +151,7 @@ internal constructor(
         val response = checkNotNull(received)
 
         return OkHttpReply(
-            call = call,
+            call = state.call,
             response = response,
             headers = responseHeaders(response.headers, state.savedRetryAfter),
             timeoutMs = request.timeoutMs,
@@ -156,6 +164,18 @@ internal constructor(
         client.dispatcher.executorService.shutdown()
         client.connectionPool.evictAll()
     }
+
+    /** Before a GET, OkHttp does not look whether the server closed the connection it kept. */
+    private suspend fun ask(client: OkHttpClient, request: OkRequest, state: CallState): Response =
+        try {
+            awaitResponse(state.start(client.newCall(request)))
+        } catch (e: IOException) {
+            val wasCut = state.exchanges.get() > 0 && e !is InterruptedIOException
+            if (request.method != "GET" || !state.isKept || !wasCut) throw e
+            // The other kept ones may be closed too.
+            client.connectionPool.evictAll()
+            awaitResponse(state.start(client.newCall(request)))
+        }
 
     private suspend fun awaitResponse(call: Call): Response = suspendCancellableCoroutine { cont ->
         cont.invokeOnCancellation { call.cancel() }
@@ -174,10 +194,10 @@ internal constructor(
 
     private fun applyTimeouts(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val timeoutMs =
-            request.tag(CallState::class.java)?.timeoutMs ?: return chain.proceed(request)
-        val clamped = timeoutMs.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
-        val connect = if (family.get() == null) clamped else minOf(clamped, KEPT_CONNECT_MS)
+        val state = request.tag(CallState::class.java) ?: return chain.proceed(request)
+        val clamped = state.timeoutMs.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+        val isFree = state.anyFamily || family.get() == null
+        val connect = if (isFree) clamped else minOf(clamped, KEPT_CONNECT_MS)
         return chain
             .withConnectTimeout(connect, TimeUnit.MILLISECONDS)
             .withWriteTimeout(clamped, TimeUnit.MILLISECONDS)
@@ -194,8 +214,13 @@ internal constructor(
         if (state != null && state.exchanges.incrementAndGet() > 1) {
             throw IOException("automatic retry refused")
         }
-        chain.connection()?.route()?.socketAddress?.address?.let {
-            family.compareAndSet(null, it.javaClass)
+        val connection = chain.connection()
+        // OkHttp notices the end of an HTTP/2 connection by itself.
+        if (connection?.protocol() == Protocol.HTTP_2) state?.isKept = false
+        connection?.route()?.socketAddress?.address?.javaClass?.let { found ->
+            if (state?.anyFamily != true) family.compareAndSet(null, found)
+            // The kept connections would still show the old address.
+            else if (family.getAndSet(found) != found) client.connectionPool.evictAll()
         }
         val response = chain.proceed(chain.request())
         if (response.code == 503) {
@@ -208,14 +233,14 @@ internal constructor(
         return response
     }
 
-    private inner class CheckedDns : Dns {
+    private inner class CheckedDns(private val oneFamily: Boolean) : Dns {
         override fun lookup(hostname: String): List<InetAddress> {
             val addresses = resolve(hostname)
             if (addresses.isEmpty()) throw UnknownHostException(hostname)
             if (addresses.any { !isAllowedAddress(it, allowLoopback) }) {
                 throw BlockedAddressException(hostname)
             }
-            val kept = family.get() ?: return addresses
+            val kept = family.get().takeIf { oneFamily } ?: return addresses
             return addresses.filter(kept::isInstance).ifEmpty { addresses }
         }
     }
@@ -319,6 +344,22 @@ internal constructor(
     private class CallState(val timeoutMs: Long) {
         val exchanges = AtomicInteger(0)
         @Volatile var savedRetryAfter: List<String> = emptyList()
+        @Volatile var anyFamily = false
+        /** Its connection was there before it. */
+        @Volatile var isKept = true
+        lateinit var call: Call
+
+        fun start(call: Call) = call.also {
+            this.call = it
+            exchanges.set(0)
+            isKept = true
+        }
+    }
+
+    private object Opened : EventListener() {
+        override fun connectStart(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy) {
+            call.request().tag(CallState::class.java)?.isKept = false
+        }
     }
 
     private class BlockedAddressException(host: String) : UnknownHostException(host)

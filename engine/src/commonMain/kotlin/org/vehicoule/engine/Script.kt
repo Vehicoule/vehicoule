@@ -2,9 +2,11 @@ package org.vehicoule.engine
 
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.binding.asyncFunction
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
@@ -15,11 +17,12 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** What a plugin may use up. */
 internal class Limits(
-    val memoryBytes: Long = 16L * 1024 * 1024,
+    val memoryBytes: Long = 32L * 1024 * 1024,
     val stackBytes: Long = 512L * 1024,
     /** Without asking anything to the app. */
     val computeMs: Long = 2_000,
@@ -42,22 +45,31 @@ internal suspend fun <T> withScript(
     onStopped: (stuck: Boolean) -> Unit = {},
     block: suspend Script.() -> T,
 ): T {
-    val scope = CoroutineScope(Dispatchers.IO)
+    // A script that fails must not stop the others here: [onStopped] is always said.
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val timeUp = CompletableDeferred<Unit>()
     val run = scope.async {
         val js = QuickJs.create(Dispatchers.IO)
         try {
             js.memoryLimit = limits.memoryBytes
             js.maxStackSize = limits.stackBytes
-            Script(js, limits).block()
+            Script(js, limits, timeUp).block()
         } finally {
             js.close()
         }
     }
+    // [Script.limited] ends first, unless the script is stuck.
+    val stuck = scope.launch {
+        withTimeoutOrNull(limits.totalMs) { timeUp.await() }
+        delay(STUCK_MS)
+    }
     try {
-        // [Script.limited] ends first, unless the script is stuck.
-        return withTimeoutOrNull(limits.totalMs + STUCK_MS) { Result.success(run.await()) }
-            ?.getOrThrow() ?: throw ScriptTooLong()
+        return select {
+            run.onAwait { it }
+            stuck.onJoin { throw ScriptTooLong() }
+        }
     } finally {
+        stuck.cancel()
         if (!run.isCompleted) {
             onStopping(currentCoroutineContext().isActive)
             run.cancel()
@@ -71,7 +83,12 @@ internal suspend fun <T> withScript(
 
 private const val STUCK_MS = 500L
 
-internal class Script(val js: QuickJs, private val limits: Limits) {
+internal class Script(
+    val js: QuickJs,
+    private val limits: Limits,
+    /** Completed when a limit is passed, whether the script hears it or not. */
+    private val timeUp: CompletableDeferred<Unit>,
+) {
     /** Answers still expected from the app. */
     private val waiting = MutableStateFlow(0)
 
@@ -90,16 +107,20 @@ internal class Script(val js: QuickJs, private val limits: Limits) {
 
     suspend fun <T> limited(evaluate: suspend () -> T): T = coroutineScope {
         val result = async { evaluate() }
+        fun stop() {
+            result.cancel(TooLong())
+            timeUp.complete(Unit)
+        }
         // Cancelling interrupts the script, even in an endless loop.
         launch(Dispatchers.Default) {
             delay(limits.totalMs)
-            result.cancel(TooLong())
+            stop()
         }
         launch(Dispatchers.Default) {
             waiting.collectLatest {
                 if (it == 0) {
                     delay(limits.computeMs)
-                    result.cancel(TooLong())
+                    stop()
                 }
             }
         }

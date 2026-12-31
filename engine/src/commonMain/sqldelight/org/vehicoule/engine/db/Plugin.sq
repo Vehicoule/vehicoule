@@ -11,6 +11,9 @@ ON CONFLICT(url) DO UPDATE SET name = excluded.name;
 deleteCatalogue:
 DELETE FROM catalogue WHERE url = ?;
 
+unlinkCatalogue:
+UPDATE plugin SET catalogue = NULL WHERE catalogue = ?;
+
 -- Without the code, which only a call needs.
 installedPlugins:
 SELECT p.catalogue, p.enabled, v.manifest
@@ -28,7 +31,7 @@ pluginRow:
 SELECT id, version, catalogue, hosts, enabled, position FROM plugin WHERE id = ?;
 
 pluginCatalogues:
-SELECT id, catalogue FROM plugin WHERE catalogue IS NOT NULL;
+SELECT id, catalogue FROM plugin;
 
 maxPosition:
 SELECT COALESCE(MAX(position), -1) FROM plugin;

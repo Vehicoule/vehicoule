@@ -6,8 +6,10 @@ import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -20,6 +22,7 @@ import org.vehicoule.api.Problem
 import org.vehicoule.api.Sleep
 import org.vehicoule.api.Status
 import org.vehicoule.engine.Database
+import org.vehicoule.engine.FakeNetwork
 import org.vehicoule.engine.Media
 import org.vehicoule.engine.Playable
 import org.vehicoule.engine.SoundEvent
@@ -316,6 +319,7 @@ class RadioAndSleepTest {
                     opener = FakeOpener(),
                     radio = FakeRadio(),
                     sound = FakeSound(autoStart = true),
+                    connection = FakeNetwork().connection,
                     scope = brokenScope,
                     now = { harness.run { nowMs() } },
                 )
@@ -330,4 +334,82 @@ class RadioAndSleepTest {
                 brokenDb.close()
             }
         }
+
+    /** The first song of a radio cannot be opened while the rest is still asked for. */
+    private suspend fun TestScope.radioWithoutItsFirstSong(
+        page: CompletableDeferred<Answer<ItemList>>,
+        problem: Problem = Problem.UNAVAILABLE,
+    ): QueuePlayer {
+        val opener = FakeOpener { id, _ ->
+            if (id.value.startsWith("bad")) Answer.Failed(problem)
+            else Answer.Ok(Playable(Media("file:///${id.value}.ogg")))
+        }
+        val player = harness.run {
+            player(opener = opener, radio = FakeRadio { _, _ -> page.await() })
+        }
+        player.playRadio(track("bad"))
+        player.state.first { it.problem == problem && it.status == Status.PAUSED }
+        return player
+    }
+
+    @Test
+    fun `a radio whose first song cannot be played goes on with what follows`() = runTest {
+        val page = CompletableDeferred<Answer<ItemList>>()
+        val player = radioWithoutItsFirstSong(page)
+        page.complete(Answer.Ok(ItemList(listOf(track("next")))))
+        runCurrent()
+        assertEquals("next", player.state.value.current?.item?.id?.value)
+        assertEquals(Status.PLAYING, player.state.value.status)
+    }
+
+    @Test
+    fun `a radio whose first song cannot be played stays silent after a pause`() = runTest {
+        val page = CompletableDeferred<Answer<ItemList>>()
+        val player = radioWithoutItsFirstSong(page)
+        player.pause()
+        page.complete(Answer.Ok(ItemList(listOf(track("next")))))
+        runCurrent()
+        assertEquals(2, player.queue.value.entries.size)
+        assertEquals("bad", player.state.value.current?.item?.id?.value)
+        assertEquals(Status.PAUSED, player.state.value.status)
+    }
+
+    @Test
+    fun `a radio where nothing can be played stops after 5 songs`() = runTest {
+        var pages = 0
+        val opener = FakeOpener { _, _ -> Answer.Failed(Problem.UNAVAILABLE) }
+        val radio = FakeRadio { _, _ ->
+            delay(1_000)
+            Answer.Ok(ItemList(listOf(track("bad${++pages}")), Next("more")))
+        }
+        val player = harness.run { player(opener = opener, radio = radio) }
+        player.playRadio(track("bad"))
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(5, opener.calls.value.size)
+        assertEquals(Status.PAUSED, player.state.value.status)
+    }
+
+    @Test
+    fun `what is added after the end of the queue is what plays next`() = runTest {
+        val sound = FakeSound(autoStart = true)
+        val player = harness.run { player(sound = sound) }
+        for (add in listOf(player::addLast, player::addNext)) {
+            player.play(listOf(track("a"), track("b")), startAt = 1)
+            runCurrent()
+            sound.emit(SoundEvent.Ended(sound.loads.last().load, 0))
+            player.state.first { it.status == Status.ENDED }
+
+            add(listOf(track("c"), track("d")))
+            player.addLast(listOf(track("e")))
+            runCurrent()
+            assertEquals("c", player.state.value.current?.item?.id?.value)
+            assertEquals(Status.PAUSED, player.state.value.status)
+
+            player.resume()
+            player.state.first { it.status == Status.PLAYING }
+            assertEquals("file:///c.ogg", sound.loads.last().media.location)
+            assertEquals(2, player.queue.value.current)
+        }
+    }
 }
