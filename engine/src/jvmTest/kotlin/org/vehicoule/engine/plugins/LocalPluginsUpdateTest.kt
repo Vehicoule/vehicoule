@@ -61,7 +61,7 @@ class LocalPluginsUpdateTest {
             db.withPlugins(http, ours) { plugins, _ ->
                 assertIs<Answer.Ok<*>>(plugins.addCatalogue(otherUrl))
                 val alphaV1 =
-                    assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value.single {
+                    plugins.available().plugins.single {
                         it.info.id == "alpha"
                     }
                 assertEquals(Answer.Ok(Unit), plugins.install(alphaV1))
@@ -75,7 +75,7 @@ class LocalPluginsUpdateTest {
                 assertEquals(Answer.Ok(Unit), plugins.install(filePlugin))
 
                 // Only other has v99: update must leave alpha at v1.
-                assertEquals(Answer.Ok(Unit), plugins.update())
+                assertEquals(emptyList(), plugins.update())
                 assertEquals(
                     1,
                     plugins.installed.value.first { it.info.id == "alpha" }.info.version,
@@ -99,7 +99,7 @@ class LocalPluginsUpdateTest {
                         ),
                     ),
                 )
-                assertEquals(Answer.Ok(Unit), plugins.update())
+                assertEquals(emptyList(), plugins.update())
                 val updated =
                     plugins.installed.await {
                         it.firstOrNull { p -> p.info.id == "alpha" }?.info?.version == 2
@@ -129,7 +129,7 @@ class LocalPluginsUpdateTest {
 
             db.withPlugins(http, ours) { plugins, _ ->
                 val v1 =
-                    assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value.single()
+                    plugins.available().plugins.single()
                 assertEquals(Answer.Ok(Unit), plugins.install(v1))
 
                 serveCatalogue(
@@ -145,7 +145,7 @@ class LocalPluginsUpdateTest {
                         ),
                     ),
                 )
-                assertEquals(Answer.Ok(Unit), plugins.update())
+                assertEquals(emptyList(), plugins.update())
                 val held =
                     plugins.installed
                         .await { it.singleOrNull()?.update?.info?.version == 2 }
@@ -157,7 +157,7 @@ class LocalPluginsUpdateTest {
             // Restart and run update again: still waiting for user consent, not auto-installed.
             db.reopen()
             db.withPlugins(http, ours) { plugins, _ ->
-                assertEquals(Answer.Ok(Unit), plugins.update())
+                assertEquals(emptyList(), plugins.update())
                 val held =
                     plugins.installed
                         .await { it.singleOrNull()?.update?.info?.version == 2 }
@@ -194,7 +194,7 @@ class LocalPluginsUpdateTest {
 
             db.withPlugins(http, ours) { plugins, _ ->
                 val v1 =
-                    assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value.single()
+                    plugins.available().plugins.single()
                 assertEquals(Answer.Ok(Unit), plugins.install(v1))
 
                 // v2 crashes on start.
@@ -270,7 +270,7 @@ class LocalPluginsUpdateTest {
             )
             db.withPlugins(http, ours) { plugins, _ ->
                 val avail =
-                    assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value.single()
+                    plugins.available().plugins.single()
                 assertEquals(Answer.Ok(Unit), plugins.install(avail))
 
                 serveCatalogue(
@@ -282,7 +282,7 @@ class LocalPluginsUpdateTest {
                         CataloguePluginSpec("alpha", version = 2, code = v2.encodeToByteArray()),
                     ),
                 )
-                assertEquals(Answer.Ok(Unit), plugins.update())
+                assertEquals(emptyList(), plugins.update())
                 plugins.installed.await { it.singleOrNull()?.info?.version == 2 }
 
                 serveCatalogue(
@@ -294,7 +294,7 @@ class LocalPluginsUpdateTest {
                         CataloguePluginSpec("alpha", version = 3, code = v3.encodeToByteArray()),
                     ),
                 )
-                assertEquals(Answer.Ok(Unit), plugins.update())
+                assertEquals(emptyList(), plugins.update())
                 plugins.installed.await { it.singleOrNull()?.info?.version == 3 }
             }
 

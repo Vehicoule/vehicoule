@@ -12,6 +12,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.vehicoule.api.Answer
+import org.vehicoule.api.Available
 import org.vehicoule.api.AvailablePlugin
 import org.vehicoule.api.Catalogue
 import org.vehicoule.api.Problem
@@ -48,7 +49,7 @@ class CataloguesTest {
                 val added = assertIs<Answer.Ok<Catalogue>>(plugins.addCatalogue(url)).value
                 assertEquals(Catalogue(url, "Cat", ours = false), added)
 
-                val avail = assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value
+                val avail = plugins.available().plugins
                 val alphaAvail = avail.first { it.info.id == "alpha" }
                 assertEquals(Answer.Ok(Unit), plugins.install(alphaAvail))
                 assertTrue(http.requests.any { it.url == "https://cat.example/v1/files/alpha.js" })
@@ -124,7 +125,7 @@ class CataloguesTest {
 
             db.withPlugins(http) { plugins, _ ->
                 assertIs<Answer.Ok<*>>(plugins.addCatalogue(url))
-                val avail = assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value
+                val avail = plugins.available().plugins
                 for (id in listOf("wronglen", "wronghash", "giant")) {
                     val entry = avail.firstOrNull { it.info.id == id }
                     if (entry != null) {
@@ -157,7 +158,7 @@ class CataloguesTest {
             serveCatalogue(http, otherUrl, "Other", otherKey, emptyList())
 
             db.withPlugins(http, ours) { plugins, _ ->
-                val list1 = assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value
+                val list1 = plugins.available().plugins
                 assertEquals(listOf("alpha"), list1.map { it.info.id })
 
                 assertIs<Answer.Ok<*>>(plugins.addCatalogue(otherUrl))
@@ -177,7 +178,7 @@ class CataloguesTest {
                     listOf(CataloguePluginSpec(id = "tampered")),
                     fileKey = otherKey.publicKeyBase64,
                 )
-                val list2 = assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value
+                val list2 = plugins.available().plugins
                 assertTrue(list2.none { it.info.id == "tampered" })
             }
         }
@@ -193,22 +194,22 @@ class CataloguesTest {
 
             db.withPlugins(http) { plugins, _ ->
                 assertIs<Answer.Ok<*>>(plugins.addCatalogue(url))
-                val first = assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value
+                val first = plugins.available().plugins
                 assertEquals(listOf("alpha"), first.map { it.info.id })
 
                 // Catalogue swaps to key2 and signs with key2: must be refused.
                 serveCatalogue(http, url, "Other", key2, listOf(CataloguePluginSpec(id = "beta")))
-                assertIs<Answer.Failed>(plugins.available())
+                assertEquals(setOf(url), plugins.available().problems.keys)
             }
 
             // Remembered key survives a restart.
             db.reopen()
             db.withPlugins(http) { plugins, _ ->
                 plugins.catalogues.await { it.any { c -> c.url == url } }
-                assertIs<Answer.Failed>(plugins.available())
+                assertEquals(setOf(url), plugins.available().problems.keys)
 
                 serveCatalogue(http, url, "Other", key1, listOf(CataloguePluginSpec(id = "gamma")))
-                val ok = assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value
+                val ok = plugins.available().plugins
                 assertEquals(listOf("gamma"), ok.map { it.info.id })
             }
         }
@@ -268,7 +269,7 @@ class CataloguesTest {
             db.withPlugins(http, ours) { plugins, _ ->
                 assertIs<Answer.Ok<*>>(plugins.addCatalogue(otherUrl))
                 val alpha =
-                    assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value.single {
+                    plugins.available().plugins.single {
                         it.info.id == "alpha"
                     }
                 assertEquals(Answer.Ok(Unit), plugins.install(alpha))
@@ -328,19 +329,20 @@ class CataloguesTest {
                 }
                 val both =
                     withTimeout(5_000) {
-                        assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value
+                        plugins.available().plugins
                     }
                 assertEquals(setOf("alpha", "beta"), both.map { it.info.id }.toSet())
 
                 // One failing catalogue does not hide the other.
                 http.routeFailure(oursUrl, HttpFailed.Reason.OFFLINE)
-                val partial = assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value
-                assertEquals(listOf("beta"), partial.map { it.info.id })
+                val partial = plugins.available()
+                assertEquals(listOf("beta"), partial.plugins.map { it.info.id })
+                assertEquals(mapOf(oursUrl to Problem.OFFLINE), partial.problems)
             }
         }
 
     @Test
-    fun `available returns the first problem when every catalogue fails`() = runBlocking {
+    fun `available says the problem of each catalogue`() = runBlocking {
         val key1 = SigningKey()
         val key2 = SigningKey()
         val http = FakeHttp()
@@ -353,7 +355,13 @@ class CataloguesTest {
             assertIs<Answer.Ok<*>>(plugins.addCatalogue(otherUrl))
             http.routeFailure(oursUrl, HttpFailed.Reason.OFFLINE)
             http.routeFailure(otherUrl, HttpFailed.Reason.TIMEOUT)
-            assertEquals(Answer.Failed(Problem.OFFLINE), plugins.available())
+            assertEquals(
+                Available(
+                    emptyList(),
+                    mapOf(oursUrl to Problem.OFFLINE, otherUrl to Problem.UNAVAILABLE),
+                ),
+                plugins.available(),
+            )
         }
     }
 
@@ -382,7 +390,7 @@ class CataloguesTest {
 
         db.withPlugins(http) { plugins, _ ->
             assertIs<Answer.Ok<*>>(plugins.addCatalogue(url))
-            val avail = assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value
+            val avail = plugins.available().plugins
             assertEquals(listOf("good-1", maxId), avail.map { it.info.id })
             assertTrue(avail[0].recommended)
             assertFalse(avail[1].recommended)
@@ -417,7 +425,7 @@ class CataloguesTest {
             db.withPlugins(http, ours) { plugins, _ ->
                 assertIs<Answer.Ok<*>>(plugins.addCatalogue(otherUrl))
                 // Not installed yet: first catalogue (ours) wins.
-                val before = assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value
+                val before = plugins.available().plugins
                 assertEquals(1, before.size)
                 assertEquals(oursUrl, before.single().catalogue)
                 assertEquals(1, before.single().info.version)
@@ -425,7 +433,7 @@ class CataloguesTest {
                 // Install alpha from other (temporarily absent from ours).
                 serveCatalogue(http, oursUrl, "Ours", key1, emptyList())
                 val fromOther =
-                    assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value.single()
+                    plugins.available().plugins.single()
                 assertEquals(otherUrl, fromOther.catalogue)
                 assertEquals(Answer.Ok(Unit), plugins.install(fromOther))
 
@@ -438,7 +446,7 @@ class CataloguesTest {
                     key1,
                     listOf(CataloguePluginSpec("alpha", version = 1)),
                 )
-                val after = assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value
+                val after = plugins.available().plugins
                 assertEquals(1, after.size)
                 assertEquals(otherUrl, after.single().catalogue)
                 assertEquals(2, after.single().info.version)

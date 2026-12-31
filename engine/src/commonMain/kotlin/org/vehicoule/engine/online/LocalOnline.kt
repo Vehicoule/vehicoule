@@ -4,6 +4,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -41,6 +42,7 @@ internal class LocalOnline(
     private val finder: Finder,
     private val pages: Pages,
     private val lyrics: SongLyrics,
+    override val connected: StateFlow<Boolean>,
 ) : Online {
     override fun search(text: String, universe: Universe, kinds: Set<Kind>): Flow<Found> =
         channelFlow {

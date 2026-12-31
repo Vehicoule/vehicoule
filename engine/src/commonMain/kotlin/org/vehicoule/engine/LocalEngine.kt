@@ -1,6 +1,9 @@
 package org.vehicoule.engine
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import org.vehicoule.api.Downloads
 import org.vehicoule.api.Engine
 import org.vehicoule.api.ItemId
@@ -38,7 +41,8 @@ internal constructor(
     now: () -> Long,
     scope: CoroutineScope,
 ) : Engine {
-    override val settings: Settings = LocalSettings(database, scope, device.backups, now)
+    private val localSettings = LocalSettings(database, scope, device.backups, now)
+    override val settings: Settings = localSettings
     private val chosenLocale = {
         val chosen = settings.values.value
         val system = locale()
@@ -49,7 +53,7 @@ internal constructor(
         LocalPlugins(database, device.http, runner, signatures, ours = null, scope)
     private val finder = Finder(database, runner, now)
     private val opener = PluginOpener(localPlugins, runner, finder, device.http, now)
-    override val library: Library =
+    private val localLibrary =
         LocalLibrary(
             database,
             device.folders,
@@ -58,6 +62,7 @@ internal constructor(
             Sharer(database, localPlugins, runner),
             now,
         )
+    override val library: Library = localLibrary
     private val localOnline =
         LocalOnline(
             database,
@@ -66,6 +71,13 @@ internal constructor(
             finder,
             Pages(database, localPlugins, runner, chosenLocale, now),
             SongLyrics(database, localPlugins, runner, now),
+            device.network.connection
+                .map { it != Connection.NONE }
+                .stateIn(
+                    scope,
+                    SharingStarted.Eagerly,
+                    device.network.connection.value != Connection.NONE,
+                ),
         )
     override val online: Online = localOnline
     override val plugins: Plugins = localPlugins
@@ -99,6 +111,13 @@ internal constructor(
 
     private fun inQueue(id: ItemId) =
         queue.queue.value.entries.firstOrNull { it.item.id == id }?.item
+
+    override suspend fun ready() {
+        localSettings.ready()
+        localPlugins.ready()
+        localLibrary.ready()
+        restored()
+    }
 
     /** Returns once the queue of the last time is back, or once it is known that there is none. */
     suspend fun restored() = queue.restored()

@@ -120,7 +120,7 @@ internal suspend fun Phone.fill(): Filled {
     var list = ItemId("")
     run {
         plugins.addCatalogue(CatalogueUrl).ok()
-        plugins.install(plugins.available().ok().single()).ok()
+        plugins.install(plugins.available().plugins.single()).ok()
         install(
             makePluginJs(
                 "south",

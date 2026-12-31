@@ -2,6 +2,7 @@ package org.vehicoule.engine.library
 
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.TimeSource
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.withContext
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Details
@@ -56,7 +58,15 @@ internal class LocalLibrary(
 ) : Library {
     private val done = Answer.Ok(Unit)
     private val searchGate = SearchGate()
+    private val marksRead = CompletableDeferred<Unit>()
+    private val foldersRead = CompletableDeferred<Unit>()
     private val scanner = ScanCoordinator(database, device, scope, now)
+
+    /** Returns once [marks] and [folders] were read. */
+    suspend fun ready() {
+        marksRead.await()
+        foldersRead.await()
+    }
 
     override fun shelf(
         shelf: Shelf,
@@ -156,6 +166,10 @@ internal class LocalLibrary(
                     }
                     previous.copy(progress = progress).also { previous = it }
                 }
+            }
+            .transform {
+                emit(it)
+                marksRead.complete(Unit)
             }
             .stateIn(scope, SharingStarted.Eagerly, Marks())
     }
@@ -264,6 +278,10 @@ internal class LocalLibrary(
                     }
             }
             .distinctUntilChanged()
+            .transform {
+                emit(it)
+                foldersRead.complete(Unit)
+            }
             .stateIn(scope, SharingStarted.Eagerly, emptyList())
     }
 

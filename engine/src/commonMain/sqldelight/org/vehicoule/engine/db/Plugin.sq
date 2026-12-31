@@ -16,7 +16,8 @@ UPDATE plugin SET catalogue = NULL WHERE catalogue = ?;
 
 -- Without the code, which only a call needs.
 installedPlugins:
-SELECT p.catalogue, p.enabled, v.manifest
+SELECT p.catalogue, p.enabled, v.manifest,
+    (SELECT max(o.version) FROM plugin_version o WHERE o.plugin_id = p.id AND o.version < p.version) AS previous
 FROM plugin p
 JOIN plugin_version v ON v.plugin_id = p.id AND v.version = p.version
 ORDER BY p.position ASC, p.id ASC;
@@ -46,6 +47,17 @@ UPDATE plugin SET version = ?, hosts = ? WHERE id = ?;
 putVersion:
 INSERT OR REPLACE INTO plugin_version(plugin_id, version, manifest, code, sha256)
 VALUES (?, ?, ?, ?, ?);
+
+newestVersion:
+SELECT COALESCE(max(version), 0) FROM plugin_version WHERE plugin_id = ?;
+
+manifestBefore:
+SELECT o.version, o.manifest
+FROM plugin p
+JOIN plugin_version o ON o.plugin_id = p.id AND o.version < p.version
+WHERE p.id = ?
+ORDER BY o.version DESC
+LIMIT 1;
 
 pruneVersionsKeepTwo:
 DELETE FROM plugin_version
