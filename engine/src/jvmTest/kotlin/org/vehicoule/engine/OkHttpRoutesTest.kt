@@ -2,12 +2,21 @@ package org.vehicoule.engine
 
 import java.net.InetAddress
 import java.net.SocketException
+import java.net.UnknownHostException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketEffect
 
 class OkHttpRoutesTest {
     @Test
@@ -38,7 +47,10 @@ class OkHttpRoutesTest {
         }
     }
 
-    /** Two servers on one port: "4" on IPv4 and "6" on IPv6. Only "old.example" has no IPv6. */
+    /**
+     * Two servers on one port: "4" on IPv4 and "6" on IPv6. "old.example" has no IPv6 and
+     * "down.example" nothing at all.
+     */
     private fun onBoth(
         block: suspend (four: MockWebServer, ask: suspend (String) -> String) -> Unit,
     ) = runBlocking {
@@ -52,11 +64,16 @@ class OkHttpRoutesTest {
                     six.enqueue(MockResponse(body = "6"))
                 }
                 val resolve = { host: String ->
-                    if (host == "old.example") listOf(v4) else listOf(v6, v4)
+                    when (host) {
+                        "old.example" -> listOf(v4)
+                        "down.example" -> throw UnknownHostException(host)
+                        else -> listOf(v6, v4)
+                    }
                 }
                 OkHttp(allowLoopback = true, resolve, hasNetwork = { true }).use { http ->
                     block(four) { host ->
-                        val reply = http.send(Request("http://$host:${four.port}/"))
+                        val port = if (':' in host) "" else ":${four.port}"
+                        val reply = http.send(Request("http://$host$port/"))
                         reply.read()!!.decodeToString().also { reply.close() }
                     }
                 }
@@ -79,4 +96,84 @@ class OkHttpRoutesTest {
             assertEquals("6", ask("one.example"))
             assertEquals("6", ask("two.example"))
         }
+
+    @Test
+    fun `one host that is down does not change the address the others see`() = onBoth { _, ask ->
+        assertEquals("4", ask("old.example"))
+        assertFailsWith<HttpFailed> { ask("down.example") }
+        assertEquals("4", ask("one.example"))
+    }
+
+    @Test
+    fun `when the address changes, the kept connections of the old one are left`() =
+        onBoth { _, ask ->
+            assertEquals("4", ask("old.example"))
+            assertEquals("4", ask("one.example"))
+            MockWebServer().use { onlySix ->
+                onlySix.start(InetAddress.getByName("::1"), 0)
+                onlySix.enqueue(MockResponse(body = "only 6"))
+                assertEquals("only 6", ask("two.example:${onlySix.port}"))
+            }
+            assertEquals("6", ask("one.example"))
+        }
+
+    private suspend fun OkHttp.body(url: String) =
+        send(Request(url)).use { it.read()?.decodeToString() }
+
+    @Test
+    fun `a GET is asked again when the server had closed its kept connections`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val url = server.url("/").toString()
+            val once =
+                MockResponse.Builder()
+                    .body("1")
+                    .headersDelay(200, TimeUnit.MILLISECONDS)
+                    .onResponseEnd(SocketEffect.CloseSocket())
+                    .build()
+            repeat(2) { server.enqueue(once) }
+            OkHttp(allowLoopback = true).use { http ->
+                val both = List(2) { async { http.body(url) } }
+                assertEquals(listOf<String?>("1", "1"), both.awaitAll())
+                delay(200)
+                server.enqueue(MockResponse(body = "2"))
+                assertEquals("2", http.body(url))
+                assertEquals(3, server.requestCount)
+            }
+        }
+    }
+
+    @Test
+    fun `a GET cut on a new connection is not asked again`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(
+                MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build(),
+            )
+            server.enqueue(MockResponse(body = "again"))
+            OkHttp(allowLoopback = true).use { http ->
+                assertFailsWith<HttpFailed> { http.body(server.url("/").toString()) }
+            }
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test
+    fun `eight requests to one host go together`() = runBlocking {
+        MockWebServer().use { server ->
+            val together = CountDownLatch(8)
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse {
+                        together.countDown()
+                        return MockResponse(body = "${together.await(3, TimeUnit.SECONDS)}")
+                    }
+                }
+            server.start()
+            OkHttp(allowLoopback = true).use { http ->
+                val all = List(8) { async { http.body(server.url("/").toString()) } }
+                assertEquals(List<String?>(8) { "true" }, all.awaitAll())
+            }
+        }
+    }
 }
