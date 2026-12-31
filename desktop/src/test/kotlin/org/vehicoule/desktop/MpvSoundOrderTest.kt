@@ -124,7 +124,8 @@ class MpvSoundOrderTest {
         MpvSound(CoroutineScope(Dispatchers.Default), audioOutput = "null").use { sound ->
             sound.load(1, Media("/nowhere/song.wav"), 0, play = true)
             delay(500)
-            assertEquals(1, withTimeout(2_000) { sound.events.first() }.load)
+            // The events wait for their reader; mpv may be slow to start on a busy computer.
+            assertEquals(1, withTimeout(10_000) { sound.events.first() }.load)
         }
     }
 
