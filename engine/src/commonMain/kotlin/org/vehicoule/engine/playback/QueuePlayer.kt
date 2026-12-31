@@ -27,6 +27,7 @@ import org.vehicoule.api.Queue
 import org.vehicoule.api.Repeat
 import org.vehicoule.api.Sleep
 import org.vehicoule.api.Status
+import org.vehicoule.api.Universe
 import org.vehicoule.engine.Connection
 import org.vehicoule.engine.Database
 import org.vehicoule.engine.Opener
@@ -205,10 +206,14 @@ internal class QueuePlayer(
         if (canPersist) block() else waiting += block
     }
 
-    override fun play(items: List<Item>, startAt: Int, shuffled: Boolean) = post {
+    override fun playAll(inside: Item, startAt: ItemId?, shuffled: Boolean): Unit = TODO()
+
+    override fun resume(universe: Universe): Unit = TODO()
+
+    override fun play(items: List<Item>, startAt: Int?, shuffled: Boolean) = post {
         if (items.isEmpty()) return@post
         radioFeed.cancel()
-        replaceAndPlay(items, startAt, shuffled)
+        replaceAndPlay(items, startAt ?: 0, shuffled)
     }
 
     override fun playList(list: ItemId, startAt: EntryId?, shuffled: Boolean) {

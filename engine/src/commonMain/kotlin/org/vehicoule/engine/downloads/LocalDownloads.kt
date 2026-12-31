@@ -110,17 +110,15 @@ internal class LocalDownloads(
         owner.start()
     }
 
-    override suspend fun start(item: Item) {
-        if (item.kind !in groupKinds)
-            return inTurn { rewrite(item.id, item) { want(null, listOf(item), now()) } }
-        inTurn { openGroup(item) }?.join()
+    override fun start(item: Item) = later {
+        if (item.kind in groupKinds) openGroup(item)
+        else rewrite(item.id, item) { want(null, listOf(item), now()) }
     }
 
-    private suspend fun openGroup(item: Item): Job? {
-        if (database.use { known(item) } in groups) return null
-        return opening[item.id]?.takeIf { it.isActive }
-            ?: children
-                .launch {
+    private suspend fun openGroup(item: Item) {
+        if (database.use { known(item) } in groups || opening[item.id]?.isActive == true) return
+        opening[item.id] =
+            children.launch {
                     val job = coroutineContext.job
                     val inside = contents(item, library, online)
                     inTurn {
@@ -138,7 +136,6 @@ internal class LocalDownloads(
                         publish()
                     }
                 }
-                .also { opening[item.id] = it }
     }
 
     /** The player found a missing or truncated file. Recheck in case it was replaced meanwhile. */
@@ -153,7 +150,7 @@ internal class LocalDownloads(
         }
     }
 
-    override suspend fun startList(list: ItemId) = inTurn { wantList(list) }
+    override fun startList(list: ItemId) = later { wantList(list) }
 
     private suspend fun wantList(list: ItemId) =
         rewrite(list) {

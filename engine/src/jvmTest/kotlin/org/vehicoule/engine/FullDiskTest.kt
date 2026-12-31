@@ -131,7 +131,7 @@ class FullDiskTest {
                     "pin" to { library.pin(song, true) },
                     "pinList" to { library.pinList(list, true) },
                     "deleteList" to { library.deleteList(list) },
-                    "clearHistory" to { library.clearHistory() },
+                    "clearHistory" to { library.clearHistory(Universe.MUSIC) },
                     "addFolder" to { library.addFolder("/m", "Music") },
                     "removeFolder" to { library.removeFolder("/m") },
                     "enable" to { plugins.enable("north", false) },

@@ -84,6 +84,8 @@ internal class LocalLibrary(
                 Shelf.RECENT,
                 Shelf.MOST_PLAYED -> arrayOf("item", "creator", "code", "play")
                 Shelf.SUGGESTED -> arrayOf("item", "creator", "code", "mark", "play")
+                Shelf.DOWNLOADING,
+                Shelf.PEOPLE -> TODO()
             }
         if (shelf != Shelf.SUGGESTED)
             return database.watch(*tables) { readShelf(shelf, universe, kinds, sort, now()) }
@@ -128,7 +130,12 @@ internal class LocalLibrary(
             )
         }
 
-    override suspend fun search(text: String, universe: Universe, limit: Int): List<Item> {
+    override suspend fun search(
+        text: String,
+        universe: Universe,
+        kinds: Set<Kind>,
+        limit: Int,
+    ): List<Item> {
         if (text.isBlank() || limit <= 0) return emptyList()
         return searchGate.run { database.read { searchLibrary(text, universe, limit) } }
     }
@@ -256,7 +263,19 @@ internal class LocalLibrary(
     override fun history(universe: Universe): Flow<List<Played>> =
         database.watch("play", "item", "creator", "code") { readHistory(universe) }
 
-    override suspend fun clearHistory(): Answer<Unit> = edit { clearPlays() }
+    override suspend fun clearHistory(universe: Universe): Answer<Unit> = edit { clearPlays() }
+
+    override suspend fun searchLists(text: String, universe: Universe): List<UserList> = TODO()
+
+    override fun listsWith(item: ItemId): Flow<Set<ItemId>> = TODO()
+
+    override suspend fun cover(address: String): Answer<ByteArray> = TODO()
+
+    override fun textOf(item: Item): String = TODO()
+
+    override fun itemFrom(text: String): Item? = TODO()
+
+    override fun letterOf(title: String): String = TODO()
 
     override val folders: StateFlow<List<Folder>> = run {
         var tick = 0L

@@ -39,7 +39,7 @@ private suspend fun measureLibrary(parent: File): String {
         val old = emptyDevice(folder, databases[0], scope)
         old.library.save(List(SONGS, ::song), true)
         val keys = "amber song 1999".let { text -> text.indices.map { text.take(it + 1) } }
-        val key = keys.map { measureTime { old.library.search(it, Universe.MUSIC, 20) } }
+        val key = keys.map { measureTime { old.library.search(it, Universe.MUSIC, limit = 20) } }
         val saving = scope.async { old.settings.backup() }
         val whileSaving = searchesDuring(old, saving)
         val backup = saving.await()
@@ -68,7 +68,7 @@ private fun List<Duration>.halfAndMost() =
 private suspend fun searchesDuring(engine: LocalEngine, work: Deferred<*>): String {
     val times = mutableListOf<Duration>()
     while (work.isActive) {
-        times += measureTime { engine.library.search("song", Universe.MUSIC, 20) }
+        times += measureTime { engine.library.search("song", Universe.MUSIC, limit = 20) }
         delay(50)
     }
     work.await()

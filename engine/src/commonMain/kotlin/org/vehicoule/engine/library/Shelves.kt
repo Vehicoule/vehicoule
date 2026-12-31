@@ -97,6 +97,8 @@ internal fun Tables.readShelf(
             items(ids.map(::ItemId))
         }
         Shelf.SUGGESTED -> readSuggested(uni, kindNames, nowMs)
+        Shelf.DOWNLOADING,
+        Shelf.PEOPLE -> TODO()
     }
 }
 
