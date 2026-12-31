@@ -5,7 +5,9 @@ When a board and this page disagree, this page wins. The boards also say what ea
 
 ## Method
 
-1. Official components first, with our tokens. A custom part needs the owner's agreement and a reason, and is listed below.
+1. Official components first, with our tokens, and always in their expressive version: the one that takes `shapes`,
+   `FilledIconToggleButton` for play, `DropdownMenuPopup` with its groups, the search bars "with gap" and "contained". A custom part
+   needs the owner's agreement and a reason, and is listed below.
 2. Before a screen is coded, its components are named. After, the owner tries it on the Xiaomi 17. Not before that is it done.
 3. One block at a time. Phone first, then the same block on the Mac.
 4. Screens are built on the demo engine, then connected.
@@ -14,10 +16,13 @@ When a board and this page disagree, this page wins. The boards also say what ea
 ## Tokens
 
 - **Colour:** pure black and white, swapped by the theme, through the official colour scheme. Colour comes from images only.
-  The contrast pairs of the boards are kept as a test.
-- **Type:** Google Sans Flex, and Bricolage Grotesque for large titles.
+  The contrast pairs of the boards are kept as a test. What is chosen or playing is ink, everywhere: the official "secondary
+  container" is ink. So a quiet button takes our quiet colours, and a progress track always gets its own colour. An error is said
+  with words and an icon, never with a colour.
+- **Type:** Google Sans Flex, and Bricolage Grotesque for titles from 22 sp up. Official sizes; the spacing is ours, because the
+  official one was made for another font.
 - **Shape and motion:** the official expressive shapes and motion scheme, unchanged. No hand-written duration or curve.
-- **Icons:** Material Symbols Rounded. An icon stands alone only if everyone knows it, otherwise a word.
+- **Icons:** Material Symbols Rounded, one official drawing per icon, filled when it is on. An icon stands alone only if everyone knows it, otherwise a word.
 
 ## Components
 
@@ -27,17 +32,18 @@ When a board and this page disagree, this page wins. The boards also say what ea
 | Rows of tracks, episodes, chapters | `SegmentedListItem` |
 | Rows of covers | lazy row, or the official carousel for featured items |
 | Page title and actions | flexible top app bar |
-| Universe and filters | connected `ButtonGroup` |
-| Play, previous, next | `ButtonGroup` of icon buttons |
-| Seek bar | `Slider` with the wavy progress track: 5 dp played, 3 dp left, flat when paused |
-| Menus and choices | `ModalBottomSheet` on the phone, `DropdownMenu` on the Mac |
+| Universe and fixed filters / filters that scroll | connected `ButtonGroup` / `FilterChip` |
+| Play / previous and next | large icon button / `ButtonGroup` |
+| Seek bar | `Slider`, with `LinearWavyProgressIndicator` in its track slot: 5 dp played, 3 dp left, flat when paused |
+| Menus and choices | `ModalBottomSheet` on the phone, `DropdownMenuPopup` on the Mac |
 | Search | `SearchBar` |
 | Swipe a row | `SwipeToDismissBox` |
 | Loading | `LoadingIndicator` |
 | Add, sort, settings | official buttons, switches, text fields |
 
-**Player buttons:** play is an official large button (96 dp), previous and next medium ones (56 dp), all resting on the same
-bottom line. Play goes from round to soft square with the official shape change.
+**Player buttons:** play is an official large button (96 dp), previous and next are joined and 40 dp high, all resting on the same bottom
+line. At 56 dp they covered the edge of the cover. Play goes from round to soft square with the official shape change. Its icon is
+half the button, as on the boards: the official one looks lost in it.
 
 ## Custom parts
 
@@ -47,9 +53,10 @@ Only these, in `design`:
    small to full. Same feel as Blood (stiffness 360, damping 37).
 2. **Cover cut around the play button** on full-width images. The button itself is official.
 3. **Progress around the play button.** It follows the button's shape, round then soft square, which the official ring cannot do.
-   It takes the look of the official indicator: same thickness, round ends, gap between played and left, wave while playing,
-   flat when paused. Drawn on the button's own official shape, moved outwards by a constant gap.
+   It takes the thickness, round ends and gap of the official indicator, but no wave: the owner does not want one there. It is around
+   the small button of the mini player; the full player has the seek bar instead.
 4. **Edge effect** on covers only, never on tabs, tiles or rows.
+5. **Handle** that moves a row, and **letter** shown while dragging along a long list. Nothing official does either.
 
 **Effects come last.** Edge effect, continuous (G2) curves and curves that match the screen's corners wait until every
 useful screen works. One version of each, in one place: improving an effect replaces it, never adds a second.
@@ -86,6 +93,12 @@ Dropped: hand-made buttons, tab bar, groups and rows; clipping of anything other
 
 Same pages everywhere. Keyboard, right click and hover are added on the Mac.
 
+**On the phone**, the title is on grey and the page is a white sheet with round upper corners, as on the boards. The bar is official.
+
+**The Mac window** has no title bar. It is grey, with the navigation on it, and the page is a white sheet with round corners. The system's
+own three buttons lie on top, and an empty place of that band moves the window. It is judged on the native app only: on the regular
+JVM, macOS draws the buttons of an older system.
+
 ## Screens
 
 The same list for the three universes, with the presentation adapted: square covers, posters and wide images, book covers.
@@ -100,7 +113,8 @@ Every page has its empty, loading, offline and error state. A missing ability of
 
 ## Order
 
-1. **Sample page:** every component above with our tokens, on one page, on the phone. Nothing else starts before it is right.
+1. **Catalogue:** every component above with our tokens, in families, each under its official name; our own parts are in a family of
+   their own. Nothing else starts before it is right.
 2. Tabs, universes and movement between pages.
 3. Lists, library, detail pages.
 4. Mini player, full player, queue, lyrics.

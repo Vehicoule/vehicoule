@@ -1,6 +1,7 @@
 package org.vehicoule.app
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,7 +31,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.ui.NavDisplay
 import kotlin.time.measureTimedValue
 import kotlinx.coroutines.launch
 import org.vehicoule.api.Answer
@@ -42,6 +47,8 @@ import org.vehicoule.api.Player
 import org.vehicoule.api.Shelf
 import org.vehicoule.api.Status
 import org.vehicoule.api.Universe
+import org.vehicoule.app.catalog.Catalog
+import org.vehicoule.app.catalog.StillPage
 import org.vehicoule.design.VehicouleTheme
 
 /** What the test page asks the system. Null when the user changed their mind. */
@@ -57,7 +64,7 @@ class Pickers(
 
 /**
  * Not a screen of the app: bare buttons to try the engine by hand while it is built. Each block
- * adds its own; step 3 replaces it.
+ * adds its own; step 3 replaces it. [bar] is the height of the window's own buttons on the Mac.
  */
 @Composable
 fun TestPage(
@@ -66,7 +73,41 @@ fun TestPage(
     checks: Map<String, suspend () -> String>,
     onDownload: () -> Unit = {},
     speed: Map<String, suspend () -> String> = emptyMap(),
+    bar: Dp = 0.dp,
 ) = VehicouleTheme {
+    val pages = remember { mutableStateListOf("tests") }
+    val back = { if (pages.size > 1) pages.removeAt(pages.lastIndex) }
+    NavDisplay(pages, onBack = { back() }) { page ->
+        NavEntry(page) {
+            when {
+                page == "still" -> StillPage()
+                page.startsWith("catalog") ->
+                    Catalog(
+                        page.removePrefix("catalog").toIntOrNull(),
+                        onOpen = { pages += "catalog$it" },
+                        onBack = { back() },
+                        bar,
+                    )
+                else ->
+                    Surface(Modifier.fillMaxSize()) {
+                        Box(Modifier.padding(top = bar)) {
+                            Tests(engine, pick, checks, onDownload, speed) { pages += it }
+                        }
+                    }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tests(
+    engine: Engine,
+    pick: Pickers,
+    checks: Map<String, suspend () -> String>,
+    onDownload: () -> Unit,
+    speed: Map<String, suspend () -> String>,
+    onPage: (String) -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val shelf = remember(engine) { engine.library.shelf(Shelf.SAVED, Universe.MUSIC, trackOnly) }
     val saved by shelf.collectAsState(emptyList())
@@ -184,6 +225,14 @@ fun TestPage(
             onlineSection(trial, marks.liked)
 
             downloads()
+
+            item { Title("Samples") }
+            item {
+                Buttons {
+                    Button({ onPage("catalog") }) { Text("Components") }
+                    TextButton({ onPage("still") }) { Text("Almost empty page") }
+                }
+            }
 
             item { Title("This device") }
             items(checks.keys.toList()) { name ->

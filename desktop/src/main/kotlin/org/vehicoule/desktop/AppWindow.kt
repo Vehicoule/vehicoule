@@ -1,0 +1,61 @@
+package org.vehicoule.desktop
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.WindowState
+import androidx.compose.ui.window.rememberWindowState
+import dev.nucleusframework.application.DecoratedWindow
+import dev.nucleusframework.application.NucleusApplicationScope
+import dev.nucleusframework.window.TitleBarPlacement
+import dev.nucleusframework.window.WindowScaffold
+import dev.nucleusframework.window.macOSLargeCornerRadius
+import dev.nucleusframework.window.windowDragArea
+
+/** Room for the system's own buttons, which it centres in this height. */
+private val Bar = 52.dp
+
+/**
+ * A window without a title bar: the page fills it, and the system's own three buttons lie on top.
+ * The page receives the height it must leave free for them. An empty place of that band moves the
+ * window.
+ */
+@Composable
+internal fun NucleusApplicationScope.AppWindow(
+    onClose: () -> Unit,
+    state: WindowState = rememberWindowState(),
+    content: @Composable (bar: Dp) -> Unit,
+) =
+    DecoratedWindow(onClose, state, title = "Vehicoule") {
+        WindowScaffold(
+            Modifier.macOSLargeCornerRadius(),
+            titleBar = { Box(Modifier.fillMaxWidth().height(Bar).windowDragArea()) },
+            titleBarPlacement = TitleBarPlacement.Overlay(passThroughToContent = true),
+        ) { inside ->
+            Box(Modifier.redrawnAfterResize()) { content(inside.calculateTopPadding()) }
+        }
+    }
+
+/**
+ * Nucleus 3.0.10 never shows the frame that follows a resize (its issue 1135): what appeared in it,
+ * a cover for example, stays missing until something else moves. A few more frames show it.
+ */
+@Composable
+private fun Modifier.redrawnAfterResize(): Modifier {
+    val size = LocalWindowInfo.current.containerSize
+    var frame by remember { mutableIntStateOf(0) }
+    LaunchedEffect(size) { repeat(3) { withFrameNanos { frame++ } } }
+    return drawBehind { frame }
+}

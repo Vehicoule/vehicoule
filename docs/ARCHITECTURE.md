@@ -11,7 +11,7 @@ How `SCOPE.md` is built. Claims marked **to prove** have not run yet.
 | Android | Media3 in a media session service |
 | Mac | Nucleus, GraalVM native image, libmpv through Java FFM |
 | Data | bundled SQLite with SQLDelight |
-| Network, images | OkHttp behind our own interface, Coil |
+| Network, images, pages | OkHttp behind our own interface, Coil, Navigation 3 |
 | Plugins | TypeScript bundles run by QuickJS |
 
 Frozen. Only a failed proof or a measured block reopens a line.
@@ -199,12 +199,12 @@ Larger shares use a `.vehicoule` file (root `"v":1`, 10,000 items, 5 MB). The pa
 
 ## Performance
 
-Release build, on the Xiaomi 17, with a 20,000-track library. A step over budget is not finished.
+Release build, on the Xiaomi 17, with a 20,000-track library. A step over budget is not finished. The 2 ms keep slow devices smooth
+too; an almost empty page is measured first, to know what the device takes by itself.
 
 | Measure | Budget |
 | --- | --- |
-| UI thread per frame | under 2 ms |
-| Whole frame, GPU included | under 8.3 ms for 99 % of frames |
+| Whole frame, GPU included | under 2 ms for 99 % of frames, on the phone and the Mac |
 | Tap to sound, local file | under 100 ms |
 | Next track | under 250 ms |
 | Local search, per keystroke | under 50 ms |
@@ -244,7 +244,7 @@ the only proof that it works.
 
 Each is a small test, before anything depends on it.
 
-1. Navigation, adaptive layouts and Coil in the Mac native app.
+1. Navigation, two layouts, Coil in the Mac native app. **Proved on 2026-12-31.** Nucleus 3.0.10 skips the frame after a resize: we redraw.
 2. Video in the Mac window.
 3. EPUB on the Mac.
 4. Shared links in real messaging apps.

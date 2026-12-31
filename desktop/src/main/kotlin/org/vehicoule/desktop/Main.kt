@@ -1,7 +1,6 @@
 package org.vehicoule.desktop
 
 import androidx.compose.runtime.DisposableEffect
-import dev.nucleusframework.application.Window
 import dev.nucleusframework.application.nucleusApplication
 import java.io.File
 import java.io.IOException
@@ -56,13 +55,10 @@ fun main(args: Array<String>) {
             onDeepLink { uri -> classifyDesktopUri(uri)?.let(incoming::offer) }
             onDispose {}
         }
-        Window(
-            onCloseRequest = {
-                runBlocking { engine.flush() }
-                exitApplication()
-            },
-            title = "Vehicoule",
-        ) {
+        AppWindow({
+            runBlocking { engine.flush() }
+            exitApplication()
+        }) { bar ->
             TestPage(
                 engine,
                 Pickers(
@@ -75,6 +71,7 @@ fun main(args: Array<String>) {
                 ),
                 checks,
                 speed = speed,
+                bar = bar,
             )
         }
     }

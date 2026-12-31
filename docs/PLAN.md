@@ -72,7 +72,7 @@ then tries it and gives a go for the next one.
 
 | Block | Finished when |
 | --- | --- |
-| 1. Sample page: proof 1 of `ARCHITECTURE.md` first, then our tokens and every component of `UI.md` on one page | the proof passes in the native Mac app; the contrast pairs are tested; the frame budgets hold |
+| 1. Catalogue: proof 1 of `ARCHITECTURE.md` first, then our tokens and every component of `UI.md` | the proof passes in the native Mac app; the contrast pairs are tested; the frame budgets hold |
 | 2. Movement: tabs, universes, back, sidebar of the Mac | each tab keeps its page and its scroll position |
 | 3. Lists: library, tracks, albums, artists, playlists, history, menu of a track | 20,000 tracks scroll within the budgets |
 | 4a. Player: mini player, full player, sleep timer | the sheet follows the finger from small to full within the budgets |
@@ -88,15 +88,15 @@ screens not drawn in `UI.md` are drawn at the start of block 6.
 The page concerned is changed in the pull request of the block, before its code.
 
 - **Smoothness:** the target becomes 2 ms for the whole frame, GPU included, for 99 % of frames, on the phone and the Mac, so that slow
-  devices stay smooth too. The sample page first measures an almost empty page: it tells what the device itself takes.
+  devices stay smooth too. An almost empty page is measured first: it tells what the device itself takes.
 - **Proof 1** is a small test thrown away after: two pages and back, a window made wider, covers with Coil, our fonts. It runs on the
   demo engine. It adds Navigation 3, Coil and the Compose resources; the adaptive library only if reading the width is not enough.
 - **Two more custom parts:** moving a row by its handle, and the letter shown when dragging along a long list. Nothing official does
   either. A large cover does not fold: it scrolls away, then the official bar shows the title and a small play button.
 - **Seek bar:** the official wavy indicator, placed in the track slot of the official `Slider`, which has no wavy track of its own.
-- **Player buttons:** previous and next at 40 dp. At 56 dp, on the same bottom line as play, they would cover the edge of the cover by
-  8 dp. Judged on the sample page.
-- **Pages** use the official top bar, without the rounded white sheet of the boards. Rows of an album show the number, not the cover.
+- **Player buttons:** previous and next at 40 dp. At 56 dp, on the same bottom line as play, they covered the edge of the cover
+  when tried.
+- **Pages** use the official top bar on grey, over the rounded white sheet of the boards. Rows of an album show the number, not the cover.
 - **Filters:** connected `ButtonGroup` for a fixed choice, `FilterChip` when the list scrolls.
 - **Heart:** it likes and saves. "Remove from the library" is in the menu, and keeps the like.
 - **Swiping a row** only removes it from the queue or from a playlist.

@@ -36,6 +36,13 @@ class ReleaseTest {
         assertTrue(results.all { it.startsWith("OK") }, "$results")
     }
 
+    /** They are files added to the app: missing, the page closes the app. */
+    @Test
+    fun ourTextsAndIconsAreInTheApp() {
+        phone.scrollTo(By.text("Components")).click()
+        phone.find(By.text("Colours"))
+    }
+
     @Test
     fun songsPlayInTheBackgroundUntilTheHeadsetSaysPause() {
         phone.addSongs("First", "Second")

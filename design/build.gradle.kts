@@ -15,6 +15,8 @@ kotlin {
         namespace = "org.vehicoule.design"
         compileSdk { version = release(37) { minorApiLevel = 2 } }
         minSdk = 28
+        // Or the texts, fonts and icons of the Compose resources stay out of the app.
+        androidResources { enable = true }
         compilerOptions { jvmTarget = JvmTarget.JVM_17 }
     }
 
@@ -22,6 +24,13 @@ kotlin {
         commonMain.dependencies {
             api(libs.compose.foundation)
             api(libs.compose.material3)
+            api(libs.compose.resources)
         }
+        commonTest.dependencies { implementation(kotlin("test")) }
     }
+}
+
+compose.resources {
+    publicResClass = true
+    packageOfResClass = "org.vehicoule.design.res"
 }
