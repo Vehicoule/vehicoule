@@ -72,6 +72,7 @@ internal class LocalDownloads(
     private var groups = emptyMap<ItemId, List<ItemId>>()
     /** An unreadable album or a request that could not be written. Null item for a user list. */
     private val unopened = LinkedHashMap<ItemId, Pair<Item?, Problem>>()
+    private val opening = HashMap<ItemId, Job>()
     private var preferences = Preferences()
     private var otherBytes = 0L
 
@@ -99,9 +100,9 @@ internal class LocalDownloads(
                     var change = 0
                     database
                         .watch("user_list", "user_list_entry", "merged") { ++change }
-                        .collect { inTurn { rewrite {} } }
+                        .collect { inTurn { if (groups.isNotEmpty()) rewrite {} } }
                 }
-                for (turn in turns) turn()
+                for (turn in turns) quietly { turn() }
             }
         }
 
@@ -112,18 +113,32 @@ internal class LocalDownloads(
     override suspend fun start(item: Item) {
         if (item.kind !in groupKinds)
             return inTurn { rewrite(item.id, item) { want(null, listOf(item), now()) } }
-        if (inTurn { database.use { known(item) } in groups }) return
-        val inside = contents(item, library, online)
-        inTurn {
-            when {
-                inside is Answer.Failed -> unopened[item.id] = item to inside.problem
-                inside is Answer.Ok && inside.value.isEmpty() ->
-                    unopened[item.id] = item to Problem.NOT_FOUND
-                inside is Answer.Ok ->
-                    return@inTurn rewrite(item.id, item) { want(item, inside.value, now()) }
-            }
-            publish()
-        }
+        inTurn { openGroup(item) }?.join()
+    }
+
+    private suspend fun openGroup(item: Item): Job? {
+        if (database.use { known(item) } in groups) return null
+        return opening[item.id]?.takeIf { it.isActive }
+            ?: children
+                .launch {
+                    val job = coroutineContext.job
+                    val inside = contents(item, library, online)
+                    inTurn {
+                        if (opening[item.id] !== job) return@inTurn
+                        opening.remove(item.id)
+                        when {
+                            inside is Answer.Failed -> unopened[item.id] = item to inside.problem
+                            inside is Answer.Ok && inside.value.isEmpty() ->
+                                unopened[item.id] = item to Problem.NOT_FOUND
+                            inside is Answer.Ok ->
+                                return@inTurn rewrite(item.id, item) {
+                                    want(item, inside.value, now())
+                                }
+                        }
+                        publish()
+                    }
+                }
+                .also { opening[item.id] = it }
     }
 
     /** The player found a missing or truncated file. Recheck in case it was replaced meanwhile. */
@@ -138,12 +153,13 @@ internal class LocalDownloads(
         }
     }
 
-    override suspend fun startList(list: ItemId) = inTurn {
+    override suspend fun startList(list: ItemId) = inTurn { wantList(list) }
+
+    private suspend fun wantList(list: ItemId) =
         rewrite(list) {
             if (listsQueries.listUniverse(list.value).executeAsOneOrNull() != null)
                 downloadsQueries.addGroup(list.value)
         }
-    }
 
     override fun pause(ids: Set<ItemId>) = later {
         val paused =
@@ -165,13 +181,14 @@ internal class LocalDownloads(
         settle()
     }
 
-    private fun retryUnopened(ids: Set<ItemId>) {
+    private suspend fun retryUnopened(ids: Set<ItemId>) {
         for (id in ids) unopened[id]?.let { (item) ->
-            children.launch { if (item != null) start(item) else startList(id) }
+            if (item != null) openGroup(item) else wantList(id)
         }
     }
 
     override suspend fun remove(ids: Set<ItemId>) = inTurn {
+        for (id in ids) opening.remove(id)?.cancel()
         unopened -= ids
         rewrite { release(ids) }
     }
@@ -366,23 +383,8 @@ internal class LocalDownloads(
         database.mark(now, marked, status, problem)
 
     /** One sample per growing file, so a byte cannot be both written and reserved. */
-    private fun room(free: Long, except: Row? = null): Long {
-        var limit = (preferences.downloadLimitBytes ?: Long.MAX_VALUE) - otherBytes
-        var left = free
-        for (row in rows.values) {
-            val booking = row.booked?.takeUnless { row === except }
-            var reserved = booking?.second ?: 0L
-            for (part in row.parts) {
-                val bytes = part.bytes
-                limit -= bytes
-                if (booking != null && part.temporary == booking.first)
-                    reserved = (reserved - bytes).coerceAtLeast(0)
-            }
-            left -= reserved
-            limit -= reserved
-        }
-        return minOf(limit, left)
-    }
+    private fun room(free: Long, except: Row? = null): Long =
+        roomLeft(rows.values, preferences.downloadLimitBytes, otherBytes, free, except)
 
     /** Only covers and leftovers are outside the per-item counts. */
     private suspend fun clean(sizes: Map<String, Long>) {
@@ -457,6 +459,8 @@ internal class LocalDownloads(
         if (available < needed) throw DownloadFailed(Problem.NO_SPACE)
         minOf(wanted, available).also { row.booked = name to it }
     }
+
+    suspend fun unbook(row: Row) = inTurn { row.booked = null }
 
     suspend fun keepCover(row: Row, name: String, size: Long) = inTurn {
         files.rename("$name.part", name)

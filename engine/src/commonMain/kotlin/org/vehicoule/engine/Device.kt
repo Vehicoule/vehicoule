@@ -76,9 +76,14 @@ interface Writing : AutoCloseable {
 
 class DiskFull(cause: Throwable? = null) : Exception(cause)
 
-/** The disk may also fill under SQLite, which only says so in its message. */
-internal fun Throwable.isDiskFull() =
-    this is DiskFull || message.orEmpty().contains("disk is full", ignoreCase = true)
+/** The disk may also fill under SQLite or the system, which only says so in its message. */
+internal fun Throwable.isDiskFull(): Boolean {
+    if (this is DiskFull) return true
+    val text = message ?: return false
+    return diskFullWords.any { text.contains(it, ignoreCase = true) }
+}
+
+private val diskFullWords = listOf("disk is full", "no space", "not enough space", "quota")
 
 /** Null when the disk is full. */
 internal suspend fun <T : Any> unlessFull(write: suspend () -> T): T? =
