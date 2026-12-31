@@ -32,7 +32,7 @@ internal suspend fun availablePlugins(
     sources: List<CatalogueSource>,
 ): Answer<List<AvailablePlugin>> {
     if (sources.isEmpty()) return Answer.Ok(emptyList())
-    val installedByCatalogue = database.use {
+    val installedFrom = database.use {
         pluginQueries.pluginCatalogues().executeAsList().associate { it.id to it.catalogue }
     }
     val results = coroutineScope {
@@ -49,11 +49,9 @@ internal suspend fun availablePlugins(
     val chosen = LinkedHashMap<String, AvailablePlugin>()
     for (catalogue in ok) for (entry in catalogue.entries) {
         val id = entry.manifest.id
-        val before = chosen[id]
-        val isItsOwn = installedByCatalogue[id] == catalogue.url
-        if (before == null || isItsOwn && before.catalogue != catalogue.url) {
-            chosen[id] = entry.toAvailable(catalogue.url)
-        }
+        // Installed from a file or from another catalogue, it cannot be replaced by this one.
+        if (id in installedFrom && installedFrom[id] != catalogue.url) continue
+        if (id !in chosen) chosen[id] = entry.toAvailable(catalogue.url)
     }
     return Answer.Ok(chosen.values.toList())
 }
