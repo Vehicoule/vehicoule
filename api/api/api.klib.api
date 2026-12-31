@@ -176,6 +176,8 @@ final enum class org.vehicoule.api/Universe : kotlin/Enum<org.vehicoule.api/Univ
 }
 
 abstract interface org.vehicoule.api/Downloads { // org.vehicoule.api/Downloads|null[0]
+    abstract val asked // org.vehicoule.api/Downloads.asked|{}asked[0]
+        abstract fun <get-asked>(): kotlinx.coroutines.flow/StateFlow<kotlin.collections/List<org.vehicoule.api/Item>> // org.vehicoule.api/Downloads.asked.<get-asked>|<get-asked>(){}[0]
     abstract val states // org.vehicoule.api/Downloads.states|{}states[0]
         abstract fun <get-states>(): kotlinx.coroutines.flow/StateFlow<kotlin.collections/Map<org.vehicoule.api/ItemId, org.vehicoule.api/Download>> // org.vehicoule.api/Downloads.states.<get-states>|<get-states>(){}[0]
     abstract val storage // org.vehicoule.api/Downloads.storage|{}storage[0]

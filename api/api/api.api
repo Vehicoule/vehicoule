@@ -253,6 +253,7 @@ public final class org/vehicoule/api/DownloadStatus : java/lang/Enum {
 }
 
 public abstract interface class org/vehicoule/api/Downloads {
+	public abstract fun getAsked ()Lkotlinx/coroutines/flow/StateFlow;
 	public abstract fun getStates ()Lkotlinx/coroutines/flow/StateFlow;
 	public abstract fun getStorage ()Lkotlinx/coroutines/flow/StateFlow;
 	public abstract fun pause (Ljava/util/Set;)V
