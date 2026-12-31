@@ -76,6 +76,23 @@ interface Writing : AutoCloseable {
 
 class DiskFull(cause: Throwable? = null) : Exception(cause)
 
+/** The disk may also fill under SQLite, which only says so in its message. */
+internal fun Throwable.isDiskFull() =
+    this is DiskFull || message.orEmpty().contains("disk is full", ignoreCase = true)
+
+/** Null when the disk is full. */
+internal suspend fun <T : Any> unlessFull(write: suspend () -> T): T? =
+    try {
+        write()
+    } catch (e: Exception) {
+        if (!e.isDiskFull()) throw e
+        null
+    }
+
+/** For what the user asked: a full disk is an answer. */
+internal suspend fun <T : Any> written(write: suspend () -> T): Answer<T> =
+    unlessFull(write)?.let { Answer.Ok(it) } ?: Answer.Failed(Problem.NO_SPACE)
+
 /**
  * The engine already decided that this address may be contacted. The adapter only refuses private
  * network addresses, known once the name is resolved.

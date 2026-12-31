@@ -25,6 +25,7 @@ import org.vehicoule.api.Universe
 import org.vehicoule.engine.HttpFailed
 import org.vehicoule.engine.LocalEngine
 import org.vehicoule.engine.library.track
+import org.vehicoule.engine.makeList
 import org.vehicoule.engine.plugins.makePluginJs
 
 /** Rules 2 and 3: a list is a copy of its titles, in a file when it is too long for a link. */
@@ -70,7 +71,7 @@ class SharedListsTest {
     fun `a list keeps its title, its order and the same track twice`() = runBlocking {
         phone.run {
             val (one, two, three) = example("playlist").items
-            val list = library.createList(Universe.MUSIC, "Mine", listOf(two, one, two, three))
+            val list = library.makeList(Universe.MUSIC, "Mine", listOf(two, one, two, three))
             val json = Json.parseToJsonElement(library.shareList(list).ok().text()).jsonObject
             assertEquals("Mine", json["t"]?.jsonPrimitive?.content)
             assertEquals(
@@ -209,7 +210,7 @@ class SharedListsTest {
             var links = 0
             for (count in titles.indices.drop(1)) {
                 val items = titles.take(count)
-                val list = library.createList(Universe.MUSIC, "Mine", items)
+                val list = library.makeList(Universe.MUSIC, "Mine", items)
                 when (val shared = library.shareList(list).ok()) {
                     is Shared.Link -> {
                         links++
@@ -262,7 +263,7 @@ class SharedListsTest {
             )
         phone.run {
             for (title in titles) {
-                val list = library.createList(Universe.MUSIC, title, noise(100))
+                val list = library.makeList(Universe.MUSIC, title, noise(100))
                 val name = assertIs<Shared.File>(library.shareList(list).ok()).name
                 assertTrue(name.endsWith(".vehicoule"), name)
                 val stem = name.removeSuffix(".vehicoule")
@@ -281,11 +282,11 @@ class SharedListsTest {
     fun `a shared file carries version 1 and lists over ten thousand items or five megabytes are refused`() =
         runBlocking {
             phone.run {
-                val small = library.createList(Universe.MUSIC, "Small", noise(2))
+                val small = library.makeList(Universe.MUSIC, "Small", noise(2))
                 val link = assertIs<Shared.Link>(library.shareList(small).ok())
                 assertFalse("v" in Json.parseToJsonElement(link.text()).jsonObject)
 
-                val medium = library.createList(Universe.MUSIC, "Medium", noise(100))
+                val medium = library.makeList(Universe.MUSIC, "Medium", noise(100))
                 val file = assertIs<Shared.File>(library.shareList(medium).ok())
                 val root = Json.parseToJsonElement(file.text()).jsonObject
                 assertEquals("1", root["v"]?.jsonPrimitive?.content)

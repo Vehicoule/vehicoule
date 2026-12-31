@@ -22,6 +22,7 @@ import org.vehicoule.engine.library.book
 import org.vehicoule.engine.library.film
 import org.vehicoule.engine.library.person
 import org.vehicoule.engine.library.track
+import org.vehicoule.engine.makeList
 import org.vehicoule.engine.plugins.CataloguePluginSpec
 import org.vehicoule.engine.plugins.SigningKey
 import org.vehicoule.engine.plugins.makePluginJs
@@ -134,8 +135,8 @@ internal suspend fun Phone.fill(): Filled {
         library.save(listOf(second, film), true)
         library.finish(listOf(book), true)
         library.like(person("a-person", "Olof Lind"), true)
-        list = library.createList(Universe.MUSIC, "Evenings", listOf(first, local, first, second))
-        library.createList(Universe.VIDEO, "À revoir", listOf(film))
+        list = library.makeList(Universe.MUSIC, "Evenings", listOf(first, local, first, second))
+        library.makeList(Universe.VIDEO, "À revoir", listOf(film))
         settings.set(Preferences(language = "secret-language"))
     }
     play(first.id, 1_700_000_000_001)

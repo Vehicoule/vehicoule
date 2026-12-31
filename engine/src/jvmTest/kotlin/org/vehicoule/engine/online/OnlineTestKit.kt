@@ -59,12 +59,16 @@ internal class OnlineHarness(
     @Volatile var clock: Long = 1_700_000_000_000L
     @Volatile var locale: Locale = initialLocale
 
+    /** The one of the engine that runs. */
+    lateinit var database: Database
+        private set
+
     suspend fun run(
         autoStart: Boolean = true,
         block: suspend LocalEngine.(FakeSound) -> Unit,
     ) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val database = Database(dbPath)
+        database = Database(dbPath)
         val sound = FakeSound(autoStart = autoStart)
         val device = Device(http, network, folders, DiskFiles(File(folder, "downloads")), sound)
         val engine = LocalEngine(database, device, JvmSignatures, { locale }, { clock }, scope)

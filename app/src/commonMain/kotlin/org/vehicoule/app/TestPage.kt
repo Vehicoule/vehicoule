@@ -31,7 +31,6 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlin.time.measureTimedValue
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Engine
@@ -94,6 +93,7 @@ fun TestPage(
     val downloads = downloadsSection(engine, online.list.items, saved, onDownload)
     Surface(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.safeDrawingPadding()) {
+            trial.refused?.let { item { Line("Nothing was written", "$it") } }
             item { Title("Player") }
             item { Playing(engine.player) }
 
@@ -101,19 +101,19 @@ fun TestPage(
             item {
                 Buttons {
                     Button({
-                        scope.launch {
+                        trial.edit {
                             pick.folder()?.let { (at, name) -> engine.library.addFolder(at, name) }
                         }
                     }) {
                         Text("Add a folder")
                     }
-                    TextButton({ scope.launch { engine.library.scan() } }) { Text("Scan again") }
+                    TextButton({ trial.edit { engine.library.scan() } }) { Text("Scan again") }
                 }
             }
             items(folders, key = { "folder ${it.location}" }) { folder ->
                 Line(folder.name, "${folder.state}, ${folder.files} files") {
                     TextButton({
-                        scope.launch { engine.library.removeFolder(folder.location) }
+                        trial.edit { engine.library.removeFolder(folder.location) }
                     }) {
                         Text("Remove")
                     }
@@ -138,11 +138,11 @@ fun TestPage(
                     val id = plugin.info.id
                     Row {
                         TextButton({
-                            scope.launch { engine.plugins.enable(id, !plugin.enabled) }
+                            trial.edit { engine.plugins.enable(id, !plugin.enabled) }
                         }) {
                             Text(if (plugin.enabled) "Turn off" else "Turn on")
                         }
-                        TextButton({ scope.launch { engine.plugins.remove(id) } }) {
+                        TextButton({ trial.edit { engine.plugins.remove(id) } }) {
                             Text("Remove")
                         }
                     }
@@ -174,10 +174,10 @@ fun TestPage(
                     online.problems.forEach { Text("${it.plugin}: ${it.problem}") }
                 }
             }
-            tracks("online", online.list.items, marks.liked, engine, scope)
+            tracks("online", online.list.items, marks.liked, trial)
             if (text.isNotBlank()) {
                 item { Title("In the library$hereTime") }
-                tracks("found", here, marks.liked, engine, scope)
+                tracks("found", here, marks.liked, trial)
             }
 
             sharingAndBackup(sharing, saved, scope)
@@ -213,7 +213,7 @@ fun TestPage(
 
             // Last: nobody scrolls past 20,000 songs.
             item { Title("Saved: ${saved.size}") }
-            tracks("saved", saved, marks.liked, engine, scope)
+            tracks("saved", saved, marks.liked, trial)
         }
     }
 }
@@ -248,18 +248,17 @@ internal fun LazyListScope.tracks(
     where: String,
     items: List<Item>,
     liked: Set<ItemId>,
-    engine: Engine,
-    scope: CoroutineScope,
+    trial: OnlineTrial,
 ) =
     items(items.size, key = { "$where ${items[it].id.value}" }) { index ->
         val item = items[index]
         val isLiked = item.id in liked
         Line(item.title, item.creators.joinToString { it.name }) {
             Row {
-                TextButton({ scope.launch { engine.library.like(item, !isLiked) } }) {
+                TextButton({ trial.edit { trial.engine.library.like(item, !isLiked) } }) {
                     Text(if (isLiked) "Liked" else "Like")
                 }
-                TextButton({ engine.player.play(items, index) }) { Text("Play") }
+                TextButton({ trial.engine.player.play(items, index) }) { Text("Play") }
             }
         }
     }

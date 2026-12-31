@@ -26,6 +26,7 @@ import org.vehicoule.api.Status
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.Connection
 import org.vehicoule.engine.SoundEvent
+import org.vehicoule.engine.makeList
 import org.vehicoule.engine.plugins.FakeReply
 import org.vehicoule.engine.plugins.loadProvider
 
@@ -74,7 +75,7 @@ class ProviderSwitchTest {
                 // No other mark can rescue a missing history, like or list scan.
                 library.save(listOf(t3, t5), true)
                 library.like(t1, true)
-                val listId = library.createList(Universe.MUSIC, "Coast", listOf(t4, t3, t4))
+                val listId = library.makeList(Universe.MUSIC, "Coast", listOf(t4, t3, t4))
                 val initialEntries = library.entries(listId).awaitFirst { it.size == 3 }
                 assertEquals(listOf(t4.id, t3.id, t4.id), initialEntries.map { it.item.id })
 

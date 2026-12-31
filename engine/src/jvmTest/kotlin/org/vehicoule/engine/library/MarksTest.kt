@@ -21,6 +21,7 @@ import org.vehicoule.api.Source
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.itemId
 import org.vehicoule.engine.keep
+import org.vehicoule.engine.makeList
 import org.vehicoule.engine.recordPlay
 
 class MarksTest {
@@ -41,8 +42,8 @@ class MarksTest {
         env.library.save(listOf(incoming), true)
         env.library.like(incoming, true)
         env.library.finish(listOf(incoming), true)
-        val created = env.library.createList(Universe.MUSIC, "Created", listOf(incoming))
-        val other = env.library.createList(Universe.MUSIC, "Other")
+        val created = env.library.makeList(Universe.MUSIC, "Created", listOf(incoming))
+        val other = env.library.makeList(Universe.MUSIC, "Other")
         env.library.addToList(other, listOf(incoming))
 
         val marks = env.library.marks.await { existing in it.finished }
@@ -122,7 +123,7 @@ class MarksTest {
         val song = track("t1", "Keep Everything")
         env.library.save(listOf(song), true)
         env.library.like(song, true)
-        val list = env.library.createList(Universe.MUSIC, "Favorites", listOf(song))
+        val list = env.library.makeList(Universe.MUSIC, "Favorites", listOf(song))
         env.database.use { recordPlay(song.id, env.clock - 1_000L, 60_000L) }
         env.setProgress(song.id, 30_000L, 0.3, env.clock)
         env.setDownload(song.id, "done", env.clock)

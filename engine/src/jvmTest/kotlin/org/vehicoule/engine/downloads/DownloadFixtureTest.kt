@@ -11,12 +11,13 @@ import kotlinx.coroutines.launch
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.HttpFailed
 import org.vehicoule.engine.Request
+import org.vehicoule.engine.makeList
 
 class DownloadFixtureTest {
     @Test
     fun `a power cut stops the writer and reopening keeps the database and prefix`() =
         downloadsTest {
-            val list = library.createList(Universe.MUSIC, "Tide")
+            val list = library.makeList(Universe.MUSIC, "Tide")
             val gate = files.stopAt(Step.WRITTEN)
             val prefix = original("prefix", 79)
             val writer = test.launch {

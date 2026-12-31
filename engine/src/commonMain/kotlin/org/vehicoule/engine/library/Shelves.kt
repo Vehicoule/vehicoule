@@ -100,6 +100,16 @@ internal fun Tables.readShelf(
     }
 }
 
+internal fun Tables.savedIds(universe: Universe, kinds: Set<Kind>, sort: Sort): List<String> =
+    libraryQueries
+        .savedIds(
+            universe.name.lowercase(),
+            if (kinds.isEmpty()) 1L else 0L,
+            kinds.map { it.name.lowercase() },
+            if (sort == Sort.ADDED) 1L else 0L,
+        )
+        .executeAsList()
+
 private class ShelfRow(
     val id: String,
     val kind: String,

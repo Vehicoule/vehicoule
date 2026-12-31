@@ -14,6 +14,7 @@ import org.vehicoule.api.Received
 import org.vehicoule.api.Shared
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.LocalEngine
+import org.vehicoule.engine.makeList
 
 /** Rules 1, 2 and 7: one format, that the web page and older apps read too. */
 class LinkExamplesTest {
@@ -26,7 +27,7 @@ class LinkExamplesTest {
         else
             library
                 .shareList(
-                    library.createList(
+                    library.makeList(
                         example.items.first().universe,
                         example.title,
                         example.items,

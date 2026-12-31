@@ -11,6 +11,7 @@ import org.vehicoule.api.ItemId
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.LocalEngine
 import org.vehicoule.engine.library.track
+import org.vehicoule.engine.makeList
 import org.vehicoule.engine.sharing.Phone
 
 /** Rule 11: restoring adds to what is there. Nothing the user has is lost, renamed or moved. */
@@ -119,7 +120,7 @@ class RestoreAddsTest {
         runBlocking {
             val songs = (0..4).map { online("t$it", "Song $it") }
             phone.run {
-                val list = library.createList(Universe.MUSIC, "Old title", songs.take(4))
+                val list = library.makeList(Universe.MUSIC, "Old title", songs.take(4))
                 val entries = library.entries(list).first().map { it.id }
                 val backup = settings.backup()
                 library.renameList(list, "New title")
@@ -160,7 +161,7 @@ class RestoreAddsTest {
         val backup =
             backupOf({
                 library.like(song, true)
-                library.createList(Universe.MUSIC, "Theirs", listOf(song))
+                library.makeList(Universe.MUSIC, "Theirs", listOf(song))
             }) {
                 it.play(song.id, 1_000)
             }
@@ -237,7 +238,7 @@ class RestoreAddsTest {
                 library.like(mine, true)
                 library.like(song, true)
                 library.finish(listOf(mine), true)
-                library.createList(Universe.MUSIC, "Evenings", listOf(mine, song, mine))
+                library.makeList(Universe.MUSIC, "Evenings", listOf(mine, song, mine))
             }
             phone.play(mine.id, 1_700_000_000_001)
             phone.progress(mine.id, 5_000, 50, at = 5)

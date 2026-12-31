@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.vehicoule.api.DownloadStatus
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Universe
+import org.vehicoule.engine.makeList
 
 class ProgressAndStatesTest {
     @Test
@@ -22,7 +23,7 @@ class ProgressAndStatesTest {
         server.respond = { call ->
             Response(original(call.key), beforeRead = { gates.getValue(call.key).stop() })
         }
-        val list = library.createList(Universe.MUSIC, "Waves", songs)
+        val list = library.makeList(Universe.MUSIC, "Waves", songs)
         downloads.startList(list)
         val rows =
             downloads.states.first { map ->
@@ -126,7 +127,7 @@ class ProgressAndStatesTest {
         val a = item()
         val b = item("missing")
         server.resolve = { if (it == b.title) 404 else 200 }
-        val list = library.createList(Universe.MUSIC, "Mixed", listOf(a, b))
+        val list = library.makeList(Universe.MUSIC, "Mixed", listOf(a, b))
         downloads.startList(list)
         done(a.id)
         status(b.id, DownloadStatus.FAILED)
@@ -144,7 +145,7 @@ class ProgressAndStatesTest {
                 beforeRead = { if (call.key == b.title && it == CHUNK) gate.stop() },
             )
         }
-        val list = library.createList(Universe.MUSIC, "Keels", listOf(a, b))
+        val list = library.makeList(Universe.MUSIC, "Keels", listOf(a, b))
         downloads.startList(list)
         gate.reached.await()
         done(a.id)

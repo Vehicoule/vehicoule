@@ -15,6 +15,7 @@ import org.vehicoule.api.Answer
 import org.vehicoule.api.Received
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.LocalEngine
+import org.vehicoule.engine.makeList
 import org.vehicoule.engine.seeds
 
 /** Rule 4: a link comes from anybody. What cannot be read is an answer. */
@@ -325,8 +326,7 @@ class DamagedLinksTest {
     @Test
     fun `a file that is something else, or half there, is refused`() = runBlocking {
         phone.run {
-            val list =
-                library.createList(Universe.MUSIC, "Mine", example("playlist of fifty").items)
+            val list = library.makeList(Universe.MUSIC, "Mine", example("playlist of fifty").items)
             val link = library.shareList(list).ok()
             assertTrue(link.text().isNotEmpty())
             for (file in

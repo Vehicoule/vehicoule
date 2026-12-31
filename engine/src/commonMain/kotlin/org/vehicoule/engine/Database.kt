@@ -118,8 +118,10 @@ class Database(private val path: String) {
             check(version <= current) {
                 "the library was written by a newer version of the app ($version, this one knows $current)"
             }
+            // On a full disk, a library that is up to date must still open.
+            if (version == current) return@transaction
             if (version == 0L) Tables.Schema.create(driver)
-            else if (version < current) Tables.Schema.migrate(driver, version, current)
+            else Tables.Schema.migrate(driver, version, current)
             driver.execute(null, "PRAGMA user_version = $current", 0)
         }
     }

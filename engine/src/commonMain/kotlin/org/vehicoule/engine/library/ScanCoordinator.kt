@@ -14,6 +14,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.vehicoule.engine.Database
 import org.vehicoule.engine.Folders
+import org.vehicoule.engine.isDiskFull
 
 /**
  * One worker takes the requests waiting at the start of each pass. A pass looks at every folder,
@@ -78,12 +79,14 @@ internal class ScanCoordinator(
     private suspend fun runLoop() {
         var requested = emptyMap<String, String>()
         var skipped = emptySet<String>()
+        var full: Exception? = null
         try {
             while (true) {
                 val job = lock.withLock {
                     waiting.clear()
                     if (removed.isEmpty()) {
-                        current?.complete(Unit)
+                        full?.let { current?.completeExceptionally(it) } ?: current?.complete(Unit)
+                        full = null
                         current = pending
                         if (current == null) {
                             running = null
@@ -105,8 +108,9 @@ internal class ScanCoordinator(
                                 scan(requested, skipped)
                             } catch (e: CancellationException) {
                                 throw e
-                            } catch (_: Exception) {
-                                // Even recording the failure can fail on a full disk.
+                            } catch (e: Exception) {
+                                // Other failures are in the state of the folders.
+                                if (e.isDiskFull()) full = e
                             } finally {
                                 active.value = null
                             }
@@ -163,7 +167,7 @@ internal class ScanCoordinator(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             database.use {
                 for (folder in targets) {
                     if (
@@ -174,6 +178,7 @@ internal class ScanCoordinator(
                     }
                 }
             }
+            if (e.isDiskFull()) throw e
         }
     }
 }

@@ -19,6 +19,7 @@ import org.vehicoule.engine.known
 import org.vehicoule.engine.plugins.FoundLyrics
 import org.vehicoule.engine.plugins.LocalPlugins
 import org.vehicoule.engine.plugins.PluginRunner
+import org.vehicoule.engine.unlessFull
 
 private const val SameTimesMs = 2_000L
 
@@ -69,14 +70,16 @@ internal class SongLyrics(
         val lyrics = best?.read()
         // After a failure nobody knows yet. After a change of plugins, neither.
         if (asked.isNotEmpty() && (lyrics != null || problem == null))
-            database.use {
-                val id = known(item) ?: return@use
-                if (id != wanted.id || !asked.all(runner::current)) return@use
-                val current =
-                    plugins.enabled(this).filter {
-                        item.universe in it.universes && Ability.LYRICS in it.abilities
-                    }
-                if (current.map { it.id } == asked.map { it.id }) write(id, best ?: Text())
+            unlessFull {
+                database.use {
+                    val id = known(item) ?: return@use
+                    if (id != wanted.id || !asked.all(runner::current)) return@use
+                    val current =
+                        plugins.enabled(this).filter {
+                            item.universe in it.universes && Ability.LYRICS in it.abilities
+                        }
+                    if (current.map { it.id } == asked.map { it.id }) write(id, best ?: Text())
+                }
             }
         return lyrics?.let { Answer.Ok(it) } ?: Answer.Failed(problem ?: Problem.NOT_FOUND)
     }

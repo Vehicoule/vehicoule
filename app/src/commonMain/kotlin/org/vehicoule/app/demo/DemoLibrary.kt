@@ -95,16 +95,16 @@ internal class DemoLibrary : Library {
             ),
         )
 
-    override suspend fun save(items: List<Item>, saved: Boolean) {
+    override suspend fun save(items: List<Item>, saved: Boolean) = done {
         val ids = items.map { it.id }.toSet()
         marks.update { it.copy(saved = if (saved) it.saved + ids else it.saved - ids) }
     }
 
-    override suspend fun like(item: Item, liked: Boolean) = marks.update {
-        it.copy(liked = if (liked) it.liked + item.id else it.liked - item.id)
+    override suspend fun like(item: Item, liked: Boolean) = done {
+        marks.update { it.copy(liked = if (liked) it.liked + item.id else it.liked - item.id) }
     }
 
-    override suspend fun finish(items: List<Item>, finished: Boolean) {
+    override suspend fun finish(items: List<Item>, finished: Boolean) = done {
         val ids = items.map { it.id }.toSet()
         marks.update { it.copy(finished = if (finished) it.finished + ids else it.finished - ids) }
     }
@@ -126,26 +126,33 @@ internal class DemoLibrary : Library {
         all.find { it.id == list }?.entries.orEmpty()
     }
 
-    override suspend fun createList(universe: Universe, title: String, items: List<Item>): ItemId {
+    override suspend fun createList(
+        universe: Universe,
+        title: String,
+        items: List<Item>,
+    ): Answer<ItemId> {
         val list = MadeList(ItemId("list-${made++}"), universe, title, items.map(::entry))
         lists.update { it + list }
-        return list.id
+        return Answer.Ok(list.id)
     }
 
-    override suspend fun renameList(list: ItemId, title: String) =
+    override suspend fun renameList(list: ItemId, title: String) = done {
         change(list) { MadeList(it.id, it.universe, title, it.entries) }
-
-    override suspend fun deleteList(list: ItemId) = lists.update { all ->
-        all.filter { it.id != list }
     }
 
-    override suspend fun addToList(list: ItemId, items: List<Item>) =
+    override suspend fun deleteList(list: ItemId) = done {
+        lists.update { all -> all.filter { it.id != list } }
+    }
+
+    override suspend fun addToList(list: ItemId, items: List<Item>) = done {
         edit(list) { it + items.map(::entry) }
+    }
 
-    override suspend fun removeFromList(entries: Set<EntryId>) =
+    override suspend fun removeFromList(entries: Set<EntryId>) = done {
         lists.value.forEach { list -> edit(list.id) { all -> all.filter { it.id !in entries } } }
+    }
 
-    override suspend fun moveInList(entry: EntryId, before: EntryId?) =
+    override suspend fun moveInList(entry: EntryId, before: EntryId?) = done {
         lists.value.forEach { list ->
             edit(list.id) { all ->
                 val moved = all.find { it.id == entry } ?: return@edit all
@@ -154,6 +161,7 @@ internal class DemoLibrary : Library {
                 others.take(at) + moved + others.drop(at)
             }
         }
+    }
 
     override fun history(universe: Universe): Flow<List<Played>> {
         val now = Clock.System.now().toEpochMilliseconds()
@@ -164,15 +172,15 @@ internal class DemoLibrary : Library {
         )
     }
 
-    override suspend fun clearHistory() = Unit
+    override suspend fun clearHistory() = done {}
 
-    override suspend fun addFolder(location: String, name: String) = Unit
+    override suspend fun addFolder(location: String, name: String) = done {}
 
-    override suspend fun removeFolder(location: String) = Unit
+    override suspend fun removeFolder(location: String) = done {}
 
-    override suspend fun scan() = Unit
+    override suspend fun scan() = done {}
 
-    override suspend fun answer(item: ItemId, choice: Item?) = Unit
+    override suspend fun answer(item: ItemId, choice: Item?) = done {}
 
     override suspend fun share(item: Item) = Answer.Ok(link)
 
@@ -182,6 +190,8 @@ internal class DemoLibrary : Library {
 
     override suspend fun receive(file: ByteArray): Answer<Received> =
         Answer.Failed(Problem.NOT_FOUND)
+
+    private inline fun done(change: () -> Unit): Answer<Unit> = Answer.Ok(change())
 
     private fun entry(item: Item) = Entry(EntryId("list-entry-${made++}"), item)
 

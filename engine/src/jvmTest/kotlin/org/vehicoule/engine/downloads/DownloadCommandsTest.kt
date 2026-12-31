@@ -14,6 +14,7 @@ import org.vehicoule.api.Problem
 import org.vehicoule.api.Storage
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.Connection
+import org.vehicoule.engine.makeList
 
 class DownloadCommandsTest {
     @Test
@@ -22,7 +23,7 @@ class DownloadCommandsTest {
         val gate = Gate()
         server.resolve = { if (it == "lost") 404 else 200 }
         server.respond = { Response(original(it.key), beforeRead = { gate.stop() }) }
-        val list = library.createList(Universe.MUSIC, "Weather", songs)
+        val list = library.makeList(Universe.MUSIC, "Weather", songs)
         downloads.startList(list)
         status(songs.first().id, DownloadStatus.FAILED)
         assertEquals(DownloadStatus.WAITING, states[list]?.status)
@@ -39,7 +40,7 @@ class DownloadCommandsTest {
     fun `a full database rolls back list and removal requests and can be used again`() =
         downloadsTest {
             val song = item()
-            val list = library.createList(Universe.MUSIC, "Sea", listOf(song))
+            val list = library.makeList(Universe.MUSIC, "Sea", listOf(song))
             refuse("INSERT ON download_group")
             downloads.startList(list)
             assertEquals(Problem.NO_SPACE, states[list]?.problem)
@@ -98,7 +99,7 @@ class DownloadCommandsTest {
     fun `a large group reuses unchanged rows and never lists the folder for each song`() =
         downloadsTest {
             val songs = (1..5000).map { item("wave-$it") }
-            val list = library.createList(Universe.MUSIC, "Waves", songs)
+            val list = library.makeList(Universe.MUSIC, "Waves", songs)
             val gate = Gate()
             server.respond = { call ->
                 Response(
@@ -153,8 +154,8 @@ class DownloadCommandsTest {
         downloadsTest {
             val song = item()
             val other = item("same")
-            val first = library.createList(Universe.MUSIC, "One", listOf(song))
-            val second = library.createList(Universe.MUSIC, "Two", listOf(other))
+            val first = library.makeList(Universe.MUSIC, "One", listOf(song))
+            val second = library.makeList(Universe.MUSIC, "Two", listOf(other))
             val gate = files.stopAt(Step.WRITTEN)
             downloads.start(song)
             gate.reached.await()

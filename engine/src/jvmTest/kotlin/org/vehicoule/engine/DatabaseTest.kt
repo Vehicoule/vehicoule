@@ -272,6 +272,14 @@ class DatabaseTest {
     }
 
     @Test
+    fun `opening a library that is up to date writes nothing`() = runBlocking {
+        database.use { add("1") }
+        database.close()
+        assertEquals(listOf("Song 1"), titles())
+        assertEquals(0, File(folder, "library.db-wal").length())
+    }
+
+    @Test
     fun `deleting an item leaves nothing in the search`() = runBlocking {
         database.use {
             add("1")

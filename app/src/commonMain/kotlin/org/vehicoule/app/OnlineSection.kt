@@ -24,6 +24,7 @@ import org.vehicoule.api.Kind
 import org.vehicoule.api.Lyrics
 import org.vehicoule.api.Page
 import org.vehicoule.api.Place
+import org.vehicoule.api.Problem
 import org.vehicoule.api.Universe
 
 /** What the online part of the test page shows. Kept while the page scrolls. */
@@ -34,7 +35,15 @@ internal class OnlineTrial(val engine: Engine, val scope: CoroutineScope) {
     var lyrics by mutableStateOf("")
         private set
 
+    /** Why the last edit was not written. */
+    var refused by mutableStateOf<Problem?>(null)
+        private set
+
     private var loading: Job? = null
+
+    fun edit(ask: suspend () -> Answer<Unit>?) {
+        scope.launch { refused = (ask() as? Answer.Failed)?.problem }
+    }
 
     fun loadHome() {
         loading?.cancel()
@@ -85,7 +94,7 @@ internal fun LazyListScope.onlineSection(trial: OnlineTrial, liked: Set<ItemId>)
     trial.home.rows.forEachIndexed { index, row ->
         item { Title(row.title) }
         val (tracks, others) = row.items.partition { it.kind == Kind.TRACK }
-        tracks("home $index", tracks, liked, engine, trial.scope)
+        tracks("home $index", tracks, liked, trial)
         items(others, key = { "home $index ${it.id.value}" }) { Line(it.title, it.kind.name) }
     }
 
@@ -95,7 +104,7 @@ internal fun LazyListScope.onlineSection(trial: OnlineTrial, liked: Set<ItemId>)
         if (questions.isEmpty()) Line("No question", "Nothing is doubtful")
         for (question in questions) Column {
             fun answer(choice: Item?) {
-                trial.scope.launch { engine.library.answer(question.item.id, choice) }
+                trial.edit { engine.library.answer(question.item.id, choice) }
             }
             Line(question.item.title, about(question.item)) {
                 TextButton({ answer(null) }) { Text("None of them") }

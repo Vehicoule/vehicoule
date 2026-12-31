@@ -13,6 +13,7 @@ import org.vehicoule.engine.Database
 import org.vehicoule.engine.LocalEngine
 import org.vehicoule.engine.Tags
 import org.vehicoule.engine.library.track
+import org.vehicoule.engine.makeList
 import org.vehicoule.engine.merge
 import org.vehicoule.engine.sharing.Phone
 import org.vehicoule.engine.sharing.assertSameContent
@@ -90,7 +91,7 @@ class RestoreTwiceTest {
             library.addFolder("/m", "Music")
             val same = online("t1", "Lumière")
             library.save(listOf(same, online("own", "Only here")), true)
-            library.createList(Universe.MUSIC, "Evenings", listOf(same, same))
+            library.makeList(Universe.MUSIC, "Evenings", listOf(same, same))
             library.like(track("mine", "帰り道 (my own)"), true)
             // The one it has in the same place has another ID.
             other.sql("INSERT INTO source VALUES ('north', 't2', 'mine', 'user')")
@@ -103,7 +104,7 @@ class RestoreTwiceTest {
     @Test
     fun `two separate items found at one source stay separate in both orders`() = runBlocking {
         phone.run {
-            library.createList(Universe.MUSIC, "Pair", listOf(track("a", "One"), track("b", "Two")))
+            library.makeList(Universe.MUSIC, "Pair", listOf(track("a", "One"), track("b", "Two")))
         }
         for (id in listOf("a", "b")) phone.sql(
             "INSERT INTO source VALUES ('north','same',?,'match')",
@@ -140,8 +141,8 @@ class RestoreTwiceTest {
     @Test
     fun `a local entry ID cannot be reused for another list or another item`() = runBlocking {
         phone.run {
-            library.createList(Universe.MUSIC, "First", listOf(track("one", "One")))
-            library.createList(Universe.MUSIC, "Second", listOf(track("two", "Two")))
+            library.makeList(Universe.MUSIC, "First", listOf(track("one", "One")))
+            library.makeList(Universe.MUSIC, "Second", listOf(track("two", "Two")))
         }
         val original = phone.backup()
         other.run { restore(original) }
@@ -192,7 +193,7 @@ class RestoreTwiceTest {
         val south = online("77", "Lumiere", 202_000, plugin = "south")
         phone.run {
             library.like(north, true)
-            library.createList(Universe.MUSIC, "Both", listOf(north, south))
+            library.makeList(Universe.MUSIC, "Both", listOf(north, south))
         }
         phone.play(north.id, 1_000)
         phone.play(south.id, 1_000)
@@ -221,7 +222,7 @@ class RestoreTwiceTest {
         runBlocking {
             val a = online("a", "One")
             val b = online("b", "Two")
-            phone.run { library.createList(Universe.MUSIC, "Pair", listOf(a, b)) }
+            phone.run { library.makeList(Universe.MUSIC, "Pair", listOf(a, b)) }
             val before = phone.backup()
             val db = Database(phone.library.path)
             try {

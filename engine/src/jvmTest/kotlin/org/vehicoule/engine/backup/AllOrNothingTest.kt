@@ -22,6 +22,7 @@ import org.vehicoule.engine.Database
 import org.vehicoule.engine.DiskFull
 import org.vehicoule.engine.LocalEngine
 import org.vehicoule.engine.SqliteDriver
+import org.vehicoule.engine.makeList
 import org.vehicoule.engine.sharing.Phone
 import org.vehicoule.engine.sharing.assertSameContent
 import org.vehicoule.engine.sharing.dumpOf
@@ -142,7 +143,7 @@ class AllOrNothingTest {
 
     /** Something of its own, to lose. */
     private suspend fun LocalEngine.own(title: String = "Mine") =
-        library.createList(
+        library.makeList(
             Universe.MUSIC,
             title,
             listOf(online("own $title", "Own song of $title")),
@@ -202,7 +203,8 @@ class AllOrNothingTest {
             val before = other.dump()
             for (step in listOf("open", "write", "sync", "rename")) {
                 var reached = false
-                for (error in listOf(DiskFull(), IOException("broken"))) {
+                val full = RuntimeException("database or disk is full")
+                for (error in listOf(DiskFull(), full, IOException("broken"))) {
                     other.backups.onStep = {
                         if (it == step) {
                             reached = true
@@ -210,7 +212,7 @@ class AllOrNothingTest {
                         }
                     }
                     val answer = assertIs<Answer.Failed>(settings.restore(backup), step)
-                    if (error is DiskFull) assertEquals(Problem.NO_SPACE, answer.problem, step)
+                    if (error !is IOException) assertEquals(Problem.NO_SPACE, answer.problem, step)
                     other.backups.heal()
                     assertSameContent(before, other.dump(), step)
                     // No half copy that looks like a whole one, and the earlier one is still there.

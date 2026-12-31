@@ -21,6 +21,7 @@ import org.vehicoule.engine.plugins.Plugin
 import org.vehicoule.engine.plugins.PluginRunner
 import org.vehicoule.engine.plugins.SearchQuery
 import org.vehicoule.engine.plugins.itemListJson
+import org.vehicoule.engine.unlessFull
 
 internal const val DayMs = 86_400_000L
 
@@ -134,13 +135,17 @@ internal class Finder(
                     }
                 mine.result.complete(result)
                 if (result is Answer.Failed) return result
-                return database.use {
-                    if (!runner.current(plugin)) return@use missing
-                    if (owner === mine && searching.value[k] !== mine) return@use missing
-                    val id = known(item) ?: if (touched) keep(item) else null
-                    if ((id ?: item.id) != k.item) return@use missing
-                    look(item, id, plugin) ?: remember(id, plugin, (result as Answer.Ok).value)
-                }
+                // What was found is still good when it cannot be remembered.
+                val found = (result as Answer.Ok).value
+                return unlessFull {
+                    database.use {
+                        if (!runner.current(plugin)) return@use missing
+                        if (owner === mine && searching.value[k] !== mine) return@use missing
+                        val id = known(item) ?: if (touched) keep(item) else null
+                        if ((id ?: item.id) != k.item) return@use missing
+                        look(item, id, plugin) ?: remember(id, plugin, found)
+                    }
+                } ?: Answer.Ok(found.place())
             } finally {
                 key?.let { k -> searching.update { if (it[k] === mine) it - k else it } }
                 // A cancelled owner leaves the next caller free to search.
@@ -168,8 +173,8 @@ internal class Finder(
 
     private fun Tables.remember(id: ItemId?, plugin: Plugin, found: Choice): Answer<String?> {
         val row = id?.value
-        if (found is Choice.Sure) {
-            val place = checkNotNull(found.item.source).id
+        val place = found.place()
+        if (place != null) {
             if (row != null) {
                 onlineQueries.addSource(plugin.id, place, row, "match")
                 onlineQueries.settle(row, plugin.id)
@@ -187,6 +192,8 @@ internal class Finder(
         }
         return missing
     }
+
+    private fun Choice.place() = (this as? Choice.Sure)?.let { checkNotNull(it.item.source).id }
 
     /** Enough to choose. A plugin may give hundreds of creators. */
     private fun short(item: Item) = item.copy(creators = item.creators.take(20))

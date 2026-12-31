@@ -15,6 +15,7 @@ import org.vehicoule.api.Universe
 import org.vehicoule.engine.Http
 import org.vehicoule.engine.Reply
 import org.vehicoule.engine.Request
+import org.vehicoule.engine.isDiskFull
 import org.vehicoule.engine.online.OpenedBy
 import org.vehicoule.engine.online.bestAudio
 import org.vehicoule.engine.plugins.FetchTimeout
