@@ -7,14 +7,20 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Creator
+import org.vehicoule.api.DownloadStatus
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Lyrics
 import org.vehicoule.api.Problem
+import org.vehicoule.api.Source
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.plugins.FakeReply
 
@@ -238,6 +244,83 @@ class LyricsAndLrcTest {
         val wordsResult = parseLrc(wordBomb)
         if (wordsResult != null) {
             assertTrue(wordsResult.lines.sumOf { it.words.size } <= 65_536)
+        }
+    }
+
+    @Test
+    fun `enhanced LRC keeps words before the first word timestamp and handles unordered repeats`() {
+        val parsed = assertNotNull(parseLrc("[00:10.00]Hello <00:10.50>world <00:11.00>now"))
+        val line = parsed.lines.single()
+        assertEquals("Hello world now", line.text)
+        assertEquals(
+            listOf(10_000L to "Hello", 10_500L to "world", 11_000L to "now"),
+            line.words.map { it.startMs to it.text.trim() },
+        )
+
+        val endOnly = assertNotNull(parseLrc("[00:10.00]Hello world<00:12.00>"))
+        assertEquals("Hello world", endOnly.lines.single().text)
+        assertEquals(emptyList(), endOnly.lines.single().words)
+
+        val unordered = assertNotNull(parseLrc("[00:30.00][00:10.00]Hello <00:10.50>world"))
+        assertEquals(
+            listOf(10_000L to 10_500L, 30_000L to 30_500L),
+            unordered.lines.map { it.words[0].startMs to it.words[1].startMs },
+        )
+    }
+
+    @Test
+    fun `download asks for lyrics as background work behind a foreground tap`() = runBlocking {
+        val searchEntered = CompletableDeferred<Unit>()
+        val releaseSearch = CompletableDeferred<Unit>()
+        val lyricsEntered = CompletableDeferred<Unit>()
+        env.http.routeMethod("audio", "open") {
+            FakeReply.text(openAudioJson("https://audio.example/song.mp3"))
+        }
+        env.http.routeBytes("https://audio.example/song.mp3", "sound".encodeToByteArray())
+        env.http.routeMethod("lyr", "search") {
+            searchEntered.complete(Unit)
+            releaseSearch.await()
+            FakeReply.text("""{"items":[]}""")
+        }
+        env.http.routeMethod("lyr", "lyrics") { body ->
+            val title = body["arg"]?.toString().orEmpty()
+            if ("Harbour Lights" in title) lyricsEntered.complete(Unit)
+            FakeReply.text(
+                """[{"title":"Other Track","creators":["Ana Ferreira"],"durationMs":200000,"plain":"Tap first"}]""",
+            )
+        }
+
+        val downloaded =
+            track("dl-bg", title = "Harbour Lights").copy(source = Source("audio", "a1"))
+        env.run {
+            install(bridgePluginJs("audio", methods = listOf("open")))
+            install(bridgePluginJs("lyr", methods = listOf("search", "lyrics")))
+            val hold = this@runBlocking.async { searchDone("hold") }
+            try {
+                withTimeout(AWAIT_MS) { searchEntered.await() }
+                downloads.start(downloaded)
+                delay(250)
+                // With one foreground call on lyr, background download lyrics must wait while a
+                // foreground lyrics tap can still take the second slot immediately.
+                assertEquals(
+                    false,
+                    lyricsEntered.isCompleted,
+                    "download lyrics took a foreground slot",
+                )
+                assertEquals(
+                    Answer.Ok(Lyrics.Plain("Tap first")),
+                    withTimeout(AWAIT_MS) {
+                        online.lyrics(track("tap-fg", title = "Other Track"))
+                    },
+                )
+            } finally {
+                releaseSearch.complete(Unit)
+            }
+            hold.await()
+            withTimeout(AWAIT_MS) { lyricsEntered.await() }
+            downloads.states.awaitFirst {
+                it[downloaded.id]?.status == DownloadStatus.DONE
+            }
         }
     }
 }

@@ -10,6 +10,8 @@ import org.vehicoule.engine.decompose
 internal class Title(text: String, creators: List<Creator> = emptyList()) {
     val core: String
     val guests = mutableSetOf<String>()
+    val guestParts = mutableListOf<String>()
+    val withGuests = mutableListOf<String>()
     val versions = mutableSetOf<String>()
     val remixers = mutableListOf<String>()
     val others = mutableListOf<String>()
@@ -21,11 +23,12 @@ internal class Title(text: String, creators: List<Creator> = emptyList()) {
             words += words(raw)
             core = words.joinToString(" ")
         } else {
+            val creatorNames = creators.flatMapTo(mutableSetOf()) { names(plain(it.name)) }
             val cores = mutableListOf<String>()
             pieces(raw, creators) { text, around ->
                 val said = text.split(guestWords, limit = 2)
-                if (said.size == 2) guests += names(said[1])
-                if (around) around(said[0].trim())
+                if (said.size == 2) guestTail(said[1], isWith = false, creatorNames)
+                if (around) around(said[0].trim(), creatorNames)
                 else
                     words(said[0]).let {
                         cores += it
@@ -37,28 +40,41 @@ internal class Title(text: String, creators: List<Creator> = emptyList()) {
         }
     }
 
-    private fun around(text: String) {
+    private fun guestTail(tail: String, isWith: Boolean, creatorNames: Set<String>) {
+        tail.split(',', ';').forEachIndexed { i, raw ->
+            val part = raw.trim()
+            if (part.isEmpty()) return@forEachIndexed
+            val said = normalized(part)
+            val isExtra =
+                name(part) !in creatorNames &&
+                    (isNeutral(said) ||
+                        i > 0 && part.startsWith("with ") ||
+                        isRecordingQualifier(said) && (i > 0 || said.size > 1))
+            if (isExtra) around(part, creatorNames)
+            else {
+                guests += names(part)
+                guestParts += part
+                if (isWith) withGuests += part
+            }
+        }
+    }
+
+    private fun around(text: String, creatorNames: Set<String>) {
         if (text.startsWith("with ")) {
-            guests += names(text.removePrefix("with "))
+            guestTail(text.removePrefix("with "), isWith = true, creatorNames)
             return
         }
-        val said =
-            words(text)
-                .joinToString(" ")
-                .replace(speed, "spedup")
-                .replace(recorded, "rerecorded")
-                .split(' ')
+        val said = normalized(text)
         val changes = said.filter { it in otherRecording }
         val rest = said.filter { it !in otherRecording && it !in emptyWords }
         when {
-            said.first().isEmpty() -> return
+            said.isEmpty() -> return
             changes.isNotEmpty() -> {
                 versions += changes
                 if ("remix" in changes && rest.isNotEmpty()) remixers += rest.joinToString(" ")
                 else if (rest.isNotEmpty()) others += rest.joinToString(" ")
             }
-            said.first() == "from" && said.size > 1 || neutral.matches(said.joinToString(" ")) ->
-                return
+            isNeutral(said) -> return
             else -> others += rest.ifEmpty { said }.joinToString(" ")
         }
         words += said
@@ -113,9 +129,46 @@ internal fun names(plain: String): Set<String> =
         removeAll(nobody)
     }
 
+/** True when every named collaborator in [plain] appears in [people]. */
+internal fun coveredBy(plain: String, people: Set<String>): Boolean {
+    val whole = name(plain)
+    if (whole in nobody || whole in people) return true
+    val parts = plain.split(collaborators).map(::name).filterNot { it in nobody }
+    return parts.isNotEmpty() && parts.all { it in people }
+}
+
 private fun name(plain: String): String {
     val words = words(plain)
     return words.drop(if (words.size > 1 && words[0] == "the") 1 else 0).joinToString("")
+}
+
+private fun normalized(text: String): List<String> =
+    words(text)
+        .joinToString(" ")
+        .replace(speed, "spedup")
+        .replace(recorded, "rerecorded")
+        .split(' ')
+        .filter { it.isNotEmpty() }
+
+private fun isNeutral(said: List<String>): Boolean =
+    said.isNotEmpty() &&
+        (said.first() == "from" && said.size > 1 || neutral.matches(said.joinToString(" ")))
+
+private fun isRecordingQualifier(said: List<String>): Boolean {
+    if (said.isEmpty()) return false
+    if (said.first() in speedMarkers) return true
+    if (said.first() == "live" && (said.size == 1 || said[1] in livePlaces)) return true
+    val head = said.dropLastWhile { it in emptyWords || it == "mix" }
+    return head.isNotEmpty() &&
+        head.last() in otherRecording &&
+        head.getOrNull(head.lastIndex - 1) != "and"
+}
+
+private fun isDashQualifier(after: String): Boolean {
+    val head = after.takeWhile { it !in "([{【「" }.split(dashes, limit = 2).first().trim()
+    if (head.isEmpty() || guestWords.matchAt(head, 0) != null) return true
+    val said = normalized(head)
+    return isNeutral(said) || isRecordingQualifier(said)
 }
 
 private fun pieces(text: String, creators: List<Creator>, accept: (String, Boolean) -> Unit) {
@@ -133,8 +186,8 @@ private fun pieces(text: String, creators: List<Creator>, accept: (String, Boole
     val dash = dashes.find(raw)
     if (dash != null) {
         val prefix = name(raw.take(dash.range.first))
-        if (creators.any { prefix in names(plain(it.name)) })
-            raw = raw.drop(dash.range.last + 1).trim()
+        val after = raw.drop(dash.range.last + 1).trim()
+        if (creators.any { prefix in names(plain(it.name)) } && !isDashQualifier(after)) raw = after
     }
     for (c in raw) {
         when (c) {
@@ -186,6 +239,8 @@ private val nobody = setOf("", "friends", "various", "variousartists", "unknowna
 
 private val speed = Regex("""\bspee?d up\b""")
 private val recorded = Regex("""\bre recorded\b""")
+private val speedMarkers = setOf("slowed", "spedup")
+private val livePlaces = setOf("at", "in", "from", "on")
 private val otherRecording =
     ("live remix acoustic instrumental karaoke cover tribute demo spedup slowed edit extended rerecorded")
         .split(' ')

@@ -143,6 +143,30 @@ class MatchMetadataPairsTest {
                 sampleTrack("Night Ferry", listOf("Solene Park", "Ana Ferreira")),
                 SURE,
             ),
+            pairCase(
+                "r4 artist prefix stripped before song title",
+                sampleTrack("Ana Ferreira - Night Ferry", listOf("Ana Ferreira")),
+                sampleTrack("Night Ferry", listOf("Ana Ferreira")),
+                SURE,
+            ),
+            pairCase(
+                "r4 artist prefix stripped before self-titled song",
+                sampleTrack("Bad Company - Bad Company", listOf("Bad Company")),
+                sampleTrack("Bad Company", listOf("Bad Company")),
+                SURE,
+            ),
+            pairCase(
+                "r4 self-titled band dash remaster keeps title",
+                sampleTrack("The Band - 2000 Remaster", listOf("The Band")),
+                sampleTrack("The Band", listOf("The Band")),
+                SURE,
+            ),
+            pairCase(
+                "r4 with arrangement on album is not surely the plain album",
+                sampleAlbum("Low Tide (With Strings)", listOf("Ana Ferreira"), 5),
+                sampleAlbum("Low Tide", listOf("Ana Ferreira"), 5),
+                DOUBTFUL,
+            ),
             // Rule 5: durations.
             pairCase(
                 "r5 lengths exactly 3 s apart",

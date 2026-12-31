@@ -310,6 +310,31 @@ class PageDetailsRadioTest {
     }
 
     @Test
+    fun `rule 17 - details falls back to another enabled plugin when the origin plugin fails`() =
+        runBlocking {
+            val album =
+                sampleAlbum("Low Tide", count = 5)
+                    .copy(source = org.vehicoule.api.Source("north", "a1"))
+            val southAlbum =
+                """{"id":"sa1","universe":"music","kind":"album","title":"Low Tide","creators":[{"name":"Ana Ferreira"}],"count":5}"""
+            env.http.routeMethod("north", "details") { FakeReply.text("", status = 503) }
+            env.http.routeMethod("south", "search") {
+                FakeReply.text("""{"items":[$southAlbum]}""")
+            }
+            env.http.routeMethod("south", "details") {
+                FakeReply.text("""{"item":$southAlbum,"description":"From South"}""")
+            }
+
+            env.run {
+                install(bridgePluginJs("north", methods = listOf("search", "details")))
+                install(bridgePluginJs("south", methods = listOf("search", "details")))
+                library.save(listOf(album), true)
+                val details = library.details(album).awaitFirst { !it.loading }
+                assertEquals("From South", details.description)
+            }
+        }
+
+    @Test
     fun `rule 18 - radio picks first plugin in order that can, has or SURE-finds the item, and returns non-empty`() =
         runBlocking {
             routeNorthOpen(env.http)

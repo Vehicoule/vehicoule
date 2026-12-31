@@ -477,6 +477,18 @@ class MatchPairsTest {
                 sampleTrack("Credit Discovery (Single Version)"),
                 SURE,
             ),
+            pairCase(
+                "r2 trap Dancing With Myself keeps with",
+                sampleTrack("Dancing With Myself"),
+                sampleTrack("Dancing With Myself (Live)"),
+                NONE,
+            ),
+            pairCase(
+                "r2 trap With or Without You keeps with",
+                sampleTrack("With or Without You"),
+                sampleTrack("With or Without You (Remastered)"),
+                SURE,
+            ),
         )
 
     @Test
