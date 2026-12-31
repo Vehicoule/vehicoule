@@ -64,6 +64,7 @@ class DatabaseTroubleTest {
         hold.complete(Unit)
         reading.join()
         player.restored()
+        player.flush()
         runCurrent()
     }
 
@@ -113,6 +114,47 @@ class DatabaseTroubleTest {
         inside.page("x", "b")
         runCurrent()
         shows("a b", "a", Status.PLAYING)
+    }
+
+    @Test
+    fun `what was asked before an album does not touch it while the last session comes back`() =
+        runTest {
+            launch()
+            play(film)
+            play(track("old"))
+            stop()
+            launchSlowly {
+                pause()
+                addLast(listOf(track("n")))
+                resume(Universe.VIDEO)
+                playAll(album)
+                inside.page("x", "a")
+            }
+            shows("a", "a", Status.PLAYING)
+        }
+
+    @Test
+    fun `an album gives way to what plays after it while the last session comes back`() = runTest {
+        launch()
+        play(track("old"))
+        stop()
+        launchSlowly {
+            playAll(album)
+            addLast(listOf(track("n")))
+            play(listOf(track("b")))
+            inside.page("x", "a")
+        }
+        shows("b", "b", Status.PLAYING)
+    }
+
+    @Test
+    fun `a film is added even if the music, added with it, cannot be`() = runTest {
+        launch()
+        play(film)
+        harness.database.whileUnreadable {
+            does { addLast(listOf(track("n"), mediaItem("other", Kind.FILM))) }
+        }
+        shows("film other", "film", Status.PLAYING)
     }
 
     @Test

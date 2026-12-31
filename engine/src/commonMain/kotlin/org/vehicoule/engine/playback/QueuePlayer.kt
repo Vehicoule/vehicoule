@@ -94,8 +94,7 @@ internal class QueuePlayer(
             inside,
             scope,
             turns::add,
-            ready = ::restored,
-            play = { items, startAt, shuffled, sounds ->
+            { items, startAt, shuffled, sounds ->
                 radioFeed.cancel()
                 replaceAndPlay(items, startAt, shuffled, sounds)
             },
@@ -172,8 +171,7 @@ internal class QueuePlayer(
         replaceAndPlay(items, startAt, shuffled)
     }
 
-    override fun playAll(inside: Item, startAt: ItemId?, shuffled: Boolean) = turns.add {
-        transport.stoppedAtMs = null
+    override fun playAll(inside: Item, startAt: ItemId?, shuffled: Boolean) = command {
         wholeGroup.start(inside, startAt, shuffled)
     }
 
@@ -290,6 +288,7 @@ internal class QueuePlayer(
 
     /** Nothing more comes into the queue by itself. */
     private suspend fun stopFeeding() {
+        replaceUnread()
         radioFeed.cancel()
         wholeGroup.cancel()
     }
@@ -300,7 +299,6 @@ internal class QueuePlayer(
         shuffled: Boolean,
         sounds: Boolean = true,
     ) {
-        markUserMutated()
         transport.stoppedAtMs = null
         transport.finalizeTrack(naturalEnd = false)
         val wanted = items.universe(startAt)
@@ -489,10 +487,11 @@ internal class QueuePlayer(
         _state.value = stateOf(transport, sleepTimer.sleep)
     }
 
-    private suspend fun markUserMutated() {
-        if (userMutated) return
+    /** What plays now takes the place of the last session, which is not back yet. */
+    private suspend fun replaceUnread() {
+        if (isRestored || userMutated) return
         userMutated = true
-        // Before the last session is back, they must not be written over it.
+        // In the order they were asked, so before what plays now.
         runWaiting()
         isRestored = true
         restoredDone.complete(Unit)

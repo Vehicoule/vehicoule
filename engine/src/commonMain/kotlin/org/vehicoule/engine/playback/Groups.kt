@@ -40,8 +40,6 @@ internal class WholeGroup(
     private val inside: Inside,
     private val scope: CoroutineScope,
     private val inTurn: (suspend () -> Unit) -> Unit,
-    /** Returns once what was asked before can be done. */
-    private val ready: suspend () -> Unit,
     private val play:
         suspend (items: List<Item>, startAt: Int?, shuffled: Boolean, sounds: Boolean) -> Unit,
     private val append: (List<Item>) -> Unit,
@@ -89,7 +87,6 @@ internal class WholeGroup(
             val waiting = ArrayList<Item>()
             var plays = false
             suspend fun begin() {
-                ready()
                 plays = true
                 val at = waiting.indexOfFirst { it.id == startAt }.takeIf { it >= 0 }
                 turn {
@@ -133,18 +130,22 @@ internal class Additions(
     private val pending = mutableListOf<Pending>()
 
     suspend fun add(items: List<Item>, next: Boolean) {
-        for ((universe, part) in items.groupBy { it.universe }) {
-            val mine = Pending(universe, queueOf(universe).place(next))
-            pending.add(if (next) 0 else pending.size, mine)
-            val known = part.takeWhile { it.kind in playable }
-            try {
-                if (known.isNotEmpty()) put(mine, known)
-            } finally {
-                if (known.size == part.size) pending -= mine
-            }
-            if (known.size < part.size)
-                mine.job = scope.launch { read(mine, part.drop(known.size)) }
+        // The queue of one universe may be out of reach: the others still get theirs.
+        for ((universe, part) in items.groupBy { it.universe }) attempt {
+            add(universe, part, next)
         }
+    }
+
+    private suspend fun add(universe: Universe, part: List<Item>, next: Boolean) {
+        val mine = Pending(universe, queueOf(universe).place(next))
+        pending.add(if (next) 0 else pending.size, mine)
+        val known = part.takeWhile { it.kind in playable }
+        try {
+            if (known.isNotEmpty()) put(mine, known)
+        } finally {
+            if (known.size == part.size) pending -= mine
+        }
+        if (known.size < part.size) mine.job = scope.launch { read(mine, part.drop(known.size)) }
     }
 
     /** That queue is replaced. */
