@@ -51,7 +51,7 @@ class ContentsTest {
     private fun read(group: Item): Pair<List<List<String>>, Problem?> = runBlocking {
         val pages = mutableListOf<List<String>>()
         val problem =
-            readContents(group, library, online) { page ->
+            readContents(group, online, library::details) { page ->
                 pages += page.map { it.id.value }
             }
         pages to problem
@@ -76,7 +76,7 @@ class ContentsTest {
         assertEquals(listOf(listOf("1")) to Problem.OFFLINE, read(album))
         assertEquals(
             Answer.Failed(Problem.OFFLINE),
-            runBlocking { contents(album, library, online) },
+            runBlocking { contents(album, online, library::details) },
         )
     }
 

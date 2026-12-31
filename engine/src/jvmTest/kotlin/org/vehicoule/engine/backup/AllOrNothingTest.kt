@@ -125,12 +125,22 @@ class AllOrNothingTest {
         other.run {
             own()
             assertEquals(Answer.Ok(Unit), settings.restore(settings.backup()))
-            val good = copies()
-            other.sql("UPDATE item SET title = char(1)")
-            val before = other.dump()
-            assertIs<Answer.Failed>(settings.restore(backup))
+        }
+        val good = copies()
+        val before = other.dump()
+        val db = Database(other.library.path)
+        try {
+            // Clock jumps back more than a day between making the safety copy and verifying it.
+            var calls = 0
+            val store =
+                BackupStore(db, other.backups) {
+                    if (++calls <= 3) System.currentTimeMillis() else 0L
+                }
+            assertIs<Answer.Failed>(store.restore(backup))
             assertSameContent(before, other.dump())
             assertEquals(good, copies())
+        } finally {
+            db.close()
         }
     }
 

@@ -16,6 +16,7 @@ import org.vehicoule.api.Answer
 import org.vehicoule.api.BackupPlugin
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.LocalEngine
+import org.vehicoule.engine.Tags
 import org.vehicoule.engine.makeList
 import org.vehicoule.engine.seeds
 import org.vehicoule.engine.sharing.Phone
@@ -243,6 +244,85 @@ class ReadBackupTest {
             val used = allocated { assertIs<Answer.Failed>(settings.readBackup(bomb)) }
             assertTrue(used < 64L shl 20, "$used bytes allocated while reading padding")
             refuses(bomb, "201 MB")
+        }
+    }
+
+    @Test
+    fun `a backup up to one day ahead is accepted and further ahead is refused`() = runBlocking {
+        val backup = filled()
+        val root = Json.parseToJsonElement(gunzip(backup)).jsonObject
+        fun shifted(deltaMs: Long) =
+            gzip(
+                "${JsonObject(root + ("madeAtMs" to JsonPrimitive(System.currentTimeMillis() + deltaMs)))}",
+            )
+        other.run {
+            val slight = shifted(5_000)
+            assertIs<Answer.Ok<*>>(settings.readBackup(slight))
+            assertEquals(Answer.Ok(Unit), settings.restore(slight))
+            assertIs<Answer.Ok<*>>(settings.readBackup(shifted(23L * 3_600_000L)))
+            refuses(shifted(25L * 3_600_000L), "25 hours ahead")
+        }
+    }
+
+    @Test
+    fun `a clock step-back does not lock out restoring an older valid backup`() = runBlocking {
+        val backup = filled()
+        other.run { library.like(online("t2", "帰り道"), true) }
+        other.sql("UPDATE mark SET liked_at_ms = ?", System.currentTimeMillis() + 60_000)
+        other.run { assertEquals(Answer.Ok(Unit), settings.restore(backup)) }
+    }
+
+    @Test
+    fun `dirty tags or odd database rows never break backup or lock out restore`() = runBlocking {
+        val validBackup = filled()
+        other.folders.put(
+            "/m",
+            "bad.mp3",
+            Tags(title = "\u0000", durationMs = 120_000),
+        )
+        other.run {
+            library.addFolder("/m", "Music")
+            library.like(online("t2", "Clean"), true)
+            library.like(online("t3", "Odd"), true)
+        }
+        // Even pre-existing odd rows in SQLite must not make backup unreadable or block restore.
+        other.sql("UPDATE item SET title = char(1) WHERE id = ?", online("t3", "Odd").id.value)
+        other.sql("INSERT INTO user_list VALUES ('odd-list', 'music', '', 1, 1)")
+        other.sql(
+            "INSERT INTO source VALUES ('north', 'bad\u202eid', ?, 'origin')",
+            online("t2", "Clean").id.value,
+        )
+        other.sql("UPDATE mark SET liked_at_ms = ?", System.currentTimeMillis() + 10L * 86_400_000L)
+        other.run {
+            val own = settings.backup()
+            assertIs<Answer.Ok<*>>(settings.readBackup(own))
+            assertEquals(Answer.Ok(Unit), settings.restore(validBackup))
+        }
+    }
+
+    @Test
+    fun `a deep unknown field at the root and an oversized list are refused`() = runBlocking {
+        val nested = "[".repeat(1_000) + "0" + "]".repeat(1_000)
+        val deep = gzip("""{"format":1,"madeAtMs":1,"items":[],"zz":$nested}""")
+        val manyCatalogues =
+            gzip(
+                """{"format":1,"madeAtMs":1,"items":[],"catalogues":[${(1..1_001).joinToString(",") { "\"https://c.example/$it\"" }}]}""",
+            )
+        val objects = "{},".repeat(1_000_000) + "{}"
+        val wide =
+            gzip(
+                """{"format":1,"madeAtMs":1,"items":[{"id":"a","u":"m","k":"t","t":"A","zz":[$objects]}]}""",
+            )
+        // The same key, written so that it cannot be recognised before the parser.
+        val hidden = gzip("""{"format":1,"madeAtMs":1,"\\u0069tems":[]}""")
+        val long = gzip("""{"format":1,"madeAtMs":1,"items":[],"zz":"${"a".repeat(2 shl 20)}"}""")
+        other.run {
+            val used = allocated { refuses(wide, "an item with a million values") }
+            assertTrue(used < 64L shl 20, "$used bytes allocated for one item")
+            refuses(hidden, "an escaped key")
+            refuses(long, "an endless text")
+            refuses(deep, "deep unknown root field")
+            refuses(manyCatalogues, "oversized catalogues list")
         }
     }
 }

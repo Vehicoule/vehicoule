@@ -7,6 +7,10 @@ SELECT count(*) > 0 FROM creator WHERE item_id = ?;
 addCreator:
 INSERT INTO creator(item_id, position, name, person_id) VALUES (?, ?, ?, ?);
 
+fillCreatorPerson:
+UPDATE creator SET person_id = :personId
+WHERE item_id = :itemId AND position = :position AND person_id IS NULL;
+
 clearCreators:
 DELETE FROM creator WHERE item_id = ?;
 

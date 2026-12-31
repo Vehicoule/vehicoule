@@ -117,6 +117,19 @@ class PluginChangeTest {
 
     @Test fun `disable keeps playing an already opened track`() = uninterrupted(false)
 
+    @Test
+    fun `a plugin that only finds does not make a track available`() = runBlocking {
+        env.http.routeMethod("old", "search") { result("found") }
+        env.run {
+            install(bridgePluginJs("old", methods = listOf("search")))
+            val item = searchDone("Beryl").list.items.single()
+            library.like(item, true)
+            assertTrue(item.id in library.marks.awaitFirst { item.id in it.liked }.unavailable)
+            install(bridgePluginJs("old", version = 2))
+            library.marks.awaitFirst { item.id !in it.unavailable }
+        }
+    }
+
     private fun uninterrupted(remove: Boolean) = runBlocking {
         env.http.routeMethod("old", "search") { result("playing") }
         env.http.routeMethod("old", "open") {

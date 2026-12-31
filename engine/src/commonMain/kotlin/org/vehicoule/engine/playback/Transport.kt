@@ -54,6 +54,7 @@ internal class Transport(
 
     /** Since when the music is silent though nobody asked for it: it may go on by itself. */
     var stoppedAtMs: Long? = null
+    private var isBack = false
 
     /** The user's last play or pause, while the events of the sound may still be older than it. */
     private var asked: Boolean? = null
@@ -165,6 +166,7 @@ internal class Transport(
         expectedSeek = 0L
         wantPlay = play
         if (play) asked = null
+        isBack = false
         opening = true
         openingStartMs = startMs.coerceAtLeast(0L)
         if (resetRetries) failures.resetRetries()
@@ -454,6 +456,8 @@ internal class Transport(
         cancelOpen()
         resetLoad()
         failures.report(failProblem, host.playQueue.currentEntry)
+        if (failProblem == Problem.OFFLINE && isBack && wantPlay)
+            return beginOpen(posMs, wantPlay, fresh = true, false, false)
 
         val nextIdx = if (wantPlay) failures.nextAfterFailure(failProblem, host.playQueue) else null
         if (nextIdx == null) {
@@ -474,24 +478,18 @@ internal class Transport(
     /** Songs came after the one that failed. */
     fun goOn() {
         val problem = failures.problem.takeIf { stoppedAtMs != null && status == Status.PAUSED }
-        stoppedAtMs = null
         val next = problem?.let { failures.nextAfterFailure(it, host.playQueue) } ?: return
+        stoppedAtMs = null
         finalizeTrack(naturalEnd = false, failed = true)
         host.advanceTo(next)
     }
 
     /** Trying again and failing does not make the wait longer. */
     fun resumeAfterCut() {
+        // What was asked before the return may still answer that there is no network.
+        isBack = status == Status.LOADING
         val since = stoppedAtMs ?: return
         if (status != Status.PAUSED || failures.problem != Problem.OFFLINE || sound.isTaken) return
         if (now() - since in 0..<600_000L) resume()
     }
-
-    fun runSound(block: () -> Unit): Boolean =
-        try {
-            block()
-            true
-        } catch (_: Exception) {
-            false
-        }
 }

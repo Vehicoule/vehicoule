@@ -17,6 +17,7 @@ import org.vehicoule.api.Shared
 import org.vehicoule.api.Shelf
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.LocalEngine
+import org.vehicoule.engine.SqliteDriver
 import org.vehicoule.engine.library.track
 import org.vehicoule.engine.makeList
 import org.vehicoule.engine.plugins.loadProvider
@@ -216,6 +217,31 @@ class ReceivedItemsTest {
             // Finding it did not make another one of it.
             val liked = library.shelf(Shelf.LIKED, Universe.MUSIC).first()
             assertEquals(listOf(received.id), liked.map { it.id })
+        }
+    }
+
+    @Test
+    fun `receiving a link does not hold or wait for the writer`() = runBlocking {
+        phone.run {
+            val existing =
+                track(
+                    "mine",
+                    "Harbour Lights",
+                    listOf(Creator("Ana Ferreira")),
+                    durationMs = 188_000,
+                )
+            library.like(existing, true)
+            SqliteDriver(phone.library.path) {}
+                .use { probe ->
+                    probe.execute(null, "PRAGMA busy_timeout = 5000", 0)
+                    probe.execute(null, "BEGIN IMMEDIATE", 0)
+                    try {
+                        val received = library.receive(example("track").link).ok().items.single()
+                        assertEquals(existing.id, received.id)
+                    } finally {
+                        probe.execute(null, "ROLLBACK", 0)
+                    }
+                }
         }
     }
 }

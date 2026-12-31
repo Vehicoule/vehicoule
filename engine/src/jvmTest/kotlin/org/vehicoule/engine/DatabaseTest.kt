@@ -78,6 +78,26 @@ class DatabaseTest {
         assertEquals(2, asked)
     }
 
+    @Test
+    fun `a change signal never opens the database or waits for the writer`() = runBlocking {
+        assertEquals(0L, database.changes("item").first())
+        assertFalse(File(folder, "library.db").exists())
+
+        val first = CompletableDeferred<Unit>()
+        val seen = async {
+            database.changes("item").onEach { first.complete(Unit) }.take(2).toList()
+        }
+        withTimeout(5_000) {
+            first.await()
+            duringAWrite { assertEquals(0L, database.changes("item").first()) }
+            database.use { settingQueries.setSetting("theme", "dark") }
+            database.use { add("1") }
+            val ticks = seen.await()
+            assertEquals(2, ticks.size)
+            assertTrue(ticks[1] > ticks[0])
+        }
+    }
+
     /** [block] runs once the write is under way, or [atOnce] behind it, before anything is open. */
     private suspend fun duringAWrite(atOnce: Boolean = false, block: suspend () -> Unit) =
         coroutineScope {
@@ -147,20 +167,20 @@ class DatabaseTest {
 
     @Test
     fun `an older library becomes the same as a new one and keeps its content`() = runBlocking {
-        assertEquals(6L, Tables.Schema.version)
-        for (version in 1..5) migrate(version)
+        assertEquals(7L, Tables.Schema.version)
+        for (version in 1..6) migrate(version)
     }
 
-    /** The sessions and queues once [rows] were kept by version 5. */
+    /** The sessions and queues once [rows] were kept by version 6. */
     private suspend fun queuesAfter(name: String, vararg rows: String): List<String> {
         val path = File(folder, "$name.db").path
         SqliteDriver(path) {}
             .use { driver ->
                 createFirst(driver)
-                Tables.Schema.migrate(driver, 1, 5)
+                Tables.Schema.migrate(driver, 1, 6)
                 for (row in rows) driver.execute(null, "INSERT INTO $row", 0)
             }
-        setVersion(path, 5)
+        setVersion(path, 6)
         val older = Database(path)
         return older
             .use {
@@ -226,6 +246,11 @@ class DatabaseTest {
                         "VALUES ('1', 'music', 'track', 'Song 1', 'song 1')",
                     0,
                 )
+                driver.execute(
+                    null,
+                    "INSERT INTO play(item_id, started_at_ms, played_ms) VALUES ('1', 1000, 60000)",
+                    0,
+                )
                 driver.execute(null, "INSERT INTO source VALUES ('north', 't1', '1', 'origin')", 0)
                 driver.execute(null, "INSERT INTO session VALUES (1,'e',65000,0,0,'off')", 0)
                 if (version >= 2) {
@@ -249,6 +274,7 @@ class DatabaseTest {
             assertEquals(null, session.duration_ms)
             assertEquals(null, session.started_at_ms)
             assertEquals("1", sourceQueries.itemOf("north", "t1").executeAsOne())
+            assertEquals(1, libraryQueries.historyOf("music").executeAsList().size)
         }
         if (version >= 2) {
             fun skips() =

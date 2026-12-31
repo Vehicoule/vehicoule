@@ -3,6 +3,7 @@ package org.vehicoule.engine.online
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.vehicoule.api.Creator
@@ -12,6 +13,7 @@ import org.vehicoule.api.Source
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.Tags
 import org.vehicoule.engine.itemId
+import org.vehicoule.engine.library.LocalLibrary
 import org.vehicoule.engine.library.album
 import org.vehicoule.engine.library.person
 import org.vehicoule.engine.plugins.FakeReply
@@ -77,6 +79,20 @@ class RestoredLocalDetailsTest {
                 )
                 assertEquals("Notes from North", shown.description)
                 assertEquals(listOf("Related"), shown.rows.map { it.title })
+
+                // The two that are here are not all of it: a download asks for the rest.
+                val whole = (library as LocalLibrary).whole(localAlbum).awaitFirst { !it.loading }
+                assertEquals(listOf("Lumiere"), whole.content.items.map { it.title })
+
+                // With the folder gone, an open page turns to what can be played.
+                val open = async {
+                    library.details(localAlbum).awaitFirst { d ->
+                        d.content.items.any { it.title == "Lumiere" }
+                    }
+                }
+                phone.folders.lost += "/m"
+                library.scan()
+                open.await()
             }
         }
 

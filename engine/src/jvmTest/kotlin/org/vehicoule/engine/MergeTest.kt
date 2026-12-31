@@ -8,6 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
+import org.vehicoule.api.Codes
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Kind
@@ -131,5 +132,17 @@ class MergeTest {
         sourceQueries.put("north", "t1", "old", "match")
         assertEquals(listOf("t1"), sourceQueries.of("old").executeAsList().map { it.external_id })
         assertEquals(first.value, sourceQueries.itemOf("north", "t1").executeAsOne())
+    }
+
+    @Test
+    fun `public codes that the new item lacks follow from the old one`() = test {
+        val coded = old.copy(codes = Codes(isrc = "USRC17607839", upc = "12345"))
+        val kept = new.copy(codes = Codes(upc = "99999"))
+        keep(coded)
+        keep(kept)
+        assertTrue(merge(coded.id, kept.id))
+        val merged = items(listOf(kept.id)).single()
+        assertEquals("USRC17607839", merged.codes.isrc)
+        assertEquals("99999", merged.codes.upc)
     }
 }

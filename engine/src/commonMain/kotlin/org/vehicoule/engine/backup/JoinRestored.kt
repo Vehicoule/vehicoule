@@ -3,6 +3,7 @@ package org.vehicoule.engine.backup
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
 import org.vehicoule.engine.Database
+import org.vehicoule.engine.Described
 import org.vehicoule.engine.Match
 import org.vehicoule.engine.compare
 import org.vehicoule.engine.db.Tables
@@ -36,23 +37,28 @@ private fun Tables.joinCandidates(): Pair<List<Item>, List<Item>>? {
 
 // Count both ways. An ambiguous song still rules out every file it matched.
 private fun uniqueMatches(restored: List<Item>, files: List<Item>): List<Pair<ItemId, ItemId>> {
-    val byKey = mutableMapOf<String, MutableList<Item>>()
+    val byKey = mutableMapOf<String, MutableList<Described>>()
     for (file in files) {
-        for (key in candidateKeys(file)) byKey.getOrPut(key) { mutableListOf() } += file
+        val described = Described(file)
+        for (key in candidateKeys(file)) byKey.getOrPut(key) { mutableListOf() } += described
     }
     val claimed = hashSetOf<ItemId>()
     val ambiguous = hashSetOf<ItemId>()
     val pairs = mutableListOf<Pair<ItemId, ItemId>>()
     for (song in restored) {
+        val described = Described(song)
         val seen = hashSetOf<ItemId>()
         var first: ItemId? = null
         var several = false
         for (key in candidateKeys(song)) {
             for (file in byKey[key].orEmpty()) {
-                if (song.id == file.id || !seen.add(file.id) || compare(song, file) != Match.SURE)
+                val fileId = file.item.id
+                if (
+                    song.id == fileId || !seen.add(fileId) || compare(described, file) != Match.SURE
+                )
                     continue
-                if (!claimed.add(file.id)) ambiguous += file.id
-                if (first == null) first = file.id else several = true
+                if (!claimed.add(fileId)) ambiguous += fileId
+                if (first == null) first = fileId else several = true
             }
         }
         if (!several && first != null) pairs += song.id to first

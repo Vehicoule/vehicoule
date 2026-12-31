@@ -122,13 +122,13 @@ class LocalParentsTest {
     fun `backup from local files joins on another device`() = onPhone {
         scan("a/2.mp3" to song("Dusk", "EMILE", "ETE"))
         val (alb, art) = parent()
-        val ids = tracks().map { it.id }.toSet()
         restore(
             backupOf(true) {
                 scan("1.mp3" to song("Dawn"), on = other)
                 parent().let { (a, p) -> listOf(a, person(p.value, "Émile")) }
             },
         )
+        val ids = tracks().map { it.id }.toSet().also { assertEquals(2, it.size) }
         assertTookBack(alb, art, ids)
     }
 
@@ -205,5 +205,15 @@ class LocalParentsTest {
         val duet = northAlb.copy(creators = northAlb.creators + Creator(" "))
         restore(backupOf { listOf(duet) })
         assertEquals(listOf(duet.id), liked(Kind.ALBUM))
+    }
+
+    @Test
+    fun `a restored like never moves to an artist with another name`() = onPhone {
+        val otherArtist = art("p-ba", "バル")
+        val bytes = backupOf { listOf(otherArtist) }
+        scan("1.mp3" to Tags("A", "ハル", durationMs = 100_000))
+        restore(bytes)
+        val liked = library.shelf(Shelf.LIKED, Universe.MUSIC, setOf(Kind.PERSON)).first()
+        assertEquals(listOf("バル"), liked.map { it.title })
     }
 }

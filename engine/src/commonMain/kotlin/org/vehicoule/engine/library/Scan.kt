@@ -116,9 +116,12 @@ internal class Scan(
                 }
                 for ((location, root) in present) {
                     val file = known[location] ?: continue
-                    if (file.folder == null && !file.unchanged(found[location])) continue
+                    if (!file.unchanged(found[location])) continue
                     if (file.missing || file.folder != root) {
-                        if (file.folder == null) libraryQueries.markSaved(file.itemId, now())
+                        if (file.folder == null) {
+                            libraryQueries.markSaved(file.itemId, now())
+                            file.parentId?.let { libraryQueries.markSaved(it, now()) }
+                        }
                         folderQueries.putFile(
                             location,
                             root,

@@ -7,6 +7,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -15,6 +16,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.vehicoule.api.Answer
+import org.vehicoule.api.ItemList
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Sleep
 import org.vehicoule.api.Status
@@ -33,8 +35,11 @@ class NetworkCutTest {
 
     /** The phone may say that it is connected before anything can be reached. */
     private var reachable = true
+    private var slow: CompletableDeferred<Unit>? = null
     private val opener = FakeOpener { id, _ ->
-        if (reachable) Answer.Ok(Playable(Media("https://any.example/${id.value}")))
+        val wasReachable = reachable
+        slow?.await()
+        if (wasReachable) Answer.Ok(Playable(Media("https://any.example/${id.value}")))
         else Answer.Failed(Problem.OFFLINE)
     }
     private lateinit var player: QueuePlayer
@@ -171,6 +176,50 @@ class NetworkCutTest {
         wait(1.minutes)
         assertSilent(loads = 2)
         assertEquals(0, sound.calls.value.count { it == SoundCall.Play })
+    }
+
+    @Test
+    fun `an answer asked for before the network was back is asked again, once`() = runTest {
+        playing()
+        lose()
+        player.state.first { it.problem == Problem.OFFLINE }
+        slow = CompletableDeferred()
+        player.resume()
+        player.state.first { it.status == Status.LOADING }
+        network.connection.value = Connection.FREE
+        wait(1.minutes)
+        assertEquals(1, sound.loads.size)
+        val late = slow
+        slow = null
+        reachable = true
+        late?.complete(Unit)
+        wait(1.seconds)
+        assertEquals(Status.PLAYING, player.state.value.status)
+        assertEquals(2, sound.loads.size)
+    }
+
+    @Test
+    fun `songs of the radio that come during the cut do not end the wait`() = runTest {
+        val page = CompletableDeferred<Answer<ItemList>>()
+        player = harness.run {
+            player(
+                sound = sound,
+                opener = opener,
+                radio = FakeRadio { _, _ -> page.await() },
+                connection = network.connection,
+            )
+        }
+        player.playRadio(track("a"))
+        player.state.first { it.status == Status.PLAYING }
+        lose()
+        player.state.first { it.problem == Problem.OFFLINE }
+        page.complete(Answer.Ok(ItemList(listOf(track("b")))))
+        wait(1.minutes)
+        assertSilent()
+        back()
+        wait(5.seconds)
+        assertEquals(Status.PLAYING, player.state.value.status)
+        assertEquals("a", player.state.value.current?.item?.id?.value)
     }
 
     @Test

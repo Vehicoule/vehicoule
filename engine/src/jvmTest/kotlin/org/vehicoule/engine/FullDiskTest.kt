@@ -104,8 +104,13 @@ class FullDiskTest {
                 fixture.database.use { listsQueries.renameList(long, 1, kept.value) }
             }
         assertTrue(error.isDiskFull(), error.message)
-        assertEquals(full, library.renameList(kept, long))
         assertEquals("Kept", library.lists(Universe.MUSIC).first().single().title)
+        // The room that was left is soon used.
+        val answers =
+            generateSequence(0) { it + 1 }
+                .take(100)
+                .map { runBlocking { library.createList(Universe.MUSIC, long) } }
+        assertEquals(full, answers.firstOrNull { it is Answer.Failed })
         fixture.close()
     }
 

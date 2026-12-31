@@ -70,7 +70,6 @@ internal class QueuePlayer(
             now = now,
             elapsed = ::elapsedMs,
             nextLoadId = transport::nextLoadId,
-            runSound = transport::runSound,
             onResult = { token, entryId, answer ->
                 post {
                     preparer.onDone(token, entryId, answer, toPrepare(), transport.remainingMs())

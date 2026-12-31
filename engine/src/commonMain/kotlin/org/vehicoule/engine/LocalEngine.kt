@@ -91,7 +91,7 @@ internal constructor(
             database,
             device.files,
             device.network,
-            library,
+            localLibrary,
             localOnline,
             opener,
             scope,
@@ -103,7 +103,9 @@ internal constructor(
             database,
             SourceOpener(FileOpener(database, device.files, transfers::missing), opener),
             { id, next -> localOnline.radio(inQueue(id), next) },
-            { group, onPage -> readContents(group, library, localOnline, onPage = onPage) },
+            { group, onPage ->
+                readContents(group, localOnline, library::details, onPage = onPage)
+            },
             device.sound,
             device.network.connection,
             scope,

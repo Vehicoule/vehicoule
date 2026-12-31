@@ -55,7 +55,8 @@ internal fun Tables.readProgress(): Map<ItemId, Float> {
     return progress
 }
 
-internal fun Tables.readUnavailable(): Set<ItemId> = readIds(libraryQueries.unavailableIds())
+internal fun Tables.readUnavailable(openers: Set<String>): Set<ItemId> =
+    readIds(libraryQueries.unavailableIds(openers))
 
 internal fun Tables.readOnDevice(): Set<ItemId> = readIds(libraryQueries.onDeviceIds())
 
@@ -237,6 +238,19 @@ internal fun Tables.readHistory(universe: Universe): List<Played> {
     return rows.mapNotNull { row ->
         byId[ItemId(row.item_id)]?.let { Played(it, row.started_at_ms) }
     }
+}
+
+internal fun Tables.hasPresentFiles(details: Details): Boolean {
+    val kind = details.item.kind
+    if (kind != Kind.ALBUM && kind != Kind.PERSON) return false
+    return details.content.items.any {
+        folderQueries.firstPresentFile(it.id.value).executeAsOneOrNull() != null
+    } ||
+        details.rows.any { row ->
+            row.items.any { album ->
+                folderQueries.albumTrackStats(album.id.value).executeAsList().any { it.present }
+            }
+        }
 }
 
 internal fun Tables.readDetails(item: Item): Details {

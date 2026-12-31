@@ -26,8 +26,7 @@ WHERE i.kind IN ('track', 'film', 'episode', 'book', 'chapter')
   )
   AND NOT EXISTS (
       SELECT 1 FROM source s
-      JOIN plugin p ON p.id = s.plugin_id
-      WHERE s.item_id = i.id AND p.enabled != 0
+      WHERE s.item_id = i.id AND i.universe || '/' || s.plugin_id IN :openers
   );
 
 onDeviceIds:
@@ -204,27 +203,32 @@ ORDER BY count(*) DESC, max(p.started_at_ms) DESC, p.item_id
 LIMIT 100;
 
 recentRolledUp:
-WITH effective_play(play_id, item_id, started_at_ms) AS (
-    SELECT p.id, p.item_id, p.started_at_ms
-    FROM play p
-    JOIN item i ON i.id = p.item_id
+WITH per_item(item_id, last_at) AS (
+    SELECT item_id, max(started_at_ms)
+    FROM play
+    GROUP BY item_id
+),
+rolled(item_id, last_at) AS (
+    SELECT p.item_id, p.last_at
+    FROM per_item p
+    CROSS JOIN item i ON i.id = p.item_id
     WHERE i.universe = :universe AND i.kind IN :kinds
-    UNION
-    SELECT p.id, parent.id, p.started_at_ms
-    FROM play p
-    JOIN item child ON child.id = p.item_id
-    JOIN item parent ON parent.id = child.parent_id
+    UNION ALL
+    SELECT parent.id, p.last_at
+    FROM per_item p
+    CROSS JOIN item child ON child.id = p.item_id
+    CROSS JOIN item parent ON parent.id = child.parent_id
     WHERE child.universe = :universe
       AND child.kind IN ('track', 'episode', 'chapter')
       AND parent.universe = :universe
       AND parent.kind IN ('album', 'series', 'book')
       AND parent.kind IN :kinds
-    UNION
-    SELECT p.id, person.id, p.started_at_ms
-    FROM play p
-    JOIN item child ON child.id = p.item_id
-    JOIN creator c ON c.item_id = child.id
-    JOIN item person ON person.id = c.person_id
+    UNION ALL
+    SELECT person.id, p.last_at
+    FROM per_item p
+    CROSS JOIN item child ON child.id = p.item_id
+    CROSS JOIN creator c ON c.item_id = child.id
+    CROSS JOIN item person ON person.id = c.person_id
     WHERE child.universe = :universe
       AND child.kind IN ('track', 'episode', 'chapter')
       AND person.universe = :universe
@@ -232,43 +236,49 @@ WITH effective_play(play_id, item_id, started_at_ms) AS (
       AND person.kind IN :kinds
 )
 SELECT item_id
-FROM effective_play
+FROM rolled
 GROUP BY item_id
-ORDER BY max(started_at_ms) DESC, item_id
+ORDER BY max(last_at) DESC, item_id
 LIMIT 100;
 
 mostPlayedRolledUp:
-WITH effective_play(play_id, item_id, started_at_ms) AS (
-    SELECT p.id, p.item_id, p.started_at_ms
-    FROM play p
-    JOIN item i ON i.id = p.item_id
+WITH per_item(item_id, plays, last_at) AS (
+    SELECT item_id, count(*), max(started_at_ms)
+    FROM play
+    GROUP BY item_id
+),
+rolled(item_id, plays, last_at) AS (
+    SELECT p.item_id, p.plays, p.last_at
+    FROM per_item p
+    CROSS JOIN item i ON i.id = p.item_id
     WHERE i.universe = :universe AND i.kind IN :kinds
-    UNION
-    SELECT p.id, parent.id, p.started_at_ms
-    FROM play p
-    JOIN item child ON child.id = p.item_id
-    JOIN item parent ON parent.id = child.parent_id
+    UNION ALL
+    SELECT parent.id, p.plays, p.last_at
+    FROM per_item p
+    CROSS JOIN item child ON child.id = p.item_id
+    CROSS JOIN item parent ON parent.id = child.parent_id
     WHERE child.universe = :universe
       AND child.kind IN ('track', 'episode', 'chapter')
       AND parent.universe = :universe
       AND parent.kind IN ('album', 'series', 'book')
       AND parent.kind IN :kinds
-    UNION
-    SELECT p.id, person.id, p.started_at_ms
-    FROM play p
-    JOIN item child ON child.id = p.item_id
-    JOIN creator c ON c.item_id = child.id
-    JOIN item person ON person.id = c.person_id
+    UNION ALL
+    SELECT person.id, min(p.plays), min(p.last_at)
+    FROM per_item p
+    CROSS JOIN item child ON child.id = p.item_id
+    CROSS JOIN creator c ON c.item_id = child.id
+    CROSS JOIN item person ON person.id = c.person_id
     WHERE child.universe = :universe
       AND child.kind IN ('track', 'episode', 'chapter')
       AND person.universe = :universe
       AND person.kind = 'person'
       AND person.kind IN :kinds
+    GROUP BY p.item_id, person.id
 )
 SELECT item_id
-FROM effective_play
+FROM rolled
 GROUP BY item_id
-ORDER BY count(*) DESC, max(started_at_ms) DESC, item_id
+ORDER BY sum(plays) DESC, max(last_at) DESC, item_id
 LIMIT 100;
 
 -- SUGGESTED shelf.
@@ -303,36 +313,42 @@ ORDER BY m.saved_at_ms ASC, i.id
 LIMIT :limit;
 
 suggestedPrimaryRolledUp:
-WITH effective_play(play_id, item_id, started_at_ms) AS (
-    SELECT p.id, p.item_id, p.started_at_ms
-    FROM play p
-    JOIN item i ON i.id = p.item_id
+WITH per_item(item_id, plays, last_at) AS (
+    SELECT item_id, count(*), max(started_at_ms)
+    FROM play
+    GROUP BY item_id
+),
+rolled(item_id, plays, last_at) AS (
+    SELECT p.item_id, p.plays, p.last_at
+    FROM per_item p
+    CROSS JOIN item i ON i.id = p.item_id
     WHERE i.universe = :universe AND i.kind IN :kinds
-    UNION
-    SELECT p.id, parent.id, p.started_at_ms
-    FROM play p
-    JOIN item child ON child.id = p.item_id
-    JOIN item parent ON parent.id = child.parent_id
+    UNION ALL
+    SELECT parent.id, p.plays, p.last_at
+    FROM per_item p
+    CROSS JOIN item child ON child.id = p.item_id
+    CROSS JOIN item parent ON parent.id = child.parent_id
     WHERE child.universe = :universe
       AND child.kind IN ('track', 'episode', 'chapter')
       AND parent.universe = :universe
       AND parent.kind IN ('album', 'series', 'book')
       AND parent.kind IN :kinds
-    UNION
-    SELECT p.id, person.id, p.started_at_ms
-    FROM play p
-    JOIN item child ON child.id = p.item_id
-    JOIN creator c ON c.item_id = child.id
-    JOIN item person ON person.id = c.person_id
+    UNION ALL
+    SELECT person.id, min(p.plays), min(p.last_at)
+    FROM per_item p
+    CROSS JOIN item child ON child.id = p.item_id
+    CROSS JOIN creator c ON c.item_id = child.id
+    CROSS JOIN item person ON person.id = c.person_id
     WHERE child.universe = :universe
       AND child.kind IN ('track', 'episode', 'chapter')
       AND person.universe = :universe
       AND person.kind = 'person'
       AND person.kind IN :kinds
+    GROUP BY p.item_id, person.id
 ),
 stats(item_id, plays, last_at) AS (
-    SELECT item_id, count(*), max(started_at_ms)
-    FROM effective_play
+    SELECT item_id, sum(plays), max(last_at)
+    FROM rolled
     GROUP BY item_id
 )
 SELECT i.id
@@ -347,16 +363,20 @@ ORDER BY coalesce(s.plays, 0) DESC, coalesce(s.last_at, 0) DESC, i.sort_title, i
 LIMIT 100;
 
 suggestedFallbackRolledUp:
-WITH effective_play(item_id) AS (
+WITH per_item(item_id) AS (
+    SELECT DISTINCT item_id
+    FROM play
+),
+effective_play(item_id) AS (
     SELECT p.item_id
-    FROM play p
-    JOIN item i ON i.id = p.item_id
+    FROM per_item p
+    CROSS JOIN item i ON i.id = p.item_id
     WHERE i.universe = :universe AND i.kind IN :kinds
     UNION
     SELECT parent.id
-    FROM play p
-    JOIN item child ON child.id = p.item_id
-    JOIN item parent ON parent.id = child.parent_id
+    FROM per_item p
+    CROSS JOIN item child ON child.id = p.item_id
+    CROSS JOIN item parent ON parent.id = child.parent_id
     WHERE child.universe = :universe
       AND child.kind IN ('track', 'episode', 'chapter')
       AND parent.universe = :universe
@@ -364,10 +384,10 @@ WITH effective_play(item_id) AS (
       AND parent.kind IN :kinds
     UNION
     SELECT person.id
-    FROM play p
-    JOIN item child ON child.id = p.item_id
-    JOIN creator c ON c.item_id = child.id
-    JOIN item person ON person.id = c.person_id
+    FROM per_item p
+    CROSS JOIN item child ON child.id = p.item_id
+    CROSS JOIN creator c ON c.item_id = child.id
+    CROSS JOIN item person ON person.id = c.person_id
     WHERE child.universe = :universe
       AND child.kind IN ('track', 'episode', 'chapter')
       AND person.universe = :universe
