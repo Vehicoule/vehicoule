@@ -49,7 +49,7 @@ internal constructor(
         LocalPlugins(database, device.http, runner, signatures, ours = null, scope)
     private val finder = Finder(database, runner, now)
     private val opener = PluginOpener(localPlugins, runner, finder, device.http, now)
-    override val library: Library =
+    private val localLibrary =
         LocalLibrary(
             database,
             device.folders,
@@ -58,6 +58,7 @@ internal constructor(
             Sharer(database, localPlugins, runner),
             now,
         )
+    override val library: Library = localLibrary
     private val localOnline =
         LocalOnline(
             database,
@@ -74,7 +75,7 @@ internal constructor(
             database,
             device.files,
             device.network,
-            library,
+            localLibrary,
             localOnline,
             opener,
             scope,

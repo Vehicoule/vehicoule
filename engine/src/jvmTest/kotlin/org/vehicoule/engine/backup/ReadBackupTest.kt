@@ -308,7 +308,19 @@ class ReadBackupTest {
             gzip(
                 """{"format":1,"madeAtMs":1,"items":[],"catalogues":[${(1..1_001).joinToString(",") { "\"https://c.example/$it\"" }}]}""",
             )
+        val objects = "{},".repeat(1_000_000) + "{}"
+        val wide =
+            gzip(
+                """{"format":1,"madeAtMs":1,"items":[{"id":"a","u":"m","k":"t","t":"A","zz":[$objects]}]}""",
+            )
+        // The same key, written so that it cannot be recognised before the parser.
+        val hidden = gzip("""{"format":1,"madeAtMs":1,"\\u0069tems":[]}""")
+        val long = gzip("""{"format":1,"madeAtMs":1,"items":[],"zz":"${"a".repeat(2 shl 20)}"}""")
         other.run {
+            val used = allocated { refuses(wide, "an item with a million values") }
+            assertTrue(used < 64L shl 20, "$used bytes allocated for one item")
+            refuses(hidden, "an escaped key")
+            refuses(long, "an endless text")
             refuses(deep, "deep unknown root field")
             refuses(manyCatalogues, "oversized catalogues list")
         }

@@ -314,7 +314,6 @@ class ShelvesTest {
             )
         }
 
-
     @Test
     fun `resume, recent, most played and suggested ignore sort and cap at 100 items`() =
         runBlocking {

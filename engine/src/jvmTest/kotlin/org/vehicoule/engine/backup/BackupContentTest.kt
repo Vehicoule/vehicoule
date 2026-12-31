@@ -22,6 +22,7 @@ import org.vehicoule.engine.itemId
 import org.vehicoule.engine.library.album
 import org.vehicoule.engine.library.person
 import org.vehicoule.engine.library.track
+import org.vehicoule.engine.online.awaitFirst
 import org.vehicoule.engine.sharing.Phone
 import org.vehicoule.engine.sharing.assertSameContent
 import org.vehicoule.engine.sharing.ok
@@ -145,7 +146,7 @@ class BackupContentTest {
     }
 
     @Test
-    fun `restored album and artist keep their track links and older backups still restore`() =
+    fun `a liked track brings its album and artist, and older backups still restore`() =
         runBlocking {
             val artSrc = Source("north", "p1")
             val albSrc = Source("north", "a1")
@@ -168,15 +169,21 @@ class BackupContentTest {
                 )
             lateinit var backup: ByteArray
             phone.run {
-                library.like(art, true)
-                library.like(alb, true)
                 library.like(trk, true)
                 backup = settings.backup()
             }
             other.run {
                 assertEquals(Answer.Ok(Unit), settings.restore(backup))
-                assertEquals(listOf(trk.id), library.details(alb).first().content.items.map { it.id })
-                assertEquals(listOf(trk.id), library.details(art).first().content.items.map { it.id })
+                val marks = library.marks.awaitFirst { trk.id in it.liked }
+                assertEquals(setOf(trk.id), marks.liked + marks.saved)
+                assertEquals(
+                    listOf(trk.id),
+                    library.details(alb).first().content.items.map { it.id },
+                )
+                assertEquals(
+                    listOf(trk.id),
+                    library.details(art).first().content.items.map { it.id },
+                )
             }
 
             // An older backup without parentId or creatorIds must still read and restore cleanly.

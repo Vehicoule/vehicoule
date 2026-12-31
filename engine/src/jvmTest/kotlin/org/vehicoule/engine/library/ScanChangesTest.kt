@@ -287,7 +287,9 @@ class ScanChangesTest {
         )
         library.scan()
         val missing =
-            env.query("SELECT missing FROM file WHERE location = ?", "/m/song.mp3") { it.getLong(0) }
+            env.query("SELECT missing FROM file WHERE location = ?", "/m/song.mp3") {
+                it.getLong(0)
+            }
         assertEquals(listOf(1L), missing)
     }
 }

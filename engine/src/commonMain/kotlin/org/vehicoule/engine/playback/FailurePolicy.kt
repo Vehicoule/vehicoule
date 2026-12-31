@@ -58,3 +58,12 @@ internal class FailurePolicy {
         return null
     }
 }
+
+/** False when the sound refused. */
+internal fun runSound(block: () -> Unit): Boolean =
+    try {
+        block()
+        true
+    } catch (_: Exception) {
+        false
+    }

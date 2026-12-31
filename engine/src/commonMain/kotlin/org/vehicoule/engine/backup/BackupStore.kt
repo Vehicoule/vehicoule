@@ -126,44 +126,45 @@ private fun Tables.snapshot(now: Long): BackupSnapshot {
                     validId(it.plugin_id) &&
                     validId(it.external_id) &&
                     portableSource(it.external_id) &&
-                    (it.decided_by == "origin" || it.decided_by == "match" || it.decided_by == "user")
+                    (it.decided_by == "origin" ||
+                        it.decided_by == "match" ||
+                        it.decided_by == "user")
             }
             .groupBy({ it.item_id }, { BackupSource(it.plugin_id, it.external_id, it.decided_by) })
             .mapValues { (_, list) -> list.distinctBy { it.key }.take(MAX_BACKUP_SMALL_LIST) }
 
-    val exportedItems =
-        loaded.map { item ->
-            val clean =
-                item.copy(
-                    title = cleanText(item.title),
-                    creators =
-                        item.creators
-                            .mapNotNull { c ->
-                                cleanText(c.name).takeIf(String::isNotEmpty)?.let { name ->
-                                    c.copy(
-                                        name = name,
-                                        person =
-                                            c.person?.takeIf { p -> p.value in ids && p != item.id },
-                                    )
-                                }
-                            }
-                            .take(MAX_CREATORS),
-                    parent =
-                        item.parent?.let { p ->
-                            cleanText(p.title).takeIf(String::isNotEmpty)?.let { title ->
-                                p.copy(
-                                    title = title,
-                                    id = p.id?.takeIf { pid -> pid.value in ids && pid != item.id },
+    val exportedItems = loaded.map { item ->
+        val clean =
+            item.copy(
+                title = cleanText(item.title),
+                creators =
+                    item.creators
+                        .mapNotNull { c ->
+                            cleanText(c.name).takeIf(String::isNotEmpty)?.let { name ->
+                                c.copy(
+                                    name = name,
+                                    person =
+                                        c.person?.takeIf { p -> p.value in ids && p != item.id },
                                 )
                             }
-                        },
-                    cover =
-                        item.cover
-                            ?.takeIf { publicAddress(it.large) }
-                            ?.let { Cover(it.large, it.small?.takeIf(::publicAddress)) },
-                )
-            BackupItem(clean, sources[item.id.value].orEmpty())
-        }
+                        }
+                        .take(MAX_CREATORS),
+                parent =
+                    item.parent?.let { p ->
+                        cleanText(p.title).takeIf(String::isNotEmpty)?.let { title ->
+                            p.copy(
+                                title = title,
+                                id = p.id?.takeIf { pid -> pid.value in ids && pid != item.id },
+                            )
+                        }
+                    },
+                cover =
+                    item.cover
+                        ?.takeIf { publicAddress(it.large) }
+                        ?.let { Cover(it.large, it.small?.takeIf(::publicAddress)) },
+            )
+        BackupItem(clean, sources[item.id.value].orEmpty())
+    }
 
     val seenEntries = hashSetOf<String>()
     val entriesByList =
@@ -174,7 +175,10 @@ private fun Tables.snapshot(now: Long): BackupSnapshot {
     val exportedLists =
         backupQueries.allLists().executeAsList().mapNotNull { row ->
             if (!validId(row.id)) return@mapNotNull null
-            val title = cleanText(row.title).ifEmpty { return@mapNotNull null }
+            val title =
+                cleanText(row.title).ifEmpty {
+                    return@mapNotNull null
+                }
             val uni =
                 runCatching { universeCode(Universe.valueOf(row.universe.uppercase())) }.getOrNull()
                     ?: return@mapNotNull null
@@ -218,14 +222,19 @@ private fun Tables.snapshot(now: Long): BackupSnapshot {
                 )
             },
         plays =
-            backupQueries.allPlays(::BackupPlay).executeAsList().mapNotNull { p ->
-                if (p.itemId !in ids) return@mapNotNull null
-                BackupPlay(
-                    p.itemId,
-                    clampDate(p.startedAtMs),
-                    p.playedMs.coerceIn(0L, MAX_DURATION_MS),
-                )
-            },
+            backupQueries
+                .allPlays(::BackupPlay)
+                .executeAsList()
+                .filter { it.itemId in ids }
+                // The oldest are left out: the reader takes no more.
+                .takeLast(MAX_BACKUP_LIST)
+                .map { p ->
+                    BackupPlay(
+                        p.itemId,
+                        clampDate(p.startedAtMs),
+                        p.playedMs.coerceIn(0L, MAX_DURATION_MS),
+                    )
+                },
         lists = exportedLists,
         pins =
             backupQueries.allPins(::BackupPin).executeAsList().filter { p ->
@@ -348,8 +357,6 @@ private fun Tables.applyRestore(snapshot: BackupSnapshot, preparedItems: List<Pr
             }
         resolvedIds[backupId] = targetId
         for (source in entry.sources) {
-            val here = localSources[source.key]
-            if (here != null && targetId !in here && owners[source.key] == 1) continue
             backupQueries.insertSourceIgnore(
                 source.pluginId,
                 source.externalId,
@@ -364,8 +371,7 @@ private fun Tables.applyRestore(snapshot: BackupSnapshot, preparedItems: List<Pr
     for (prepared in preparedItems) {
         val item = prepared.entry.item
         val targetId = resolvedIds.getValue(item.id.value)
-        val parentTarget =
-            item.parent?.id?.value?.let(resolvedIds::get)?.takeIf { it != targetId }
+        val parentTarget = item.parent?.id?.value?.let(resolvedIds::get)?.takeIf { it != targetId }
         if (parentTarget != null) backupQueries.fillParentId(parentTarget, targetId)
         item.creators.forEachIndexed { index, creator ->
             val personTarget =

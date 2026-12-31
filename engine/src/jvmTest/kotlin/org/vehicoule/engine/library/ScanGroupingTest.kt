@@ -248,8 +248,7 @@ class ScanGroupingTest {
         )
         env.library.addFolder("/music", "Music")
 
-        val tracks =
-            env.library.shelf(Shelf.SAVED, Universe.MUSIC, setOf(Kind.TRACK)).first()
+        val tracks = env.library.shelf(Shelf.SAVED, Universe.MUSIC, setOf(Kind.TRACK)).first()
         val personIds = tracks.map { it.creators.single().person }.toSet()
         val albums =
             env.library
@@ -262,4 +261,3 @@ class ScanGroupingTest {
         assertEquals(setOf("ハル", "バル"), albums)
     }
 }
-

@@ -22,7 +22,6 @@ import org.vehicoule.api.DownloadStatus
 import org.vehicoule.api.Downloads
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
-import org.vehicoule.api.Library
 import org.vehicoule.api.Preferences
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Storage
@@ -34,6 +33,7 @@ import org.vehicoule.engine.backup.preferences
 import org.vehicoule.engine.db.Tables
 import org.vehicoule.engine.items
 import org.vehicoule.engine.known
+import org.vehicoule.engine.library.LocalLibrary
 import org.vehicoule.engine.online.LocalOnline
 import org.vehicoule.engine.online.PluginOpener
 import org.vehicoule.engine.plugins.OpenedFile
@@ -48,7 +48,7 @@ internal class LocalDownloads(
     private val database: Database,
     val files: OwnFiles,
     private val network: Network,
-    private val library: Library,
+    private val library: LocalLibrary,
     val online: LocalOnline,
     val opener: PluginOpener,
     scope: CoroutineScope,
@@ -122,7 +122,7 @@ internal class LocalDownloads(
             ?: children
                 .launch {
                     val job = coroutineContext.job
-                    val inside = contents(item, library, online)
+                    val inside = contents(item, online, library::whole)
                     inTurn {
                         if (opening[item.id] !== job) return@inTurn
                         opening.remove(item.id)

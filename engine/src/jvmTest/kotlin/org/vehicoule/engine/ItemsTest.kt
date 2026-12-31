@@ -222,7 +222,16 @@ class ItemsTest {
     fun `keep fills missing creator person links on an existing item`() = test {
         val source = Source("north", "t1")
         val id = itemId(source)
-        keep(Item(id, Universe.MUSIC, Kind.TRACK, "Lumière", creators = listOf(Creator("Ana")), source = source))
+        keep(
+            Item(
+                id,
+                Universe.MUSIC,
+                Kind.TRACK,
+                "Lumière",
+                creators = listOf(Creator("Ana")),
+                source = source,
+            ),
+        )
         assertNull(items(listOf(id)).single().creators.single().person)
 
         val personSource = Source("north", "p1")
