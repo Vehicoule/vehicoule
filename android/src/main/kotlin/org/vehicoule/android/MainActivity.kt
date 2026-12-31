@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -22,6 +23,7 @@ import androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTre
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
+import androidx.core.view.WindowCompat
 import androidx.core.view.doOnPreDraw
 import java.io.File
 import java.io.IOException
@@ -208,6 +210,7 @@ class MainActivity : ComponentActivity() {
                 app.checks,
                 ::onDownload,
                 speedChecks(cacheDir),
+                onImage = ::onImage,
             )
         }
         // Once the first frame is out: the first song would wait for it otherwise.
@@ -231,6 +234,14 @@ class MainActivity : ComponentActivity() {
         (application as App).activityStarted(false)
         super.onStop()
         (application as App).save()
+    }
+
+    /** The clock and the battery are white on a large image. Elsewhere they follow the theme. */
+    private fun onImage(there: Boolean) {
+        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val dark = night == Configuration.UI_MODE_NIGHT_YES
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars =
+            !there && !dark
     }
 
     private fun onDownload() {

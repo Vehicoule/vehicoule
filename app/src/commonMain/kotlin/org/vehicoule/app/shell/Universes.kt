@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -124,9 +125,16 @@ private fun One(it: Universe, on: Boolean, i: Int, onChoose: () -> Unit) {
         Modifier.semantics { role = Role.RadioButton },
         shapes = Joined.toggle(i, Universe.entries.size),
         colors =
-            ToggleButtonDefaults.colors(
-                containerColor = MaterialTheme.colorScheme.surface,
-            ),
+            with(MaterialTheme.colorScheme) {
+                if (LocalOverImage.current)
+                    ToggleButtonDefaults.colors(
+                        containerColor = Color.Black,
+                        contentColor = Color.White,
+                        checkedContainerColor = Color.White,
+                        checkedContentColor = Color.Black,
+                    )
+                else ToggleButtonDefaults.colors(containerColor = surface)
+            },
         contentPadding = PaddingValues(horizontal = 14.dp),
     ) {
         Word(it, if (on) name else null, if (on) null else name)

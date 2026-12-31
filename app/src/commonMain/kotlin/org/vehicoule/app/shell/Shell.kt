@@ -42,19 +42,28 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -68,10 +77,14 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import org.vehicoule.api.Library
+import org.vehicoule.api.Engine
 import org.vehicoule.api.Universe
+import org.vehicoule.app.lists.LibraryPage
+import org.vehicoule.app.lists.LocalActions
+import org.vehicoule.app.lists.rememberActions
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.back
 import org.vehicoule.app.res.explore
@@ -128,7 +141,16 @@ internal fun Tab.icon(universe: Universe, on: Boolean): DrawableResource =
 
 /** What stays around every page. [bar] is the height of the window's own buttons on the Mac. */
 @Composable
-internal fun Shell(library: Library, places: Places, bar: Dp, onTests: () -> Unit) {
+internal fun Shell(
+    engine: Engine,
+    places: Places,
+    bar: Dp,
+    onTests: () -> Unit,
+    onImage: (Boolean) -> Unit,
+) {
+    val said = remember { SnackbarHostState() }
+    val actions = rememberActions(engine, places) { said.showSnackbar(getString(it)) }
+    val image = places.overImage
     var folded by rememberSaveable { mutableStateOf(false) }
     BoxWithConstraints(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceDim),
@@ -138,16 +160,19 @@ internal fun Shell(library: Library, places: Places, bar: Dp, onTests: () -> Uni
         val narrow = maxWidth < 400.dp || LocalDensity.current.fontScale > 1.2f
         // A phone on its side is wide, but the sidebar would take a third of what it shows.
         val roomy = maxWidth >= 840.dp && maxHeight >= 480.dp
+        // Elsewhere than on a phone, the page starts under the clock.
+        LaunchedEffect(image && !wide) { onImage(image && !wide) }
         CompositionLocalProvider(
             LocalFrame provides Frame(wide, narrow, bar),
             LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+            LocalActions provides actions,
         ) {
             Column {
                 Row(Modifier.weight(1f)) {
                     if (wide)
                         Sidebar(
                             places,
-                            library,
+                            engine.library,
                             folded || !roomy,
                             if (roomy) ({ folded = !folded }) else null,
                         )
@@ -155,7 +180,13 @@ internal fun Shell(library: Library, places: Places, bar: Dp, onTests: () -> Uni
                     // its page as it is.
                     Box(if (wide) Modifier.pane(bar) else Modifier.consumeBars()) {
                         Pages(places, onTests)
-                        if (wide) AbovePages(places)
+                        if (wide)
+                            CompositionLocalProvider(LocalOverImage provides image) {
+                                AbovePages(places)
+                            }
+                        SnackbarHost(said, Modifier.align(Alignment.BottomCenter)) {
+                            Snackbar(it, shape = MaterialTheme.shapes.large)
+                        }
                     }
                 }
                 if (!wide) Bar(places)
@@ -191,7 +222,7 @@ private fun Pages(places: Places, onTests: () -> Unit) {
             listOf(rememberSaveableStateHolderNavEntryDecorator()),
         ) { key ->
             NavEntry(key, "$key") {
-                if (key is Opened) DemoPage(places, key.page, onTests) else TabPages(places)
+                if (key is Opened) OpenPage(places, key, onTests) else TabPages(places)
             }
         }
     val here = places.pages.mapTo(mutableSetOf<Any>(Root.toString())) { "$it" }
@@ -264,7 +295,10 @@ private fun TabPages(places: Places) {
                     fadeIn(fade) togetherWith ExitTransition.KeepUntilTransitionsFinished
                 },
             ) { (universe, tab) ->
-                states.SaveableStateProvider("$universe $tab") { DemoTab(places, universe, tab) }
+                states.SaveableStateProvider("$universe $tab") {
+                    if (universe == Universe.MUSIC && tab == Tab.LIBRARY) LibraryPage()
+                    else DemoTab(places, universe, tab)
+                }
             }
         }
     }
@@ -276,7 +310,7 @@ private fun TabPages(places: Places) {
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Tool(
+internal fun Tool(
     index: Int,
     icon: DrawableResource,
     name: StringResource,
@@ -288,16 +322,27 @@ private fun Tool(
             onClick,
             Joined.icon(index, 2),
             // As wide as a finger needs: the room added around a narrower one would part them.
-            Modifier.size(48.dp, 40.dp),
+            Modifier.minimumInteractiveComponentSize().size(48.dp, 40.dp),
             enabled = enabled,
-            colors =
-                IconButtonDefaults.filledTonalIconButtonColors(
-                    MaterialTheme.colorScheme.surface,
-                    LocalContentColor.current,
-                ),
+            colors = aboveColors(),
         ) {
             Icon(painterResource(icon), it)
         }
+    }
+
+/**
+ * The controls lie on a large image: they are black then, and what is chosen is white. In both
+ * themes, because the image is dark in both.
+ */
+internal val LocalOverImage = compositionLocalOf { false }
+
+/** Of the quiet buttons above a page. */
+@Composable
+internal fun aboveColors() =
+    with(MaterialTheme.colorScheme) {
+        if (LocalOverImage.current)
+            IconButtonDefaults.filledTonalIconButtonColors(Color.Black, Color.White)
+        else IconButtonDefaults.filledTonalIconButtonColors(surface, onSurface)
     }
 
 /** Above every page of a computer: where it goes, then what is shown, then search. */
@@ -332,10 +377,9 @@ private fun SearchButton(onClick: () -> Unit, modifier: Modifier) =
             Controls.button(),
             if (room) Modifier.width(220.dp) else Modifier,
             colors =
-                ButtonDefaults.filledTonalButtonColors(
-                    MaterialTheme.colorScheme.surface,
-                    MaterialTheme.colorScheme.onSurface,
-                ),
+                with(aboveColors()) {
+                    ButtonDefaults.filledTonalButtonColors(containerColor, contentColor)
+                },
             contentPadding = PaddingValues(horizontal = 14.dp),
         ) {
             Icon(painterResource(Design.drawable.search), null, Modifier.size(20.dp))
@@ -344,7 +388,7 @@ private fun SearchButton(onClick: () -> Unit, modifier: Modifier) =
                 Modifier.padding(start = 8.dp).then(if (room) Modifier.weight(1f) else Modifier),
                 maxLines = 1,
             )
-            if (room) Text("⌘ K", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (room) Text("⌘ K", Modifier.alpha(0.7f))
         }
     }
 

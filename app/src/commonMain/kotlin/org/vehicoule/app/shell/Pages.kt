@@ -12,10 +12,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +56,16 @@ internal data class Frame(val wide: Boolean, val narrow: Boolean, val bar: Dp)
 /** The margin of a page on a computer. */
 internal val Side = 24.dp
 
+/** How far a row goes beyond what stands around it: the ink of the one that plays. */
+private val Beyond = 8.dp
+
+@Composable internal fun pageMargin() = if (LocalFrame.current.wide) Side else 16.dp
+
+/** Titles, covers and blocks. A list has no margin of its own: large images fill its width. */
+@Composable internal fun Modifier.margin() = padding(horizontal = pageMargin())
+
+@Composable internal fun Modifier.rowMargin() = padding(horizontal = pageMargin() - Beyond)
+
 /** Of the controls above the pages of a computer. */
 internal val Above = 64.dp
 
@@ -83,21 +94,25 @@ internal fun PageList(
     val before = remember { places.toTop }
     LaunchedEffect(places.toTop) { if (places.toTop != before) list.animateScrollToItem(0) }
     val wide = LocalFrame.current.wide
-    val side = if (wide) Side else 16.dp
     LazyColumn(
         if (wide) Modifier.fillMaxSize().padding(top = Above).sheet()
         else Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
         list,
-        PaddingValues(side, inside.calculateTopPadding(), side, inside.calculateBottomPadding()),
+        inside,
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
         if (title != null)
             item("title") {
                 Text(
                     title,
-                    Modifier.padding(bottom = 18.dp).semantics { heading() },
+                    Modifier.margin().padding(bottom = 18.dp).semantics { heading() },
                     overflow = TextOverflow.Ellipsis,
-                    maxLines = 2,
+                    // One word is made smaller rather than cut in two.
+                    autoSize =
+                        TextAutoSize.StepBased(
+                            maxFontSize = MaterialTheme.typography.displaySmall.fontSize,
+                        ),
+                    maxLines = if (' ' in title) 2 else 1,
                     style = MaterialTheme.typography.displaySmall,
                 )
             }
@@ -110,6 +125,19 @@ internal fun PageList(
 internal fun Modifier.sheet() =
     trim(SheetShape, MaterialTheme.colorScheme.surfaceDim)
         .background(MaterialTheme.colorScheme.surface)
+
+/** At the start of the official bars of a phone, on the grey or over an image. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun BackButton(onBack: () -> Unit) =
+    FilledTonalIconButton(
+        onBack,
+        Controls.icon,
+        Modifier.padding(start = 8.dp, end = 4.dp),
+        colors = aboveColors(),
+    ) {
+        Icon(painterResource(Design.drawable.back), stringResource(Res.string.back))
+    }
 
 /** What a page says when it has nothing to show. */
 internal fun LazyListScope.nothing(icon: DrawableResource, why: @Composable () -> String) =
@@ -147,14 +175,7 @@ internal fun Titled(
             LargeFlexibleTopAppBar(
                 { Text(title, overflow = TextOverflow.Ellipsis, maxLines = 2) },
                 Modifier.background(grey).padding(top = bar),
-                navigationIcon = {
-                    IconButton(onBack, Controls.icon) {
-                        Icon(
-                            painterResource(Design.drawable.back),
-                            stringResource(Res.string.back),
-                        )
-                    }
-                },
+                navigationIcon = { BackButton(onBack) },
                 colors = TopAppBarDefaults.topAppBarColors(grey, scrolledContainerColor = grey),
                 scrollBehavior = scroll,
             )

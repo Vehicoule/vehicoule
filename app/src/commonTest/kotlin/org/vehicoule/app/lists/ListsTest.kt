@@ -1,0 +1,128 @@
+package org.vehicoule.app.lists
+
+import androidx.compose.runtime.mutableStateOf
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.jetbrains.compose.resources.StringResource
+import org.vehicoule.api.Marks
+import org.vehicoule.api.Played
+import org.vehicoule.api.Status
+import org.vehicoule.api.Universe
+import org.vehicoule.app.demo.DemoEngine
+import org.vehicoule.app.demo.DemoItems
+import org.vehicoule.app.res.Res
+import org.vehicoule.app.res.not_done
+import org.vehicoule.app.shell.Places
+import org.vehicoule.app.shell.Tab
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ListsTest {
+    private val engine = DemoEngine()
+    private val places = Places()
+    private val now = mutableStateOf<Now?>(null)
+    private val tracks = DemoItems.tracks.take(3)
+    private val said = mutableListOf<StringResource>()
+
+    private fun actions(scope: CoroutineScope) =
+        Actions(engine, places, scope, mutableStateOf(Marks()), now, mutableStateOf(emptySet())) {
+            said += it
+        }
+
+    private fun test(what: suspend TestScope.(Actions) -> Unit) = runTest { what(actions(this)) }
+
+    @Test
+    fun timesAreShort() {
+        assertEquals("0:05", time(5_000))
+        assertEquals("5:08", time(308_999))
+        assertEquals("1:02:03", time(3_723_000))
+    }
+
+    @Test
+    fun aDayEndsAtMidnightWhereTheUserIs() {
+        val hour = 3_600_000L
+        val played = List(48) { Played(tracks[0], 1_800_000_000_000 - it * hour) }
+        val days = byDay(played)
+        assertEquals(played, days.values.flatten())
+        // Two whole days touch three of them, unless the first one starts exactly at midnight.
+        assertTrue(days.size in 2..3)
+        assertEquals(days.keys.sortedDescending(), days.keys.toList())
+    }
+
+    @Test
+    fun aHeartKeepsTheTrackAndTakingItBackDoesNotRemoveIt() = test { actions ->
+        engine.library.save(tracks, false)
+        actions.like(tracks[0], true)
+        advanceUntilIdle()
+        assertTrue(tracks[0].id in engine.library.marks.value.saved)
+        actions.like(tracks[0], false)
+        advanceUntilIdle()
+        assertFalse(tracks[0].id in engine.library.marks.value.liked)
+        assertTrue(tracks[0].id in engine.library.marks.value.saved)
+    }
+
+    @Test
+    fun playGoesOnWithWhatWasPlaying() = test { actions ->
+        actions.play(tracks, 1)
+        actions.toggle(tracks, false)
+        assertEquals(Status.PAUSED, engine.player.state.value.status)
+        now.value = Now(tracks[1].id, false)
+        actions.toggle(tracks, true)
+        assertEquals(tracks[1], engine.player.state.value.current?.item)
+        assertEquals(Status.PLAYING, engine.player.state.value.status)
+        // Another album starts at its first track.
+        val others = DemoItems.tracks.takeLast(2)
+        actions.toggle(others, true)
+        assertEquals(others[0], engine.player.state.value.current?.item)
+    }
+
+    @Test
+    fun anEmptyNewListOpensAndADeletedOneCloses() = test { actions ->
+        actions.create("Mine", emptyList())
+        advanceUntilIdle()
+        val list = engine.library.lists(Universe.MUSIC).first().single { it.title == "Mine" }
+        assertEquals(pageOf(list.id), places.pages.single().page)
+        actions.delete(list)
+        advanceUntilIdle()
+        assertTrue(places.pages.isEmpty())
+        assertNull(engine.library.lists(Universe.MUSIC).first().find { it.id == list.id })
+    }
+
+    @Test
+    fun aDeletedListIsNowhereAnyMore() = test { actions ->
+        engine.library.createList(Universe.MUSIC, "Mine", tracks)
+        val list = engine.library.lists(Universe.MUSIC).first().single()
+        // Under another page, in another tab, and one step forward.
+        places.open(pageOf(list.id))
+        places.open("other")
+        places.choose(Tab.LIBRARY)
+        places.open(pageOf(list.id))
+        places.close()
+        assertTrue(places.canGoForward)
+        actions.delete(list)
+        advanceUntilIdle()
+        assertFalse(places.canGoForward)
+        places.choose(Tab.HOME)
+        // What opens next has a key of its own.
+        places.open("next")
+        assertEquals(listOf("other", "next"), places.pages.map { it.page })
+        assertEquals(listOf(1, 2), places.pages.map { it.depth })
+    }
+
+    @Test
+    fun nothingIsSaidToBeDoneWithAnEmptyList() = test { actions ->
+        engine.library.createList(Universe.MUSIC, "Empty")
+        val list = engine.library.lists(Universe.MUSIC).first().single()
+        actions.with(list, actions::next)
+        advanceUntilIdle()
+        assertEquals(listOf(Res.string.not_done), said)
+    }
+}

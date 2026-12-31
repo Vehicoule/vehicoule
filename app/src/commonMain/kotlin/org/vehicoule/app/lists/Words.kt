@@ -1,0 +1,66 @@
+package org.vehicoule.app.lists
+
+import androidx.compose.runtime.Composable
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import org.vehicoule.api.Item
+import org.vehicoule.api.Problem
+import org.vehicoule.app.res.Res
+import org.vehicoule.app.res.album_count
+import org.vehicoule.app.res.hours
+import org.vehicoule.app.res.minutes
+import org.vehicoule.app.res.problem_full
+import org.vehicoule.app.res.problem_missing
+import org.vehicoule.app.res.problem_offline
+import org.vehicoule.app.res.problem_source
+import org.vehicoule.app.res.thousands
+import org.vehicoule.app.res.track_count
+
+/** 5:08, or 1:02:03. */
+internal fun time(ms: Long): String {
+    val seconds = ms / 1000
+    fun two(value: Long) = "$value".padStart(2, '0')
+    val hours = seconds / 3600
+    val minutes = seconds / 60 % 60
+    return if (hours == 0L) "$minutes:${two(seconds % 60)}"
+    else "$hours:${two(minutes)}:${two(seconds % 60)}"
+}
+
+/** How long a whole album lasts: 55 min, or 1 h 38. */
+@Composable
+internal fun length(ms: Long): String {
+    val minutes = ((ms + 30_000) / 60_000).coerceAtLeast(1).toInt()
+    return if (minutes < 60) stringResource(Res.string.minutes, minutes)
+    else stringResource(Res.string.hours, minutes / 60, "${minutes % 60}".padStart(2, '0'))
+}
+
+@Composable
+internal fun trackCount(count: Int) =
+    pluralStringResource(Res.plurals.track_count, count, grouped(count))
+
+@Composable
+internal fun albumCount(count: Int) =
+    pluralStringResource(Res.plurals.album_count, count, grouped(count))
+
+/** 20,000 in English, 20 000 in French. */
+@Composable
+private fun grouped(count: Int): String {
+    val mark = stringResource(Res.string.thousands)
+    return "$count".reversed().chunked(3).joinToString(mark.reversed()).reversed()
+}
+
+internal val Item.by: String?
+    get() = creators.takeIf { it.isNotEmpty() }?.joinToString { it.name }
+
+@Composable
+internal fun words(problem: Problem) =
+    stringResource(
+        when (problem) {
+            Problem.OFFLINE -> Res.string.problem_offline
+            Problem.NOT_FOUND,
+            Problem.UNAVAILABLE -> Res.string.problem_missing
+            Problem.NO_SPACE -> Res.string.problem_full
+            Problem.TOO_MANY_REQUESTS,
+            Problem.PLUGIN_FAILED -> Res.string.problem_source
+        },
+    )
