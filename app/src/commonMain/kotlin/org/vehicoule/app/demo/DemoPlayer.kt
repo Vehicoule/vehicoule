@@ -14,6 +14,7 @@ import org.vehicoule.api.Queue
 import org.vehicoule.api.Repeat
 import org.vehicoule.api.Sleep
 import org.vehicoule.api.Status
+import org.vehicoule.api.Universe
 
 /**
  * Moves time forward without a sound. It does not go on by itself at the end of a track, and does
@@ -24,9 +25,14 @@ internal class DemoPlayer : Player {
     override val queue = MutableStateFlow(Queue())
     private var entries = 0
 
-    override fun play(items: List<Item>, startAt: Int, shuffled: Boolean) {
-        queue.value = Queue(items.map(::entry), startAt)
-        show(startAt)
+    override fun play(items: List<Item>, startAt: Int?, shuffled: Boolean) {
+        queue.value = Queue(items.map(::entry), startAt ?: 0)
+        show(startAt ?: 0)
+    }
+
+    override fun playAll(inside: Item, startAt: ItemId?, shuffled: Boolean) {
+        val tracks = DemoItems.tracks.filter { it.parent?.id == inside.id }
+        play(tracks, tracks.indexOfFirst { it.id == startAt }.coerceAtLeast(0), shuffled)
     }
 
     override fun playList(list: ItemId, startAt: EntryId?, shuffled: Boolean) = Unit
@@ -35,6 +41,8 @@ internal class DemoPlayer : Player {
         play(listOf(item) + DemoItems.tracks.filter { it.id != item.id }.take(10), 0, false)
 
     override fun resume() = move(speed = 1f)
+
+    override fun resume(universe: Universe) = resume()
 
     override fun pause() = move(speed = 0f)
 

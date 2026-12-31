@@ -7,6 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
 import org.vehicoule.api.ItemId
+import org.vehicoule.api.Universe
 import org.vehicoule.engine.db.Play
 
 class PlaysTest {
@@ -37,7 +38,7 @@ class PlaysTest {
             itemQueries.put(item.value, "music", "track", "Song", "song")
             recordPlay(item, 1_000, 30_000)
             val before = historyGeneration()
-            clearPlays()
+            clearPlays(Universe.MUSIC)
             recordPlay(item, 1_000, 90_000, before)
             recordPlay(item, 60_000, 30_000)
             playQueries.plays().executeAsList().map { it.started_at_ms }

@@ -147,7 +147,7 @@ class MarksTest {
     }
 
     @Test
-    fun `like and finish never save`() = runBlocking {
+    fun `a heart also saves, finish does not`() = runBlocking {
         val likedOnly = track("l1", "Liked")
         val finishedOnly = track("f1", "Finished")
 
@@ -156,8 +156,9 @@ class MarksTest {
 
         val marks =
             env.library.marks.await { likedOnly.id in it.liked && finishedOnly.id in it.finished }
-        assertTrue(marks.saved.isEmpty())
-        assertEquals(emptyList(), env.library.shelf(Shelf.SAVED, Universe.MUSIC).first())
+        assertEquals(setOf(likedOnly.id), marks.saved)
+        val saved = env.library.shelf(Shelf.SAVED, Universe.MUSIC).first()
+        assertEquals(listOf(likedOnly.id), saved.map { it.id })
     }
 
     @Test

@@ -48,7 +48,7 @@ class PluginMishapsTest {
         serveCatalogue(http, url, "Ours", key, plugins.toList())
 
     private suspend fun LocalPlugins.installOnly(): Answer<Unit> =
-        install(assertIs<Answer.Ok<List<AvailablePlugin>>>(available()).value.single())
+        install(available().plugins.single())
 
     private suspend fun LocalPlugins.readFile(bytes: ByteArray) =
         assertIs<Answer.Ok<AvailablePlugin>>(read(bytes)).value
@@ -281,40 +281,39 @@ class PluginMishapsTest {
     }
 
     @Test
-    fun `an update says the problem of each plugin and still updates the others`() =
-        runBlocking {
-            db.withPlugins(http, ours) { plugins, _ ->
-                val other = "https://other.example/index"
-                publish(CataloguePluginSpec("alpha"))
-                serveCatalogue(http, other, "Other", key, listOf(CataloguePluginSpec("beta")))
-                assertIs<Answer.Ok<*>>(plugins.addCatalogue(other))
-                val entries = plugins.available().plugins
-                for (entry in entries) assertEquals(Answer.Ok(Unit), plugins.install(entry))
-                http.routeFailure(url, HttpFailed.Reason.TIMEOUT)
-                serveCatalogue(
-                    http,
-                    other,
-                    "Other",
-                    key,
-                    listOf(CataloguePluginSpec("beta", version = 2)),
-                )
-                val answer = plugins.update()
-                assertEquals(
-                    2,
-                    plugins.installed.value.single { it.info.id == "beta" }.info.version,
-                )
-                assertEquals(listOf(PluginProblem("alpha", Problem.UNAVAILABLE)), answer)
-                val bad = CataloguePluginSpec("beta", version = 3, declaredSha256 = "0".repeat(64))
-                serveCatalogue(http, other, "Other", key, listOf(bad))
-                assertEquals(
-                    listOf(
-                        PluginProblem("alpha", Problem.UNAVAILABLE),
-                        PluginProblem("beta", Problem.PLUGIN_FAILED),
-                    ),
-                    plugins.update(),
-                )
-            }
+    fun `an update says the problem of each plugin and still updates the others`() = runBlocking {
+        db.withPlugins(http, ours) { plugins, _ ->
+            val other = "https://other.example/index"
+            publish(CataloguePluginSpec("alpha"))
+            serveCatalogue(http, other, "Other", key, listOf(CataloguePluginSpec("beta")))
+            assertIs<Answer.Ok<*>>(plugins.addCatalogue(other))
+            val entries = plugins.available().plugins
+            for (entry in entries) assertEquals(Answer.Ok(Unit), plugins.install(entry))
+            http.routeFailure(url, HttpFailed.Reason.TIMEOUT)
+            serveCatalogue(
+                http,
+                other,
+                "Other",
+                key,
+                listOf(CataloguePluginSpec("beta", version = 2)),
+            )
+            val answer = plugins.update()
+            assertEquals(
+                2,
+                plugins.installed.value.single { it.info.id == "beta" }.info.version,
+            )
+            assertEquals(listOf(PluginProblem("alpha", Problem.UNAVAILABLE)), answer)
+            val bad = CataloguePluginSpec("beta", version = 3, declaredSha256 = "0".repeat(64))
+            serveCatalogue(http, other, "Other", key, listOf(bad))
+            assertEquals(
+                listOf(
+                    PluginProblem("alpha", Problem.UNAVAILABLE),
+                    PluginProblem("beta", Problem.PLUGIN_FAILED),
+                ),
+                plugins.update(),
+            )
         }
+    }
 
     @Test
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)

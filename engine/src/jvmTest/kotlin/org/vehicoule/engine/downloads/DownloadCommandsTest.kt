@@ -9,8 +9,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.vehicoule.api.DownloadStatus
@@ -48,6 +46,7 @@ class DownloadCommandsTest {
             val list = library.makeList(Universe.MUSIC, "Sea", listOf(song))
             refuse("INSERT ON download_group")
             downloads.startList(list)
+            drainCommands()
             assertEquals(Problem.NO_SPACE, states[list]?.problem)
             assertEquals(DownloadStatus.PAUSED, states[list]?.status)
             assertTrue(song.id !in states)
@@ -114,6 +113,7 @@ class DownloadCommandsTest {
             }
             files.steps.clear()
             downloads.startList(list)
+            drainCommands()
             val last = states.getValue(songs.last().id)
             done(songs.first().id)
             assertSame(last, states[songs.last().id])
@@ -129,6 +129,7 @@ class DownloadCommandsTest {
         val song = item()
         network.connection.value = Connection.NONE
         downloads.start(song)
+        drainCommands()
         kill()
         var first: Storage? = null
         boot { rows -> if (song.id in rows && first == null) first = downloads.storage.value }
@@ -138,20 +139,18 @@ class DownloadCommandsTest {
     }
 
     @Test
-    fun `a cancelled request queued behind cleanup cannot resurrect a song`() = downloadsTest {
+    fun `a song asked again while it is being removed comes back`() = downloadsTest {
         val song = item()
         downloads.start(song)
         done(song.id)
         val gate = files.stopAt(Step.DELETE)
         val removal = test.launch { downloads.remove(setOf(song.id)) }
         gate.reached.await()
-        val request = test.launch(start = CoroutineStart.UNDISPATCHED) { downloads.start(song) }
-        request.cancelAndJoin()
+        downloads.start(song)
         gate.release()
         removal.join()
-        drainCommands()
-        assertTrue(states.isEmpty())
-        storage(0)
+        done(song.id)
+        onlyFile(original(song.title))
     }
 
     @Test

@@ -36,6 +36,11 @@ FROM user_list_entry
 WHERE list_id = :listId
 ORDER BY position, id;
 
+listsWith:
+SELECT DISTINCT list_id
+FROM user_list_entry
+WHERE item_id = coalesce((SELECT item_id FROM merged WHERE id = :item), :item);
+
 entryIds:
 SELECT id
 FROM user_list_entry

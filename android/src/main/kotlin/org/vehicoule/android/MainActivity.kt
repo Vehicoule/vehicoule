@@ -71,7 +71,7 @@ class App : Application(), PlaybackHost {
         val backups = DiskFiles(File(filesDir, "backups"))
         val network = SystemNetwork(this)
         val http = OkHttp(hasNetwork = { network.connection.value != Connection.NONE })
-        val device = Device(http, network, folders, downloads, sound, backups)
+        val device = Device(http, network, folders, downloads, sound, backups, DiskFiles(coversDir))
         localEngine(filesDir, device, scope).also { engine ->
             scope.launch(Dispatchers.Main) {
                 downloadJobs.watch(engine.downloads, engine.settings.values, visible)

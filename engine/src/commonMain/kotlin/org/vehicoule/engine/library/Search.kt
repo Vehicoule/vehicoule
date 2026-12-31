@@ -8,6 +8,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
+import org.vehicoule.api.Kind
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.db.Tables
 import org.vehicoule.engine.fold
@@ -58,19 +59,32 @@ internal class SearchGate {
     }
 }
 
-internal fun Tables.searchLibrary(text: String, universe: Universe, limit: Int): List<Item> {
+internal fun Tables.searchLibrary(
+    text: String,
+    universe: Universe,
+    kinds: Set<Kind>,
+    limit: Int,
+): List<Item> {
     if (text.isBlank() || limit <= 0) return emptyList()
     val uni = universe.name.lowercase()
     val folded = fold(text)
     val tokens = extractTokens(folded).distinct()
-    val ids = if (tokens.isEmpty()) emptyList() else searchTokens(tokens, uni, limit)
-    val finalIds =
-        if (ids.isNotEmpty() || folded.isEmpty()) ids
-        else libraryQueries.searchContains(uni, folded, limit.toLong()).executeAsList()
-    return items(finalIds.map(::ItemId))
+    val asked = kinds.map { it.name.lowercase() }.ifEmpty { listOf(null) }
+    val ids = asked.flatMap { kind ->
+        (if (tokens.isEmpty()) emptyList() else searchTokens(tokens, uni, kind, limit)).ifEmpty {
+            if (folded.isEmpty()) emptyList()
+            else libraryQueries.searchContains(uni, kind, folded, limit.toLong()).executeAsList()
+        }
+    }
+    return items(ids.map(::ItemId))
 }
 
-private fun Tables.searchTokens(tokens: List<String>, universe: String, limit: Int): List<String> {
+private fun Tables.searchTokens(
+    tokens: List<String>,
+    universe: String,
+    kind: String?,
+    limit: Int,
+): List<String> {
     val terms = tokens.map { "\"$it\"*" }
     val all = terms.joinToString(" ", "(", ")")
     val any = terms.joinToString(" OR ", "(", ")")
@@ -79,7 +93,7 @@ private fun Tables.searchTokens(tokens: List<String>, universe: String, limit: I
         if (out.size < limit)
             out +=
                 libraryQueries
-                    .searchFts(query, universe, (limit - out.size).toLong())
+                    .searchFts(query, universe, kind, (limit - out.size).toLong())
                     .executeAsList()
     }
     tier("title : $all")

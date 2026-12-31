@@ -1,6 +1,7 @@
 package org.vehicoule.engine
 
 import org.vehicoule.api.ItemId
+import org.vehicoule.api.Universe
 import org.vehicoule.engine.db.Tables
 
 // The time of the last clear in older libraries: any number does, as long as each clear changes it.
@@ -23,7 +24,7 @@ internal fun Tables.recordPlay(
     if (generation == historyGeneration()) playQueries.record(item.value, startedAtMs, playedMs)
 }
 
-internal fun Tables.clearPlays() {
-    playQueries.clearPlays()
+internal fun Tables.clearPlays(universe: Universe) {
+    playQueries.clearPlays(universe.name.lowercase())
     settingQueries.setSetting(Cleared, "${historyGeneration() + 1}")
 }

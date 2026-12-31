@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.vehicoule.api.Status
+import org.vehicoule.api.Universe
 import org.vehicoule.engine.SoundEvent
 import org.vehicoule.engine.clearPlays
 
@@ -81,7 +82,7 @@ class ListenRestartTest {
         clear: Boolean = false,
     ): List<Long> {
         interrupt(first)
-        if (clear) harness.database.use { clearPlays() }
+        if (clear) harness.database.use { clearPlays(Universe.MUSIC) }
         advanceTimeBy(60_000)
         val sound2 = FakeSound()
         val again = harness.run { player(sound = sound2) }

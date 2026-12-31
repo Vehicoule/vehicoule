@@ -14,6 +14,7 @@ import org.vehicoule.api.Plugins
 import org.vehicoule.api.Settings
 import org.vehicoule.engine.backup.LocalSettings
 import org.vehicoule.engine.downloads.LocalDownloads
+import org.vehicoule.engine.library.Covers
 import org.vehicoule.engine.library.FileOpener
 import org.vehicoule.engine.library.LocalLibrary
 import org.vehicoule.engine.online.Finder
@@ -60,6 +61,9 @@ internal constructor(
             scope,
             OnlineLibrary(database, localPlugins, runner, finder, scope),
             Sharer(database, localPlugins, runner),
+            Covers(device.covers, device.files, device.http) {
+                database.read { localPlugins.enabled(this) }.flatMap { it.hosts }
+            },
             now,
         )
     override val library: Library = localLibrary

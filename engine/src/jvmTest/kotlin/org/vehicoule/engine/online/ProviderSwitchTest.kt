@@ -103,7 +103,7 @@ class ProviderSwitchTest {
                 val reached = initialMarks.progress.getValue(film.id) * 6_420_000f
                 assertTrue(reached in 999_999f..1_001_000f, "$reached ms")
                 assertEquals(setOf(t1.id), initialMarks.liked)
-                assertEquals(setOf(t3.id, t5.id), initialMarks.saved)
+                assertEquals(setOf(t1.id, t3.id, t5.id), initialMarks.saved)
 
                 suspend fun assertLibrary(marks: Marks) {
                     assertEquals(initialMarks.liked, marks.liked)

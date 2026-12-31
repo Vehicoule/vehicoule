@@ -27,7 +27,7 @@ internal class ScanCoordinator(
     private val now: () -> Long,
 ) {
     private val lock = Mutex()
-    private val active = MutableStateFlow<String?>(null)
+    private val active = MutableStateFlow<Scanning?>(null)
     val scanning = active.asStateFlow()
 
     private val additions = linkedMapOf<String, String>()
@@ -161,9 +161,9 @@ internal class ScanCoordinator(
         val pass = Scan(database, device, now, requested, replacements)
         try {
             lock.withLock { waiting += targets }
-            pass.run(targets) { root ->
-                lock.withLock { waiting -= root }
-                active.value = root
+            pass.run(targets) { scanning ->
+                lock.withLock { waiting -= scanning.folder }
+                active.value = scanning
             }
         } catch (e: CancellationException) {
             throw e

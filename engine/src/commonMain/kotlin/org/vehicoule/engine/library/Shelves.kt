@@ -1,5 +1,6 @@
 package org.vehicoule.engine.library
 
+import app.cash.sqldelight.ExecutableQuery
 import app.cash.sqldelight.db.QueryResult
 import org.vehicoule.api.Codes
 import org.vehicoule.api.Cover
@@ -54,15 +55,17 @@ internal fun Tables.readProgress(): Map<ItemId, Float> {
     return progress
 }
 
-internal fun Tables.readUnavailable(): Set<ItemId> {
-    val unavailable = HashSet<ItemId>()
-    libraryQueries.unavailableIds().execute { cursor ->
-        while (cursor.next().value) {
-            unavailable += ItemId(cursor.getString(0)!!)
-        }
+internal fun Tables.readUnavailable(): Set<ItemId> = readIds(libraryQueries.unavailableIds())
+
+internal fun Tables.readOnDevice(): Set<ItemId> = readIds(libraryQueries.onDeviceIds())
+
+private fun readIds(query: ExecutableQuery<String>): Set<ItemId> {
+    val ids = HashSet<ItemId>()
+    query.execute { cursor ->
+        while (cursor.next().value) ids += ItemId(cursor.getString(0)!!)
         QueryResult.Unit
     }
-    return unavailable
+    return ids
 }
 
 internal fun Tables.readShelf(
@@ -77,7 +80,9 @@ internal fun Tables.readShelf(
     return when (shelf) {
         Shelf.SAVED,
         Shelf.LIKED,
-        Shelf.DOWNLOADED -> readSortedShelf(shelf, universe, kindNames, sort)
+        Shelf.DOWNLOADED,
+        Shelf.DOWNLOADING,
+        Shelf.PEOPLE -> readSortedShelf(shelf, universe, kindNames, sort)
         Shelf.RESUME -> {
             val ids =
                 if (kindNames.isEmpty()) libraryQueries.resumeAll(uni).executeAsList()
@@ -97,8 +102,6 @@ internal fun Tables.readShelf(
             items(ids.map(::ItemId))
         }
         Shelf.SUGGESTED -> readSuggested(uni, kindNames, nowMs)
-        Shelf.DOWNLOADING,
-        Shelf.PEOPLE -> TODO()
     }
 }
 
@@ -138,6 +141,7 @@ private fun Tables.readSortedShelf(
     sort: Sort,
 ): List<Item> {
     val uni = universe.name.lowercase()
+    val all = if (kindNames.isEmpty()) 1L else 0L
     val mapper =
         {
             id: String,
@@ -177,15 +181,11 @@ private fun Tables.readSortedShelf(
         }
     val rows =
         when (shelf) {
-            Shelf.SAVED ->
-                if (kindNames.isEmpty()) libraryQueries.savedAll(uni, mapper)
-                else libraryQueries.savedKinds(uni, kindNames, mapper)
-            Shelf.LIKED ->
-                if (kindNames.isEmpty()) libraryQueries.likedAll(uni, mapper)
-                else libraryQueries.likedKinds(uni, kindNames, mapper)
-            Shelf.DOWNLOADED ->
-                if (kindNames.isEmpty()) libraryQueries.downloadedAll(uni, mapper)
-                else libraryQueries.downloadedKinds(uni, kindNames, mapper)
+            Shelf.SAVED -> libraryQueries.saved(uni, all, kindNames, mapper)
+            Shelf.LIKED -> libraryQueries.liked(uni, all, kindNames, mapper)
+            Shelf.DOWNLOADED -> libraryQueries.downloaded(uni, all, kindNames, mapper)
+            Shelf.DOWNLOADING -> libraryQueries.downloading(uni, all, kindNames, mapper)
+            Shelf.PEOPLE -> libraryQueries.people(uni, mapper)
             else -> error("unexpected shelf $shelf")
         }.executeAsList()
     if (rows.isEmpty()) return emptyList()

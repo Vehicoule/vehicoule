@@ -4,6 +4,7 @@ import kotlin.time.Clock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -61,7 +62,9 @@ internal class DemoLibrary : Library {
                     when (shelf) {
                         Shelf.SAVED -> it.id in marks.saved
                         Shelf.LIKED -> it.id in marks.liked
-                        Shelf.DOWNLOADED -> false
+                        Shelf.DOWNLOADED,
+                        Shelf.DOWNLOADING -> false
+                        Shelf.PEOPLE -> it.kind == Kind.PERSON
                         else -> true
                     }
             }
@@ -72,10 +75,17 @@ internal class DemoLibrary : Library {
         }
     }
 
-    override suspend fun search(text: String, universe: Universe, limit: Int) =
+    override suspend fun search(text: String, universe: Universe, kinds: Set<Kind>, limit: Int) =
         DemoItems.all
-            .filter { it.universe == universe && it.title.contains(text.trim(), ignoreCase = true) }
+            .filter {
+                it.universe == universe &&
+                    (kinds.isEmpty() || it.kind in kinds) &&
+                    it.title.contains(text.trim(), ignoreCase = true)
+            }
             .take(limit)
+
+    override suspend fun searchLists(text: String, universe: Universe) =
+        lists(universe).first().filter { it.title.contains(text.trim(), ignoreCase = true) }
 
     override fun details(item: Item): Flow<Details> =
         flowOf(
@@ -126,6 +136,10 @@ internal class DemoLibrary : Library {
 
     override fun entries(list: ItemId): Flow<List<Entry>> = lists.map { all ->
         all.find { it.id == list }?.entries.orEmpty()
+    }
+
+    override fun listsWith(item: ItemId): Flow<Set<ItemId>> = lists.map { all ->
+        all.filter { list -> list.entries.any { it.item.id == item } }.map { it.id }.toSet()
     }
 
     override suspend fun createList(
@@ -190,7 +204,7 @@ internal class DemoLibrary : Library {
         )
     }
 
-    override suspend fun clearHistory() = done {}
+    override suspend fun clearHistory(universe: Universe) = done {}
 
     override suspend fun addFolder(location: String, name: String) = done {}
 
@@ -199,6 +213,14 @@ internal class DemoLibrary : Library {
     override suspend fun scan() = done {}
 
     override suspend fun answer(item: ItemId, choice: Item?) = done {}
+
+    override suspend fun cover(address: String) = Answer.Failed(Problem.NOT_FOUND)
+
+    override fun textOf(item: Item) = item.id.value
+
+    override fun itemFrom(text: String) = DemoItems.all.find { it.id.value == text }
+
+    override fun letterOf(title: String) = title.take(1).uppercase()
 
     override suspend fun share(item: Item) = Answer.Ok(link)
 

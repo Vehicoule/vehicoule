@@ -332,7 +332,7 @@ class ShelvesTest {
         }
 
     @Test
-    fun `a shelf emits only when its items change and liking never rebuilds saved`() = runBlocking {
+    fun `a shelf emits only when its items change and liking a saved song never rebuilds saved`() = runBlocking {
         val first = track("t1", "First")
         val unSaved = track("t2", "Other")
         val second = track("t3", "Second")
@@ -350,8 +350,7 @@ class ShelvesTest {
         withTimeout(5_000) {
             ready.await()
             env.library.like(first, true)
-            env.library.like(unSaved, true)
-            env.library.finish(listOf(first), true)
+            env.library.finish(listOf(first, unSaved), true)
             env.clock = 2_000L
             env.library.save(listOf(second), true)
             assertEquals(

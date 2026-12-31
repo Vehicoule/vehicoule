@@ -159,8 +159,7 @@ class LocalPluginsTest {
             )
 
             db.withPlugins(http, ours) { plugins, _ ->
-                val accepted =
-                    plugins.available().plugins.single()
+                val accepted = plugins.available().plugins.single()
                 // Catalogue silently adds a new host before the user's install call runs.
                 serveCatalogue(
                     http,
@@ -357,8 +356,7 @@ class LocalPluginsTest {
             val allowV1Download = CompletableDeferred<Unit>()
 
             db.withPlugins(http, ours) { plugins, _ ->
-                val availV1 =
-                    plugins.available().plugins.single()
+                val availV1 = plugins.available().plugins.single()
 
                 // Hold v1's file download until v2's install is launched concurrently.
                 http.route("https://ours.example/plugins/alpha-v1.js") {
@@ -373,9 +371,7 @@ class LocalPluginsTest {
 
                     // Publish v2 and start a concurrent install of the same plugin ID.
                     serveCatalogue(http, url, "Ours", key, listOf(v2Spec))
-                    val availV2 =
-                        plugins.available().plugins
-                            .single()
+                    val availV2 = plugins.available().plugins.single()
                     val secondInstall =
                         async(start = CoroutineStart.UNDISPATCHED) { plugins.install(availV2) }
 

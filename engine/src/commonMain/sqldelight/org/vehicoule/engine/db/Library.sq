@@ -30,6 +30,14 @@ WHERE i.kind IN ('track', 'film', 'episode', 'book', 'chapter')
       WHERE s.item_id = i.id AND p.enabled != 0
   );
 
+onDeviceIds:
+SELECT f.item_id
+FROM file f
+JOIN folder fo ON fo.location = f.folder
+WHERE f.missing = 0 AND fo.problem IS NULL
+UNION
+SELECT item_id FROM download WHERE status = 'done';
+
 markSaved:
 INSERT INTO mark(item_id, saved_at_ms) VALUES (:id, :at)
 ON CONFLICT(item_id) DO UPDATE SET saved_at_ms = :at WHERE saved_at_ms IS NULL;
@@ -72,53 +80,83 @@ WHERE i.universe = :universe AND m.saved_at_ms IS NOT NULL
   AND (:allKinds = 1 OR i.kind IN :kinds)
 ORDER BY CASE WHEN :added = 1 THEN m.saved_at_ms END DESC, i.sort_title, i.id;
 
-savedAll:
+saved:
 SELECT i.id, i.kind, i.section, i.title, i.sort_title, i.parent_id, i.parent_title,
        i.number, i.group_number, i.count, i.year, i.duration_ms, i.explicit, i.cover, i.cover_small,
        m.saved_at_ms AS added_at_ms
 FROM item i
 JOIN mark m ON m.item_id = i.id
-WHERE i.universe = :universe AND m.saved_at_ms IS NOT NULL;
+WHERE i.universe = :universe AND m.saved_at_ms IS NOT NULL
+  AND (:allKinds = 1 OR i.kind IN :kinds);
 
-savedKinds:
-SELECT i.id, i.kind, i.section, i.title, i.sort_title, i.parent_id, i.parent_title,
-       i.number, i.group_number, i.count, i.year, i.duration_ms, i.explicit, i.cover, i.cover_small,
-       m.saved_at_ms AS added_at_ms
-FROM item i
-JOIN mark m ON m.item_id = i.id
-WHERE i.universe = :universe AND i.kind IN :kinds AND m.saved_at_ms IS NOT NULL;
-
-likedAll:
+liked:
 SELECT i.id, i.kind, i.section, i.title, i.sort_title, i.parent_id, i.parent_title,
        i.number, i.group_number, i.count, i.year, i.duration_ms, i.explicit, i.cover, i.cover_small,
        m.liked_at_ms AS added_at_ms
 FROM item i
 JOIN mark m ON m.item_id = i.id
-WHERE i.universe = :universe AND m.liked_at_ms IS NOT NULL;
+WHERE i.universe = :universe AND m.liked_at_ms IS NOT NULL
+  AND (:allKinds = 1 OR i.kind IN :kinds);
 
-likedKinds:
+-- With the albums that are all there.
+downloaded:
 SELECT i.id, i.kind, i.section, i.title, i.sort_title, i.parent_id, i.parent_title,
        i.number, i.group_number, i.count, i.year, i.duration_ms, i.explicit, i.cover, i.cover_small,
-       m.liked_at_ms AS added_at_ms
-FROM item i
-JOIN mark m ON m.item_id = i.id
-WHERE i.universe = :universe AND i.kind IN :kinds AND m.liked_at_ms IS NOT NULL;
+       d.at AS added_at_ms
+FROM (
+    SELECT item_id, updated_at_ms AS at FROM download WHERE status = 'done'
+    UNION ALL
+    SELECT r.owner_id, max(d.updated_at_ms)
+    FROM download_reason r
+    CROSS JOIN download_group g ON g.owner_id = r.owner_id
+    CROSS JOIN download d ON d.item_id = r.item_id
+    GROUP BY r.owner_id
+    HAVING sum(d.status != 'done') = 0
+) d
+JOIN item i ON i.id = d.item_id
+WHERE i.universe = :universe
+  AND (:allKinds = 1 OR i.kind IN :kinds);
 
-downloadedAll:
+-- Albums, and songs asked for alone. The first one asked for goes first.
+downloading:
 SELECT i.id, i.kind, i.section, i.title, i.sort_title, i.parent_id, i.parent_title,
        i.number, i.group_number, i.count, i.year, i.duration_ms, i.explicit, i.cover, i.cover_small,
-       d.updated_at_ms AS added_at_ms
-FROM item i
-JOIN download d ON d.item_id = i.id
-WHERE i.universe = :universe AND d.status = 'done';
+       d.at AS added_at_ms
+FROM (
+    SELECT r.item_id, -d.rowid AS at
+    FROM download_reason r
+    CROSS JOIN download d ON d.item_id = r.item_id
+    WHERE r.owner_id = r.item_id AND d.status != 'done'
+    UNION ALL
+    SELECT r.owner_id, -min(d.rowid)
+    FROM download_reason r
+    CROSS JOIN download_group g ON g.owner_id = r.owner_id
+    CROSS JOIN download d ON d.item_id = r.item_id
+    GROUP BY r.owner_id
+    HAVING sum(d.status != 'done') > 0
+) d
+JOIN item i ON i.id = d.item_id
+WHERE i.universe = :universe
+  AND (:allKinds = 1 OR i.kind IN :kinds);
 
-downloadedKinds:
+-- Who made what is saved, and those the user follows.
+people:
 SELECT i.id, i.kind, i.section, i.title, i.sort_title, i.parent_id, i.parent_title,
        i.number, i.group_number, i.count, i.year, i.duration_ms, i.explicit, i.cover, i.cover_small,
-       d.updated_at_ms AS added_at_ms
-FROM item i
-JOIN download d ON d.item_id = i.id
-WHERE i.universe = :universe AND i.kind IN :kinds AND d.status = 'done';
+       p.at AS added_at_ms
+FROM (
+    SELECT id, max(at) AS at FROM (
+        SELECT c.person_id AS id, m.saved_at_ms AS at
+        FROM mark m
+        CROSS JOIN creator c ON c.item_id = m.item_id
+        WHERE m.saved_at_ms IS NOT NULL AND c.person_id IS NOT NULL
+        UNION ALL
+        SELECT item_id, coalesce(liked_at_ms, saved_at_ms) FROM mark
+        WHERE liked_at_ms IS NOT NULL OR saved_at_ms IS NOT NULL
+    ) GROUP BY id
+) p
+JOIN item i ON i.id = p.id
+WHERE i.universe = :universe AND i.kind = 'person';
 
 -- RESUME shelf.
 
@@ -356,6 +394,7 @@ JOIN item i ON i.pk = s.rowid
 LEFT JOIN mark m ON m.item_id = i.id
 WHERE item_search MATCH :query
   AND i.universe = :universe
+  AND (:kind IS NULL OR i.kind = :kind)
 ORDER BY
     (m.liked_at_ms IS NOT NULL) DESC,
     (SELECT count(*) FROM play p WHERE p.item_id = i.id) DESC,
@@ -368,6 +407,7 @@ SELECT i.id
 FROM item i
 LEFT JOIN mark m ON m.item_id = i.id
 WHERE i.universe = :universe
+  AND (:kind IS NULL OR i.kind = :kind)
   AND instr(i.sort_title, :folded) > 0
 ORDER BY
     (m.liked_at_ms IS NOT NULL) DESC,

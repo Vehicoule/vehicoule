@@ -48,6 +48,7 @@ fun main(args: Array<String>) {
             DiskFiles(File(folder, "downloads")),
             MpvSound(scope),
             DiskFiles(File(folder, "backups")),
+            DiskFiles(File(folder, "covers")),
         )
     val engine = localEngine(folder, device, scope)
     val incoming = IncomingInbox()

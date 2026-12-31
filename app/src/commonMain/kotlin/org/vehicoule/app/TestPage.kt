@@ -85,7 +85,8 @@ internal fun Tests(
     val trial = remember(engine) { OnlineTrial(engine, scope) }
 
     LaunchedEffect(text) {
-        val (found, time) = measureTimedValue { engine.library.search(text, Universe.MUSIC, 20) }
+        val (found, time) =
+            measureTimedValue { engine.library.search(text, Universe.MUSIC, limit = 20) }
         here = found
         hereTime = if (text.isBlank()) "" else " ($time)"
     }
