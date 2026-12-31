@@ -8,7 +8,8 @@ When a board and this page disagree, this page wins. The boards also say what ea
 1. Official components first, with our tokens, and always in their expressive version: the one that takes `shapes`,
    `FilledIconToggleButton` for play, `DropdownMenuPopup` with its groups, the search bars "with gap" and "contained". A custom part
    needs the owner's agreement and a reason, and is listed below.
-2. Before a screen is coded, its components are named. After, the owner tries it on the Xiaomi 17. Not before that is it done.
+2. Before a component is used, its page on `m3.material.io/components` is read, guidelines included: the code does not say how it is
+   meant to be used. Before a screen is coded, its components are named. After, the owner tries it on the Xiaomi 17. Not before that is it done.
 3. One block at a time. Phone first, then the same block on the Mac.
 4. Screens are built on the demo engine, then connected.
 5. Each block is measured against the budgets of `ARCHITECTURE.md` before the next one starts.
@@ -28,7 +29,8 @@ When a board and this page disagree, this page wins. The boards also say what ea
   not let them change.
 - **Shapes one inside the other**, 8 dp apart or less, have parallel edges: the inner corner is the outer one less that space. A menu is
   4 dp away from what opens it, over it as well as under it (`menuPlace`), as long as one side has room.
-- **Motion:** the official expressive scheme, unchanged. No hand-written duration or curve.
+- **Motion:** the official expressive scheme, unchanged. No hand-written duration or curve. Only a page closed by the finger goes at the
+  speed of the finger.
 - **Icons:** Material Symbols Rounded, one official drawing per icon, filled when it is on. An icon stands alone only if everyone knows it, otherwise a word.
 
 ## Components
@@ -50,6 +52,16 @@ When a board and this page disagree, this page wins. The boards also say what ea
 | Loading | `LoadingIndicator` |
 | Add, sort, settings | official buttons, switches, text fields |
 
+**From the guidelines,** what is easy to forget:
+
+- An icon alone says its name under the pointer.
+- What is chosen is filled, its icon too. A page has one filled button at most.
+- No name of a button is cut. No bar at the bottom of a computer.
+- The arrow of a split button turns, and its menu is on the edge of the arrow.
+- A loading of 0.2 to 5 s is a `LoadingIndicator`; longer, or known, it is a progress. One for a group, never one per row.
+- What a swipe does is also in the menu of the row. A carousel leads to a page that shows all of it.
+- A sheet opens at half the height. A dialog only for what cannot be undone, with the verb on its button.
+
 **Player buttons:** play is an official large button (96 dp), previous and next are joined and 40 dp high, all resting on the same bottom
 line. At 56 dp they covered the edge of the cover. Play goes from round to soft square with the official shape change. Its icon is
 half the button, as on the boards: the official one looks lost in it.
@@ -64,10 +76,10 @@ Only these, in `design`:
 3. **Progress around the play button.** It follows the button's shape, round then soft square, which the official ring cannot do.
    It takes the thickness, round ends and gap of the official indicator, but no wave: the owner does not want one there. It is around
    the small button of the mini player; the full player has the seek bar instead.
-4. **Edge effect** on covers only, never on tabs, tiles or rows.
+4. **Closing edge:** what leaves a list closes with an ellipse. Drawn once over the list, never in the rows.
 5. **Handle** that moves a row, and **letter** shown while dragging along a long list. Nothing official does either.
 
-**Effects come last.** Edge effect and curves that match the screen's corners wait until every useful screen works. One version of each, in one place: improving an effect replaces it, never adds a second.
+**Effects come last.** Curves that match the screen's corners wait until every useful screen works. One version of each, in one place: improving an effect replaces it, never adds a second.
 
 Dropped: hand-made buttons, tab bar, groups and rows; clipping of anything other than covers.
 
@@ -79,10 +91,25 @@ Dropped: hand-made buttons, tab bar, groups and rows; clipping of anything other
   sliding the mini player down ends playback and keeps the queue.
 - The play button is half on, half off the edge of the cover. It is the only thing allowed to straddle an edge.
 - Nothing scrolls under the mini player or the top controls, except a full-width cover. No shadow on the mini player.
+- Nothing that scrolls is cut in a straight line. At both ends, a cover or a row with a ground closes with its own curve: its corners
+  become ellipses and it narrows. Words without a ground fade over 18 dp. No gradient over anything else.
 - One heart everywhere. Episodes and chapters are ticked as seen; only works get a heart.
 - Rows always show cover, title, creator, duration. Categories are full-image tiles, any number, any name.
-- The bottom bar shows icons only, each with a spoken label, and its slots never move.
+- The bottom bar shows icons only, each with a spoken label, and its slots never move. The folded sidebar too: icons alone, their names
+  under the pointer. Google asks for names there; the owner prefers his boards.
+- Actions that go together are joined, whether they can be chosen or not: search and settings, back and forward.
 - On the Mac, the folded sidebar keeps pinned items reachable, and the folded player shows the whole cover with the name along it.
+
+- **Moving around.** Each tab of each universe keeps its open pages and its scroll position. Changing universe stays on the same tab, so
+  the bar never moves. Touching the current tab closes its pages, then goes back to the top. Back closes the page, then goes to
+  Home, then leaves the app. On the phone a page slides in and follows the finger back; a tab, and any page of the Mac, fades in
+  over the one before.
+- **At the top of every page:** the universes, on the left, then search on the right. A computer has back and forward before them; a phone
+  has the settings after search, and a page opened over a tab shows the back arrow instead.
+- **Sidebar of the Mac:** the official rail and its official lines. A menu button at its top, then tabs, pinned items, and settings at the
+  bottom. It folds as in the first version of the app: only its width changes and the names fade, every icon stays where it is. The
+  title of the pins becomes a line. Pinning is offered while the page of an album or a list is open; a right click removes a pin.
+- **Keyboard:** ⌘1, ⌘2, ⌘3 change universe, ⌘[ and ⌘] go back and forward, ⌘K searches.
 
 ## Performance rules
 
@@ -96,7 +123,7 @@ Dropped: hand-made buttons, tab bar, groups and rows; clipping of anything other
 
 | Width | Navigation | Player |
 | --- | --- | --- |
-| under 600 dp | bottom bar | mini player, then sheet |
+| under 600 dp, never on a computer | bottom bar | mini player, then sheet |
 | 600 to 840 dp | rail | mini player, then sheet |
 | over 840 dp | rail or full sidebar | its own pane, which can fold |
 
@@ -106,7 +133,8 @@ Same pages everywhere. Keyboard, right click and hover are added on the Mac.
 
 **The Mac window** has no title bar. It is grey, with the navigation on it, and the page is a white sheet with round corners. The system's
 own three buttons lie on top, and an empty place of that band moves the window. macOS rounds the window at 17 dp and the sheet is
-8 dp inside it, so its corners are 9 dp. The lines of the sidebar fill its width, 12 dp from its edges and 4 dp from each other.
+8 dp inside it, so its corners are 9 dp. The lines of the sidebar are 20 dp from its edges and 4 dp from each other. Folded, it has the
+official 96 dp: the system's buttons fit in it, in line with the icons.
 It is judged on the native app only: on the regular JVM, macOS draws the buttons of an older system.
 
 ## Screens

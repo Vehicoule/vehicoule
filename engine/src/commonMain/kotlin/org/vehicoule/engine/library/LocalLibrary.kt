@@ -27,6 +27,7 @@ import org.vehicoule.api.ItemId
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Library
 import org.vehicoule.api.Marks
+import org.vehicoule.api.Pin
 import org.vehicoule.api.Played
 import org.vehicoule.api.Question
 import org.vehicoule.api.Received
@@ -223,6 +224,20 @@ internal class LocalLibrary(
 
     override suspend fun moveInList(entry: EntryId, before: EntryId?): Answer<Unit> =
         if (entry == before) done else edit { moveEntryInList(entry, before, now()) }
+
+    override fun pins(universe: Universe): Flow<List<Pin>> =
+        database.watch("pin", "user_list", "user_list_entry", "item", "creator", "code") {
+            readPins(universe)
+        }
+
+    override suspend fun pin(item: Item, pinned: Boolean): Answer<Unit> = edit {
+        val id = keep(item).value
+        if (pinned) listsQueries.pinItem(id) else listsQueries.unpinItem(id)
+    }
+
+    override suspend fun pinList(list: ItemId, pinned: Boolean): Answer<Unit> = edit {
+        if (pinned) listsQueries.pinList(list.value) else listsQueries.unpinList(list.value)
+    }
 
     override fun history(universe: Universe): Flow<List<Played>> =
         database.watch("play", "item", "creator", "code") { readHistory(universe) }

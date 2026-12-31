@@ -28,6 +28,9 @@ UPDATE OR IGNORE play SET item_id = :new WHERE item_id = :old;
 entries:
 UPDATE user_list_entry SET item_id = :new WHERE item_id = :old;
 
+pins:
+UPDATE OR IGNORE pin SET item_id = :new WHERE item_id = :old;
+
 queue:
 UPDATE queue_entry SET item_id = :new WHERE item_id = :old;
 

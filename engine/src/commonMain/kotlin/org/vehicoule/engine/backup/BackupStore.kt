@@ -135,6 +135,7 @@ private fun Tables.snapshot(now: Long): BackupSnapshot {
                     entries[it.id].orEmpty(),
                 )
             },
+        pins = backupQueries.allPins(::BackupPin).executeAsList(),
         refused =
             backupQueries.allRefused(::BackupRefused).executeAsList().filter { it.itemId in ids },
         merged =
@@ -298,6 +299,10 @@ private fun Tables.applyRestore(snapshot: BackupSnapshot, preparedItems: List<Pr
                 nextPos++
             }
         }
+    }
+    for (p in snapshot.pins) {
+        if (p.itemId != null) listsQueries.pinItem(resolvedIds.getValue(p.itemId))
+        else listsQueries.pinList(p.listId!!)
     }
     for (r in snapshot.refused) {
         val targetId = resolvedIds.getValue(r.itemId)

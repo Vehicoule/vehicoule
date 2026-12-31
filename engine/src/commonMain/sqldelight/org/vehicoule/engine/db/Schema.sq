@@ -85,6 +85,14 @@ CREATE TABLE user_list_entry (
 CREATE INDEX user_list_entry_order ON user_list_entry(list_id, position);
 CREATE INDEX user_list_entry_item  ON user_list_entry(item_id);
 
+-- Kept at hand in the sidebar: an item or a list, in the order they were added.
+CREATE TABLE pin (
+    id      INTEGER PRIMARY KEY,
+    item_id TEXT UNIQUE REFERENCES item(id) ON DELETE CASCADE,
+    list_id TEXT UNIQUE REFERENCES user_list(id) ON DELETE CASCADE,
+    CHECK ((item_id IS NULL) != (list_id IS NULL))
+);
+
 -- An item that joined another: its ID leads there for ever, in the queue, in a list or in an old backup.
 CREATE TABLE merged (
     id      TEXT PRIMARY KEY NOT NULL,

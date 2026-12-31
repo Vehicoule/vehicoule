@@ -6,6 +6,7 @@ import org.vehicoule.api.Entry
 import org.vehicoule.api.EntryId
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
+import org.vehicoule.api.Pin
 import org.vehicoule.api.Universe
 import org.vehicoule.api.UserList
 import org.vehicoule.engine.db.Tables
@@ -33,6 +34,16 @@ internal fun Tables.readLists(universe: Universe): List<UserList> {
             count = counts[row.id] ?: 0,
             covers = covers[row.id]?.toList().orEmpty(),
         )
+    }
+}
+
+internal fun Tables.readPins(universe: Universe): List<Pin> {
+    val rows = listsQueries.pinsInUniverse(universe.name.lowercase()).executeAsList()
+    if (rows.isEmpty()) return emptyList()
+    val items = items(rows.mapNotNull { it.item_id?.let(::ItemId) }).associateBy { it.id.value }
+    val lists = readLists(universe).associateBy { it.id.value }
+    return rows.mapNotNull { row ->
+        items[row.item_id]?.let(Pin::OfItem) ?: lists[row.list_id]?.let(Pin::OfList)
     }
 }
 

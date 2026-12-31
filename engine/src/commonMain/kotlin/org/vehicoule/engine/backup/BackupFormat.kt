@@ -43,6 +43,7 @@ internal class BackupSnapshot(
     val progress: List<BackupProgress> = emptyList(),
     val plays: List<BackupPlay> = emptyList(),
     val lists: List<BackupList> = emptyList(),
+    val pins: List<BackupPin> = emptyList(),
     val refused: List<BackupRefused> = emptyList(),
     val merged: List<BackupMerged> = emptyList(),
     val plugins: List<BackupPluginEntry> = emptyList(),
@@ -110,6 +111,13 @@ internal class BackupEntry(
     val id: String,
     @SerialName("item") val itemId: String,
     val addedAtMs: Long,
+)
+
+/** One of the two. */
+@Serializable
+internal class BackupPin(
+    @SerialName("item") val itemId: String? = null,
+    @SerialName("list") val listId: String? = null,
 )
 
 @Serializable
@@ -241,6 +249,10 @@ private fun BackupSnapshot.validate(now: Long) {
                     ids[e.itemId] == list.universe,
             )
         }
+    }
+    for (p in pins) {
+        require((p.itemId == null) != (p.listId == null))
+        require(if (p.itemId != null) p.itemId in ids else p.listId in listsSeen)
     }
     for (r in refused) require(r.itemId in ids && validId(r.pluginId) && r.checkedAtMs in 0..now)
     for (p in plugins) {

@@ -53,6 +53,13 @@ interface Library {
     /** Null puts it last. */
     suspend fun moveInList(entry: EntryId, before: EntryId?): Answer<Unit>
 
+    /** What the user keeps at hand in the sidebar, in the order it was added. */
+    fun pins(universe: Universe): Flow<List<Pin>>
+
+    suspend fun pin(item: Item, pinned: Boolean): Answer<Unit>
+
+    suspend fun pinList(list: ItemId, pinned: Boolean): Answer<Unit>
+
     fun history(universe: Universe): Flow<List<Played>>
 
     suspend fun clearHistory(): Answer<Unit>
@@ -130,6 +137,12 @@ data class UserList(
     /** Up to four, from its first items. */
     val covers: List<Cover>,
 )
+
+sealed interface Pin {
+    data class OfItem(val item: Item) : Pin
+
+    data class OfList(val list: UserList) : Pin
+}
 
 data class Played(val item: Item, val atMs: Long)
 

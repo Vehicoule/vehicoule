@@ -450,6 +450,9 @@ public abstract interface class org/vehicoule/api/Library {
 	public abstract fun like (Lorg/vehicoule/api/Item;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun lists (Lorg/vehicoule/api/Universe;)Lkotlinx/coroutines/flow/Flow;
 	public abstract fun moveInList-kYwpH7M (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun pin (Lorg/vehicoule/api/Item;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun pinList-NgpFSns (Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun pins (Lorg/vehicoule/api/Universe;)Lkotlinx/coroutines/flow/Flow;
 	public abstract fun receive (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun receive ([BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun removeFolder (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -613,6 +616,31 @@ public final class org/vehicoule/api/Parent {
 	public final fun getId-tEiL6qc ()Ljava/lang/String;
 	public final fun getSource ()Lorg/vehicoule/api/Source;
 	public final fun getTitle ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class org/vehicoule/api/Pin {
+}
+
+public final class org/vehicoule/api/Pin$OfItem : org/vehicoule/api/Pin {
+	public fun <init> (Lorg/vehicoule/api/Item;)V
+	public final fun component1 ()Lorg/vehicoule/api/Item;
+	public final fun copy (Lorg/vehicoule/api/Item;)Lorg/vehicoule/api/Pin$OfItem;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Pin$OfItem;Lorg/vehicoule/api/Item;ILjava/lang/Object;)Lorg/vehicoule/api/Pin$OfItem;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getItem ()Lorg/vehicoule/api/Item;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Pin$OfList : org/vehicoule/api/Pin {
+	public fun <init> (Lorg/vehicoule/api/UserList;)V
+	public final fun component1 ()Lorg/vehicoule/api/UserList;
+	public final fun copy (Lorg/vehicoule/api/UserList;)Lorg/vehicoule/api/Pin$OfList;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Pin$OfList;Lorg/vehicoule/api/UserList;ILjava/lang/Object;)Lorg/vehicoule/api/Pin$OfList;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getList ()Lorg/vehicoule/api/UserList;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

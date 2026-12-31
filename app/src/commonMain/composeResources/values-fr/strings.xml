@@ -52,4 +52,18 @@
     <string name="animes">Animés</string>
     <string name="sections">Sections</string>
     <string name="menu">Menu</string>
+    <string name="forward">Suivant</string>
+    <string name="settings">Réglages</string>
+    <string name="pinned">Épinglés</string>
+    <string name="pin_page">Épingler</string>
+    <string name="unpin">Retirer des épinglés</string>
+    <string name="fold">Replier la barre</string>
+    <string name="unfold">Ouvrir la barre</string>
+    <string name="novels">Romans</string>
+    <string name="mangas">Mangas</string>
+    <string name="comics">BD</string>
+    <string name="test_page">Page d'essai</string>
+    <string name="video_later">Les films et les séries arrivent dans une prochaine version.</string>
+    <string name="books_later">Les livres arrivent dans une prochaine version.</string>
+    <string name="search_later">La recherche arrive dans une prochaine version.</string>
 </resources>

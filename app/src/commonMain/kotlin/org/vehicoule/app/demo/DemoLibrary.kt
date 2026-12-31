@@ -3,6 +3,7 @@ package org.vehicoule.app.demo
 import kotlin.time.Clock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -17,6 +18,7 @@ import org.vehicoule.api.ItemList
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Library
 import org.vehicoule.api.Marks
+import org.vehicoule.api.Pin
 import org.vehicoule.api.Played
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Question
@@ -161,6 +163,22 @@ internal class DemoLibrary : Library {
                 others.take(at) + moved + others.drop(at)
             }
         }
+    }
+
+    private val pinned = MutableStateFlow(DemoItems.albums.take(2).map { it.id })
+
+    override fun pins(universe: Universe): Flow<List<Pin>> =
+        combine(pinned, lists(universe)) { all, lists ->
+            all.mapNotNull { id ->
+                DemoItems.all.find { it.id == id && it.universe == universe }?.let(Pin::OfItem)
+                    ?: lists.find { it.id == id }?.let(Pin::OfList)
+            }
+        }
+
+    override suspend fun pin(item: Item, pinned: Boolean) = pinList(item.id, pinned)
+
+    override suspend fun pinList(list: ItemId, pinned: Boolean) = done {
+        this.pinned.update { if (pinned) (it + list).distinct() else it - list }
     }
 
     override fun history(universe: Universe): Flow<List<Played>> {

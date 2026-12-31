@@ -147,8 +147,8 @@ class DatabaseTest {
 
     @Test
     fun `an older library becomes the same as a new one and keeps its content`() = runBlocking {
-        assertEquals(4L, Tables.Schema.version)
-        for (version in 1..3) migrate(version)
+        assertEquals(5L, Tables.Schema.version)
+        for (version in 1..4) migrate(version)
     }
 
     private suspend fun migrate(version: Int) {
@@ -175,7 +175,7 @@ class DatabaseTest {
                         0,
                     )
                 }
-                if (version == 3) Tables.Schema.migrate(driver, 2, 3)
+                if (version >= 3) Tables.Schema.migrate(driver, 2, version.toLong())
             }
         setVersion(path, version)
         val older = Database(path)

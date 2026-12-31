@@ -18,6 +18,7 @@ internal fun Tables.merge(old: ItemId, new: ItemId): Boolean {
         progress(new = to, old = from)
         plays(new = to, old = from)
         entries(new = to, old = from)
+        pins(new = to, old = from)
         queue(new = to, old = from)
         sources(new = to, old = from)
         files(new = to, old = from)
