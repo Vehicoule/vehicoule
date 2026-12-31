@@ -1,0 +1,356 @@
+package org.vehicoule.app.shell
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.rememberDecoratedNavEntries
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import org.vehicoule.api.Library
+import org.vehicoule.api.Universe
+import org.vehicoule.app.res.Res
+import org.vehicoule.app.res.back
+import org.vehicoule.app.res.explore
+import org.vehicoule.app.res.forward
+import org.vehicoule.app.res.home
+import org.vehicoule.app.res.library
+import org.vehicoule.app.res.search
+import org.vehicoule.app.res.settings
+import org.vehicoule.design.Controls
+import org.vehicoule.design.Joined
+import org.vehicoule.design.PaneShape
+import org.vehicoule.design.Quiet
+import org.vehicoule.design.SheetShape
+import org.vehicoule.design.res.Res as Design
+import org.vehicoule.design.res.back
+import org.vehicoule.design.res.book_library
+import org.vehicoule.design.res.book_library_on
+import org.vehicoule.design.res.explore
+import org.vehicoule.design.res.explore_on
+import org.vehicoule.design.res.forward
+import org.vehicoule.design.res.home
+import org.vehicoule.design.res.home_on
+import org.vehicoule.design.res.music_library
+import org.vehicoule.design.res.music_library_on
+import org.vehicoule.design.res.search
+import org.vehicoule.design.res.settings
+import org.vehicoule.design.res.video_library
+import org.vehicoule.design.res.video_library_on
+import org.vehicoule.design.trim
+
+internal const val SETTINGS = "settings"
+internal const val SEARCH = "search"
+
+internal val Tab.title: StringResource
+    get() =
+        when (this) {
+            Tab.HOME -> Res.string.home
+            Tab.EXPLORE -> Res.string.explore
+            Tab.LIBRARY -> Res.string.library
+        }
+
+/** Filled when it is [on]. */
+internal fun Tab.icon(universe: Universe, on: Boolean): DrawableResource =
+    with(Design.drawable) {
+        when (this@icon) {
+            Tab.HOME -> if (on) home_on else home
+            Tab.EXPLORE -> if (on) explore_on else explore
+            Tab.LIBRARY ->
+                when (universe) {
+                    Universe.MUSIC -> if (on) music_library_on else music_library
+                    Universe.VIDEO -> if (on) video_library_on else video_library
+                    Universe.BOOKS -> if (on) book_library_on else book_library
+                }
+        }
+    }
+
+/** What stays around every page. [bar] is the height of the window's own buttons on the Mac. */
+@Composable
+internal fun Shell(library: Library, places: Places, bar: Dp, onTests: () -> Unit) {
+    var folded by rememberSaveable { mutableStateOf(false) }
+    BoxWithConstraints(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceDim),
+    ) {
+        val wide = maxWidth >= 600.dp
+        val narrow = maxWidth < 400.dp || LocalDensity.current.fontScale > 1.2f
+        // A phone on its side is wide, but the sidebar would take a third of what it shows.
+        val roomy = maxWidth >= 840.dp && maxHeight >= 480.dp
+        CompositionLocalProvider(
+            LocalFrame provides Frame(wide, narrow, bar),
+            LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+        ) {
+            Column {
+                Row(Modifier.weight(1f)) {
+                    if (wide)
+                        Sidebar(
+                            places,
+                            library,
+                            folded || !roomy,
+                            if (roomy) ({ folded = !folded }) else null,
+                        )
+                    // The same place in the tree whatever the width: a window made narrower keeps
+                    // its page as it is.
+                    Column(if (wide) Modifier.pane(bar) else Modifier.consumeBars()) {
+                        if (wide) AbovePages(places)
+                        Pages(places, onTests)
+                    }
+                }
+                if (!wide) Bar(places)
+            }
+        }
+    }
+}
+
+/** The white sheet of the boards, laid on the window. */
+@Composable
+private fun Modifier.pane(bar: Dp): Modifier {
+    val sides = WindowInsetsSides.End + WindowInsetsSides.Vertical
+    // The Mac window has small corners, the screen of a tablet or a phone has large ones.
+    val shape = if (bar > 0.dp) PaneShape else MaterialTheme.shapes.extraLarge
+    return windowInsetsPadding(WindowInsets.safeDrawing.only(sides))
+        .padding(top = 8.dp, end = 8.dp, bottom = 8.dp)
+        .trim(shape, MaterialTheme.colorScheme.surfaceDim)
+        .background(MaterialTheme.colorScheme.surface)
+}
+
+/** The bar under the page already leaves room for the system's. */
+@Composable
+private fun Modifier.consumeBars() =
+    consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+
+@Composable
+private fun Pages(places: Places, onTests: () -> Unit) {
+    val motion = MaterialTheme.motionScheme
+    val slides = !LocalFrame.current.wide
+    // One list for the pages of every tab: a page forgets its state only once it is closed.
+    val entries =
+        rememberDecoratedNavEntries<Any>(
+            listOf(Root) + places.all,
+            listOf(rememberSaveableStateHolderNavEntryDecorator()),
+        ) { key ->
+            NavEntry(key, "$key") {
+                if (key is Opened) DemoPage(places, key.page, onTests) else TabPages(places)
+            }
+        }
+    val here = places.pages.mapTo(mutableSetOf<Any>(Root.toString())) { "$it" }
+    // No bounce: past its end, a page would show what is behind its edge.
+    val move = motion.defaultEffectsSpec<IntOffset>()
+    val fade = motion.defaultEffectsSpec<Float>()
+    // Only a tab is left: this back goes home.
+    NavigationBackHandler(
+        rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = places.pages.isEmpty() && places.tab != Tab.HOME,
+        onBackCompleted = { places.back() },
+    )
+    NavDisplay(
+        entries.filter { it.contentKey in here },
+        Modifier.fillMaxSize().clipToBounds(),
+        transitionSpec = {
+            if (slides && places.slides)
+                slideIntoContainer(SlideDirection.Start, move) togetherWith
+                    slideOutOfContainer(SlideDirection.Start, move) { it / 4 }
+            // Over the page that stays: what they share does not flicker.
+            else fadeIn(fade) togetherWith ExitTransition.KeepUntilTransitionsFinished
+        },
+        popTransitionSpec = {
+            if (slides && places.slides) closing(move)
+            else EnterTransition.None togetherWith fadeOut(fade)
+        },
+        // The finger leads: the page goes as far as it does. The official spring would run ahead.
+        predictivePopTransitionSpec = { closing(tween(easing = LinearEasing)) },
+        onBack = { places.back() },
+    )
+}
+
+private fun AnimatedContentTransitionScope<*>.closing(move: FiniteAnimationSpec<IntOffset>) =
+    slideIntoContainer(SlideDirection.End, move) { it / 4 } togetherWith
+        slideOutOfContainer(SlideDirection.End, move)
+
+/** The page under all the others: the tab itself. */
+private data object Root
+
+/** On a phone the universes stay in place above the tabs, and move as official buttons do. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TabPages(places: Places) {
+    val frame = LocalFrame.current
+    val grey = MaterialTheme.colorScheme.surfaceDim
+    Column(Modifier.fillMaxSize().background(grey)) {
+        if (!frame.wide)
+            TopAppBar(
+                { Universes(places) },
+                Modifier.padding(top = frame.bar),
+                actions = { Tools(places) },
+                colors = TopAppBarDefaults.topAppBarColors(grey),
+            )
+        val states = rememberSaveableStateHolder()
+        val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+        Box(if (frame.wide) Modifier else Modifier.trim(SheetShape, grey)) {
+            AnimatedContent(
+                places.universe to places.tab,
+                transitionSpec = {
+                    fadeIn(fade) togetherWith ExitTransition.KeepUntilTransitionsFinished
+                },
+            ) { (universe, tab) ->
+                states.SaveableStateProvider("$universe $tab") { DemoTab(places, universe, tab) }
+            }
+        }
+    }
+}
+
+/** As wide as a finger needs: the room added around a narrower one would part them. */
+private val JoinedSize = Modifier.size(48.dp, 40.dp)
+
+/** Search and settings, at the same place on every tab. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Tools(places: Places) =
+    Row(Modifier.padding(end = 12.dp), Arrangement.spacedBy(Joined.space)) {
+        val colors = onGrey()
+        FilledTonalIconButton(
+            { places.open(SEARCH) },
+            Joined.icon(0, 2),
+            JoinedSize,
+            colors = colors,
+        ) {
+            Icon(painterResource(Design.drawable.search), stringResource(Res.string.search))
+        }
+        FilledTonalIconButton(
+            { places.open(SETTINGS) },
+            Joined.icon(1, 2),
+            JoinedSize,
+            colors = colors,
+        ) {
+            Icon(painterResource(Design.drawable.settings), stringResource(Res.string.settings))
+        }
+    }
+
+@Composable
+private fun onGrey() =
+    IconButtonDefaults.filledTonalIconButtonColors(
+        MaterialTheme.colorScheme.surface,
+        MaterialTheme.colorScheme.onSurface,
+    )
+
+/** Above every page of a wide window: back, forward, search. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AbovePages(places: Places) =
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        Arrangement.spacedBy(Joined.space),
+        Alignment.CenterVertically,
+    ) {
+        FilledTonalIconButton(
+            { places.close() },
+            Joined.icon(0, 2),
+            JoinedSize,
+            enabled = places.pages.isNotEmpty(),
+            colors = Quiet.icon,
+        ) {
+            Icon(painterResource(Design.drawable.back), stringResource(Res.string.back))
+        }
+        FilledTonalIconButton(
+            places::forward,
+            Joined.icon(1, 2),
+            JoinedSize,
+            enabled = places.canGoForward,
+            colors = Quiet.icon,
+        ) {
+            Icon(painterResource(Design.drawable.forward), stringResource(Res.string.forward))
+        }
+        Spacer(Modifier.weight(1f))
+        FilledTonalButton({ places.open(SEARCH) }, Controls.button(), colors = Quiet.button) {
+            Icon(
+                painterResource(Design.drawable.search),
+                null,
+                Modifier.size(ButtonDefaults.IconSize),
+            )
+            Text(
+                stringResource(Res.string.search),
+                Modifier.padding(start = ButtonDefaults.IconSpacing),
+            )
+        }
+    }
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Bar(places: Places) =
+    ShortNavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+        Tab.entries.forEach { tab ->
+            val on = tab == places.tab
+            ShortNavigationBarItem(
+                on,
+                { places.choose(tab) },
+                {
+                    Icon(
+                        painterResource(tab.icon(places.universe, on)),
+                        stringResource(tab.title),
+                    )
+                },
+                label = null,
+            )
+        }
+    }

@@ -60,3 +60,26 @@ DELETE FROM user_list_entry WHERE id IN :ids;
 
 setPosition:
 UPDATE user_list_entry SET position = :position WHERE id = :id;
+
+-- Pins.
+
+pinsInUniverse:
+SELECT p.item_id, p.list_id
+FROM pin p
+LEFT JOIN item i ON i.id = p.item_id
+LEFT JOIN user_list l ON l.id = p.list_id
+WHERE coalesce(i.universe, l.universe) = :universe
+ORDER BY p.id;
+
+pinItem:
+INSERT OR IGNORE INTO pin(item_id) VALUES (:id);
+
+unpinItem:
+DELETE FROM pin WHERE item_id = :id;
+
+-- A list deleted meanwhile is not an error.
+pinList:
+INSERT OR IGNORE INTO pin(list_id) SELECT id FROM user_list WHERE id = :id;
+
+unpinList:
+DELETE FROM pin WHERE list_id = :id;

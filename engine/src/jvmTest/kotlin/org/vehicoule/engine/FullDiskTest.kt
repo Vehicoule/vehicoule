@@ -128,6 +128,8 @@ class FullDiskTest {
                     "addToList" to { library.addToList(list, listOf(song)) },
                     "moveInList" to { library.moveInList(entry, null) },
                     "removeFromList" to { library.removeFromList(setOf<EntryId>(entry)) },
+                    "pin" to { library.pin(song, true) },
+                    "pinList" to { library.pinList(list, true) },
                     "deleteList" to { library.deleteList(list) },
                     "clearHistory" to { library.clearHistory() },
                     "addFolder" to { library.addFolder("/m", "Music") },

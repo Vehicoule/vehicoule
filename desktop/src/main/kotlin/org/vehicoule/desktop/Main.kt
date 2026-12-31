@@ -11,11 +11,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import org.vehicoule.app.App
 import org.vehicoule.app.Incoming
 import org.vehicoule.app.IncomingInbox
 import org.vehicoule.app.Pickers
-import org.vehicoule.app.TestPage
 import org.vehicoule.app.runChecks
+import org.vehicoule.app.shell.onKey
+import org.vehicoule.app.shell.rememberPlaces
 import org.vehicoule.engine.Device
 import org.vehicoule.engine.DiskFiles
 import org.vehicoule.engine.MachineNetwork
@@ -55,11 +57,13 @@ fun main(args: Array<String>) {
             onDeepLink { uri -> classifyDesktopUri(uri)?.let(incoming::offer) }
             onDispose {}
         }
-        AppWindow({
+        val places = rememberPlaces()
+        val close = {
             runBlocking { engine.flush() }
             exitApplication()
-        }) { bar ->
-            TestPage(
+        }
+        AppWindow(close, onKey = places::onKey) { bar ->
+            App(
                 engine,
                 Pickers(
                     folder = ::pickFolder,
@@ -72,6 +76,7 @@ fun main(args: Array<String>) {
                 checks,
                 speed = speed,
                 bar = bar,
+                places = places,
             )
         }
     }

@@ -1,6 +1,7 @@
 package org.vehicoule.app.demo
 
 import org.vehicoule.api.Codes
+import org.vehicoule.api.Cover
 import org.vehicoule.api.Creator
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
@@ -37,6 +38,7 @@ internal object DemoItems {
                     creators = by(i),
                     year = 2010 + i,
                     count = 6,
+                    cover = Cover(listOf("berry", "sunday", "neo", "red")[i]),
                 )
             }
 
@@ -59,6 +61,7 @@ internal object DemoItems {
                 durationMs = 95_000L + 31_000 * i,
                 codes = Codes(isrc = "ZZDEM26${a}000$i"),
                 parent = Parent(album.title, album.id),
+                cover = album.cover,
                 number = i + 1,
             )
         }

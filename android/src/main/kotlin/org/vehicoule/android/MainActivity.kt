@@ -37,10 +37,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.vehicoule.api.Engine
 import org.vehicoule.api.Player
+import org.vehicoule.app.App as Screens
 import org.vehicoule.app.Incoming
 import org.vehicoule.app.IncomingInbox
 import org.vehicoule.app.Pickers
-import org.vehicoule.app.TestPage
 import org.vehicoule.engine.Device
 import org.vehicoule.engine.DiskFiles
 import org.vehicoule.engine.OkHttp
@@ -189,7 +189,7 @@ class MainActivity : ComponentActivity() {
         // Handle the launch intent only on a fresh start, never again after a rotation.
         if (savedInstanceState == null) app.openIntent(intent)
         setContent {
-            TestPage(
+            Screens(
                 app.engine,
                 Pickers(
                     folder = ::pickFolder,

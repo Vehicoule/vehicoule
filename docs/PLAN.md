@@ -3,8 +3,8 @@
 One step at a time. The owner tries each result before the next one starts. This is an order, not a list of versions: the scope is
 whole from the start.
 
-**Now:** step 2, block 8. Left on the phone: the first tap measured with its profile, and scrolling by hand. The owner has only tried
-blocks 1 to 4 there. Change this line when that changes.
+**Now:** step 3, block 2. Blocks 1 and 2 are tried together on the phone, by the owner's choice; until then block 1 is only accepted on
+the Mac. Left from step 2 on the phone: the first tap measured with its profile, and scrolling by hand. Change this line when that changes.
 
 | Step | Finished when |
 | --- | --- |
@@ -100,8 +100,10 @@ The page concerned is changed in the pull request of the block, before its code.
 - **Filters:** connected `ButtonGroup` for a fixed choice, `FilterChip` when the list scrolls.
 - **Heart:** it likes and saves. "Remove from the library" is in the menu, and keeps the like.
 - **Swiping a row** only removes it from the queue or from a playlist.
-- **Pinning on the Mac** joins the engine before the Mac part of block 2.
-- **Video and books** are visible from block 2, each with an empty page that says so.
+- **Block 2** shows made-up pages, so that nothing made up enters a real library. The settings lead to the test page until block 6.
+- **Pinning** joins the engine in block 2: an item or a list, in the order they were added, in the backup too. The screens are connected to
+  the real library in block 3.
+- **Video and books** are visible from block 2, each with an empty page that says so. Search says it too, until block 5.
 - **First launch:** two doors, choose a folder or see the plugins. Plugins are ticked, with their hosts, one button to install and one
   to skip. No network before that page opens.
 - **Item received by link:** a sheet with cover, title, play and keep. A playlist can be added to the user's own.

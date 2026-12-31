@@ -130,15 +130,19 @@ private val tracks =
 
 private val covers = listOf("berry", "yates", "sunday", "zero", "aydio", "red", "neo", "blue")
 
-/** The covers of the app come from its engine and are read by Coil: these are only files. */
+private val read = mutableMapOf<String, ImageBitmap>()
+
+/** Each file once. The covers of the app come from its engine and are read by Coil. */
 @Composable
 internal fun picture(name: String): ImageBitmap? {
     val image by
-        produceState<ImageBitmap?>(null, name) {
+        produceState(read[name], name) {
             value =
-                withContext(Dispatchers.Default) {
-                    Res.readBytes("files/covers/$name.jpg").decodeToImageBitmap()
-                }
+                read[name]
+                    ?: withContext(Dispatchers.Default) {
+                            Res.readBytes("files/covers/$name.jpg").decodeToImageBitmap()
+                        }
+                        .also { read[name] = it }
         }
     return image
 }

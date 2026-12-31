@@ -81,6 +81,7 @@ import org.vehicoule.app.res.sample_switch
 import org.vehicoule.app.res.sample_switch_why
 import org.vehicoule.app.res.search
 import org.vehicoule.app.res.search_hint
+import org.vehicoule.app.shell.blockColors
 import org.vehicoule.design.Controls
 import org.vehicoule.design.Quiet
 import org.vehicoule.design.menuPlace

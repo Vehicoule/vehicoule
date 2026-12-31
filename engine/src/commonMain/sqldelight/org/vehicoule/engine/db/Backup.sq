@@ -25,6 +25,7 @@ SELECT item_id FROM mark WHERE coalesce(saved_at_ms, liked_at_ms, finished_at_ms
 UNION SELECT item_id FROM play
 UNION SELECT item_id FROM progress
 UNION SELECT item_id FROM user_list_entry
+UNION SELECT item_id FROM pin WHERE item_id IS NOT NULL
 ORDER BY item_id;
 
 backupSources:
@@ -55,6 +56,9 @@ allListEntries:
 SELECT id, list_id, item_id, added_at_ms
 FROM user_list_entry
 ORDER BY list_id, position, id;
+
+allPins:
+SELECT item_id, list_id FROM pin ORDER BY id;
 
 allRefused:
 SELECT item_id, plugin_id, checked_at_ms FROM unmatched WHERE refused = 1 ORDER BY item_id, plugin_id;

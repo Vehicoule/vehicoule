@@ -1,0 +1,6 @@
+CREATE TABLE pin (
+    id      INTEGER PRIMARY KEY,
+    item_id TEXT UNIQUE REFERENCES item(id) ON DELETE CASCADE,
+    list_id TEXT UNIQUE REFERENCES user_list(id) ON DELETE CASCADE,
+    CHECK ((item_id IS NULL) != (list_id IS NULL))
+);

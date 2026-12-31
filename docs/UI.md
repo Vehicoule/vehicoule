@@ -28,14 +28,16 @@ When a board and this page disagree, this page wins. The boards also say what ea
   not let them change.
 - **Shapes one inside the other**, 8 dp apart or less, have parallel edges: the inner corner is the outer one less that space. A menu is
   4 dp away from what opens it, over it as well as under it (`menuPlace`), as long as one side has room.
-- **Motion:** the official expressive scheme, unchanged. No hand-written duration or curve.
+- **Motion:** the official expressive scheme, unchanged. No hand-written duration or curve. Only a page closed by the finger goes at the
+  speed of the finger.
 - **Icons:** Material Symbols Rounded, one official drawing per icon, filled when it is on. An icon stands alone only if everyone knows it, otherwise a word.
 
 ## Components
 
 | Need | Official component |
 | --- | --- |
-| Tabs on the phone / on the Mac | `ShortNavigationBar` / `WideNavigationRail` |
+| Tabs on the phone / in a narrow window, or when the sidebar is folded | `ShortNavigationBar` / `WideNavigationRail` |
+| Sidebar of the Mac | `ListItem` lines: those of the official rail do not fill its width |
 | Rows of tracks, episodes, chapters | `SegmentedListItem` |
 | Rows of covers | lazy row, or the official carousel for featured items |
 | Page title and actions | flexible top app bar |
@@ -83,6 +85,14 @@ Dropped: hand-made buttons, tab bar, groups and rows; clipping of anything other
 - Rows always show cover, title, creator, duration. Categories are full-image tiles, any number, any name.
 - The bottom bar shows icons only, each with a spoken label, and its slots never move.
 - On the Mac, the folded sidebar keeps pinned items reachable, and the folded player shows the whole cover with the name along it.
+
+- **Moving around.** Each tab of each universe keeps its open pages and its scroll position. Changing universe stays on the same tab, so
+  the bar never moves. Touching the current tab closes its pages, then goes back to the top. Back closes the page, then goes to
+  Home, then leaves the app. On the phone a page slides in and follows the finger back; a tab, and any page of the Mac, fades in
+  over the one before.
+- **Sidebar of the Mac:** universes, tabs, pinned items, settings. The line of the open page is ink. Pinning is offered while the page
+  of an album or a list is open; a right click, or a long press, removes a pin.
+- **Keyboard:** ⌘1, ⌘2, ⌘3 change universe, ⌘[ and ⌘] go back and forward.
 
 ## Performance rules
 

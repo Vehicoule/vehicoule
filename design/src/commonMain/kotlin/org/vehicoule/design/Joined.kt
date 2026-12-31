@@ -4,6 +4,7 @@ import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.IconButtonShapes
+import androidx.compose.material3.IconToggleButtonShapes
 import androidx.compose.material3.SplitButtonShapes
 import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.ui.unit.dp
@@ -18,6 +19,8 @@ object Joined {
     private val first = SmoothCornerShape(end, inner, inner, end)
     private val last = SmoothCornerShape(inner, end, end, inner)
     private val between = SmoothCornerShape(inner, inner, inner, inner)
+    private val top = SmoothCornerShape(end, end, inner, inner)
+    private val bottom = SmoothCornerShape(inner, inner, end, end)
     private val firstPressed = SmoothCornerShape(end, pressed, pressed, end)
     private val lastPressed = SmoothCornerShape(pressed, end, end, pressed)
     private val betweenPressed = SmoothCornerShape(pressed, pressed, pressed, pressed)
@@ -30,6 +33,14 @@ object Joined {
         ToggleButtonShapes(rest(index, count), press(index, count), whole)
 
     fun icon(index: Int, count: Int) = IconButtonShapes(rest(index, count), press(index, count))
+
+    /** One above the other. */
+    fun column(index: Int, count: Int) =
+        IconToggleButtonShapes(
+            if (index == 0) top else if (index == count - 1) bottom else between,
+            betweenPressed,
+            whole,
+        )
 
     /** The two halves of a split button. */
     val splitStart = SplitButtonShapes(first, firstPressed, null)

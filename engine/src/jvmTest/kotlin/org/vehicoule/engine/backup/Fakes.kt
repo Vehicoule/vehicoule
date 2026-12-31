@@ -137,6 +137,8 @@ internal suspend fun Phone.fill(): Filled {
         library.like(person("a-person", "Olof Lind"), true)
         list = library.makeList(Universe.MUSIC, "Evenings", listOf(first, local, first, second))
         library.makeList(Universe.VIDEO, "À revoir", listOf(film))
+        library.pin(person("a-pinned-person", "Yasmine Adel"), true)
+        library.pinList(list, true)
         settings.set(Preferences(language = "secret-language"))
     }
     play(first.id, 1_700_000_000_001)
@@ -167,7 +169,8 @@ internal suspend fun Phone.fill(): Filled {
 private const val Touched =
     "SELECT item_id FROM mark WHERE coalesce(saved_at_ms, liked_at_ms, finished_at_ms) IS NOT NULL " +
         "UNION SELECT item_id FROM play UNION SELECT item_id FROM progress " +
-        "UNION SELECT item_id FROM user_list_entry"
+        "UNION SELECT item_id FROM user_list_entry " +
+        "UNION SELECT item_id FROM pin WHERE item_id IS NOT NULL"
 
 /** What the user has and did, without what belongs to one device. */
 internal fun Phone.whatTheUserHas(): Map<String, List<String>> =
@@ -191,6 +194,7 @@ internal fun Phone.whatTheUserHas(): Map<String, List<String>> =
             "entries" to
                 "SELECT json_array(id, list_id, item_id, added_at_ms, row_number() OVER " +
                     "(PARTITION BY list_id ORDER BY position, id)) FROM user_list_entry",
+            "pins" to "SELECT json_array(item_id, list_id) FROM pin",
             "sources" to
                 "SELECT json_array(plugin_id, external_id, item_id, decided_by) FROM source " +
                     "WHERE item_id IN ($Touched)",

@@ -117,6 +117,7 @@ isTouched:
 SELECT
     EXISTS (SELECT 1 FROM mark WHERE item_id = :id AND (liked_at_ms IS NOT NULL OR finished_at_ms IS NOT NULL))
     OR EXISTS (SELECT 1 FROM user_list_entry WHERE item_id = :id)
+    OR EXISTS (SELECT 1 FROM pin WHERE item_id = :id)
     OR EXISTS (SELECT 1 FROM play WHERE item_id = :id)
     OR EXISTS (SELECT 1 FROM progress WHERE item_id = :id)
     OR EXISTS (SELECT 1 FROM queue_entry WHERE item_id = :id);

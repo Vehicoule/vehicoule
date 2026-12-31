@@ -34,6 +34,7 @@ internal class Phone {
 
     fun shell(command: String): String = device.executeShellCommand(command)
 
+    /** Opens the app on its test page, which its settings lead to. */
     fun open() {
         val context = instrumentation.context
         val start = assertNotNull(context.packageManager.getLaunchIntentForPackage(APP))
@@ -49,6 +50,12 @@ internal class Phone {
             context.startActivity(start)
         }
         find(app)
+        // Nothing there when the app was only behind: it is still on the test page.
+        if (device.wait(Until.hasObject(By.desc("Settings")), 2_000)) {
+            find(By.desc("Settings")).click()
+            find(By.text("Test page")).click()
+            waitGone(By.text("Test page"))
+        }
     }
 
     fun home() {

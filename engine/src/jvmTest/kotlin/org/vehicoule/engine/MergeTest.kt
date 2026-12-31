@@ -72,6 +72,22 @@ class MergeTest {
     }
 
     @Test
+    fun `a pin follows, and two become one`() = test {
+        keep(old)
+        keep(new)
+        listsQueries.pinItem("old")
+        join()
+        assertEquals(listOf<String?>("new"), pinned())
+        val again = keep(old.copy(id = ItemId("again")))
+        listsQueries.pinItem("again")
+        assertTrue(merge(again, new.id))
+        assertEquals(listOf<String?>("new"), pinned())
+    }
+
+    private fun Tables.pinned() =
+        listsQueries.pinsInUniverse("music").executeAsList().map { it.item_id }
+
+    @Test
     fun `the old ID leads to the new item, even through another`() = test {
         join()
         assertEquals(new.id, known(old))
