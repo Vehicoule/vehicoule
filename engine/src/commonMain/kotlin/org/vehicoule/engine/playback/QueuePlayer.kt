@@ -106,9 +106,8 @@ internal class QueuePlayer(
         RadioFeed(radio, scope) { token, answer ->
             post {
                 val fresh = radioFeed.onDone(token, answer, playQueue) ?: return@post
-                if (fresh.isNotEmpty()) {
-                    applyQueueEdit(playQueue.addLast(fresh), bumpVersion = true)
-                }
+                handleAdd(fresh, next = false)
+                if (fresh.isNotEmpty()) transport.goOn()
                 radioFeed.maybeRefill(remainingAfterCurrent())
             }
         }
@@ -190,7 +189,10 @@ internal class QueuePlayer(
         inbox.trySend(ActorMsg.Run(block))
     }
 
-    private fun command(block: () -> Unit) = post { if (canPersist) block() else waiting += block }
+    private fun command(block: () -> Unit) = post {
+        transport.stoppedAtMs = null
+        if (canPersist) block() else waiting += block
+    }
 
     override fun play(items: List<Item>, startAt: Int, shuffled: Boolean) = post {
         if (items.isEmpty()) return@post
@@ -279,6 +281,7 @@ internal class QueuePlayer(
 
     private fun replaceAndPlay(items: List<Item>, startAt: Int, shuffled: Boolean) {
         markUserMutated()
+        transport.stoppedAtMs = null
         transport.finalizeTrack(naturalEnd = false)
         transport.problem = null
         transport.resetFailures()
@@ -298,9 +301,13 @@ internal class QueuePlayer(
     private fun handleAdd(items: List<Item>, next: Boolean) {
         if (items.isEmpty()) return
         val wasEmpty = playQueue.entries.isEmpty()
+        val added = if (next) playQueue.current + 1 else playQueue.entries.size
         playQueue = if (next) playQueue.addNext(items) else playQueue.addLast(items)
         queueVersion++
-        if (wasEmpty) transport.clearActivePlayback(Status.PAUSED)
+        val ended = transport.status == Status.ENDED
+        // What comes after the end plays next.
+        if (ended) playQueue = playQueue.copy(current = added)
+        if (wasEmpty || ended) transport.clearActivePlayback(Status.PAUSED)
         publish()
         persistSession(includeProgress = false)
         if (!wasEmpty) refreshPrep()
@@ -318,9 +325,7 @@ internal class QueuePlayer(
                 publish()
                 persistSession(includeProgress = false)
             }
-            is RemoveOutcome.KeptCurrent -> {
-                applyQueueEdit(outcome.queue, bumpVersion = true)
-            }
+            is RemoveOutcome.KeptCurrent -> applyQueueEdit(outcome.queue, bumpVersion = true)
             is RemoveOutcome.CurrentChanged -> {
                 val wasPlaying = transport.wantPlay
                 transport.finalizeTrack(naturalEnd = false)
@@ -350,7 +355,7 @@ internal class QueuePlayer(
                 post {
                     if (token == sleepToken) {
                         sleep = null
-                        transport.pause()
+                        pause()
                     }
                 }
             }
