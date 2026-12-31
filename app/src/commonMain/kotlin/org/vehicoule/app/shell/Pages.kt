@@ -32,6 +32,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.DrawableResource
@@ -96,6 +97,8 @@ internal fun PageList(
                 Text(
                     title,
                     Modifier.padding(bottom = 18.dp).semantics { heading() },
+                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 2,
                     style = MaterialTheme.typography.displaySmall,
                 )
             }
@@ -137,7 +140,7 @@ internal fun Titled(
         Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
             LargeFlexibleTopAppBar(
-                { Text(title) },
+                { Text(title, overflow = TextOverflow.Ellipsis, maxLines = 2) },
                 Modifier.background(grey).padding(top = bar),
                 navigationIcon = {
                     IconButton(onBack, Controls.icon) {
