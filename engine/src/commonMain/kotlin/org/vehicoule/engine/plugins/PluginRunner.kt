@@ -5,8 +5,8 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.coroutineContext
+import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -133,10 +134,14 @@ internal class PluginRunner(
     private val http: Http,
     private val locale: () -> Locale,
     private val limits: Limits = Limits(),
+    private val clock: TimeSource.WithComparableMarks = TimeSource.Monotonic,
 ) {
     private val gate = ScriptGate(MAX_CONCURRENT_SCRIPTS)
     private val logs = MutableStateFlow<List<String>>(emptyList())
-    private val rateLimitedUntil = MutableStateFlow<Map<String, TimeMark>>(emptyMap())
+    private val rateLimitedUntil = MutableStateFlow<Map<String, ComparableTimeMark>>(emptyMap())
+    /** How many times in a row, and when last, for each plugin and method. */
+    private val refusals =
+        MutableStateFlow<Map<Pair<String, String>, Pair<Int, ComparableTimeMark>>>(emptyMap())
 
     /** Each one holds a thread: not a second time before the app restarts. */
     private val stuck = MutableStateFlow<Set<String>>(emptySet())
@@ -169,6 +174,7 @@ internal class PluginRunner(
         stopping.update { pending -> pending.filterValues { it.first != pluginId } }
         _failing.update { it - pluginId }
         rateLimitedUntil.update { it - pluginId }
+        refusals.update { all -> all.filterKeys { it.first != pluginId } }
     }
 
     /** Returns once [plugin] may be asked again, at once when it never said to slow down. */
@@ -292,6 +298,7 @@ internal class PluginRunner(
         val round = replaced.value[plugin.id]
         val isCurrent = { replaced.value[plugin.id] == round }
         val waitMs = if (background) Long.MAX_VALUE else limits.totalMs
+        var started = clock.markNow()
         val answer =
             gate.withSlot(plugin.id, background, waitMs) {
                 if (blocked(plugin.id)) return@withSlot Answer.Failed(Problem.PLUGIN_FAILED)
@@ -299,10 +306,18 @@ internal class PluginRunner(
                     return@withSlot Answer.Failed(Problem.TOO_MANY_REQUESTS)
                 if (!current(plugin) || !isWanted())
                     return@withSlot Answer.Failed(Problem.UNAVAILABLE)
-                runInSandbox(plugin, method, arg, isCurrent, parse)
+                started = clock.markNow()
+                runInSandbox(plugin, method, arg, isCurrent, parse) { retryMs ->
+                    if (isCurrent()) rest(plugin.id to method, started, retryMs)
+                }
             } ?: return Answer.Failed(Problem.UNAVAILABLE)
         if (!current(plugin)) return Answer.Failed(Problem.UNAVAILABLE)
         if (isCurrent()) recordOutcome(plugin.id, answer)
+        if (answer is Answer.Ok)
+            refusals.update { all ->
+                val key = plugin.id to method
+                if (all[key]?.let { it.second > started } == true) all else all - key
+            }
         return answer
     }
 
@@ -312,6 +327,7 @@ internal class PluginRunner(
         arg: JsonObject,
         isCurrent: () -> Boolean,
         parse: (JsonElement) -> Answer<T>,
+        onRateLimited: (retryMs: Long?) -> Unit,
     ): Answer<T> {
         val bridge = FetchBridge(GuardedHttp(http, plugin.hosts), limits.totalMs)
         var callLogs = 0
@@ -354,10 +370,7 @@ internal class PluginRunner(
                     }
                 }
             return reading.withLock {
-                handleRawResult(raw, bridge.observedErrors, parse) { retryMs ->
-                    val until = TimeSource.Monotonic.markNow() + retryMs.milliseconds
-                    if (isCurrent()) rateLimitedUntil.update { it + (plugin.id to until) }
-                }
+                handleRawResult(raw, bridge.observedErrors, parse, onRateLimited)
             }
         } catch (e: CancellationException) {
             throw e
@@ -372,7 +385,7 @@ internal class PluginRunner(
         raw: String,
         observedFetchErrors: Set<String>,
         parse: (JsonElement) -> Answer<T>,
-        onRateLimited: (retryMs: Long) -> Unit,
+        onRateLimited: (retryMs: Long?) -> Unit,
     ): Answer<T> {
         if (raw.startsWith("O:")) {
             val payload = raw.substring(2)
@@ -393,12 +406,7 @@ internal class PluginRunner(
                 "not_found" -> Answer.Failed(Problem.NOT_FOUND)
                 "unavailable" -> Answer.Failed(Problem.UNAVAILABLE)
                 "rate_limited" -> {
-                    val retryMs =
-                        errObj["retryAfterMs"]
-                            .asJsonLong()
-                            ?.coerceIn(MIN_RETRY_AFTER_MS, MAX_RETRY_AFTER_MS)
-                            ?: DEFAULT_RETRY_AFTER_MS
-                    onRateLimited(retryMs)
+                    onRateLimited(errObj["retryAfterMs"].asJsonLong())
                     Answer.Failed(Problem.TOO_MANY_REQUESTS)
                 }
                 // Fetch error codes are only accepted when host.fetch actually failed that way.
@@ -414,6 +422,17 @@ internal class PluginRunner(
             }
         }
         return Answer.Failed(Problem.PLUGIN_FAILED)
+    }
+
+    /** Calls made together are refused together: that counts once. */
+    private fun rest(key: Pair<String, String>, started: ComparableTimeMark, askedMs: Long?) {
+        val refused = refusals.updateAndGet { all ->
+            val last = all[key]
+            if (last != null && last.second > started) all
+            else all + (key to ((last?.first ?: 0) + 1 to clock.markNow()))
+        }
+        val until = clock.markNow() + restMs(askedMs, refused.getValue(key).first).milliseconds
+        rateLimitedUntil.update { it + (key.first to maxOf(until, it[key.first] ?: until)) }
     }
 
     private fun isRateLimited(pluginId: String): Boolean =
@@ -440,12 +459,17 @@ internal class PluginRunner(
 
     companion object {
         private const val MAX_CONCURRENT_SCRIPTS = 3
-        private const val MIN_RETRY_AFTER_MS = 1_000L
-        private const val MAX_RETRY_AFTER_MS = 600_000L
-        private const val DEFAULT_RETRY_AFTER_MS = 30_000L
         private const val MAX_LOG_LINE_CHARS = 500
         private const val MAX_LOGS_PER_CALL = 50
         private const val MAX_APP_LOGS = 200
         private val LOG_LEVELS = setOf("debug", "info", "warn", "error")
     }
+}
+
+/**
+ * What the server asked for, or 30 s. Twice as long at each refusal in a row, 10 minutes at most.
+ */
+internal fun restMs(askedMs: Long?, refusals: Int): Long {
+    val first = (askedMs ?: 30_000L).coerceIn(1_000L, 600_000L)
+    return (first shl (refusals - 1).coerceIn(0, 10)).coerceAtMost(600_000L)
 }

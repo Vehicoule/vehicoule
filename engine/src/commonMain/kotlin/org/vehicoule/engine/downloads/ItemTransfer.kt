@@ -2,7 +2,9 @@ package org.vehicoule.engine.downloads
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.vehicoule.api.Answer
@@ -31,6 +33,21 @@ internal class DownloadFailed(
 /** The address no longer works. */
 private class Expired : Exception()
 
+/** A long list is not asked for all at once: a server could take us for a robot. */
+internal class Pace(private val now: () -> Long) {
+    private val turn = Mutex()
+    private var lastMs = -EVERY_MS
+
+    suspend fun awaitTurn() = turn.withLock {
+        delay((lastMs + EVERY_MS - now()).coerceIn(0, EVERY_MS))
+        lastMs = now()
+    }
+
+    private companion object {
+        const val EVERY_MS = 3_000L
+    }
+}
+
 /** One try for one item: moves its bytes, and asks [owner] for everything else. */
 internal class ItemTransfer(private val owner: LocalDownloads, private val row: Row) {
     private val files = owner.files
@@ -56,7 +73,9 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
         val item = owner.item(row)
         var renewed = 0
         while (true) {
-            val (opened, http) = open(item)
+            // What failed or expired has its own wait.
+            if (renewed == 0 && row.tries == 0) owner.pace.awaitTurn()
+            val (opened, http) = open(item, fresh = renewed > 0 || row.tries > 0)
             val chosen = checkNotNull(toDownload(item, opened))
             val parts = owner.plan(row, chosen)
             if (!row.dressed && item.kind == Kind.TRACK) {
@@ -79,11 +98,11 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
         }
     }
 
-    private suspend fun open(item: Item): OpenedBy {
+    private suspend fun open(item: Item, fresh: Boolean): OpenedBy {
         val timeout = FetchTimeout()
         val answer =
             withContext(timeout) {
-                owner.opener.open(item, background = true) { toDownload(item, it) != null }
+                owner.opener.open(item, fresh, background = true) { toDownload(item, it) != null }
             }
         return when (answer) {
             is Answer.Ok -> answer.value

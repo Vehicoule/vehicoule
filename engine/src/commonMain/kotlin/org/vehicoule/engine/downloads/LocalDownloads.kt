@@ -60,6 +60,7 @@ internal class LocalDownloads(
 
     /** Two songs often share one. */
     val covers = Mutex()
+    val pace = Pace(now)
 
     private val updates = Channel<Unit>(Channel.CONFLATED)
     private val turns = Channel<suspend () -> Unit>(Channel.UNLIMITED)
