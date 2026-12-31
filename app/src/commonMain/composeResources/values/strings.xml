@@ -55,7 +55,7 @@
     <string name="forward">Forward</string>
     <string name="settings">Settings</string>
     <string name="pinned">Pinned</string>
-    <string name="pin_page">Pin this page</string>
+    <string name="pin_page">Pin</string>
     <string name="unpin">Unpin</string>
     <string name="fold">Fold the sidebar</string>
     <string name="unfold">Open the sidebar</string>

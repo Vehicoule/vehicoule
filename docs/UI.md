@@ -37,7 +37,7 @@ When a board and this page disagree, this page wins. The boards also say what ea
 
 | Need | Official component |
 | --- | --- |
-| Tabs on the phone / on the Mac | `ShortNavigationBar` / `WideNavigationRail`, one component that folds and opens |
+| Tabs on the phone / on the Mac | `ShortNavigationBar` / `WideNavigationRail` |
 | Rows of tracks, episodes, chapters | `SegmentedListItem` |
 | Rows of covers | lazy row, or the official carousel for featured items |
 | Page title and actions | flexible top app bar |
@@ -54,9 +54,9 @@ When a board and this page disagree, this page wins. The boards also say what ea
 
 **From the guidelines,** what is easy to forget:
 
-- Buttons are joined only when one of them is chosen, except previous and next in the player. An action that is an icon alone has no ground, and its name comes under the pointer.
+- An icon alone says its name under the pointer.
 - What is chosen is filled, its icon too. A page has one filled button at most.
-- No name of a tab or a button is cut. No bar at the bottom of a computer.
+- No name of a button is cut. No bar at the bottom of a computer.
 - The arrow of a split button turns, and its menu is on the edge of the arrow.
 - A loading of 0.2 to 5 s is a `LoadingIndicator`; longer, or known, it is a progress. One for a group, never one per row.
 - What a swipe does is also in the menu of the row. A carousel leads to a page that shows all of it.
@@ -76,10 +76,10 @@ Only these, in `design`:
 3. **Progress around the play button.** It follows the button's shape, round then soft square, which the official ring cannot do.
    It takes the thickness, round ends and gap of the official indicator, but no wave: the owner does not want one there. It is around
    the small button of the mini player; the full player has the seek bar instead.
-4. **Edge effect** on covers only, never on tabs, tiles or rows.
+4. **Closing edge:** what leaves a list closes with an ellipse. Drawn once over the list, never in the rows.
 5. **Handle** that moves a row, and **letter** shown while dragging along a long list. Nothing official does either.
 
-**Effects come last.** Edge effect and curves that match the screen's corners wait until every useful screen works. One version of each, in one place: improving an effect replaces it, never adds a second.
+**Effects come last.** Curves that match the screen's corners wait until every useful screen works. One version of each, in one place: improving an effect replaces it, never adds a second.
 
 Dropped: hand-made buttons, tab bar, groups and rows; clipping of anything other than covers.
 
@@ -91,9 +91,13 @@ Dropped: hand-made buttons, tab bar, groups and rows; clipping of anything other
   sliding the mini player down ends playback and keeps the queue.
 - The play button is half on, half off the edge of the cover. It is the only thing allowed to straddle an edge.
 - Nothing scrolls under the mini player or the top controls, except a full-width cover. No shadow on the mini player.
+- Nothing that scrolls is cut in a straight line. At both ends, a cover or a row with a ground closes with its own curve: its corners
+  become ellipses and it narrows. Words without a ground fade over 18 dp. No gradient over anything else.
 - One heart everywhere. Episodes and chapters are ticked as seen; only works get a heart.
 - Rows always show cover, title, creator, duration. Categories are full-image tiles, any number, any name.
-- The slots of the bottom bar never move. Each has its icon and its name, on the phone as on the Mac.
+- The bottom bar shows icons only, each with a spoken label, and its slots never move. The folded sidebar too: icons alone, their names
+  under the pointer. Google asks for names there; the owner prefers his boards.
+- Actions that go together are joined, whether they can be chosen or not: search and settings, back and forward.
 - On the Mac, the folded sidebar keeps pinned items reachable, and the folded player shows the whole cover with the name along it.
 
 - **Moving around.** Each tab of each universe keeps its open pages and its scroll position. Changing universe stays on the same tab, so
@@ -102,10 +106,10 @@ Dropped: hand-made buttons, tab bar, groups and rows; clipping of anything other
   over the one before.
 - **At the top of every page:** the universes, on the left, then search on the right. A computer has back and forward before them; a phone
   has the settings after search, and a page opened over a tab shows the back arrow instead.
-- **Sidebar of the Mac:** the official rail. A menu button at its top, which never moves, then tabs, pinned items, and settings at the
-  bottom. Open, the mark of the page fills the width, as the guidelines allow, so lines are 4 dp apart. Folded, names go under the
-  icons, and pins are covers alone. Pinning is offered while the page of an album or a list is open; a right click removes a pin.
-- **Keyboard:** ⌘1, ⌘2, ⌘3 change universe, ⌘[ and ⌘] go back and forward.
+- **Sidebar of the Mac:** the official rail and its official lines. A menu button at its top, then tabs, pinned items, and settings at the
+  bottom. It folds as in the first version of the app: only its width changes and the names fade, every icon stays where it is. The
+  title of the pins becomes a line. Pinning is offered while the page of an album or a list is open; a right click removes a pin.
+- **Keyboard:** ⌘1, ⌘2, ⌘3 change universe, ⌘[ and ⌘] go back and forward, ⌘K searches.
 
 ## Performance rules
 
@@ -129,7 +133,8 @@ Same pages everywhere. Keyboard, right click and hover are added on the Mac.
 
 **The Mac window** has no title bar. It is grey, with the navigation on it, and the page is a white sheet with round corners. The system's
 own three buttons lie on top, and an empty place of that band moves the window. macOS rounds the window at 17 dp and the sheet is
-8 dp inside it, so its corners are 9 dp. The lines of the sidebar fill its width, 12 dp from its edges and 4 dp from each other.
+8 dp inside it, so its corners are 9 dp. The lines of the sidebar are 20 dp from its edges and 4 dp from each other. Folded, it has the
+official 96 dp: the system's buttons fit in it, in line with the icons.
 It is judged on the native app only: on the regular JVM, macOS draws the buttons of an older system.
 
 ## Screens

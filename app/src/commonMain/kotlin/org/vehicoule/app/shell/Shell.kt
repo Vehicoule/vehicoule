@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -29,13 +29,14 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShortNavigationBar
@@ -79,6 +80,7 @@ import org.vehicoule.app.res.library
 import org.vehicoule.app.res.search
 import org.vehicoule.app.res.settings
 import org.vehicoule.design.Controls
+import org.vehicoule.design.Joined
 import org.vehicoule.design.PaneShape
 import org.vehicoule.design.Quiet
 import org.vehicoule.design.SheetShape
@@ -243,8 +245,15 @@ private fun TabPages(places: Places) {
                 { Universes(places) },
                 Modifier.padding(top = frame.bar),
                 actions = {
-                    Tool(Design.drawable.search, Res.string.search) { places.open(SEARCH) }
-                    Tool(Design.drawable.settings, Res.string.settings) { places.open(SETTINGS) }
+                    Row(
+                        Modifier.padding(end = 12.dp),
+                        Arrangement.spacedBy(Joined.space),
+                    ) {
+                        Tool(0, Design.drawable.search, Res.string.search) { places.open(SEARCH) }
+                        Tool(1, Design.drawable.settings, Res.string.settings) {
+                            places.open(SETTINGS)
+                        }
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(grey),
             )
@@ -263,17 +272,38 @@ private fun TabPages(places: Places) {
     }
 }
 
-/** An icon alone, without a ground: only what is chosen stands out. Its name comes under it. */
+/**
+ * Two actions that go together are joined, as on the boards: [index] is the place of this one. Its
+ * name comes under it.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Tool(
+    index: Int,
     icon: DrawableResource,
     name: StringResource,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) =
     Named(stringResource(name), under = true) {
-        IconButton(onClick, Controls.icon, enabled = enabled) { Icon(painterResource(icon), it) }
+        FilledTonalIconButton(
+            onClick,
+            Joined.icon(index, 2),
+            // As wide as a finger needs: the room added around a narrower one would part them.
+            Modifier.size(48.dp, 40.dp),
+            enabled = enabled,
+            colors =
+                IconButtonDefaults.filledTonalIconButtonColors(quiet(), LocalContentColor.current),
+        ) {
+            Icon(painterResource(icon), it)
+        }
+    }
+
+/** The ground of a quiet button: on the grey of a phone, or on the white page of a computer. */
+@Composable
+internal fun quiet() =
+    with(MaterialTheme.colorScheme) {
+        if (LocalFrame.current.wide) surfaceContainer else surface
     }
 
 /** Above every page of a computer: where it goes, then what is shown, then search. */
@@ -281,31 +311,42 @@ private fun Tool(
 @Composable
 private fun AbovePages(places: Places) =
     Row(
-        // The arrow itself, not its touch area, is in line with the page under it.
-        Modifier.fillMaxWidth().padding(start = Side - 12.dp, end = Side).height(64.dp),
+        Modifier.fillMaxWidth().padding(horizontal = Side).height(64.dp),
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
-        Row {
-            Tool(Design.drawable.back, Res.string.back, places.pages.isNotEmpty()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Joined.space)) {
+            Tool(0, Design.drawable.back, Res.string.back, places.pages.isNotEmpty()) {
                 places.close()
             }
-            Tool(Design.drawable.forward, Res.string.forward, places.canGoForward) {
+            Tool(1, Design.drawable.forward, Res.string.forward, places.canGoForward) {
                 places.forward()
             }
         }
         Universes(places)
-        Spacer(Modifier.weight(1f))
-        FilledTonalButton({ places.open(SEARCH) }, Controls.button(), colors = Quiet.button) {
-            Icon(
-                painterResource(Design.drawable.search),
-                null,
-                Modifier.size(ButtonDefaults.IconSize),
-            )
+        SearchButton({ places.open(SEARCH) }, Modifier.weight(1f))
+    }
+
+/** At the end of its place. The shortcut is said when there is room for it. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SearchButton(onClick: () -> Unit, modifier: Modifier) =
+    BoxWithConstraints(modifier, Alignment.CenterEnd) {
+        val room = maxWidth >= 220.dp
+        FilledTonalButton(
+            onClick,
+            Controls.button(),
+            if (room) Modifier.width(220.dp) else Modifier,
+            colors = Quiet.button,
+            contentPadding = PaddingValues(horizontal = 14.dp),
+        ) {
+            Icon(painterResource(Design.drawable.search), null, Modifier.size(20.dp))
             Text(
                 stringResource(Res.string.search),
-                Modifier.padding(start = ButtonDefaults.IconSpacing),
+                Modifier.padding(start = 8.dp).then(if (room) Modifier.weight(1f) else Modifier),
+                maxLines = 1,
             )
+            if (room) Text("⌘ K", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 
@@ -319,9 +360,12 @@ private fun Bar(places: Places) =
                 on,
                 { places.choose(tab) },
                 {
-                    Icon(painterResource(tab.icon(places.universe, on)), null)
+                    Icon(
+                        painterResource(tab.icon(places.universe, on)),
+                        stringResource(tab.title),
+                    )
                 },
-                label = { Text(stringResource(tab.title), maxLines = 1) },
+                label = null,
             )
         }
     }

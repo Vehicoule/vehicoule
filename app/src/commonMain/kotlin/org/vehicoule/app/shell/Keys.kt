@@ -15,6 +15,7 @@ fun Places.onKey(event: KeyEvent): Boolean {
         Key.One -> choose(Universe.MUSIC)
         Key.Two -> choose(Universe.VIDEO)
         Key.Three -> choose(Universe.BOOKS)
+        Key.K -> open(SEARCH)
         Key.LeftBracket -> close()
         Key.RightBracket -> forward()
         else -> return false

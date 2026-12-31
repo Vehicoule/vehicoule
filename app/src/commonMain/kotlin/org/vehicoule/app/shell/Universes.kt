@@ -117,11 +117,6 @@ internal fun Universes(places: Places, modifier: Modifier = Modifier) =
 @Composable
 private fun One(it: Universe, on: Boolean, i: Int, onChoose: () -> Unit) {
     val name = stringResource(it.title)
-    // On the grey of a phone, or on the white page of a computer.
-    val place =
-        with(MaterialTheme.colorScheme) {
-            if (LocalFrame.current.wide) surfaceContainer else surface
-        }
     ToggleButton(
         on,
         { onChoose() },
@@ -130,7 +125,7 @@ private fun One(it: Universe, on: Boolean, i: Int, onChoose: () -> Unit) {
         shapes = Joined.toggle(i, Universe.entries.size),
         colors =
             ToggleButtonDefaults.colors(
-                containerColor = place,
+                containerColor = quiet(),
             ),
         contentPadding = PaddingValues(horizontal = 14.dp),
     ) {

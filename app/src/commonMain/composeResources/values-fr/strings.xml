@@ -55,7 +55,7 @@
     <string name="forward">Suivant</string>
     <string name="settings">Réglages</string>
     <string name="pinned">Épinglés</string>
-    <string name="pin_page">Épingler cette page</string>
+    <string name="pin_page">Épingler</string>
     <string name="unpin">Retirer des épinglés</string>
     <string name="fold">Replier la barre</string>
     <string name="unfold">Ouvrir la barre</string>
