@@ -88,6 +88,7 @@ class DemoEngine : Engine {
     override val downloads =
         object : Downloads {
             override val states = MutableStateFlow(emptyMap<ItemId, Download>())
+            override val asked = MutableStateFlow(emptyList<Item>())
             override val storage = MutableStateFlow(Storage())
 
             override fun start(item: Item) = Unit

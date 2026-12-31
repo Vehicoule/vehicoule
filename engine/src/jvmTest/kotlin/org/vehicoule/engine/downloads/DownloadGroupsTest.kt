@@ -6,6 +6,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.vehicoule.api.DownloadStatus
+import org.vehicoule.api.ItemId
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Shelf
 import org.vehicoule.api.Universe
@@ -140,6 +141,31 @@ class DownloadGroupsTest {
         gate.release()
         loading.join()
         assertTrue(states.isEmpty())
+    }
+
+    @Test
+    fun `an album without its songs yet is there to be shown`() = downloadsTest {
+        suspend fun asked(expected: List<ItemId>) {
+            downloads.asked.first { items -> items.map { it.id } == expected }
+        }
+        val album = item("tide", Kind.ALBUM)
+        val gate = Gate()
+        var attempts = 0
+        server.http.route("$SITE/page/tide/0") {
+            if (++attempts == 1) throw HttpFailed(HttpFailed.Reason.OFFLINE)
+            gate.stop()
+            FakeReply.text("""["reed"]""")
+        }
+        downloads.start(album)
+        status(album.id, DownloadStatus.FAILED)
+        asked(listOf(album.id))
+        downloads.resume(setOf(album.id))
+        gate.reached.await()
+        status(album.id, DownloadStatus.WAITING)
+        asked(listOf(album.id))
+        gate.release()
+        done(album.id)
+        asked(emptyList())
     }
 
     @Test

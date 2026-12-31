@@ -354,3 +354,10 @@ internal fun roomLeft(
     }
     return minOf(limit, left)
 }
+
+/** Of what has no row: nothing of it came. */
+internal fun unopened(why: Problem) =
+    Download(
+        if (why == Problem.NO_SPACE) DownloadStatus.PAUSED else DownloadStatus.FAILED,
+        problem = why,
+    )

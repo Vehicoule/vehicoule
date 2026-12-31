@@ -358,6 +358,7 @@ class DownloadJobTest {
 
     private open class FakeDownloads : Downloads {
         override val states = MutableStateFlow(emptyMap<ItemId, Download>())
+        override val asked = MutableStateFlow(emptyList<Item>())
         override val storage = MutableStateFlow(Storage())
         var pausedIds = emptySet<ItemId>()
 

@@ -9,6 +9,12 @@ interface Downloads {
      * of what it holds.
      */
     val states: StateFlow<Map<ItemId, Download>>
+
+    /**
+     * Asked for, and on no shelf: what an album holds is still being read, or something went wrong
+     * before the first byte. [states] says which.
+     */
+    val asked: StateFlow<List<Item>>
     val storage: StateFlow<Storage>
 
     /** An album, a series or a playlist brings what it holds. Not for a person. */
