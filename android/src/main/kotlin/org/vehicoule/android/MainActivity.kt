@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Looper
 import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -21,6 +22,7 @@ import androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTre
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
+import androidx.core.view.doOnPreDraw
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -204,6 +206,10 @@ class MainActivity : ComponentActivity() {
                 ::onDownload,
                 speedChecks(cacheDir),
             )
+        }
+        // Once the first frame is out: the first song would wait for it otherwise.
+        window.decorView.doOnPreDraw {
+            Looper.myQueue().addIdleHandler { false.also { app.sound.requirePlayerOnMain() } }
         }
     }
 

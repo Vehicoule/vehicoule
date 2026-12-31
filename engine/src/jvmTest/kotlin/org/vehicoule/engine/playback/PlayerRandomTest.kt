@@ -150,7 +150,9 @@ class PlayerRandomTest {
                         player.addLast(it)
                         entries += it[0].id.value
                         original = original?.plus(it[0].id.value)
-                        current = current ?: entries[0]
+                        // After the end, what is added is what plays next.
+                        if (finished) wants = false
+                        current = if (finished) it[0].id.value else current ?: entries[0]
                     }
                 "remove" ->
                     if (id != null) {

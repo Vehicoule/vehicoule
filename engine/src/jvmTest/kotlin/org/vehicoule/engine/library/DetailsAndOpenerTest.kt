@@ -1,5 +1,7 @@
 package org.vehicoule.engine.library
 
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -7,13 +9,16 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Creator
 import org.vehicoule.api.Details
@@ -238,5 +243,31 @@ class DetailsAndOpenerTest {
             for (unavailable in listOf(missing, lost, failed, bare, track("unknown"))) {
                 assertEquals(Answer.Failed(Problem.NOT_FOUND), opener.open(unavailable, false))
             }
+        }
+
+    @Test
+    fun `opening a local file does not wait for a long write`() =
+        runBlocking<Unit> {
+            val song = track("song")
+            env.database.use { keep(song) }
+            env.setFolderAndFile("/ok", "/ok/song.mp3", song.id)
+            val started = CountDownLatch(1)
+            val end = CountDownLatch(1)
+            val writing =
+                launch(Dispatchers.IO) {
+                    env.database.use {
+                        started.countDown()
+                        end.await(5, TimeUnit.SECONDS)
+                    }
+                }
+            started.await()
+            val answer =
+                try {
+                    withTimeoutOrNull(2_000) { FileOpener(env.database).open(song, false) }
+                } finally {
+                    end.countDown()
+                }
+            writing.join()
+            assertIs<Answer.Ok<Playable>>(answer)
         }
 }

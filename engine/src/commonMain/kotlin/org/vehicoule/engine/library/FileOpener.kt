@@ -22,8 +22,8 @@ internal class FileOpener(
 ) : Opener {
     override suspend fun open(item: Item, fresh: Boolean): Answer<Playable> {
         val (id, file, local) =
-            database.use {
-                val id = known(item)?.value ?: return@use null
+            database.read {
+                val id = known(item)?.value ?: return@read null
                 val file = downloads?.let { downloadsQueries.playable(id).executeAsOneOrNull() }
                 Triple(ItemId(id), file, folderQueries.firstPresentFile(id).executeAsOneOrNull())
             } ?: return Answer.Failed(Problem.NOT_FOUND)

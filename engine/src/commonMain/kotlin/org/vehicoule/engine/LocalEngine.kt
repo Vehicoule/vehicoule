@@ -87,6 +87,7 @@ internal constructor(
             SourceOpener(FileOpener(database, device.files, transfers::missing), opener),
             { id, next -> localOnline.radio(inQueue(id), next) },
             device.sound,
+            device.network.connection,
             scope,
             now,
         )
