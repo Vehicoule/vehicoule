@@ -206,4 +206,14 @@ class LocalParentsTest {
         restore(backupOf { listOf(duet) })
         assertEquals(listOf(duet.id), liked(Kind.ALBUM))
     }
+
+    @Test
+    fun `a restored like never moves to an artist with another name`() = onPhone {
+        val otherArtist = art("p-ba", "バル")
+        val bytes = backupOf { listOf(otherArtist) }
+        scan("1.mp3" to Tags("A", "ハル", durationMs = 100_000))
+        restore(bytes)
+        val liked = library.shelf(Shelf.LIKED, Universe.MUSIC, setOf(Kind.PERSON)).first()
+        assertEquals(listOf("バル"), liked.map { it.title })
+    }
 }

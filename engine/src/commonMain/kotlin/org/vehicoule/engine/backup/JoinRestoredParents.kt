@@ -3,9 +3,9 @@ package org.vehicoule.engine.backup
 import org.vehicoule.api.ItemId
 import org.vehicoule.engine.Database
 import org.vehicoule.engine.db.Tables
-import org.vehicoule.engine.fold
 import org.vehicoule.engine.library.recomputeAlbum
 import org.vehicoule.engine.merge
+import org.vehicoule.engine.online.plain
 
 private const val ParentMergeChunkSize = 500
 
@@ -99,14 +99,14 @@ private fun parentKey(
     title: String,
     creators: List<String>?,
 ): ParentKey? {
-    val foldedTitle =
-        fold(title).ifEmpty {
+    val plainTitle =
+        plain(title).ifEmpty {
             return null
         }
-    if (kind == "person") return ParentKey(universe, kind, foldedTitle, emptyList())
-    val artists = creators.orEmpty().map(::fold)
+    if (kind == "person") return ParentKey(universe, kind, plainTitle, emptyList())
+    val artists = creators.orEmpty().map(::plain)
     if (artists.isEmpty() || artists.any(String::isEmpty)) return null
-    return ParentKey(universe, kind, foldedTitle, artists)
+    return ParentKey(universe, kind, plainTitle, artists)
 }
 
 private fun Tables.applyParentJoin(join: ParentJoin) {

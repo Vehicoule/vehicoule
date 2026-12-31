@@ -12,6 +12,7 @@ import org.vehicoule.engine.fold
 import org.vehicoule.engine.items
 import org.vehicoule.engine.keep
 import org.vehicoule.engine.newItemId
+import org.vehicoule.engine.online.plain
 import org.vehicoule.engine.rewrite
 
 internal class KnownFile(
@@ -73,7 +74,7 @@ internal fun Tables.resolveCreators(
     folderItems: MutableMap<String, FolderItemRef>,
     names: List<String>,
 ): List<Creator> = names.map { name ->
-    val key = "person\n${fold(name)}"
+    val key = "person\n${plain(name)}"
     val ref =
         folderItems.getOrPut(key) {
             val id = newItemId()
@@ -85,8 +86,8 @@ internal fun Tables.resolveCreators(
 }
 
 internal fun albumKey(title: String, albumArtist: String?, parentFolder: String) =
-    if (albumArtist != null) "album\n${fold(title)}\n${fold(albumArtist)}"
-    else "album\n${fold(title)}\n/$parentFolder"
+    if (albumArtist != null) "album\n${plain(title)}\n${plain(albumArtist)}"
+    else "album\n${plain(title)}\n/$parentFolder"
 
 internal fun Tables.resolveAlbum(
     folderItems: MutableMap<String, FolderItemRef>,
@@ -144,7 +145,7 @@ internal fun Tables.recomputeAlbum(albumId: String) {
             stored.creators
         } else {
             val trackItems = items(stats.map { ItemId(it.id) })
-            val groups = trackItems.map { tr -> tr.creators.map { fold(it.name) } }.distinct()
+            val groups = trackItems.map { tr -> tr.creators.map { plain(it.name) } }.distinct()
             if (groups.size == 1 && groups[0].isNotEmpty()) trackItems.first().creators
             else emptyList()
         }
@@ -170,8 +171,15 @@ internal fun Tables.removeFolders(locations: Collection<String>, replace: () -> 
     for (id in trackIds) pruneOrUnsave(id)
     for (albumId in albumIds) {
         if (!itemQueries.exists(albumId).executeAsOne()) continue
-        if (folderQueries.hasChildItems(albumId).executeAsOne()) recomputeAlbum(albumId)
-        else pruneOrUnsave(albumId)
+        if (!folderQueries.hasBackedChild(albumId).executeAsOne()) {
+            if (folderQueries.hasChildItems(albumId).executeAsOne()) {
+                if (!folderQueries.hasBacking(albumId).executeAsOne())
+                    libraryQueries.unmarkSaved(albumId)
+            } else {
+                pruneOrUnsave(albumId)
+            }
+        }
+        if (itemQueries.exists(albumId).executeAsOne()) recomputeAlbum(albumId)
     }
     for (personId in personIds) {
         if (!itemQueries.exists(personId).executeAsOne()) continue
