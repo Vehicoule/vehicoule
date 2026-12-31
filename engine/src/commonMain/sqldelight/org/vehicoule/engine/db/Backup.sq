@@ -153,10 +153,17 @@ insertRestoredIgnore:
 INSERT OR IGNORE INTO restored(item_id)
 VALUES (:itemId);
 
+fillParentId:
+UPDATE item SET parent_id = :parentId WHERE id = :id AND parent_id IS NULL;
+
+fillCreatorPersonByName:
+UPDATE creator SET person_id = :personId
+WHERE item_id = :itemId AND name = :name AND person_id IS NULL;
+
 -- Joining restored items with local files (rule 14).
 
 restoredTracks:
-SELECT r.item_id FROM restored r JOIN item i ON i.id = r.item_id WHERE i.kind = 'track';
+SELECT r.item_id FROM restored r CROSS JOIN item i ON i.id = r.item_id WHERE i.kind = 'track';
 
 presentTracks:
 SELECT DISTINCT f.item_id FROM file f JOIN item i ON i.id = f.item_id

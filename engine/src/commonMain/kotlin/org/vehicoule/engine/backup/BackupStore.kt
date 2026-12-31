@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonPrimitive
 import org.vehicoule.api.Answer
 import org.vehicoule.api.BackupSummary
+import org.vehicoule.api.Cover
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Universe
@@ -20,6 +21,8 @@ import org.vehicoule.engine.isDiskFull
 import org.vehicoule.engine.items
 import org.vehicoule.engine.plugins.cleanText
 import org.vehicoule.engine.plugins.parseManifest
+import org.vehicoule.engine.sharing.MAX_CREATORS
+import org.vehicoule.engine.sharing.MAX_DURATION_MS
 import org.vehicoule.engine.sharing.universeCode
 import org.vehicoule.engine.sharing.universeFromCode
 
@@ -104,47 +107,148 @@ private class PreparedItem(
 )
 
 private fun Tables.snapshot(now: Long): BackupSnapshot {
-    val ids = backupQueries.touchedIds().executeAsList().toHashSet()
-    // Local file locations only exist in file. Only plugin sources are portable.
+    val latest = latestAllowed(now)
+    fun clampDate(ms: Long) = ms.coerceIn(0L, latest)
+
+    val touched = backupQueries.touchedIds().executeAsList().filter(::validId)
+    val loaded = items(touched.map(::ItemId)).filter { cleanText(it.title).isNotEmpty() }
+    val universes = HashMap<String, String>(loaded.size)
+    for (item in loaded) universes[item.id.value] = universeCode(item.universe)
+    val ids = universes.keys
+
+    // Local file locations only exist in file. Only clean, portable plugin sources leave.
     val sources =
         backupQueries
             .backupSources()
             .executeAsList()
-            .filter { it.item_id in ids && portableSource(it.external_id) }
+            .filter {
+                it.item_id in ids &&
+                    validId(it.plugin_id) &&
+                    validId(it.external_id) &&
+                    portableSource(it.external_id) &&
+                    (it.decided_by == "origin" || it.decided_by == "match" || it.decided_by == "user")
+            }
             .groupBy({ it.item_id }, { BackupSource(it.plugin_id, it.external_id, it.decided_by) })
-    val entries =
+            .mapValues { (_, list) -> list.distinctBy { it.key }.take(MAX_BACKUP_SMALL_LIST) }
+
+    val exportedItems =
+        loaded.map { item ->
+            val clean =
+                item.copy(
+                    title = cleanText(item.title),
+                    creators =
+                        item.creators
+                            .mapNotNull { c ->
+                                cleanText(c.name).takeIf(String::isNotEmpty)?.let { name ->
+                                    c.copy(
+                                        name = name,
+                                        person =
+                                            c.person?.takeIf { p -> p.value in ids && p != item.id },
+                                    )
+                                }
+                            }
+                            .take(MAX_CREATORS),
+                    parent =
+                        item.parent?.let { p ->
+                            cleanText(p.title).takeIf(String::isNotEmpty)?.let { title ->
+                                p.copy(
+                                    title = title,
+                                    id = p.id?.takeIf { pid -> pid.value in ids && pid != item.id },
+                                )
+                            }
+                        },
+                    cover =
+                        item.cover
+                            ?.takeIf { publicAddress(it.large) }
+                            ?.let { Cover(it.large, it.small?.takeIf(::publicAddress)) },
+                )
+            BackupItem(clean, sources[item.id.value].orEmpty())
+        }
+
+    val seenEntries = hashSetOf<String>()
+    val entriesByList =
         backupQueries
             .allListEntries()
             .executeAsList()
-            .groupBy({ it.list_id }, { BackupEntry(it.id, it.item_id, it.added_at_ms) })
+            .groupBy({ it.list_id }, { BackupEntry(it.id, it.item_id, clampDate(it.added_at_ms)) })
+    val exportedLists =
+        backupQueries.allLists().executeAsList().mapNotNull { row ->
+            if (!validId(row.id)) return@mapNotNull null
+            val title = cleanText(row.title).ifEmpty { return@mapNotNull null }
+            val uni =
+                runCatching { universeCode(Universe.valueOf(row.universe.uppercase())) }.getOrNull()
+                    ?: return@mapNotNull null
+            val entries =
+                entriesByList[row.id].orEmpty().filter { e ->
+                    validId(e.id) && universes[e.itemId] == uni && seenEntries.add(e.id)
+                }
+            BackupList(
+                row.id,
+                uni,
+                title,
+                clampDate(row.created_at_ms),
+                clampDate(row.updated_at_ms),
+                entries,
+            )
+        }
+    val listIds = exportedLists.mapTo(hashSetOf()) { it.id }
+
     return BackupSnapshot(
         format = JsonPrimitive(1),
         madeAtMs = now.coerceAtLeast(0),
-        items = items(ids.map(::ItemId)).map { BackupItem(it, sources[it.id.value].orEmpty()) },
-        marks = backupQueries.allMarks(::BackupMark).executeAsList(),
-        progress = backupQueries.allProgress(::BackupProgress).executeAsList(),
-        plays = backupQueries.allPlays(::BackupPlay).executeAsList(),
-        lists =
-            backupQueries.allLists().executeAsList().map {
-                BackupList(
-                    it.id,
-                    universeCode(Universe.valueOf(it.universe.uppercase())),
-                    it.title,
-                    it.created_at_ms,
-                    it.updated_at_ms,
-                    entries[it.id].orEmpty(),
+        items = exportedItems,
+        marks =
+            backupQueries.allMarks(::BackupMark).executeAsList().mapNotNull { m ->
+                if (m.itemId !in ids) return@mapNotNull null
+                val saved = m.savedAtMs?.let(::clampDate)
+                val liked = m.likedAtMs?.let(::clampDate)
+                val finished = m.finishedAtMs?.let(::clampDate)
+                if (saved == null && liked == null && finished == null) null
+                else BackupMark(m.itemId, saved, liked, finished)
+            },
+        progress =
+            backupQueries.allProgress(::BackupProgress).executeAsList().mapNotNull { p ->
+                if (p.itemId !in ids || !p.fraction.isFinite()) return@mapNotNull null
+                BackupProgress(
+                    p.itemId,
+                    p.positionMs?.takeIf { it in 0L..MAX_DURATION_MS },
+                    p.place?.takeIf(::validId),
+                    p.fraction.coerceIn(0.0, 1.0),
+                    clampDate(p.updatedAtMs),
                 )
             },
-        pins = backupQueries.allPins(::BackupPin).executeAsList(),
+        plays =
+            backupQueries.allPlays(::BackupPlay).executeAsList().mapNotNull { p ->
+                if (p.itemId !in ids) return@mapNotNull null
+                BackupPlay(
+                    p.itemId,
+                    clampDate(p.startedAtMs),
+                    p.playedMs.coerceIn(0L, MAX_DURATION_MS),
+                )
+            },
+        lists = exportedLists,
+        pins =
+            backupQueries.allPins(::BackupPin).executeAsList().filter { p ->
+                if (p.itemId != null) p.listId == null && p.itemId in ids else p.listId in listIds
+            },
         refused =
-            backupQueries.allRefused(::BackupRefused).executeAsList().filter { it.itemId in ids },
+            backupQueries.allRefused(::BackupRefused).executeAsList().mapNotNull { r ->
+                if (r.itemId !in ids || !validId(r.pluginId)) return@mapNotNull null
+                BackupRefused(r.itemId, r.pluginId, clampDate(r.checkedAtMs))
+            },
         merged =
-            backupQueries.allMergedRows(::BackupMerged).executeAsList().filter { it.newId in ids },
+            backupQueries
+                .allMergedRows(::BackupMerged)
+                .executeAsList()
+                .filter { validId(it.oldId) && it.oldId !in ids && it.newId in ids }
+                .distinctBy { it.oldId },
         plugins =
-            backupQueries.backupPlugins().executeAsList().map {
+            backupQueries.backupPlugins().executeAsList().mapNotNull {
+                if (!validId(it.id)) return@mapNotNull null
+                val name = cleanText(parseManifest(it.manifest)?.name.orEmpty()).ifEmpty { it.id }
                 BackupPluginEntry(
                     it.id,
-                    parseManifest(it.manifest)?.name?.takeIf(String::isNotBlank) ?: it.id,
+                    name,
                     it.catalogue?.takeIf(::publicAddress),
                     it.position.toInt().coerceAtLeast(0),
                     it.enabled != 0L,
@@ -197,6 +301,7 @@ private fun Tables.applyRestore(snapshot: BackupSnapshot, preparedItems: List<Pr
     }
 
     val resolvedIds = HashMap<String, String>(preparedItems.size)
+    val inserted = hashSetOf<String>()
     for (prepared in preparedItems) {
         val entry = prepared.entry
         val item = entry.item
@@ -238,6 +343,7 @@ private fun Tables.applyRestore(snapshot: BackupSnapshot, preparedItems: List<Pr
                     creditQueries.addCode(backupId, name, value)
                 }
                 itemQueries.indexFolded(prepared.foldedCreators, prepared.foldedParent, backupId)
+                inserted += backupId
                 backupId
             }
         resolvedIds[backupId] = targetId
@@ -253,6 +359,24 @@ private fun Tables.applyRestore(snapshot: BackupSnapshot, preparedItems: List<Pr
         }
         if (targetId !in localFileItems) {
             backupQueries.insertRestoredIgnore(targetId)
+        }
+    }
+    for (prepared in preparedItems) {
+        val item = prepared.entry.item
+        val targetId = resolvedIds.getValue(item.id.value)
+        val parentTarget =
+            item.parent?.id?.value?.let(resolvedIds::get)?.takeIf { it != targetId }
+        if (parentTarget != null) backupQueries.fillParentId(parentTarget, targetId)
+        item.creators.forEachIndexed { index, creator ->
+            val personTarget =
+                creator.person?.value?.let(resolvedIds::get)?.takeIf { it != targetId }
+            if (personTarget != null) {
+                if (targetId in inserted) {
+                    creditQueries.fillCreatorPerson(personTarget, targetId, index.toLong())
+                } else {
+                    backupQueries.fillCreatorPersonByName(personTarget, targetId, creator.name)
+                }
+            }
         }
     }
 

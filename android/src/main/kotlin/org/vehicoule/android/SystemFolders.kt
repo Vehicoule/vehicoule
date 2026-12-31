@@ -352,6 +352,7 @@ class SystemFolders(context: Context, private val covers: File) : Folders {
         extractMetadata(key)
     }
         .getOrNull()
+        ?.filterNot { it.isISOControl() || it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069' }
         ?.trim()
         ?.takeIf { it.isNotEmpty() }
 

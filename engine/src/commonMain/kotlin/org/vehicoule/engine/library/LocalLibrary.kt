@@ -29,6 +29,7 @@ import org.vehicoule.api.Library
 import org.vehicoule.api.Marks
 import org.vehicoule.api.Pin
 import org.vehicoule.api.Played
+import org.vehicoule.api.Problem
 import org.vehicoule.api.Question
 import org.vehicoule.api.Received
 import org.vehicoule.api.Shared
@@ -42,6 +43,7 @@ import org.vehicoule.engine.clearPlays
 import org.vehicoule.engine.db.Tables
 import org.vehicoule.engine.keep
 import org.vehicoule.engine.online.OnlineLibrary
+import org.vehicoule.engine.plugins.cleanText
 import org.vehicoule.engine.sharing.Sharer
 import org.vehicoule.engine.written
 
@@ -200,10 +202,16 @@ internal class LocalLibrary(
         universe: Universe,
         title: String,
         items: List<Item>,
-    ): Answer<ItemId> = edit { createUserList(universe, title, items, now()) }
+    ): Answer<ItemId> {
+        val clean = cleanText(title).trim()
+        if (clean.isEmpty()) return Answer.Failed(Problem.UNAVAILABLE)
+        return edit { createUserList(universe, clean, items, now()) }
+    }
 
-    override suspend fun renameList(list: ItemId, title: String): Answer<Unit> = edit {
-        listsQueries.renameList(title, now(), list.value)
+    override suspend fun renameList(list: ItemId, title: String): Answer<Unit> {
+        val clean = cleanText(title).trim()
+        if (clean.isEmpty()) return Answer.Failed(Problem.UNAVAILABLE)
+        return edit { listsQueries.renameList(clean, now(), list.value) }
     }
 
     override suspend fun deleteList(list: ItemId): Answer<Unit> = edit {

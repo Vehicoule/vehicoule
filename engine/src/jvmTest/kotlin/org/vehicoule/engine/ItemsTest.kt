@@ -218,6 +218,27 @@ class ItemsTest {
         assertEquals(itemId(series), items(listOf(id)).single().parent?.id)
     }
 
+    @Test
+    fun `keep fills missing creator person links on an existing item`() = test {
+        val source = Source("north", "t1")
+        val id = itemId(source)
+        keep(Item(id, Universe.MUSIC, Kind.TRACK, "Lumière", creators = listOf(Creator("Ana")), source = source))
+        assertNull(items(listOf(id)).single().creators.single().person)
+
+        val personSource = Source("north", "p1")
+        keep(
+            Item(
+                id,
+                Universe.MUSIC,
+                Kind.TRACK,
+                "Lumière",
+                creators = listOf(Creator("Ana", itemId(personSource), personSource)),
+                source = source,
+            ),
+        )
+        assertEquals(itemId(personSource), items(listOf(id)).single().creators.single().person)
+    }
+
     private fun found(
         id: String,
         title: String,

@@ -61,7 +61,11 @@ internal actual fun gzip(snapshot: BackupSnapshot): ByteArray =
 
 internal actual fun gunzip(bytes: ByteArray, maxBytes: Int): BackupSnapshot? {
     if (bytes.size < 18 || bytes[0] != 0x1f.toByte() || bytes[1] != 0x8b.toByte()) return null
-    val raw = zlibDecompress(bytes, maxBytes, windowBits = MAX_WBITS + 16) ?: return null
+    val depth = JsonDepth()
+    val raw =
+        zlibDecompress(bytes, maxBytes, windowBits = MAX_WBITS + 16) { chunk, size ->
+            depth.feed(chunk, 0, size)
+        } ?: return null
     return exchangeJson.decodeFromString(raw.decodeToString(throwOnInvalidSequence = true))
 }
 
@@ -111,7 +115,12 @@ private fun zlibCompress(bytes: ByteArray, level: Int, windowBits: Int): ByteArr
 }
 
 @OptIn(ExperimentalForeignApi::class)
-private fun zlibDecompress(bytes: ByteArray, maxBytes: Int, windowBits: Int): ByteArray? =
+private fun zlibDecompress(
+    bytes: ByteArray,
+    maxBytes: Int,
+    windowBits: Int,
+    onChunk: ((ByteArray, Int) -> Unit)? = null,
+): ByteArray? =
     memScoped {
         if (bytes.isEmpty() || maxBytes < 0) return null
         val strm = alloc<z_stream>()
@@ -134,7 +143,9 @@ private fun zlibDecompress(bytes: ByteArray, maxBytes: Int, windowBits: Int): By
                         val produced = outBuf.size - strm.avail_out.toInt()
                         if (produced > 0) {
                             if (produced > maxBytes - total) return null
-                            chunks += outBuf.asByteArray().copyOf(produced)
+                            val chunk = outBuf.asByteArray().copyOf(produced)
+                            onChunk?.invoke(chunk, produced)
+                            chunks += chunk
                             total += produced
                         }
                         when (status) {

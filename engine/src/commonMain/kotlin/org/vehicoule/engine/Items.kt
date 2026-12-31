@@ -144,7 +144,8 @@ private fun Tables.fill(id: String, item: Item) {
         cover = item.cover?.large,
         id = id,
     )
-    if (!creditQueries.hasCreators(id).executeAsOne()) {
+    val existing = creditQueries.creatorsOf(listOf(id)).executeAsList()
+    if (existing.isEmpty()) {
         item.creators.forEachIndexed { i, creator ->
             creditQueries.addCreator(
                 id,
@@ -152,6 +153,16 @@ private fun Tables.fill(id: String, item: Item) {
                 creator.name,
                 page(creator.person, creator.source, creator.name, item, Kind.PERSON),
             )
+        }
+    } else if (existing.any { it.person_id == null } && item.creators.isNotEmpty()) {
+        val incoming = item.creators.associateBy { it.name.lowercase() }
+        for (row in existing) {
+            if (row.person_id != null) continue
+            val creator = incoming[row.name.lowercase()] ?: continue
+            val personId = page(creator.person, creator.source, creator.name, item, Kind.PERSON)
+            if (personId != null) {
+                creditQueries.fillCreatorPerson(personId, id, row.position)
+            }
         }
     }
     for ((name, value) in codes(item.codes)) creditQueries.addCode(id, name, value)

@@ -31,3 +31,36 @@ private val marks =
         CharCategory.COMBINING_SPACING_MARK,
     )
 private val spaces = Regex("\\s+")
+
+/** Tracks JSON nesting depth on raw UTF-8 bytes so skipped unknown fields stay bounded. */
+internal class JsonDepth(private val max: Int = 64) {
+    private var depth = 0
+    private var inString = false
+    private var escaped = false
+
+    fun feed(bytes: ByteArray, offset: Int, length: Int) {
+        for (i in offset until offset + length) {
+            when (val b = bytes[i].toInt()) {
+                '"'.code -> {
+                    if (inString) {
+                        if (escaped) escaped = false else inString = false
+                    } else {
+                        inString = true
+                    }
+                }
+                '\\'.code -> if (inString) escaped = !escaped
+                else -> {
+                    if (inString) {
+                        escaped = false
+                    } else if (b == '['.code || b == '{'.code) {
+                        depth++
+                        require(depth <= max)
+                    } else if (b == ']'.code || b == '}'.code) {
+                        depth--
+                        require(depth >= 0)
+                    }
+                }
+            }
+        }
+    }
+}

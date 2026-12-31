@@ -13,19 +13,25 @@ import org.vehicoule.engine.db.Tables
 import org.vehicoule.engine.fold
 import org.vehicoule.engine.keep
 import org.vehicoule.engine.newItemId
+import org.vehicoule.engine.plugins.cleanText
 import org.vehicoule.engine.rewrite
 
 internal class ScannedSong(val root: String, val file: FoundFile, val tags: Tags) {
     val title =
-        tags.title?.trim()?.ifEmpty { null }
-            ?: file.name.substringBeforeLast('.').ifEmpty { file.name }
+        tags.title?.let(::cleanTag)
+            ?: cleanTag(file.name.substringBeforeLast('.'))
+            ?: cleanTag(file.name)
+            ?: "Untitled"
     val foldedTitle by lazy { fold(title) }
-    val foldedArtists by lazy { foldArtists(tags.artist.orEmpty()) }
-    val album = tags.album?.trim()?.ifEmpty { null }
-    val albumArtist = tags.albumArtist?.trim()?.ifEmpty { null }
+    val artist = tags.artist?.let(::cleanTag)
+    val foldedArtists by lazy { foldArtists(artist.orEmpty()) }
+    val album = tags.album?.let(::cleanTag)
+    val albumArtist = tags.albumArtist?.let(::cleanTag)
     val albumKey = album?.let { albumKey(it, albumArtist, file.parent) }
     var cover: Cover? = null
 }
+
+private fun cleanTag(text: String): String? = cleanText(text).trim().ifEmpty { null }
 
 internal fun matchSongs(
     songs: List<ScannedSong>,
@@ -101,7 +107,7 @@ internal fun Tables.storeSongs(
         val file = song.file
         val tags = song.tags
         val matched = matches[song]
-        val creators = resolveCreators(folderItems, splitArtists(tags.artist))
+        val creators = resolveCreators(folderItems, splitArtists(song.artist))
         val album =
             song.album?.let {
                 resolveAlbum(folderItems, it, song.albumArtist, file.parent, tags.year, now)
@@ -126,7 +132,7 @@ internal fun Tables.storeSongs(
                 durationMs = tags.durationMs,
                 year = tags.year,
                 cover = album?.cover ?: song.cover ?: matched?.cover,
-                codes = Codes(isrc = tags.isrc?.trim()?.ifEmpty { null }),
+                codes = Codes(isrc = tags.isrc?.let(::cleanTag)),
                 parent = album?.let { Parent(checkNotNull(song.album), ItemId(it.id)) },
                 number = tags.number,
                 group = tags.disc,

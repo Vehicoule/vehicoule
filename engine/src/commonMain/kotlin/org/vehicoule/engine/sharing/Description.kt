@@ -26,7 +26,7 @@ internal const val MAX_DURATION_MS = 30L * 24 * 3600 * 1000
 internal const val MAX_NUMBER = 100_000
 internal const val MAX_YEAR = 9_999
 internal const val MAX_ID = 1_000
-private const val MAX_CREATORS = 500
+internal const val MAX_CREATORS = 500
 
 @OptIn(ExperimentalSerializationApi::class)
 internal val exchangeJson = Json {

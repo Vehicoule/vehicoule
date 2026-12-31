@@ -290,4 +290,21 @@ class ListsAndHistoryTest {
                 env.library.history(Universe.MUSIC).first().map { it.atMs },
             )
         }
+
+    @Test
+    fun `blank list titles are refused and hidden characters are stripped`() = runBlocking {
+        assertEquals(
+            Answer.Failed(Problem.UNAVAILABLE),
+            env.library.createList(Universe.MUSIC, "", emptyList()),
+        )
+        assertEquals(
+            Answer.Failed(Problem.UNAVAILABLE),
+            env.library.createList(Universe.MUSIC, " \u0000\u202e ", emptyList()),
+        )
+        val created = env.library.makeList(Universe.MUSIC, "  Mix\u0000\u202e ")
+        assertEquals("Mix", env.library.lists(Universe.MUSIC).first().single().title)
+        assertEquals(Answer.Failed(Problem.UNAVAILABLE), env.library.renameList(created, "   "))
+        assertEquals(Answer.Ok(Unit), env.library.renameList(created, "New\u0000 Title"))
+        assertEquals("New Title", env.library.lists(Universe.MUSIC).first().single().title)
+    }
 }

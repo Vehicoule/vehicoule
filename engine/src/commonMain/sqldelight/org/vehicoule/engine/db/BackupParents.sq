@@ -13,7 +13,7 @@ DELETE FROM restored
 WHERE item_id IN (
     SELECT r.item_id
     FROM restored r
-    JOIN item i ON i.id = r.item_id
+    CROSS JOIN item i ON i.id = r.item_id
     WHERE i.kind = 'album'
       AND EXISTS (
           SELECT 1
@@ -30,7 +30,7 @@ DELETE FROM restored
 WHERE item_id IN (
     SELECT r.item_id
     FROM restored r
-    JOIN item i ON i.id = r.item_id
+    CROSS JOIN item i ON i.id = r.item_id
     WHERE i.kind = 'person'
       AND (
           EXISTS (
@@ -56,13 +56,13 @@ WHERE item_id IN (
 restoredParents:
 SELECT i.id, i.universe, i.kind, i.title
 FROM restored r
-JOIN item i ON i.id = r.item_id
+CROSS JOIN item i ON i.id = r.item_id
 WHERE i.kind IN ('album', 'person');
 
 restoredAlbumCreators:
 SELECT c.item_id, c.name
 FROM restored r
-JOIN item i ON i.id = r.item_id
+CROSS JOIN item i ON i.id = r.item_id
 JOIN creator c ON c.item_id = i.id
 WHERE i.kind = 'album'
 ORDER BY c.item_id, c.position;
