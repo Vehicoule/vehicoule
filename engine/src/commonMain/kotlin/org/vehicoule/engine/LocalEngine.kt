@@ -14,6 +14,7 @@ import org.vehicoule.api.Plugins
 import org.vehicoule.api.Settings
 import org.vehicoule.engine.backup.LocalSettings
 import org.vehicoule.engine.downloads.LocalDownloads
+import org.vehicoule.engine.downloads.readContents
 import org.vehicoule.engine.library.Covers
 import org.vehicoule.engine.library.FileOpener
 import org.vehicoule.engine.library.LocalLibrary
@@ -102,6 +103,7 @@ internal constructor(
             database,
             SourceOpener(FileOpener(database, device.files, transfers::missing), opener),
             { id, next -> localOnline.radio(inQueue(id), next) },
+            { group, onPage -> readContents(group, library, localOnline, onPage = onPage) },
             device.sound,
             device.network.connection,
             scope,

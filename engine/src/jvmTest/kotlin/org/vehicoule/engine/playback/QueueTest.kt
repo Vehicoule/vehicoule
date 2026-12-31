@@ -87,6 +87,23 @@ class QueueTest {
     }
 
     @Test
+    fun `without a start, the first one plays, or any of them when shuffled`() = runTest {
+        val items = (1..8).map { track("t$it") }
+        val player = harness.run { player() }
+        fun played(shuffled: Boolean): String? {
+            player.play(items, shuffled = shuffled)
+            runCurrent()
+            assertEquals(
+                items.map { it.id },
+                (player.playQueue.original ?: player.playQueue.entries).map { it.item.id },
+            )
+            return player.state.value.current?.item?.id?.value
+        }
+        repeat(5) { assertEquals("t1", played(shuffled = false)) }
+        assertTrue(List(20) { played(shuffled = true) }.toSet().size > 3)
+    }
+
+    @Test
     fun `shuffle on and off keeps the current entry sounding and restores original order`() =
         runTest {
             val sound = FakeSound(autoStart = true)

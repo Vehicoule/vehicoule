@@ -409,29 +409,28 @@ class NextAndProblemsTest {
     }
 
     @Test
-    fun `other failures move to the next entry and keep problem visible until sound comes out`() =
-        runTest {
-            val opener = FakeOpener { id, _ ->
-                if (id == ItemId("a")) Answer.Failed(Problem.NOT_FOUND)
-                else Answer.Ok(Playable(Media("file:///${id.value}.ogg")))
-            }
-            val sound = FakeSound()
-            val player = harness.run { player(sound = sound, opener = opener) }
-            val (a, b) = listOf(track("a"), track("b"))
-
-            player.play(listOf(a, b))
-            val loadB = sound.awaitLoads(1).single()
-            runCurrent()
-            assertEquals("file:///b.ogg", loadB.media.location)
-            // Problem stays visible while B is loading, before sound comes out.
-            assertEquals(b.id, player.state.value.current?.item?.id)
-            assertEquals(Problem.NOT_FOUND, player.state.value.problem)
-
-            sound.emit(SoundEvent.Moved(loadB.load, 0, 0, true))
-            val playing = player.state.first { it.status == Status.PLAYING }
-            assertNull(playing.problem)
-            assertEquals(b.id, playing.current?.item?.id)
+    fun `other failures move to the next entry and still say which one failed`() = runTest {
+        val opener = FakeOpener { id, _ ->
+            if (id == ItemId("a")) Answer.Failed(Problem.NOT_FOUND)
+            else Answer.Ok(Playable(Media("file:///${id.value}.ogg")))
         }
+        val sound = FakeSound()
+        val player = harness.run { player(sound = sound, opener = opener) }
+        val (a, b) = listOf(track("a"), track("b"))
+
+        player.play(listOf(a, b))
+        val loadB = sound.awaitLoads(1).single()
+        runCurrent()
+        assertEquals("file:///b.ogg", loadB.media.location)
+        assertEquals(b.id, player.state.value.current?.item?.id)
+        assertEquals(Problem.NOT_FOUND, player.state.value.problem)
+
+        sound.emit(SoundEvent.Moved(loadB.load, 0, 0, true))
+        val playing = player.state.first { it.status == Status.PLAYING }
+        assertEquals(Problem.NOT_FOUND, playing.problem)
+        assertEquals(a.id, playing.failed?.item?.id)
+        assertEquals(b.id, playing.current?.item?.id)
+    }
 
     @Test
     fun `auto-advance stops paused after 5 consecutive failures or when every entry fails`() =

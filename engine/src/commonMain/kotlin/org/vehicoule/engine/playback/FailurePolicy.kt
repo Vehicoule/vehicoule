@@ -1,5 +1,6 @@
 package org.vehicoule.engine.playback
 
+import org.vehicoule.api.Entry
 import org.vehicoule.api.EntryId
 import org.vehicoule.api.Problem
 
@@ -11,6 +12,22 @@ internal enum class FailureAction {
 
 /** Tracks per-entry retries and consecutive failures across entries (Rules 20–24). */
 internal class FailurePolicy {
+    var problem: Problem? = null
+        private set
+
+    /** What [problem] is about. */
+    var failed: Entry? = null
+        private set
+
+    /**
+     * It stays while another entry plays instead, so that the screen can say which one could not.
+     * It goes once that one is heard, or once the player leaves an entry for any other reason.
+     */
+    fun report(problem: Problem?, about: Entry? = null) {
+        this.problem = problem
+        failed = about
+    }
+
     private var expiryRefreshCount = 0
     private var otherRetryCount = 0
     private val failedEntryIds = mutableSetOf<EntryId>()
