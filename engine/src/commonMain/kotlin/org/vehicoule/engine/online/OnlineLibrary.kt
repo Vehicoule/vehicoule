@@ -21,6 +21,7 @@ import org.vehicoule.api.Problem
 import org.vehicoule.api.Question
 import org.vehicoule.api.Source
 import org.vehicoule.engine.Database
+import org.vehicoule.engine.db.Tables
 import org.vehicoule.engine.items
 import org.vehicoule.engine.known
 import org.vehicoule.engine.plugins.LocalPlugins
@@ -30,6 +31,9 @@ import org.vehicoule.engine.plugins.parseItemList
 
 /** What `open` is for. The others are opened by looking inside. */
 internal val playable = setOf(Kind.TRACK, Kind.FILM, Kind.EPISODE, Kind.BOOK, Kind.CHAPTER)
+
+/** What is known without a plugin, and whether some of its files are here. */
+internal data class Local(val details: Details, val hasFiles: Boolean)
 
 /** What the library asks the plugins: the content of an item, and what only the user can tell. */
 internal class OnlineLibrary(
@@ -77,6 +81,15 @@ internal class OnlineLibrary(
         }
     }
 
+    /** "universe/plugin" of those that can play something. */
+    fun openers(tables: Tables): Set<String> =
+        plugins
+            .enabled(tables)
+            .filter { Ability.OPEN in it.abilities }
+            .flatMapTo(mutableSetOf()) { info ->
+                info.universes.map { "${it.name.lowercase()}/${info.id}" }
+            }
+
     private fun choices(json: String, plugin: Plugin): List<Item> = runCatching {
         parseItemList(Json.parseToJsonElement(json), plugin)
     }
@@ -110,20 +123,23 @@ internal class OnlineLibrary(
     }
 
     /** Keep the local identity even when another item shares this plugin source. */
-    fun details(item: Item, local: Flow<Details>): Flow<Details> =
-        combine(local, remote(item)) { here, there ->
+    fun details(item: Item, local: Flow<Local>): Flow<Details> =
+        combine(local, remote(item)) { (here, hasFiles), there ->
                 when {
                     there == null -> here
                     there.loading || there.problem != null ->
                         here.copy(loading = there.loading, problem = there.problem)
-                    else -> mergeDetails(here, there)
+                    else -> mergeDetails(here, hasFiles, there)
                 }
             }
             .flowOn(Dispatchers.Default)
 
-    private suspend fun mergeDetails(here: Details, there: Details): Details {
+    /** What to bring to the device: the files that are here may be only a part of the album. */
+    fun whole(item: Item, local: Flow<Local>): Flow<Details> =
+        details(item, local.map { it.copy(hasFiles = false) })
+
+    private fun mergeDetails(here: Details, localFiles: Boolean, there: Details): Details {
         val identity = here.item
-        val localFiles = hasPresentFiles(here)
         val remote =
             if (localFiles)
                 identity.copy(
@@ -151,24 +167,6 @@ internal class OnlineLibrary(
             content = content,
             rows = rows,
         )
-    }
-
-    private suspend fun hasPresentFiles(here: Details): Boolean {
-        val kind = here.item.kind
-        if (kind != Kind.ALBUM && kind != Kind.PERSON) return false
-        if (here.content.items.isEmpty() && here.rows.isEmpty()) return false
-        return database.use {
-            here.content.items.any {
-                folderQueries.firstPresentFile(it.id.value).executeAsOneOrNull() != null
-            } ||
-                here.rows.any { row ->
-                    row.items.any { album ->
-                        folderQueries.albumTrackStats(album.id.value).executeAsList().any {
-                            it.present
-                        }
-                    }
-                }
-        }
     }
 
     private fun remote(item: Item): Flow<Details?> = flow {

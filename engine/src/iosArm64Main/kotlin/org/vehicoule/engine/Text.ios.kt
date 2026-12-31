@@ -61,10 +61,10 @@ internal actual fun gzip(snapshot: BackupSnapshot): ByteArray =
 
 internal actual fun gunzip(bytes: ByteArray, maxBytes: Int): BackupSnapshot? {
     if (bytes.size < 18 || bytes[0] != 0x1f.toByte() || bytes[1] != 0x8b.toByte()) return null
-    val depth = JsonDepth()
+    val bounds = JsonBounds()
     val raw =
         zlibDecompress(bytes, maxBytes, windowBits = MAX_WBITS + 16) { chunk, size ->
-            depth.feed(chunk, 0, size)
+            bounds.feed(chunk, 0, size)
         } ?: return null
     return exchangeJson.decodeFromString(raw.decodeToString(throwOnInvalidSequence = true))
 }
@@ -120,48 +120,47 @@ private fun zlibDecompress(
     maxBytes: Int,
     windowBits: Int,
     onChunk: ((ByteArray, Int) -> Unit)? = null,
-): ByteArray? =
-    memScoped {
-        if (bytes.isEmpty() || maxBytes < 0) return null
-        val strm = alloc<z_stream>()
-        memset(strm.ptr, 0, sizeOf<z_stream>().convert())
-        val init = inflateInit2_(strm.ptr, windowBits, ZLIB_VERSION, sizeOf<z_stream>().toInt())
-        if (init != Z_OK) return null
-        val chunks = ArrayList<ByteArray>()
-        var total = 0
-        val outBuf = UByteArray(16 * 1024)
-        val input = bytes.asUByteArray()
-        try {
-            input.usePinned { inPin ->
-                outBuf.usePinned { outPin ->
-                    strm.next_in = inPin.addressOf(0)
-                    strm.avail_in = bytes.size.toUInt()
-                    while (true) {
-                        strm.next_out = outPin.addressOf(0)
-                        strm.avail_out = outBuf.size.toUInt()
-                        val status = inflate(strm.ptr, Z_NO_FLUSH)
-                        val produced = outBuf.size - strm.avail_out.toInt()
-                        if (produced > 0) {
-                            if (produced > maxBytes - total) return null
-                            val chunk = outBuf.asByteArray().copyOf(produced)
-                            onChunk?.invoke(chunk, produced)
-                            chunks += chunk
-                            total += produced
-                        }
-                        when (status) {
-                            Z_STREAM_END ->
-                                return if (strm.avail_in == 0u) joinChunks(chunks, total) else null
-                            Z_OK -> if (produced == 0 && strm.avail_in == 0u) return null
-                            else -> return null
-                        }
+): ByteArray? = memScoped {
+    if (bytes.isEmpty() || maxBytes < 0) return null
+    val strm = alloc<z_stream>()
+    memset(strm.ptr, 0, sizeOf<z_stream>().convert())
+    val init = inflateInit2_(strm.ptr, windowBits, ZLIB_VERSION, sizeOf<z_stream>().toInt())
+    if (init != Z_OK) return null
+    val chunks = ArrayList<ByteArray>()
+    var total = 0
+    val outBuf = UByteArray(16 * 1024)
+    val input = bytes.asUByteArray()
+    try {
+        input.usePinned { inPin ->
+            outBuf.usePinned { outPin ->
+                strm.next_in = inPin.addressOf(0)
+                strm.avail_in = bytes.size.toUInt()
+                while (true) {
+                    strm.next_out = outPin.addressOf(0)
+                    strm.avail_out = outBuf.size.toUInt()
+                    val status = inflate(strm.ptr, Z_NO_FLUSH)
+                    val produced = outBuf.size - strm.avail_out.toInt()
+                    if (produced > 0) {
+                        if (produced > maxBytes - total) return null
+                        val chunk = outBuf.asByteArray().copyOf(produced)
+                        onChunk?.invoke(chunk, produced)
+                        chunks += chunk
+                        total += produced
+                    }
+                    when (status) {
+                        Z_STREAM_END ->
+                            return if (strm.avail_in == 0u) joinChunks(chunks, total) else null
+                        Z_OK -> if (produced == 0 && strm.avail_in == 0u) return null
+                        else -> return null
                     }
                 }
             }
-        } finally {
-            if (inflateEnd(strm.ptr) != Z_OK) Unit
         }
-        null
+    } finally {
+        if (inflateEnd(strm.ptr) != Z_OK) Unit
     }
+    null
+}
 
 private fun joinChunks(chunks: List<ByteArray>, total: Int): ByteArray {
     val out = ByteArray(total)

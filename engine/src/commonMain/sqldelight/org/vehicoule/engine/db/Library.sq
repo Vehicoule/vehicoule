@@ -26,8 +26,7 @@ WHERE i.kind IN ('track', 'film', 'episode', 'book', 'chapter')
   )
   AND NOT EXISTS (
       SELECT 1 FROM source s
-      JOIN plugin p ON p.id = s.plugin_id
-      WHERE s.item_id = i.id AND p.enabled != 0
+      WHERE s.item_id = i.id AND i.universe || '/' || s.plugin_id IN :openers
   );
 
 markSaved:

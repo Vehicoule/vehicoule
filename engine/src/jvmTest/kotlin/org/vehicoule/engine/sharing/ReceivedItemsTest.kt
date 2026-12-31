@@ -231,16 +231,17 @@ class ReceivedItemsTest {
                     durationMs = 188_000,
                 )
             library.like(existing, true)
-            SqliteDriver(phone.library.path) {}.use { probe ->
-                probe.execute(null, "PRAGMA busy_timeout = 5000", 0)
-                probe.execute(null, "BEGIN IMMEDIATE", 0)
-                try {
-                    val received = library.receive(example("track").link).ok().items.single()
-                    assertEquals(existing.id, received.id)
-                } finally {
-                    probe.execute(null, "ROLLBACK", 0)
+            SqliteDriver(phone.library.path) {}
+                .use { probe ->
+                    probe.execute(null, "PRAGMA busy_timeout = 5000", 0)
+                    probe.execute(null, "BEGIN IMMEDIATE", 0)
+                    try {
+                        val received = library.receive(example("track").link).ok().items.single()
+                        assertEquals(existing.id, received.id)
+                    } finally {
+                        probe.execute(null, "ROLLBACK", 0)
+                    }
                 }
-            }
         }
     }
 }

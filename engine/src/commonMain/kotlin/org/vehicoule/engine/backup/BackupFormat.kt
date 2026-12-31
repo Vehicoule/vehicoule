@@ -40,7 +40,7 @@ import org.vehicoule.engine.sharing.universeFromCode
 
 internal const val MAX_BACKUP_BYTES = 200 shl 20
 internal const val MAX_FUTURE_SKEW_MS = 24L * 3_600_000L
-private const val MAX_BACKUP_LIST = 500_000
+internal const val MAX_BACKUP_LIST = 500_000
 internal const val MAX_BACKUP_SMALL_LIST = 1_000
 
 internal fun latestAllowed(now: Long): Long {
@@ -180,21 +180,26 @@ private open class BoundedListSerializer<T>(
     }
 }
 
-private object BoundedItems : BoundedListSerializer<BackupItem>(BackupItem.serializer(), MAX_BACKUP_LIST)
+private object BoundedItems :
+    BoundedListSerializer<BackupItem>(BackupItem.serializer(), MAX_BACKUP_LIST)
 
-private object BoundedMarks : BoundedListSerializer<BackupMark>(BackupMark.serializer(), MAX_BACKUP_LIST)
+private object BoundedMarks :
+    BoundedListSerializer<BackupMark>(BackupMark.serializer(), MAX_BACKUP_LIST)
 
 private object BoundedProgress :
     BoundedListSerializer<BackupProgress>(BackupProgress.serializer(), MAX_BACKUP_LIST)
 
-private object BoundedPlays : BoundedListSerializer<BackupPlay>(BackupPlay.serializer(), MAX_BACKUP_LIST)
+private object BoundedPlays :
+    BoundedListSerializer<BackupPlay>(BackupPlay.serializer(), MAX_BACKUP_LIST)
 
-private object BoundedLists : BoundedListSerializer<BackupList>(BackupList.serializer(), MAX_BACKUP_LIST)
+private object BoundedLists :
+    BoundedListSerializer<BackupList>(BackupList.serializer(), MAX_BACKUP_LIST)
 
 private object BoundedEntries :
     BoundedListSerializer<BackupEntry>(BackupEntry.serializer(), MAX_BACKUP_LIST)
 
-private object BoundedPins : BoundedListSerializer<BackupPin>(BackupPin.serializer(), MAX_BACKUP_LIST)
+private object BoundedPins :
+    BoundedListSerializer<BackupPin>(BackupPin.serializer(), MAX_BACKUP_LIST)
 
 private object BoundedRefused :
     BoundedListSerializer<BackupRefused>(BackupRefused.serializer(), MAX_BACKUP_LIST)

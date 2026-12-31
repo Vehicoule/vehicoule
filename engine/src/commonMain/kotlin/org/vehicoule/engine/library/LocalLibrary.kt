@@ -42,6 +42,7 @@ import org.vehicoule.engine.Folders
 import org.vehicoule.engine.clearPlays
 import org.vehicoule.engine.db.Tables
 import org.vehicoule.engine.keep
+import org.vehicoule.engine.online.Local
 import org.vehicoule.engine.online.OnlineLibrary
 import org.vehicoule.engine.plugins.cleanText
 import org.vehicoule.engine.sharing.Sharer
@@ -124,11 +125,23 @@ internal class LocalLibrary(
     }
 
     override fun details(item: Item): Flow<Details> {
+        val local = localDetails(item)
+        return online?.details(item, local) ?: local.map { it.details }
+    }
+
+    /** All of an album, even when some of its files are here. */
+    fun whole(item: Item): Flow<Details> {
+        val local = localDetails(item)
+        return online?.whole(item, local) ?: local.map { it.details }
+    }
+
+    private fun localDetails(item: Item): Flow<Local> {
         val tables =
             if (item.kind == Kind.PERSON) arrayOf("item", "creator", "code", "play")
             else arrayOf("item", "creator", "code")
-        val local = database.watch("source", *tables) { readDetails(item) }
-        return online?.details(item, local) ?: local
+        return database.watch("source", "file", "folder", *tables) {
+            readDetails(item).let { Local(it, hasPresentFiles(it)) }
+        }
     }
 
     override val marks: StateFlow<Marks> = run {
@@ -146,7 +159,11 @@ internal class LocalLibrary(
                     // A reset may be the first notification of a simultaneous finish. Read both
                     // together, just as when a new item and its availability first appear.
                     if (version != loaded || previous.progress.keys.any { it !in progress }) {
-                        previous = readMarks().copy(unavailable = readUnavailable())
+                        previous =
+                            readMarks()
+                                .copy(
+                                    unavailable = readUnavailable(online?.openers(this).orEmpty()),
+                                )
                         loaded = version
                         rest = TimeSource.Monotonic.markNow() + start.elapsedNow() * 4
                     }
@@ -203,13 +220,13 @@ internal class LocalLibrary(
         title: String,
         items: List<Item>,
     ): Answer<ItemId> {
-        val clean = cleanText(title)
+        val clean = cleanText(title).trim()
         if (clean.isEmpty()) return Answer.Failed(Problem.UNAVAILABLE)
         return edit { createUserList(universe, clean, items, now()) }
     }
 
     override suspend fun renameList(list: ItemId, title: String): Answer<Unit> {
-        val clean = cleanText(title)
+        val clean = cleanText(title).trim()
         if (clean.isEmpty()) return Answer.Failed(Problem.UNAVAILABLE)
         return edit { listsQueries.renameList(clean, now(), list.value) }
     }

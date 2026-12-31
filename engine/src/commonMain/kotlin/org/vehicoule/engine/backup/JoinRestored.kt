@@ -53,7 +53,9 @@ private fun uniqueMatches(restored: List<Item>, files: List<Item>): List<Pair<It
         for (key in candidateKeys(song)) {
             for (file in byKey[key].orEmpty()) {
                 val fileId = file.item.id
-                if (song.id == fileId || !seen.add(fileId) || compare(described, file) != Match.SURE)
+                if (
+                    song.id == fileId || !seen.add(fileId) || compare(described, file) != Match.SURE
+                )
                     continue
                 if (!claimed.add(fileId)) ambiguous += fileId
                 if (first == null) first = fileId else several = true

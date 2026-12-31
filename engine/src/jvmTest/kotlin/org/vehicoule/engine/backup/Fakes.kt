@@ -166,11 +166,16 @@ internal suspend fun Phone.fill(): Filled {
     return Filled(local, first, second, list, key.publicKeyBase64)
 }
 
-private const val Touched =
+private const val Asked =
     "SELECT item_id FROM mark WHERE coalesce(saved_at_ms, liked_at_ms, finished_at_ms) IS NOT NULL " +
         "UNION SELECT item_id FROM play UNION SELECT item_id FROM progress " +
         "UNION SELECT item_id FROM user_list_entry " +
         "UNION SELECT item_id FROM pin WHERE item_id IS NOT NULL"
+
+/** With the albums and the artists these lead to. */
+private const val Touched =
+    "$Asked UNION SELECT parent_id FROM item WHERE id IN ($Asked) AND parent_id IS NOT NULL " +
+        "UNION SELECT person_id FROM creator WHERE item_id IN ($Asked) AND person_id IS NOT NULL"
 
 /** What the user has and did, without what belongs to one device. */
 internal fun Phone.whatTheUserHas(): Map<String, List<String>> =

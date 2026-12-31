@@ -249,16 +249,6 @@ internal class LibraryFixture {
         )
     }
 
-    suspend fun setPlugin(id: String, enabled: Boolean, position: Int = 0) {
-        exec(
-            "INSERT OR REPLACE INTO plugin(id, version, catalogue, hosts, enabled, position) " +
-                "VALUES (?, 1, NULL, '[]', ?, ?)",
-            id,
-            if (enabled) 1L else 0L,
-            position.toLong(),
-        )
-    }
-
     suspend fun setQueueEntry(entryId: String, itemId: ItemId, position: Int = 0) {
         exec(
             "INSERT OR REPLACE INTO queue_entry(id, item_id, position, original_position) " +

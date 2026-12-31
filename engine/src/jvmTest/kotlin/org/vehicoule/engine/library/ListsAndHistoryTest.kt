@@ -292,20 +292,20 @@ class ListsAndHistoryTest {
         }
 
     @Test
-    fun `empty list titles are refused and hidden characters are stripped`() = runBlocking {
+    fun `blank list titles are refused and hidden characters are stripped`() = runBlocking {
         assertEquals(
             Answer.Failed(Problem.UNAVAILABLE),
             env.library.createList(Universe.MUSIC, "", emptyList()),
         )
         assertEquals(
             Answer.Failed(Problem.UNAVAILABLE),
-            env.library.createList(Universe.MUSIC, "\u0000\u202e\n", emptyList()),
+            env.library.createList(Universe.MUSIC, " \u0000\u202e\n", emptyList()),
         )
-        val created = env.library.makeList(Universe.MUSIC, "Mix\u0000\u202e")
+        val created = env.library.makeList(Universe.MUSIC, "  Mix\u0000\u202e ")
         assertEquals("Mix", env.library.lists(Universe.MUSIC).first().single().title)
         assertEquals(
             Answer.Failed(Problem.UNAVAILABLE),
-            env.library.renameList(created, "\u0001\u202e"),
+            env.library.renameList(created, " \u0001\u202e "),
         )
         assertEquals(Answer.Ok(Unit), env.library.renameList(created, "New\u0000 Title"))
         assertEquals("New Title", env.library.lists(Universe.MUSIC).first().single().title)

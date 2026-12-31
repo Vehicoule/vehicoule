@@ -98,7 +98,6 @@ internal class QueuePlayer(
             now = now,
             elapsed = ::elapsedMs,
             nextLoadId = transport::nextLoadId,
-            runSound = transport::runSound,
             onResult = { token, entryId, answer ->
                 post {
                     val target = playQueue.prepareIndex(sleep)?.let { playQueue.entries[it] }

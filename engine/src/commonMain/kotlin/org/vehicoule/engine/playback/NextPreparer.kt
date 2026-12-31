@@ -23,7 +23,6 @@ internal class NextPreparer(
     private val now: () -> Long,
     private val elapsed: () -> Long,
     private val nextLoadId: () -> Long,
-    private val runSound: (() -> Unit) -> Unit,
     private val onResult: (token: Long, entryId: EntryId, answer: Answer<Playable>) -> Unit,
 ) {
     private var token = 0L
