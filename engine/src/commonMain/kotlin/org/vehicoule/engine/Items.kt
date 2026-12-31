@@ -30,10 +30,14 @@ internal fun namedId(name: String): ItemId {
 internal fun newItemId() = ItemId(Uuid.random().toString())
 
 /** The row this item already has. */
-internal fun Tables.known(item: Item): ItemId? =
-    item.source?.let { sourceQueries.itemOf(it.plugin, it.id).executeAsOneOrNull() }?.let(::ItemId)
-        ?: item.id.takeIf { itemQueries.exists(it.value).executeAsOne() }
+internal fun Tables.known(item: Item): ItemId? {
+    val source = item.source
+    if (source != null) {
+        return sourceQueries.itemOf(source.plugin, source.id).executeAsOneOrNull()?.let(::ItemId)
+    }
+    return item.id.takeIf { itemQueries.exists(it.value).executeAsOne() }
         ?: mergeQueries.mergedInto(item.id.value).executeAsOneOrNull()?.let(::ItemId)
+}
 
 /**
  * Gives the item a row, on the first thing the user does with it, and returns the ID to use from
@@ -48,16 +52,15 @@ internal fun Tables.keep(item: Item): ItemId {
     val there = itemQueries.exists(known ?: item.id.value).executeAsOne()
     // It came from here: there is nothing to add. A queue may hold 5,000 of them.
     if (there && source == null) return item.id
-    if (source == null) {
-        val joined = mergeQueries.mergedInto(item.id.value).executeAsOneOrNull()
-        if (joined != null) return ItemId(joined)
-    }
+    val merged =
+        if (known == null) mergeQueries.mergedInto(item.id.value).executeAsOneOrNull() else null
+    if (source == null && merged != null) return ItemId(merged)
     val id =
         when {
             known != null -> known
             // Made from this source once, which was then given to another item or refused by the
             // user.
-            there && source != null -> newItemId().value
+            (there || merged != null) && source != null -> newItemId().value
             else -> item.id.value
         }
     if (known == null) write(id, item) else fill(id, item)
@@ -177,6 +180,7 @@ private fun Tables.page(
         source != null ->
             keep(Item(id ?: itemId(source), of.universe, kind, title, source = source)).value
         id != null && itemQueries.exists(id.value).executeAsOne() -> id.value
+        id != null -> mergeQueries.mergedInto(id.value).executeAsOneOrNull()
         else -> null
     }
 
@@ -185,6 +189,7 @@ private fun parentKind(kind: Kind): Kind? =
         Kind.TRACK -> Kind.ALBUM
         Kind.SEASON,
         Kind.EPISODE -> Kind.SERIES
+        Kind.BOOK,
         Kind.CHAPTER -> Kind.BOOK
         else -> null
     }
