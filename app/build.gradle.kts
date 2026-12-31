@@ -1,4 +1,6 @@
+import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -18,6 +20,17 @@ kotlin {
         // Or the texts, fonts and icons of the Compose resources stay out of the app.
         androidResources { enable = true }
         compilerOptions { jvmTarget = JvmTarget.JVM_17 }
+    }
+
+    // What Android and the computers share, in `javaMain`.
+    @OptIn(ExperimentalKotlinGradlePluginApi::class)
+    applyDefaultHierarchyTemplate {
+        common {
+            group("java") {
+                withJvm()
+                withCompilations { it.platformType == KotlinPlatformType.androidJvm }
+            }
+        }
     }
 
     sourceSets {
