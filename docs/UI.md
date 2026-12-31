@@ -10,7 +10,7 @@ When a board and this page disagree, this page wins. The boards also say what ea
    needs the owner's agreement and a reason, and is listed below.
 2. Before a screen is coded, its components are named. After, the owner tries it on the Xiaomi 17. Not before that is it done.
 3. One block at a time. Phone first, then the same block on the Mac.
-4. Screens are built on the demo engine, then connected.
+4. Screens are built on the real engine with made-up plugins and folders, then tried on a real library.
 5. Each block is measured against the budgets of `ARCHITECTURE.md` before the next one starts.
 
 ## Tokens

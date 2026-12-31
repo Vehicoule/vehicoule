@@ -41,8 +41,7 @@ Any side can be rewritten, in Rust or anything else, without touching the other.
 - `api` holds plain data and interfaces only: no type from SQLite, OkHttp, Media3, QuickJS or Compose.
 - Calls are few and large: a list crosses the border in one go, never row by row. That is what makes another language viable.
 - A saved description of `api` is checked by CI, so the border never changes by accident.
-- Two implementations exist from the start: the real engine, and a demo one with fixed data used to build and test screens. While
-  the engine is built, the test page uses the demo for the parts that do not exist yet.
+- Screens are built and tested on the real engine too, with made-up plugins and folders: a demo one, written apart, behaved differently.
 - What outlives any rewrite: the SQL schema, the TypeScript plugins, the link and backup formats, and test cases for the
   rules kept as data files.
 
@@ -79,8 +78,8 @@ source    item -> a file, or a plugin and its ID there
 Plugins return candidates; only the engine decides. Public codes first, then normalised title, creators and duration.
 Result: sure, doubtful, or none. Doubtful asks the user, and the answer is remembered. Candidate keys include every sure match.
 It runs when an item is opened, and in the background after a change of provider. Tested on V1's 306 tracks and its held-out set.
-A wrong automatic match is worse than a question: target under 1 % wrong. Two items may have the same source. An item found
-again keeps its ID; one that joined another leaves its ID behind, which leads to the other for ever.
+An accent does not make another name, a mark that makes another letter does. A wrong automatic match is worse than a question: target
+under 1 % wrong. Two items may have the same source. An item found again keeps its ID; one that joined another leads to it for ever.
 
 ## Plugin contract
 
@@ -106,11 +105,11 @@ is checked before use. A tap goes before background work. After "too many reques
 
 | Limit, per call | |
 | --- | --- |
-| Memory, stack | 16 MB, 512 KB |
+| Memory, stack | 32 MB, 512 KB |
 | Computing without asking anything, whole call | 2 s, 30 s |
 | Requests, at once | 64, 8 |
 | One answer from the network, all of them with the requests | 4 MB, 16 MB |
-| What it returns | 2 MB |
+| What it returns | 2 MB, in as many items as that holds |
 | Calls at once, of one plugin | 3, 2 |
 
 Some built-in functions of QuickJS cannot be interrupted. The engine then leaves such a script behind, at the cost of one busy thread, and
@@ -120,7 +119,8 @@ for the network as computing, so the engine has its own.
 **Installing.** The first launch shows all our plugins, except the test ones, as recommended, ticked, with the hosts they contact, and one button to install
 them. It can be skipped. The app only knows the address of our catalogue, never the names in it, and contacts it when that
 page opens. The user can add other catalogues, or a file. A catalogue is signed; our key ships with the app, another's is
-remembered when it is added. An update asking for new hosts asks the user again; one that fails to start is undone.
+remembered when it is added. An update asking for new hosts asks the user again; one that fails to start is undone, and the user can go
+back to the version before. A plugin whose catalogue is removed stays as it is, and follows no other.
 
 A catalogue is one JSON file: `format`, `name`, `key`, `plugins`. Its signature is the same address followed by `.sig`: Ed25519 over the
 exact bytes, in base64. A catalogue whose key changed is refused.
@@ -132,7 +132,7 @@ UI -> Engine.player -> rules (state + event -> new state + actions) -> Media3 or
 ```
 
 - One coroutine, one command at a time. Late events from a previous track are dropped.
-- The engine holds the queue; Media3 only gets the current item and its neighbours.
+- The engine holds the queue, one for each universe; Media3 only gets the current item and its neighbours.
 - Addresses stay in memory only, until they expire or are refused: then another is asked for, a limited number of times.
 - One owner of sound for the three universes.
 - On Android the engine lives with the application, not with a screen, so sound survives closing the app.
@@ -146,17 +146,17 @@ UI -> Engine.player -> rules (state + event -> new state + actions) -> Media3 or
 One client for plugins, media and covers.
 
 - HTTPS only, and never a private address, checked after the name is resolved. So no proxy: it would resolve the names itself.
-- Once a server has answered in IPv4 or IPv6, the others are asked the same way, because a media address is often tied to the IP that
+- Once a server has answered in IPv4 or IPv6, the others are asked the same way, even if one is down, because a media address is often tied to the IP that
   asked for it. When no connection can be made any more, both are tried again.
-- No cookies, no automatic retry, and each redirect goes through the same checks.
+- No cookies. Each redirect goes through the same checks. One retry only, for a GET whose kept connection the server had closed.
 
 ## Android limits
 
 Read in Google's documentation on 2026-12-29.
 
 - **Background sound, Android 17:** silenced without any error unless a proper media service runs. We use Media3's
-  `MediaLibraryService`, started by a user action, notification or headset key. On a network loss it stays up under 10 minutes,
-  then stops and waits for the user. Tested with Android's own switch for this rule.
+  `MediaLibraryService`, started by a user action, notification or headset key. On a network loss it stays up under 10 minutes
+  and plays again when the network is back, then stops and waits for the user. Tested with Android's own switch for this rule.
 - **Memory, Google Play, from 2027-02-15:** for 90 % of measures, 1 to 2 GB in the background depending on the phone, and 200 MB of
   images. We aim far lower, and drop decoded images when the app leaves the screen.
 - **Memory, Android 17:** the system may kill an app that leaks. The reason is read at the next start and shown in diagnostics.
@@ -195,7 +195,7 @@ Larger shares use a `.vehicoule` file (root `"v":1`, 10,000 items, 5 MB). The pa
 - Lists receive light rows only: ID, title, creators, duration, cover.
 - Schema changes are migrations, tested from every earlier version.
 - A backup is one compressed JSON file, in the description format. It holds no path, no address of a file and no key of a catalogue.
-  Before restoring, finish any scan and save the current state outside downloads. Keep the last three copies.
+  Before restoring, finish any scan and save the current state outside downloads. Keep the last three copies. A date up to a day ahead is accepted.
 
 ## Performance
 

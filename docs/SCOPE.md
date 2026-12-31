@@ -16,12 +16,12 @@ This page says what the app does and what it does not do. Anything missing here 
   Anime is a section of video; manga and comics are sections of books.
 - **Home:** resume, recent, suggestions built from simple rules on what the user has, and rows from the plugins.
 - **Explore:** categories and charts from the plugins.
-- **Library:** likes, lists, downloads, history, most played, followed artists and authors.
+- **Library:** likes, lists, downloads, history, most played, every artist and author of the user's files, and those followed.
 - **Search:** one box, no source picker. Local results as you type, online on submit. Two results become one only when they are
   surely the same.
 - **Files:** pick folders, scan, read tags and covers, notice moved and deleted files.
 - **First launch:** recommended plugins, ready to install in one tap, or skipped. Folders to scan.
-- **Plugins:** add other catalogues, install, update, remove, see the hosts each may contact, return to the previous version if an update fails.
+- **Plugins:** add other catalogues, install, update, remove, see the hosts each may contact, return to the previous version if an update fails, or when the user asks.
 - **Downloads:** anything a plugin can play or open, kept in the app's own folder. A song comes with its cover and its lyrics.
   - Resume after a cut. On Wi-Fi only, unless a setting allows mobile data.
   - At the storage limit they stop and say so. Nothing is ever erased to make room.
@@ -64,6 +64,7 @@ This page says what the app does and what it does not do. Anything missing here 
 
 - Local files and streams, in the background, with lock screen, headset and media keys.
 - Queue: reorder, remove, play next, shuffle, repeat. Resumes at the same second after the app is killed.
+  Shuffling a list without choosing a song starts anywhere in it. The network back within 10 minutes, the music goes on by itself.
 - Next track prepared in advance. Radio from the plugin. Sleep timer.
 - Albums, artists, playlists, personal top. Synced and plain lyrics.
 
@@ -82,7 +83,7 @@ This page says what the app does and what it does not do. Anything missing here 
 
 ## Rules
 
-1. Music keeps playing while reading or browsing. Starting a video pauses it, and the end of a video never restarts it.
+1. Music keeps playing while reading or browsing. Starting a video pauses it and keeps its queue. The end of a video never restarts it.
 2. Losing a file or a plugin changes availability only. Likes, lists and progress stay.
 3. Removing something from the library keeps its likes, lists, progress and downloads.
 4. Downloaded files stay when their plugin is removed, and are always preferred to the network.
