@@ -39,7 +39,9 @@ internal class TestDisk(val disk: DiskFiles) : OwnFiles by disk {
         if (!powered) throw CancellationException("Power lost")
     }
 
-    override suspend fun freeBytes() = free
+    var freeReads = 0
+
+    override suspend fun freeBytes() = free.also { freeReads++ }
 
     override suspend fun list() = disk.list().also { call(Step.LISTED) }
 

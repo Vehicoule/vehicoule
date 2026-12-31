@@ -4,10 +4,14 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import org.vehicoule.api.DownloadStatus
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Shelf
 import org.vehicoule.api.Universe
+import org.vehicoule.engine.HttpFailed
 import org.vehicoule.engine.makeList
+import org.vehicoule.engine.plugins.FakeReply
 
 class DownloadGroupsTest {
     @Test
@@ -116,5 +120,41 @@ class DownloadGroupsTest {
         assertEquals(setOf(list, other.id), states.keys)
         assertEquals(listOf(song.id, other.id), library.entries(list).first().map { it.item.id })
         onlyFile(original(other.title))
+    }
+
+    @Test
+    fun `removing an album while its pages are loading does not resurrect it`() = downloadsTest {
+        val album = item("tide", Kind.ALBUM)
+        val gate = Gate()
+        server.http.route("$SITE/page/tide/0") {
+            gate.stop()
+            FakeReply.text("""["reed"]""")
+        }
+        val loading = test.launch { downloads.start(album) }
+        gate.reached.await()
+        downloads.remove(setOf(album.id))
+        gate.release()
+        loading.join()
+        assertTrue(states.isEmpty())
+    }
+
+    @Test
+    fun `removing an album while resume reloads its pages does not resurrect it`() = downloadsTest {
+        val album = item("shoal-retry", Kind.ALBUM)
+        val gate = Gate()
+        var attempts = 0
+        server.http.route("$SITE/page/shoal-retry/0") {
+            if (++attempts == 1) throw HttpFailed(HttpFailed.Reason.OFFLINE)
+            gate.stop()
+            FakeReply.text("""["reed"]""")
+        }
+        downloads.start(album)
+        status(album.id, DownloadStatus.FAILED)
+        downloads.resume(setOf(album.id))
+        gate.reached.await()
+        downloads.remove(setOf(album.id))
+        gate.release()
+        drainCommands()
+        assertTrue(states.isEmpty())
     }
 }

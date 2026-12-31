@@ -13,6 +13,7 @@ import org.vehicoule.api.Kind
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.Http
+import org.vehicoule.engine.HttpFailed
 import org.vehicoule.engine.Reply
 import org.vehicoule.engine.Request
 import org.vehicoule.engine.isDiskFull
@@ -79,12 +80,11 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
             val (opened, http) = open(item, fresh = renewed > 0 || row.tries > 0)
             val chosen = checkNotNull(toDownload(item, opened))
             val parts = owner.plan(row, chosen)
-            if (!row.dressed && item.kind == Kind.TRACK) {
-                quietly { cover(item, http) }
+            if (item.kind == Kind.TRACK) {
+                if (!row.dressed) row.dressed = cover(item, http)
                 quietly {
                     val _ = owner.online.lyrics(item)
                 }
-                row.dressed = true
             }
             try {
                 for ((part, file) in parts.zip(chosen)) {
@@ -194,9 +194,12 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
                     val expected =
                         file.bytes
                             ?: part.total?.takeIf {
-                                part.validator != null && validator(reply, it) == part.validator
+                                from > 0 &&
+                                    part.validator != null &&
+                                    validator(reply, null) == part.validator
                             }
-                    if (expected != null && length != null && expected != length) failed()
+                    if (expected != null && length != null && expected != length)
+                        if (file.bytes == null) return false else failed()
                     save(part, reply, 0, length ?: expected)
                     true
                 }
@@ -274,22 +277,31 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
             end + STEP
         }
 
-    private suspend fun cover(item: Item, http: Http) {
-        val address = item.cover?.large?.takeIf { it.startsWith("https://") } ?: return
+    /** False when a transient failure should be tried again on a later attempt. */
+    private suspend fun cover(item: Item, http: Http): Boolean {
+        val address = item.cover?.large?.takeIf { it.startsWith("https://") } ?: return true
         val name = coverName(address)
         val temporary = "$name.part"
-        owner.covers.withLock {
-            if (files.size(name) != null) return
+        return owner.covers.withLock {
+            if (files.size(name) != null) return@withLock true
             val bytes =
-                http.send(Request(address)).use { reply ->
-                    val text = reply.headers["content-type"].orEmpty().startsWith("text/")
-                    val length = reply.headers["content-length"]?.toLongOrNull()
-                    if (reply.status != 200 || text || (length ?: 0) > MAX_COVER) return
-                    readBounded(reply, MAX_COVER)?.takeIf {
-                        length == null || it.size.toLong() == length
+                try {
+                    http.send(Request(address)).use { reply ->
+                        val text = reply.headers["content-type"].orEmpty().startsWith("text/")
+                        val length = reply.headers["content-length"]?.toLongOrNull()
+                        if (reply.status != 200 || text || (length ?: 0) > MAX_COVER)
+                            return@withLock true
+                        readBounded(reply, MAX_COVER)?.takeIf {
+                            length == null || it.size.toLong() == length
+                        }
                     }
+                } catch (e: HttpFailed) {
+                    return@withLock e.reason == HttpFailed.Reason.BLOCKED
+                } catch (_: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    return@withLock false
                 }
-            if (bytes == null || bytes.isEmpty()) return
+            if (bytes == null || bytes.isEmpty()) return@withLock true
             val _ = owner.book(row, temporary, bytes.size.toLong())
             try {
                 files.write(temporary).use {
@@ -297,10 +309,13 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
                     it.sync()
                 }
                 owner.keepCover(row, name, bytes.size.toLong())
+                true
             } catch (e: Exception) {
                 currentCoroutineContext().ensureActive()
-                files.delete(temporary)
-                throw e
+                quietly { files.delete(temporary) }
+                owner.unbook(row)
+                if (e.isDiskFull()) throw e
+                false
             }
         }
     }

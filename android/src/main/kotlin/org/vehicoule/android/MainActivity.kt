@@ -43,6 +43,7 @@ import org.vehicoule.app.App as Screens
 import org.vehicoule.app.Incoming
 import org.vehicoule.app.IncomingInbox
 import org.vehicoule.app.Pickers
+import org.vehicoule.engine.Connection
 import org.vehicoule.engine.Device
 import org.vehicoule.engine.DiskFiles
 import org.vehicoule.engine.OkHttp
@@ -68,7 +69,9 @@ class App : Application(), PlaybackHost {
         val downloads = DiskFiles(File(filesDir, "downloads")) { "${Uri.fromFile(it)}" }
         val folders = SystemFolders(this, coversDir)
         val backups = DiskFiles(File(filesDir, "backups"))
-        val device = Device(OkHttp(), SystemNetwork(this), folders, downloads, sound, backups)
+        val network = SystemNetwork(this)
+        val http = OkHttp(hasNetwork = { network.connection.value != Connection.NONE })
+        val device = Device(http, network, folders, downloads, sound, backups)
         localEngine(filesDir, device, scope).also { engine ->
             scope.launch(Dispatchers.Main) {
                 downloadJobs.watch(engine.downloads, engine.settings.values, visible)

@@ -13,7 +13,7 @@ reasons:
 SELECT owner_id, item_id FROM download_reason;
 
 covers:
-SELECT DISTINCT i.cover FROM download d JOIN item i ON i.id = d.item_id
+SELECT DISTINCT i.cover FROM download d CROSS JOIN item i ON i.id = d.item_id
 WHERE i.kind = 'track' AND i.cover IS NOT NULL;
 
 add:
@@ -58,18 +58,19 @@ DELETE FROM download_skip WHERE entry_id IN (SELECT id FROM user_list_entry WHER
 addMembers:
 INSERT OR IGNORE INTO download(item_id, status, updated_at_ms)
 SELECT e.item_id, 'waiting', :now
-FROM user_list_entry e
-JOIN download_group g ON g.owner_id = e.list_id
-JOIN item i ON i.id = e.item_id
+FROM download_group g
+CROSS JOIN user_list_entry e ON e.list_id = g.owner_id
+CROSS JOIN item i ON i.id = e.item_id
 WHERE i.kind NOT IN ('album', 'playlist', 'series', 'season', 'person')
   AND NOT EXISTS (SELECT 1 FROM download_skip s WHERE s.entry_id = e.id)
-ORDER BY e.list_id, e.position;
+ORDER BY g.owner_id, e.position;
 
 addListReasons:
 INSERT OR IGNORE INTO download_reason(item_id, owner_id)
-SELECT e.item_id, e.list_id FROM user_list_entry e
-JOIN download_group g ON g.owner_id = e.list_id
-JOIN download d ON d.item_id = e.item_id
+SELECT e.item_id, e.list_id
+FROM download_group g
+CROSS JOIN user_list_entry e ON e.list_id = g.owner_id
+CROSS JOIN download d ON d.item_id = e.item_id
 WHERE NOT EXISTS (SELECT 1 FROM download_skip s WHERE s.entry_id = e.id);
 
 -- A second copy keeps the reason only when it too was requested.

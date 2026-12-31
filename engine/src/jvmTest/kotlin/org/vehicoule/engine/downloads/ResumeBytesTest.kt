@@ -3,6 +3,8 @@ package org.vehicoule.engine.downloads
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlinx.coroutines.flow.first
+import org.vehicoule.api.DownloadStatus
 import org.vehicoule.engine.plugins.headerIgnoreCase
 
 class ResumeBytesTest {
@@ -150,6 +152,37 @@ class ResumeBytesTest {
         val ranges = server.calls.map { it.range }
         if (!second(response).ignoreRange || ranges.size > 2)
             assertEquals(listOf("bytes=0-", "bytes=99-", "bytes=0-"), ranges)
+        onlyFile(fresh)
+    }
+
+    @Test
+    fun `a 200 reply with a new size and the same date does not wedge the download`() =
+        changedOnFullReply(tag = null, modified = MODIFIED)
+
+    @Test
+    fun `a 200 reply with a new size and the same tag does not wedge the download`() =
+        changedOnFullReply(tag = TAG, modified = null)
+
+    private fun changedOnFullReply(tag: String?, modified: String?) = downloadsTest {
+        val song = item()
+        val fresh = original("fresh")
+        server.respond = {
+            if (it.number == 1)
+                Response(
+                    original("old", 14_000),
+                    tag = tag,
+                    modified = modified,
+                    ignoreRange = true,
+                    cut = 99,
+                )
+            else Response(fresh, tag = tag, modified = modified, ignoreRange = true)
+        }
+        downloads.start(song)
+        val end =
+            downloads.states
+                .first { it[song.id]?.status in setOf(DownloadStatus.DONE, DownloadStatus.FAILED) }
+                .getValue(song.id)
+        assertEquals(DownloadStatus.DONE, end.status)
         onlyFile(fresh)
     }
 }

@@ -1,5 +1,9 @@
 package org.vehicoule.engine.downloads
 
+import app.cash.sqldelight.db.QueryResult
+import app.cash.sqldelight.db.SqlCursor
+import app.cash.sqldelight.db.SqlDriver
+import app.cash.sqldelight.db.SqlPreparedStatement
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -14,6 +18,7 @@ import org.vehicoule.api.Problem
 import org.vehicoule.api.Storage
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.Connection
+import org.vehicoule.engine.db.Tables
 import org.vehicoule.engine.makeList
 
 class DownloadCommandsTest {
@@ -172,5 +177,96 @@ class DownloadCommandsTest {
             onlyFile(original(song.title))
             downloads.remove(setOf(song.id))
             storage(0)
+        }
+
+    @Test
+    fun `editing an un-downloaded list does no download work`() = downloadsTest {
+        drainCommands()
+        files.freeReads = 0
+        val song = item()
+        val list = library.makeList(Universe.MUSIC, "Idle", listOf(song))
+        library.renameList(list, "Still idle")
+        library.addToList(list, listOf(item("other")))
+        drainCommands()
+        assertEquals(0, files.freeReads)
+    }
+
+    @Test
+    fun `a database error in pause or resume does not stop the download loop`() = downloadsTest {
+        val song = item()
+        val ids = setOf(song.id)
+        network.connection.value = Connection.NONE
+        downloads.start(song)
+        status(song.id, DownloadStatus.WAITING)
+        reader().use {
+            it.execute(
+                null,
+                "CREATE TRIGGER broken BEFORE UPDATE ON download BEGIN SELECT RAISE(ABORT, 'database disk image is malformed'); END",
+                0,
+            )
+        }
+        downloads.pause(ids)
+        downloads.resume(ids)
+        drainCommands()
+        reader().use { it.execute(null, "DROP TRIGGER broken", 0) }
+        network.connection.value = Connection.FREE
+        downloads.resume(ids)
+        done(song.id)
+        onlyFile(original(song.title))
+    }
+
+    @Test
+    fun `download queries drive from download tables instead of scanning items or list entries`() =
+        downloadsTest {
+            val plans = mutableMapOf<String, List<String>>()
+            reader().use { real ->
+                fun explain(sql: String): List<String> =
+                    real
+                        .executeQuery(
+                            null,
+                            "EXPLAIN QUERY PLAN $sql",
+                            { cursor ->
+                                val out = mutableListOf<String>()
+                                while (cursor.next().value) out += cursor.getString(3).orEmpty()
+                                QueryResult.Value(out)
+                            },
+                            0,
+                        )
+                        .value
+                val probe =
+                    object : SqlDriver by real {
+                        override fun <R> executeQuery(
+                            identifier: Int?,
+                            sql: String,
+                            mapper: (SqlCursor) -> QueryResult<R>,
+                            parameters: Int,
+                            binders: (SqlPreparedStatement.() -> Unit)?,
+                        ): QueryResult<R> {
+                            plans[sql] = explain(sql)
+                            return real.executeQuery(identifier, sql, mapper, parameters, binders)
+                        }
+
+                        override fun execute(
+                            identifier: Int?,
+                            sql: String,
+                            parameters: Int,
+                            binders: (SqlPreparedStatement.() -> Unit)?,
+                        ): QueryResult<Long> {
+                            plans[sql] = explain(sql)
+                            return real.execute(identifier, sql, parameters, binders)
+                        }
+                    }
+                val queries = Tables(probe).downloadsQueries
+                queries.covers().executeAsList()
+                queries.addMembers(0L)
+                queries.addListReasons()
+            }
+            assertEquals(3, plans.size)
+            for ((sql, steps) in plans) {
+                val text = steps.joinToString("\n")
+                assertFalse("SCAN i" in text, "$sql\n$text")
+                assertFalse("SCAN e" in text, "$sql\n$text")
+                assertFalse("TEMP B-TREE FOR ORDER BY" in text, "$sql\n$text")
+            }
         }
 }
