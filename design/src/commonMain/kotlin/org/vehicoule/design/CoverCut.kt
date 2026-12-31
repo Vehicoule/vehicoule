@@ -3,7 +3,6 @@ package org.vehicoule.design
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -13,7 +12,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.asin
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -49,8 +51,7 @@ private class CoverCut(
 
 /**
  * [middle], [half] and [radius] are the button with its gap. [corner] rounds the cover, [flow] is
- * the curve that leads from the button back to the lower edge. Only arcs that touch each other
- * without an angle.
+ * the curve that leads from the button back to the lower edge.
  */
 internal fun cut(
     size: Size,
@@ -61,23 +62,75 @@ internal fun cut(
     flow: Float,
     upper: Float = 0f,
 ): Path {
+    val right = Offset(1f, 0f)
+    val down = Offset(0f, 1f)
     val top = size.height - half
-    val around = Offset(middle - half + radius, top + radius)
-    val back = turnBack(around, radius, flow, size.height)
-    val lean = asin(((around.y - back.y) / (radius + flow)).coerceAtLeast(0f))
-    val angle = 180 + lean * 180 / PI.toFloat()
+    val room = size.minDimension / 2
     return Path().apply {
-        moveTo(0f, upper)
-        arcTo(Rect(Offset(upper, upper), upper), 180f, 90f, false)
-        arcTo(Rect(Offset(size.width - upper, upper), upper), 270f, 90f, false)
-        lineTo(size.width, top - corner)
-        arcTo(Rect(Offset(size.width - corner, top - corner), corner), 0f, 90f, false)
-        arcTo(Rect(around, radius), 270f, angle - 270, false)
-        arcTo(Rect(back, flow), angle - 180, 270 - angle, false)
-        arcTo(Rect(Offset(corner, size.height - corner), corner), 90f, 90f, false)
+        moveTo(size.width / 2, 0f)
+        smoothCorner(Offset(size.width, 0f), right, down, upper, room)
+        smoothCorner(Offset(size.width, top), down, -right, corner, corner * 2)
+        for (point in notch(middle, half, radius, flow, size.height)) lineTo(point.x, point.y)
+        smoothCorner(Offset(0f, size.height), -right, -down, corner, room)
+        smoothCorner(Offset.Zero, -down, right, upper, room)
         close()
     }
 }
+
+/**
+ * From above the button to the lower edge: arcs that touch each other, then each point replaced by
+ * the average of its neighbours. The straight parts do not move, and the curvature no longer jumps
+ * where two arcs meet.
+ */
+internal fun notch(
+    middle: Float,
+    half: Float,
+    radius: Float,
+    flow: Float,
+    bottom: Float,
+): List<Offset> {
+    val around = Offset(middle - half + radius, bottom - half + radius)
+    val back = turnBack(around, radius, flow, bottom)
+    val lean = asin(((around.y - back.y) / (radius + flow)).coerceAtLeast(0f))
+    // Half of the neighbours, on each side. Shorter than the straight parts at both ends.
+    val near = flow * 0.4f
+    val step = near / NEIGHBOURS
+    val points = buildList {
+        fun line(from: Offset, to: Offset) {
+            val length = (to - from).getDistance()
+            var d = step / 2
+            while (d < length) {
+                add(from + (to - from) * (d / length))
+                d += step
+            }
+        }
+        fun arc(center: Offset, r: Float, from: Float, to: Float) {
+            val length = abs(to - from) * r
+            var d = step / 2
+            while (d < length) {
+                val angle = from + (to - from) * (d / length)
+                add(center + Offset(cos(angle), sin(angle)) * r)
+                d += step
+            }
+        }
+        val pi = PI.toFloat()
+        val start = Offset(around.x, around.y - radius)
+        line(start + Offset(near * 2, 0f), start)
+        arc(around, radius, pi * 1.5f, pi + lean)
+        if (back.y > around.y)
+            line(Offset(around.x - radius, around.y), Offset(around.x - radius, back.y))
+        arc(back, flow, lean, pi / 2)
+        val end = Offset(back.x, bottom)
+        line(end, end - Offset(near * 2, 0f))
+    }
+    return List(points.size - NEIGHBOURS * 2) { i ->
+        var sum = Offset.Zero
+        for (k in 0..NEIGHBOURS * 2) sum += points[i + k]
+        sum / (NEIGHBOURS * 2 + 1f)
+    }
+}
+
+private const val NEIGHBOURS = 8
 
 /**
  * The middle of the curve that touches the [bottom] edge and, above the middle of the arc [around]

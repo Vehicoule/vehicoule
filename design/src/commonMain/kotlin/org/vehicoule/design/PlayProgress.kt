@@ -55,11 +55,10 @@ fun PlayProgress(
             val ends = gap.toPx() + stroke.width
             onDrawBehind {
                 around.rewind()
-                around.squareAround(
-                    Offset(size.width / 2, size.height / 2),
-                    side / 2 + away,
-                    corner.radius(side) + away,
-                )
+                val half = side / 2 + away
+                val round = corner.radius(side) + away
+                val box = Rect(Offset(size.width / 2, size.height / 2), half)
+                around.smoothRectangle(box, round, round, round, round)
                 measure.setPath(around, forceClosed = true)
                 val part = if (step >= 0) progress().coerceIn(0f, 1f) else 0f
                 val played = part * measure.length
@@ -85,15 +84,3 @@ fun PlayProgress(
 
 /** More than the pixels of the longest way around a button. */
 private const val STEPS = 4000
-
-/** A square with round corners that starts in the middle of its top side. */
-private fun Path.squareAround(center: Offset, half: Float, radius: Float) {
-    val box = Rect(center, half)
-    val d = radius * 2
-    moveTo(center.x, box.top)
-    arcTo(Rect(box.right - d, box.top, box.right, box.top + d), 270f, 90f, false)
-    arcTo(Rect(box.right - d, box.bottom - d, box.right, box.bottom), 0f, 90f, false)
-    arcTo(Rect(box.left, box.bottom - d, box.left + d, box.bottom), 90f, 90f, false)
-    arcTo(Rect(box.left, box.top, box.left + d, box.top + d), 180f, 90f, false)
-    close()
-}

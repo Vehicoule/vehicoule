@@ -135,6 +135,14 @@ private fun Tests(
     Surface(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.safeDrawingPadding()) {
             trial.refused?.let { item { Line("Nothing was written", "$it") } }
+            item { Title("Samples") }
+            item {
+                Buttons {
+                    Button({ onPage("catalog") }) { Text("Components") }
+                    TextButton({ onPage("still") }) { Text("Almost empty page") }
+                }
+            }
+
             item { Title("Player") }
             item { Playing(engine.player) }
 
@@ -225,14 +233,6 @@ private fun Tests(
             onlineSection(trial, marks.liked)
 
             downloads()
-
-            item { Title("Samples") }
-            item {
-                Buttons {
-                    Button({ onPage("catalog") }) { Text("Components") }
-                    TextButton({ onPage("still") }) { Text("Almost empty page") }
-                }
-            }
 
             item { Title("This device") }
             items(checks.keys.toList()) { name ->

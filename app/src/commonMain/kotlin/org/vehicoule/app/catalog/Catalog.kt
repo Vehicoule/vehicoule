@@ -1,7 +1,12 @@
 package org.vehicoule.app.catalog
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -9,16 +14,19 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Badge
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -26,19 +34,14 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.WideNavigationRail
-import androidx.compose.material3.WideNavigationRailDefaults
-import androidx.compose.material3.WideNavigationRailItem
-import androidx.compose.material3.WideNavigationRailValue
-import androidx.compose.material3.rememberWideNavigationRailState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -61,8 +64,15 @@ import org.vehicoule.app.res.family_ours
 import org.vehicoule.app.res.family_progress
 import org.vehicoule.app.res.family_rows
 import org.vehicoule.app.res.family_texts
+import org.vehicoule.app.res.mark_m3
+import org.vehicoule.app.res.mark_m3e
+import org.vehicoule.app.res.mark_ours
+import org.vehicoule.design.Controls
+import org.vehicoule.design.PaneShape
+import org.vehicoule.design.SheetShape
 import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.back
+import org.vehicoule.design.trim
 
 private class Family(
     val name: StringResource,
@@ -98,12 +108,9 @@ private val families =
  */
 @Composable
 fun Catalog(chosen: Int?, onOpen: (Int) -> Unit, onBack: () -> Unit, bar: Dp = 0.dp) {
-    Surface(Modifier.fillMaxSize()) {
-        BoxWithConstraints {
-            if (maxWidth >= 600.dp) Wide(chosen ?: 0, onBack, bar)
-            else if (chosen == null) Index(onOpen, onBack, bar)
-            else Page(families[chosen], onBack, bar)
-        }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth >= 600.dp) Wide(chosen ?: 0, onBack, bar)
+        else if (chosen == null) Index(onOpen, onBack, bar) else Page(families[chosen], onBack, bar)
     }
 }
 
@@ -114,53 +121,83 @@ private fun Wide(first: Int, onBack: () -> Unit, bar: Dp) {
     var chosen by rememberSaveable { mutableIntStateOf(first) }
     Surface(color = MaterialTheme.colorScheme.surfaceDim) {
         Row {
-            WideNavigationRail(
-                state = rememberWideNavigationRailState(WideNavigationRailValue.Expanded),
-                colors = WideNavigationRailDefaults.colors(MaterialTheme.colorScheme.surfaceDim),
-                contentPadding = PaddingValues(top = bar),
+            Sidebar(chosen, { chosen = it }, bar)
+            Box(
+                Modifier.fillMaxSize()
+                    .padding(top = 8.dp, end = 8.dp, bottom = 8.dp)
+                    .trim(PaneShape, MaterialTheme.colorScheme.surfaceDim)
+                    .background(MaterialTheme.colorScheme.surface),
             ) {
-                families.forEachIndexed { i, family ->
-                    WideNavigationRailItem(
-                        i == chosen,
-                        { chosen = i },
-                        { Icon(painterResource(family.icon), null) },
-                        { Text(stringResource(family.name)) },
-                        railExpanded = true,
-                    )
-                }
-            }
-            Surface(
-                Modifier.fillMaxSize().padding(top = 8.dp, end = 8.dp, bottom = 8.dp),
-                MaterialTheme.shapes.extraLarge,
-            ) {
-                // A new list for each family, or it would open where the last one was left.
-                key(chosen) {
+                val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+                AnimatedContent(
+                    chosen,
+                    transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
+                ) { shown ->
+                    // Its own list for each family, or it would open where the last one was left.
                     LazyColumn(
+                        Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(28.dp),
                         verticalArrangement = Arrangement.spacedBy(28.dp),
                     ) {
                         item {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onBack, IconButtonDefaults.shapes()) {
+                            // The arrow itself is on the edge of the text, not its touch area.
+                            Row(
+                                Modifier.offset(x = (-16).dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                IconButton(onBack, Controls.icon) {
                                     Icon(
                                         painterResource(Design.drawable.back),
                                         stringResource(Res.string.back),
                                     )
                                 }
                                 Text(
-                                    stringResource(families[chosen].name),
-                                    Modifier.padding(start = 8.dp),
+                                    stringResource(families[shown].name),
                                     style = MaterialTheme.typography.displaySmall,
                                 )
                             }
                         }
-                        families[chosen].samples(this)
+                        families[shown].samples(this)
                     }
                 }
             }
         }
     }
 }
+
+/** As on the boards: lines as wide as the bar, close to each other, with the same margin around. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Sidebar(chosen: Int, onChoose: (Int) -> Unit, bar: Dp) =
+    LazyColumn(
+        Modifier.width(232.dp),
+        contentPadding = PaddingValues(12.dp, bar + 4.dp, 12.dp, 12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        items(families.size) { i ->
+            ListItem(
+                selected = i == chosen,
+                onClick = { onChoose(i) },
+                modifier = Modifier.height(44.dp),
+                leadingContent = {
+                    Icon(painterResource(families[i].icon), null)
+                },
+                shapes = Controls.line,
+                colors =
+                    ListItemDefaults.colors(
+                        containerColor = Color.Transparent,
+                        leadingContentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                contentPadding = PaddingValues(horizontal = 14.dp),
+            ) {
+                Text(
+                    stringResource(families[i].name),
+                    maxLines = 1,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+    }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -220,7 +257,7 @@ private fun Titled(
                 { Text(title) },
                 Modifier.background(grey).padding(top = bar),
                 navigationIcon = {
-                    IconButton(onBack, IconButtonDefaults.shapes()) {
+                    IconButton(onBack, Controls.icon) {
                         Icon(
                             painterResource(Design.drawable.back),
                             stringResource(Res.string.back),
@@ -233,9 +270,11 @@ private fun Titled(
         },
         containerColor = grey,
     ) { inside ->
-        Surface(
-            Modifier.fillMaxSize().padding(top = inside.calculateTopPadding()),
-            RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        Box(
+            Modifier.fillMaxSize()
+                .padding(top = inside.calculateTopPadding())
+                .trim(SheetShape, grey)
+                .background(MaterialTheme.colorScheme.surface),
         ) {
             content(PaddingValues(top = 24.dp, bottom = inside.calculateBottomPadding() + 24.dp))
         }
@@ -255,15 +294,42 @@ internal fun blockColors() =
         )
     }
 
+/** What a component is, said on the page: nobody has to guess. */
+internal enum class Mark(val text: StringResource) {
+    M3E(Res.string.mark_m3e),
+
+    /** Official, and Material 3 Expressive has no other version of it. */
+    M3(Res.string.mark_m3),
+    OURS(Res.string.mark_ours),
+}
+
 /** One component under its official [name], in the code of Material 3. */
-internal fun LazyListScope.sample(name: String, content: @Composable () -> Unit) =
+internal fun LazyListScope.sample(
+    name: String,
+    mark: Mark? = Mark.M3E,
+    content: @Composable () -> Unit,
+) =
     item(name) {
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-            Text(
-                name,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelLarge,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    name,
+                    Modifier.weight(1f, fill = false),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                if (mark != null) {
+                    val official = mark == Mark.M3E
+                    val colors = MaterialTheme.colorScheme
+                    Badge(
+                        Modifier.padding(start = 8.dp),
+                        if (official) colors.primary else colors.surfaceContainerHighest,
+                        if (official) colors.onPrimary else colors.onSurface,
+                    ) {
+                        Text(stringResource(mark.text))
+                    }
+                }
+            }
             content()
         }
     }

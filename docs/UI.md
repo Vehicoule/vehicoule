@@ -21,7 +21,14 @@ When a board and this page disagree, this page wins. The boards also say what ea
   with words and an icon, never with a colour.
 - **Type:** Google Sans Flex, and Bricolage Grotesque for titles from 22 sp up. Official sizes; the spacing is ours, because the
   official one was made for another font.
-- **Shape and motion:** the official expressive shapes and motion scheme, unchanged. No hand-written duration or curve.
+- **Shape:** the official sizes with continuous (G2) corners, on everything from 12 dp up. They are given to the theme, so the official
+  components take them by themselves. Everything that is tapped has one same shape, `Controls` in `design`: buttons, icon buttons,
+  chips, search, text fields, sidebar lines, ends of joined buttons. Its corners are 38 % of the height, a little squarer than a
+  pill, as on the boards. Only play is round, at rest. The switch and the marks of the navigation bars stay round: Material 3 does
+  not let them change.
+- **Shapes one inside the other** have parallel edges: the inner corner is the outer one less the space between them. A menu is
+  4 dp away from what opens it, over it as well as under it (`menuPlace`).
+- **Motion:** the official expressive scheme, unchanged. No hand-written duration or curve.
 - **Icons:** Material Symbols Rounded, one official drawing per icon, filled when it is on. An icon stands alone only if everyone knows it, otherwise a word.
 
 ## Components
@@ -32,8 +39,10 @@ When a board and this page disagree, this page wins. The boards also say what ea
 | Rows of tracks, episodes, chapters | `SegmentedListItem` |
 | Rows of covers | lazy row, or the official carousel for featured items |
 | Page title and actions | flexible top app bar |
-| Universe and fixed filters / filters that scroll | connected `ButtonGroup` / `FilterChip` |
-| Play / previous and next | large icon button / `ButtonGroup` |
+| Universe and fixed filters / filters that scroll | joined `ToggleButton` / `FilterChip` |
+| A universe with sections: video, books | `SplitButtonLayout`: the name, and an arrow that opens the sections |
+| Play / previous and next | large icon button / joined icon buttons |
+| Actions of an album or a playlist | `ButtonGroup` |
 | Seek bar | `Slider`, with `LinearWavyProgressIndicator` in its track slot: 5 dp played, 3 dp left, flat when paused |
 | Menus and choices | `ModalBottomSheet` on the phone, `DropdownMenuPopup` on the Mac |
 | Search | `SearchBar` |
@@ -58,8 +67,7 @@ Only these, in `design`:
 4. **Edge effect** on covers only, never on tabs, tiles or rows.
 5. **Handle** that moves a row, and **letter** shown while dragging along a long list. Nothing official does either.
 
-**Effects come last.** Edge effect, continuous (G2) curves and curves that match the screen's corners wait until every
-useful screen works. One version of each, in one place: improving an effect replaces it, never adds a second.
+**Effects come last.** Edge effect and curves that match the screen's corners wait until every useful screen works. One version of each, in one place: improving an effect replaces it, never adds a second.
 
 Dropped: hand-made buttons, tab bar, groups and rows; clipping of anything other than covers.
 
@@ -80,7 +88,8 @@ Dropped: hand-made buttons, tab bar, groups and rows; clipping of anything other
 
 - Position, scroll and sheet movement are read when drawing, never in composition.
 - No live blur. A blurred cover is a small image made once.
-- No extra layer per row. Covers are decoded at the size shown.
+- No extra layer per row. Covers are decoded at the size shown, and their corners are cut once, in the picture.
+- Nothing that scrolls is cut by a curve: the corners of a page are drawn over it in the colour behind.
 - Lists use stable keys and light rows.
 
 ## Layout
@@ -96,7 +105,8 @@ Same pages everywhere. Keyboard, right click and hover are added on the Mac.
 **On the phone**, the title is on grey and the page is a white sheet with round upper corners, as on the boards. The bar is official.
 
 **The Mac window** has no title bar. It is grey, with the navigation on it, and the page is a white sheet with round corners. The system's
-own three buttons lie on top, and an empty place of that band moves the window. It is judged on the native app only: on the regular
+own three buttons lie on top, and an empty place of that band moves the window. macOS rounds the window at 17 dp and the sheet is
+8 dp inside it, so its corners are 9 dp. The lines of the sidebar fill its width, 12 dp from its edges and 2 dp from each other. It is judged on the native app only: on the regular
 JVM, macOS draws the buttons of an older system.
 
 ## Screens

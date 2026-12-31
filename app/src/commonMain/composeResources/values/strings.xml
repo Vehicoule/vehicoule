@@ -42,4 +42,14 @@
     <string name="family_images">Images</string>
     <string name="family_ours">Our own parts</string>
     <string name="position">Position in the track</string>
+    <string name="mark_m3e">M3E</string>
+    <string name="mark_m3">M3, no M3E version</string>
+    <string name="mark_ours">Ours</string>
+    <string name="shuffle">Shuffle</string>
+    <string name="all">All</string>
+    <string name="films">Films</string>
+    <string name="series">Series</string>
+    <string name="animes">Anime</string>
+    <string name="sections">Sections</string>
+    <string name="menu">Menu</string>
 </resources>
