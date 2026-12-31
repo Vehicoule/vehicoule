@@ -128,8 +128,7 @@ class LocalPluginsUpdateTest {
             )
 
             db.withPlugins(http, ours) { plugins, _ ->
-                val v1 =
-                    plugins.available().plugins.single()
+                val v1 = plugins.available().plugins.single()
                 assertEquals(Answer.Ok(Unit), plugins.install(v1))
 
                 serveCatalogue(
@@ -193,8 +192,7 @@ class LocalPluginsUpdateTest {
             )
 
             db.withPlugins(http, ours) { plugins, _ ->
-                val v1 =
-                    plugins.available().plugins.single()
+                val v1 = plugins.available().plugins.single()
                 assertEquals(Answer.Ok(Unit), plugins.install(v1))
 
                 // v2 crashes on start.
@@ -269,8 +267,7 @@ class LocalPluginsUpdateTest {
                 listOf(CataloguePluginSpec("alpha", version = 1, code = v1.encodeToByteArray())),
             )
             db.withPlugins(http, ours) { plugins, _ ->
-                val avail =
-                    plugins.available().plugins.single()
+                val avail = plugins.available().plugins.single()
                 assertEquals(Answer.Ok(Unit), plugins.install(avail))
 
                 serveCatalogue(

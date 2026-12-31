@@ -1,0 +1,44 @@
+-- One queue for each universe. What was kept goes to the universe of its items.
+CREATE TABLE new_queue_entry (
+    id                TEXT    PRIMARY KEY NOT NULL,
+    universe          TEXT    NOT NULL,
+    item_id           TEXT    NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+    position          INTEGER NOT NULL,
+    original_position INTEGER NOT NULL
+);
+INSERT INTO new_queue_entry
+SELECT q.id, i.universe, q.item_id, q.position, q.original_position
+FROM queue_entry q JOIN item i ON i.id = q.item_id;
+DROP TABLE queue_entry;
+ALTER TABLE new_queue_entry RENAME TO queue_entry;
+CREATE INDEX queue_entry_item ON queue_entry(item_id);
+
+CREATE TABLE new_session (
+    universe      TEXT    PRIMARY KEY NOT NULL,
+    present       INTEGER NOT NULL,
+    entry_id      TEXT,
+    position_ms   INTEGER NOT NULL,
+    ended         INTEGER NOT NULL,
+    shuffled      INTEGER NOT NULL,
+    repeat        TEXT    NOT NULL,
+    duration_ms         INTEGER,
+    started_at_ms       INTEGER,
+    heard_ms            INTEGER,
+    recorded_ms         INTEGER,
+    history_generation  INTEGER
+);
+INSERT INTO new_session
+SELECT coalesce(
+           (SELECT q.universe FROM queue_entry q WHERE q.id = s.entry_id),
+           (SELECT q.universe FROM queue_entry q ORDER BY q.position LIMIT 1),
+           'music'
+       ),
+       1, s.entry_id, s.position_ms, s.ended, s.shuffled, s.repeat,
+       s.duration_ms, s.started_at_ms, s.heard_ms, s.recorded_ms, s.history_generation
+FROM session s;
+-- One queue could hold several of them.
+INSERT OR IGNORE INTO new_session
+SELECT DISTINCT q.universe, 0, NULL, 0, 0, s.shuffled, s.repeat, NULL, NULL, NULL, NULL, NULL
+FROM queue_entry q JOIN session s;
+DROP TABLE session;
+ALTER TABLE new_session RENAME TO session;

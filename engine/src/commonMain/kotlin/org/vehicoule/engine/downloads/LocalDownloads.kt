@@ -117,25 +117,24 @@ internal class LocalDownloads(
 
     private suspend fun openGroup(item: Item) {
         if (database.use { known(item) } in groups || opening[item.id]?.isActive == true) return
-        opening[item.id] =
-            children.launch {
-                    val job = coroutineContext.job
-                    val inside = contents(item, library, online)
-                    inTurn {
-                        if (opening[item.id] !== job) return@inTurn
-                        opening.remove(item.id)
-                        when {
-                            inside is Answer.Failed -> unopened[item.id] = item to inside.problem
-                            inside is Answer.Ok && inside.value.isEmpty() ->
-                                unopened[item.id] = item to Problem.NOT_FOUND
-                            inside is Answer.Ok ->
-                                return@inTurn rewrite(item.id, item) {
-                                    want(item, inside.value, now())
-                                }
+        opening[item.id] = children.launch {
+            val job = coroutineContext.job
+            val inside = contents(item, library, online)
+            inTurn {
+                if (opening[item.id] !== job) return@inTurn
+                opening.remove(item.id)
+                when {
+                    inside is Answer.Failed -> unopened[item.id] = item to inside.problem
+                    inside is Answer.Ok && inside.value.isEmpty() ->
+                        unopened[item.id] = item to Problem.NOT_FOUND
+                    inside is Answer.Ok ->
+                        return@inTurn rewrite(item.id, item) {
+                            want(item, inside.value, now())
                         }
-                        publish()
-                    }
                 }
+                publish()
+            }
+        }
     }
 
     /** The player found a missing or truncated file. Recheck in case it was replaced meanwhile. */

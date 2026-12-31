@@ -249,6 +249,7 @@ internal class PlaybackHarness(val baseNowMs: Long = 1_700_000_000_000L) {
         sound: Sound = FakeSound(autoStart = true),
         opener: Opener = FakeOpener(),
         radio: Radio = FakeRadio(),
+        inside: Inside = FakeInside(),
         now: () -> Long = { baseNowMs },
         random: Random = Random(42),
         connection: StateFlow<Connection> = FakeNetwork().connection,
@@ -259,6 +260,7 @@ internal class PlaybackHarness(val baseNowMs: Long = 1_700_000_000_000L) {
             database,
             opener,
             radio,
+            inside,
             sound,
             connection,
             scope,
@@ -272,6 +274,7 @@ internal class PlaybackHarness(val baseNowMs: Long = 1_700_000_000_000L) {
         sound: Sound = FakeSound(autoStart = true),
         opener: Opener = FakeOpener(),
         radio: Radio = FakeRadio(),
+        inside: Inside = FakeInside(),
         random: Random = Random(42),
         scope: CoroutineScope = childScope(backgroundScope.coroutineContext),
         connection: StateFlow<Connection> = FakeNetwork().connection,
@@ -281,6 +284,7 @@ internal class PlaybackHarness(val baseNowMs: Long = 1_700_000_000_000L) {
             sound,
             opener,
             radio,
+            inside,
             now = { baseNowMs + testScheduler.currentTime },
             random = random,
             connection = connection,
@@ -334,7 +338,7 @@ internal class PlaybackHarness(val baseNowMs: Long = 1_700_000_000_000L) {
         driver
             .executeQuery(
                 null,
-                "SELECT entry_id, position_ms, ended, shuffled, repeat FROM session WHERE one = 1",
+                "SELECT entry_id, position_ms, ended, shuffled, repeat FROM session WHERE present = 1",
                 { cursor ->
                     QueryResult.Value(
                         if (cursor.next().value) {
@@ -359,7 +363,8 @@ internal class PlaybackHarness(val baseNowMs: Long = 1_700_000_000_000L) {
         driver
             .executeQuery(
                 null,
-                "SELECT id, item_id, position, original_position FROM queue_entry ORDER BY position",
+                "SELECT q.id, q.item_id, q.position, q.original_position FROM queue_entry q " +
+                    "JOIN session s ON s.universe = q.universe AND s.present = 1 ORDER BY q.position",
                 { cursor ->
                     val rows = mutableListOf<QueueEntryRow>()
                     while (cursor.next().value) {
@@ -470,6 +475,7 @@ internal fun mediaItem(
         universe =
             when (kind) {
                 Kind.FILM,
+                Kind.SERIES,
                 Kind.EPISODE -> Universe.VIDEO
                 Kind.BOOK,
                 Kind.CHAPTER -> Universe.BOOKS

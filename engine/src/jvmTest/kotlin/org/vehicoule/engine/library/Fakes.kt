@@ -261,8 +261,8 @@ internal class LibraryFixture {
 
     suspend fun setQueueEntry(entryId: String, itemId: ItemId, position: Int = 0) {
         exec(
-            "INSERT OR REPLACE INTO queue_entry(id, item_id, position, original_position) " +
-                "VALUES (?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO queue_entry(id, universe, item_id, position, original_position) " +
+                "VALUES (?, 'music', ?, ?, ?)",
             entryId,
             itemId.value,
             position.toLong(),

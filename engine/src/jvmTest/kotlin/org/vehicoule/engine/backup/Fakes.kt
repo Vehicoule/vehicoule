@@ -162,7 +162,7 @@ internal suspend fun Phone.fill(): Filled {
         "INSERT INTO item(id, universe, kind, title, sort_title) " +
             "VALUES ('queued', 'music', 'track', 'Secret queue', 'secret queue')",
     )
-    sql("INSERT INTO queue_entry VALUES ('secret-entry', 'queued', 0, 0)")
+    sql("INSERT INTO queue_entry VALUES ('secret-entry', 'music', 'queued', 0, 0)")
     return Filled(local, first, second, list, key.publicKeyBase64)
 }
 

@@ -13,7 +13,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Available
-import org.vehicoule.api.AvailablePlugin
 import org.vehicoule.api.Catalogue
 import org.vehicoule.api.Problem
 import org.vehicoule.engine.HttpFailed
@@ -432,8 +431,7 @@ class CataloguesTest {
 
                 // Install alpha from other (temporarily absent from ours).
                 serveCatalogue(http, oursUrl, "Ours", key1, emptyList())
-                val fromOther =
-                    plugins.available().plugins.single()
+                val fromOther = plugins.available().plugins.single()
                 assertEquals(otherUrl, fromOther.catalogue)
                 assertEquals(Answer.Ok(Unit), plugins.install(fromOther))
 

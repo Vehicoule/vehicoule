@@ -21,10 +21,13 @@ import kotlinx.coroutines.withTimeout
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Clock
 import org.vehicoule.api.EntryId
+import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
+import org.vehicoule.api.Kind
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Repeat
 import org.vehicoule.api.Status
+import org.vehicoule.api.Universe
 import org.vehicoule.engine.Media
 import org.vehicoule.engine.Playable
 import org.vehicoule.engine.seeds
@@ -49,6 +52,20 @@ class PlayerRandomTest {
         private var entries = listOf<String>()
         private var original: List<String>? = null
         private var current: String? = null
+
+        /** The queue of the other universe, as it was left. */
+        private data class Aside(
+            val entries: List<String>,
+            val original: List<String>?,
+            val current: String?,
+            val repeat: Repeat,
+            val finished: Boolean,
+            val positionMs: Long,
+        )
+
+        private var universe = Universe.MUSIC
+        private var aside = Aside(listOf(), null, null, Repeat.OFF, false, 0)
+        private var failed: EntryId? = null
 
         /** What was asked last. Null when both are right. */
         private var wants: Boolean? = false
@@ -115,13 +132,95 @@ class PlayerRandomTest {
             wants = true
         }
 
+        /** The other queue takes the place of this one. */
+        private fun swap() {
+            val state = player.state.value
+            val finished = state.status == Status.ENDED
+            val left = Aside(entries, original, current, state.repeat, finished, shownMs)
+            entries = aside.entries
+            original = aside.original
+            current = aside.current
+            universe = other()
+            aside = left
+        }
+
+        private fun other() = if (universe == Universe.MUSIC) Universe.VIDEO else Universe.MUSIC
+
+        /** The command reads the database, in another thread. */
+        private fun settle() = runBlocking {
+            val done = launch { player.flush() }
+            while (!done.isCompleted) scheduler.runCurrent().also { delay(1) }
+        }
+
+        private fun playOther(items: List<Item>, at: Int) {
+            player.play(items, at)
+            val before = aside.repeat
+            swap()
+            entries = items.map { it.id.value }
+            original = null
+            go(entries[at])
+            settle()
+            check(player.state.value.repeat == before, "repeat of the other")
+        }
+
+        private fun resumeOther() {
+            player.resume(other())
+            if (aside.entries.isEmpty()) return settle()
+            val before = aside
+            swap()
+            go(if (before.finished) entries[0] else current)
+            settle()
+            check(player.state.value.repeat == before.repeat, "came back, repeat")
+            val near =
+                shownMs in before.positionMs - 100..before.positionMs + 100 ||
+                    (shownMs == 0L && LifelikeSound.LENGTH - before.positionMs < 3_100)
+            check(before.finished || near, "came back, was at ${before.positionMs}")
+        }
+
+        /** An empty queue gives way to that one. Else what plays does not change. */
+        private fun addToOther(item: Item) {
+            player.addLast(listOf(item))
+            if (entries.isEmpty()) {
+                val finished = aside.finished
+                swap()
+                wants = false
+                added(item, finished)
+            } else {
+                val id = item.id.value
+                val ended = aside.finished
+                aside =
+                    aside.copy(
+                        entries = aside.entries + id,
+                        original = aside.original?.plus(id),
+                        current = if (ended) id else aside.current ?: id,
+                        finished = false,
+                        positionMs = if (ended) 0 else aside.positionMs,
+                    )
+            }
+            settle()
+        }
+
+        private fun added(item: Item, finished: Boolean) {
+            val id = item.id.value
+            entries += id
+            original = original?.plus(id)
+            // After the end, what is added is what plays next.
+            if (finished) wants = false
+            current = if (finished) id else current ?: entries[0]
+        }
+
         fun run(op: Op) {
             val at = entries.indexOf(current)
             val chosen = player.queue.value.entries.getOrNull(op.a)
             val id = chosen?.item?.id?.value
             val first = entries.firstOrNull()?.takeIf { player.state.value.repeat == Repeat.ALL }
             val finished = player.state.value.status == Status.ENDED
-            fun new(n: Int) = List(n) { track("i${made++}", durationMs = LifelikeSound.LENGTH) }
+            fun new(n: Int, to: Universe = universe) =
+                List(n) {
+                    val kind = if (to == Universe.MUSIC) Kind.TRACK else Kind.FILM
+                    track("i${made++}", durationMs = LifelikeSound.LENGTH)
+                        .copy(universe = to, kind = kind)
+                }
             when (op.what) {
                 "wait" -> return advance(op.a.toLong())
                 "end" ->
@@ -145,14 +244,13 @@ class PlayerRandomTest {
                 "next" -> player.next().also { if (at >= 0) go(entries.getOrNull(at + 1) ?: first) }
                 "seek" -> player.seek(op.a.toLong()).also { if (finished) wants = null }
                 "jump" -> chosen?.let { player.jump(it.id) }.also { go(id) }
+                "other" -> playOther(new(4, other()), op.a)
+                "back" -> resumeOther()
+                "add other" -> addToOther(new(1, other()).single())
                 "add" ->
                     new(1).let {
                         player.addLast(it)
-                        entries += it[0].id.value
-                        original = original?.plus(it[0].id.value)
-                        // After the end, what is added is what plays next.
-                        if (finished) wants = false
-                        current = if (finished) it[0].id.value else current ?: entries[0]
+                        added(it.single(), finished)
                     }
                 "remove" ->
                     if (id != null) {
@@ -207,7 +305,11 @@ class PlayerRandomTest {
                     "went on to $id",
                 )
                 current = id
-                if (state.status == Status.ENDED || state.problem != null) wants = null
+                // A problem stays while the next one plays: only a new one changes what is right.
+                val about = state.failed?.id
+                val isNew = about != null && (about != failed || about == state.current?.id)
+                failed = about
+                if (state.status == Status.ENDED || isNew) wants = null
                 look()
             }
         }
@@ -309,6 +411,9 @@ class PlayerRandomTest {
                 "move",
                 "shuffle",
                 "repeat",
+                "other",
+                "back",
+                "add other",
             ) +
                 listOf(
                     "ok",
