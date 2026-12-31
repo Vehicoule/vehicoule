@@ -4,7 +4,13 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.first
+import org.vehicoule.api.Answer
 import org.vehicoule.api.Cover
+import org.vehicoule.api.DownloadStatus
+import org.vehicoule.api.Lyrics
+import org.vehicoule.api.Problem
+import org.vehicoule.engine.HttpFailed
 import org.vehicoule.engine.plugins.FakeReply
 import org.vehicoule.engine.plugins.sha256Hex
 
@@ -81,4 +87,62 @@ class SongExtrasTest {
         assertTrue(server.http.requests.any { it.url == address })
         onlyFile(original(song.title))
     }
+
+    @Test
+    fun `a song paused for space still fetches its cover once room is made`() = downloadsTest {
+        val image = original("art", 1_200)
+        server.http.routeBytes(address, image, headers = mapOf("Content-Type" to "image/png"))
+        val song = item().copy(cover = cover)
+        limit(500)
+        downloads.start(song)
+        assertEquals(Problem.NO_SPACE, status(song.id, DownloadStatus.PAUSED).problem)
+        limit(null)
+        done(song.id)
+        assertContentEquals(image, disk.read(name))
+    }
+
+    @Test
+    fun `a cover over the limit pauses the song even when the audio fits`() = downloadsTest {
+        val image = original("art", 1_200)
+        val audio = original("short-audio", 300)
+        server.http.routeBytes(address, image, headers = mapOf("Content-Type" to "image/png"))
+        server.respond = { Response(audio) }
+        val song = item().copy(cover = cover)
+        limit(500)
+        downloads.start(song)
+        val stopped =
+            downloads.states
+                .first { it[song.id]?.status in setOf(DownloadStatus.PAUSED, DownloadStatus.DONE) }
+                .getValue(song.id)
+        assertEquals(DownloadStatus.PAUSED, stopped.status)
+        assertEquals(Problem.NO_SPACE, stopped.problem)
+        limit(null)
+        done(song.id)
+        assertContentEquals(image, disk.read(name))
+    }
+
+    @Test
+    fun `a cover and lyrics missed during a network failure are fetched on retry`() =
+        downloadsTest {
+            val image = original("art", 400)
+            val song = item().copy(cover = cover)
+            var coverTries = 0
+            var lyricsTries = 0
+            server.http.route(address) {
+                if (++coverTries == 1) throw HttpFailed(HttpFailed.Reason.OFFLINE)
+                FakeReply.bytes(image, headers = mapOf("Content-Type" to "image/png"))
+            }
+            server.http.route("$SITE/lyrics/${song.title}") {
+                if (++lyricsTries == 1) throw HttpFailed(HttpFailed.Reason.OFFLINE)
+                FakeReply.text("Salt on the sill")
+            }
+            server.respond = {
+                if (it.number == 1) throw HttpFailed(HttpFailed.Reason.OFFLINE)
+                Response(original(song.title))
+            }
+            downloads.start(song)
+            done(song.id)
+            assertContentEquals(image, disk.read(name))
+            assertEquals(Answer.Ok(Lyrics.Plain("Salt on the sill")), engine.online.lyrics(song))
+        }
 }
