@@ -15,7 +15,6 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.vehicoule.api.Preferences
-import org.vehicoule.api.Settings
 import org.vehicoule.api.Theme
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.backup.LocalSettings
@@ -28,7 +27,7 @@ class SettingsTest {
         folder.deleteRecursively()
     }
 
-    private fun run(block: suspend (Settings) -> Unit) = runBlocking {
+    private fun run(block: suspend (LocalSettings) -> Unit) = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val database = Database(File(folder, "library.db").path)
         withTimeout(5_000) { block(LocalSettings(database, scope, now = { 42 })) }
@@ -70,5 +69,9 @@ class SettingsTest {
             assertEquals(42, settings.lastBackupMs.first { it != null })
         }
         run { settings -> assertEquals(42, settings.lastBackupMs.first { it != null }) }
+        run { settings ->
+            settings.ready()
+            assertEquals(42, settings.lastBackupMs.value)
+        }
     }
 }

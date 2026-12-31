@@ -44,7 +44,6 @@ internal data class SessionSnapshot(
     val universe: Universe,
     /** Else it is set aside. */
     val present: Boolean,
-    val queueVersion: Long,
     val queue: PlayQueue,
     val positionMs: Long,
     val ended: Boolean,
@@ -67,8 +66,8 @@ internal sealed interface SideWrite {
 
 /**
  * Loads and writes the playback session, plays and item progress off the caller's thread. Pending
- * session snapshots coalesce so only the newest one of each universe is written, and queue rows are
- * written only when the queue version changes.
+ * session snapshots coalesce so only the newest one of each universe is written, and only the queue
+ * rows that are new.
  */
 internal class SessionStore(private val database: Database, private val scope: CoroutineScope) {
     private sealed interface Msg {
@@ -76,17 +75,18 @@ internal class SessionStore(private val database: Database, private val scope: C
 
         data class Side(val write: SideWrite) : Msg
 
-        data class MarkPersisted(val universe: Universe, val version: Long) : Msg
+        data class Read(val universe: Universe, val queue: PlayQueue) : Msg
 
         data class Flush(val ack: CompletableDeferred<Unit>) : Msg
     }
 
     private val inbox = Channel<Msg>(Channel.UNLIMITED)
-    /** There may be a queue, but it could not be read: only a new one may replace it. */
-    var unread = false
-        private set
 
-    private val lastWrittenQueueVersions = HashMap<Universe, Long>()
+    /** As they are in the database. */
+    private val written = HashMap<Universe, PlayQueue>()
+
+    /** Newer than the database, which refused them. Tried again with each write. */
+    @Volatile private var unwritten = emptyMap<Universe, SessionSnapshot>()
 
     /** Here rather than read again, so that playing never waits for the database. */
     private val repeats = MutableStateFlow(emptyMap<Universe, Repeat>())
@@ -109,18 +109,19 @@ internal class SessionStore(private val database: Database, private val scope: C
     }
 
     // Queue this read with clears immediately, without blocking the player on the database.
-    fun historyAtStart(): Deferred<Long> =
+    fun historyAtStart(universe: Universe): Deferred<Long> =
         scope.async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
             try {
-                database.use { historyGeneration() }
+                database.use { historyGeneration(universe) }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 -1L
             }
         }
 
-    fun markQueuePersisted(universe: Universe, version: Long) {
-        inbox.trySend(Msg.MarkPersisted(universe, version))
+    /** [queue] is as it is in the database, unless that one refused it. */
+    fun markRead(universe: Universe, queue: PlayQueue) {
+        inbox.trySend(Msg.Read(universe, queue))
     }
 
     fun submitSession(snapshot: SessionSnapshot) {
@@ -139,26 +140,24 @@ internal class SessionStore(private val database: Database, private val scope: C
         }
     }
 
-    /** The queue used last, when the app starts. */
-    suspend fun loadLast(): LoadedSession? =
-        try {
-            val rows = database.use { sessionQueries.sessions().executeAsList() }
-            repeats.update { newer ->
-                rows.associate { universe(it.universe) to repeat(it.repeat) } + newer
-            }
-            rows.find { it.present != 0L }?.let { load(universe(it.universe)) }
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            unread = true
-            null
+    /** The queue used last, when the app starts. Throws when it cannot be read. */
+    suspend fun loadLast(): LoadedSession? {
+        val rows = database.read { sessionQueries.sessions().executeAsList() }
+        repeats.update { newer ->
+            rows.associate { universe(it.universe) to repeat(it.repeat) } + newer
         }
+        return rows.find { it.present != 0L }?.let { load(universe(it.universe)) }
+    }
 
     /** The queue of [universe] as it was left. Throws when it cannot be read. */
     suspend fun load(universe: Universe): LoadedSession? {
         flush()
-        return database.use {
+        unwritten[universe]?.let {
+            return loaded(universe, it.queue, it.positionMs, it.ended, it.durationMs, it.listen)
+        }
+        return database.read {
             val name = universe.name.lowercase()
-            val row = sessionQueries.readSession(name).executeAsOneOrNull() ?: return@use null
+            val row = sessionQueries.readSession(name).executeAsOneOrNull() ?: return@read null
             val queueRows = sessionQueries.readQueue(name).executeAsList()
 
             val itemMap = items(queueRows.map { ItemId(it.item_id) }).associateBy { it.id.value }
@@ -177,46 +176,53 @@ internal class SessionStore(private val database: Database, private val scope: C
             val currentIdx =
                 if (entries.isEmpty()) -1
                 else entries.indexOfFirst { it.id.value == row.entry_id }.coerceAtLeast(0)
+            val queue = PlayQueue(entries, currentIdx, original, repeat)
             val ended = row.ended != 0L
-            val current = entries.getOrNull(currentIdx)
-            val sameEntry = current != null && current.id.value == row.entry_id
-            val duration = row.duration_ms?.takeIf { sameEntry } ?: current?.item?.durationMs
-            val rawPos = row.position_ms.coerceAtLeast(0L)
-            val restart =
-                ended ||
-                    !sameEntry ||
-                    (duration != null && duration > 0L && duration - rawPos <= 3_000L)
+            if (queue.currentEntry?.id?.value != row.entry_id)
+                return@read loaded(universe, queue, 0L, ended, durationMs = null, listen = null)
             val listen =
-                if (restart) null
-                else
-                    row.started_at_ms?.let {
-                        Listen(
-                            it,
-                            CompletableDeferred(row.history_generation ?: -1L),
-                            row.heard_ms ?: 0L,
-                            row.recorded_ms,
-                        )
-                    }
-            LoadedSession(
-                universe = universe,
-                queue = PlayQueue(entries, currentIdx, original, repeat),
-                positionMs = if (restart) 0L else rawPos,
-                durationMs = duration,
-                listen = listen,
-                ended = ended,
-            )
+                row.started_at_ms?.let {
+                    Listen(
+                        it,
+                        CompletableDeferred(row.history_generation ?: -1L),
+                        row.heard_ms ?: 0L,
+                        row.recorded_ms,
+                    )
+                }
+            loaded(universe, queue, row.position_ms, ended, row.duration_ms, listen)
         }
     }
 
+    /** What was at its end starts again. */
+    private fun loaded(
+        universe: Universe,
+        queue: PlayQueue,
+        positionMs: Long,
+        ended: Boolean,
+        durationMs: Long?,
+        listen: Listen?,
+    ): LoadedSession {
+        val duration = durationMs ?: queue.currentEntry?.item?.durationMs
+        val position = positionMs.coerceAtLeast(0L)
+        val restart = ended || (duration != null && duration > 0L && duration - position <= 3_000L)
+        return LoadedSession(
+            universe = universe,
+            queue = queue,
+            positionMs = if (restart) 0L else position,
+            ended = ended,
+            durationMs = duration,
+            listen = listen.takeUnless { restart },
+        )
+    }
+
     /** Adds to a queue that is set aside. */
-    suspend fun add(universe: Universe, queueVersion: Long, added: List<Entry>, place: Place) {
+    suspend fun add(universe: Universe, added: List<Entry>, place: Place) {
         val kept = load(universe)
         val ended = kept?.ended == true
         submitSession(
             SessionSnapshot(
                 universe = universe,
                 present = false,
-                queueVersion = queueVersion,
                 queue = (kept?.queue ?: PlayQueue()).add(added, place, ended),
                 positionMs = kept?.positionMs ?: 0L,
                 ended = false,
@@ -236,12 +242,12 @@ internal class SessionStore(private val database: Database, private val scope: C
 
     suspend fun loadList(listId: ItemId, startAt: EntryId?): Pair<List<Item>, Int?>? =
         try {
-            database.use {
+            database.read {
                 val rows = sessionQueries.listEntries(listId.value).executeAsList()
-                if (rows.isEmpty()) return@use null
+                if (rows.isEmpty()) return@read null
                 val itemMap = items(rows.map { ItemId(it.item_id) }).associateBy { it.id.value }
                 val resolved = rows.mapNotNull { r -> itemMap[r.item_id]?.let { r.id to it } }
-                if (resolved.isEmpty()) return@use null
+                if (resolved.isEmpty()) return@read null
                 val startIdx = startAt?.let { wanted ->
                     resolved.indexOfFirst { it.first == wanted.value }.takeIf { it >= 0 }
                 }
@@ -265,7 +271,7 @@ internal class SessionStore(private val database: Database, private val scope: C
                     sessions[msg.snapshot.universe] = msg.snapshot
                 }
                 is Msg.Side -> sides += msg.write
-                is Msg.MarkPersisted -> lastWrittenQueueVersions[msg.universe] = msg.version
+                is Msg.Read -> if (msg.universe !in unwritten) written[msg.universe] = msg.queue
                 is Msg.Flush -> flushes += msg.ack
             }
         }
@@ -276,25 +282,30 @@ internal class SessionStore(private val database: Database, private val scope: C
             absorb(next)
         }
 
-        if (sessions.isNotEmpty() || sides.isNotEmpty()) write(sessions.values.toList(), sides)
+        // First, and each on its own: what comes now is newer, and must not fail with them.
+        for (old in unwritten.values) {
+            if (old.universe in sessions || write(listOf(old), emptyList()))
+                unwritten = unwritten - old.universe
+        }
+        if (sessions.isNotEmpty() || sides.isNotEmpty()) {
+            if (!write(sessions.values.toList(), sides)) unwritten = unwritten + sessions
+        }
         for (ack in flushes) ack.complete(Unit)
     }
 
-    private suspend fun write(sessions: List<SessionSnapshot>, sides: List<SideWrite>) {
+    /** False when the database refused: the player keeps working without it. */
+    private suspend fun write(sessions: List<SessionSnapshot>, sides: List<SideWrite>): Boolean {
         try {
             val listens =
                 sessions.mapNotNull { it.listen } +
                     sides.filterIsInstance<SideWrite.Play>().map { it.listen }
             val generations = listens.associate { it.generation to it.generation.await() }
-            val changed = sessions.filter {
-                it.queueVersion != lastWrittenQueueVersions[it.universe]
-            }
             database.use {
                 val kept = HashMap<Item, ItemId>()
                 fun keptId(item: Item): ItemId = kept.getOrPut(item) { keep(item) }
 
-                for (session in changed) writeQueue(session, ::keptId)
                 for (session in sessions) {
+                    writeQueue(session, ::keptId)
                     writeSession(session, session.listen?.let { generations[it.generation] })
                 }
 
@@ -306,6 +317,7 @@ internal class SessionStore(private val database: Database, private val scope: C
                                 id,
                                 side.listen.startedAtMs,
                                 side.playedMs,
+                                side.item.universe,
                                 generations.getValue(side.listen.generation),
                             )
                         }
@@ -331,18 +343,23 @@ internal class SessionStore(private val database: Database, private val scope: C
                     }
                 }
             }
-            changed.forEach { lastWrittenQueueVersions[it.universe] = it.queueVersion }
+            sessions.forEach { written[it.universe] = it.queue }
+            return true
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            // Drop failed DB writes so the player keeps working even with a broken database.
+            return false
         }
     }
 
     private fun Tables.writeQueue(snapshot: SessionSnapshot, keptId: (Item) -> ItemId) {
         val universe = snapshot.universe.name.lowercase()
-        sessionQueries.clearQueue(universe)
+        val entries = snapshot.queue.entries
+        val before = written[snapshot.universe]?.takeIf(snapshot.queue::continues)?.entries?.size
+        if (before == null) sessionQueries.clearQueue(universe)
+        else if (before == entries.size) return
         val origIndex = snapshot.queue.original?.withIndex()?.associate { it.value.id to it.index }
-        snapshot.queue.entries.forEachIndexed { idx, entry ->
+        for (idx in (before ?: 0)..entries.lastIndex) {
+            val entry = entries[idx]
             sessionQueries.putQueueEntry(
                 id = entry.id.value,
                 universe = universe,

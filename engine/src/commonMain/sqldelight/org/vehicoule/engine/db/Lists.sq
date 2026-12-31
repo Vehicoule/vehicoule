@@ -6,12 +6,11 @@ FROM user_list
 WHERE universe = :universe
 ORDER BY updated_at_ms DESC, id;
 
-listCoversInUniverse:
+coversOf:
 SELECT e.list_id, i.cover, i.cover_small
 FROM user_list_entry e
-JOIN user_list l ON l.id = e.list_id
 JOIN item i ON i.id = e.item_id
-WHERE l.universe = :universe
+WHERE e.list_id IN :lists
 ORDER BY e.list_id, e.position, e.id;
 
 listUniverse:

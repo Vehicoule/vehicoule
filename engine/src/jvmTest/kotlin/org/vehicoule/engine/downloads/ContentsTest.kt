@@ -62,10 +62,19 @@ class ContentsTest {
         val seasons = listOf(item("s1", Kind.SEASON), item("special"), item("s2", Kind.SEASON))
         holds("series", seasons)
         holds("s1", listOf(item("1"), item("2")), next = "s1+")
-        more["s1+"] = Answer.Ok(ItemList(listOf(item("3"))))
+        more["s1+"] = Answer.Ok(ItemList(listOf(item("2"), item("3"))))
         holds("s2", listOf(item("4")))
         val pages = listOf(listOf("1", "2"), listOf("3"), listOf("special"), listOf("4"))
         assertEquals(pages to null, read(item("series", Kind.SERIES)))
+    }
+
+    @Test
+    fun `a playlist may hold the same song twice, and gives only what plays`() {
+        val songs = listOf(item("1"), item("person", Kind.PERSON), item("2"), item("1"))
+        holds("list", songs, next = "list+")
+        more["list+"] = Answer.Ok(ItemList(listOf(item("2"))))
+        val pages = listOf(listOf("1", "2", "1"), listOf("2"))
+        assertEquals(pages to null, read(item("list", Kind.PLAYLIST)))
     }
 
     @Test

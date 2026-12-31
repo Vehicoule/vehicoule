@@ -32,6 +32,14 @@ internal data class PlayQueue(
 
     fun toApiQueue(): Queue = Queue(entries, current)
 
+    /** Holds [before] in the same orders, and maybe more at the end. */
+    fun continues(before: PlayQueue): Boolean {
+        fun List<Entry>.startsWith(old: List<Entry>) =
+            this === old || (size >= old.size && old.indices.all { this[it].id == old[it].id })
+        return entries.startsWith(before.entries) &&
+            (original ?: entries).startsWith(before.original ?: before.entries)
+    }
+
     fun replace(items: List<Item>, startAt: Int?, shuffled: Boolean, random: Random): PlayQueue {
         if (items.isEmpty()) return this
         val universe = items.universe(startAt)
@@ -74,16 +82,16 @@ internal data class PlayQueue(
         if (added.isEmpty()) return this
         if (entries.isEmpty())
             return copy(entries = added, current = 0, original = added.takeIf { shuffled })
-        fun List<Entry>.with(before: Set<EntryId>, atLeast: Int): List<Entry> {
-            val at = maxOf(indexOfLast { it.id in before } + 1, atLeast)
+        fun List<Entry>.with(shuffled: Boolean, atLeast: Int): List<Entry> {
+            val at = maxOf(place.indexIn(this, shuffled), atLeast)
             return take(at) + added + drop(at)
         }
         // Behind the one that plays, it would not be heard.
-        val shown = entries.with(place.of(shuffled), atLeast = current + 1)
+        val shown = entries.with(shuffled, atLeast = current + 1)
         return copy(
             entries = shown,
             current = if (ended) shown.indexOf(added.first()) else current,
-            original = original?.with(place.of(shuffled = false), atLeast = 0),
+            original = original?.with(shuffled = false, atLeast = 0),
         )
     }
 
@@ -181,13 +189,20 @@ internal class Place(
     private val shown: MutableSet<EntryId>,
     private val unshuffled: MutableSet<EntryId>,
 ) {
-    /** They were put before it. */
-    fun after(added: List<Entry>) {
-        added.mapTo(shown) { it.id }
-        added.mapTo(unshuffled) { it.id }
+    /** What was put there: the rest follows it, wherever the user moves it. */
+    private val own = HashSet<EntryId>()
+
+    /** They were put before it, or there when they are its [own]. */
+    fun after(added: List<Entry>, own: Boolean) {
+        added.mapTo(if (own) this.own else shown) { it.id }
+        if (!own) added.mapTo(unshuffled) { it.id }
     }
 
-    fun of(shuffled: Boolean): Set<EntryId> = if (shuffled) shown else unshuffled
+    fun indexIn(entries: List<Entry>, isShuffled: Boolean): Int {
+        val last = entries.indexOfLast { it.id in own }
+        val before = if (isShuffled) shown else unshuffled
+        return (if (last >= 0) last else entries.indexOfLast { it.id in before }) + 1
+    }
 }
 
 /** A queue holds one universe: that of the item it starts with. */

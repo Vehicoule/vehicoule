@@ -14,13 +14,19 @@ import org.vehicoule.engine.items
 import org.vehicoule.engine.keep
 import org.vehicoule.engine.newItemId
 
-internal fun Tables.readLists(universe: Universe): List<UserList> {
-    val uni = universe.name.lowercase()
-    val lists = listsQueries.listsInUniverse(uni).executeAsList()
+/** Those with a [wanted] title. */
+internal fun Tables.readLists(
+    universe: Universe,
+    wanted: (title: String) -> Boolean = { true },
+): List<UserList> {
+    val lists =
+        listsQueries.listsInUniverse(universe.name.lowercase()).executeAsList().filter {
+            wanted(it.title)
+        }
     if (lists.isEmpty()) return emptyList()
     val counts = HashMap<String, Int>(lists.size)
     val covers = HashMap<String, LinkedHashSet<Cover>>(lists.size)
-    for (row in listsQueries.listCoversInUniverse(uni).executeAsList()) {
+    for (row in listsQueries.coversOf(lists.map { it.id }).executeAsList()) {
         counts[row.list_id] = (counts[row.list_id] ?: 0) + 1
         val large = row.cover ?: continue
         val set = covers.getOrPut(row.list_id) { LinkedHashSet(4) }

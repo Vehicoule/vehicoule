@@ -1,6 +1,7 @@
 package org.vehicoule.engine
 
 import app.cash.sqldelight.db.QueryResult
+import app.cash.sqldelight.db.SqlCursor
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.db.SqlPreparedStatement
 import java.util.concurrent.CopyOnWriteArrayList
@@ -60,7 +61,7 @@ private class FullDriver(
 }
 
 /** The writes that were refused while [block] ran. */
-private suspend fun Database.whileFull(
+internal suspend fun Database.whileFull(
     what: String = "",
     block: suspend () -> Unit,
 ): List<String> {
@@ -75,6 +76,29 @@ private suspend fun Database.whileFull(
         use { field.set(this@whileFull, (field.get(this@whileFull) as FullDriver).inner) }
     }
     return refused
+}
+
+/** Nothing can be read while [block] runs, but by what also writes. */
+internal suspend fun Database.whileUnreadable(block: suspend () -> Unit) {
+    read {}
+    val field = Database::class.java.getDeclaredField("reader").apply { isAccessible = true }
+    val reader = field.get(this) as SqlDriver
+    val broken =
+        object : SqlDriver by reader {
+            override fun <R> executeQuery(
+                identifier: Int?,
+                sql: String,
+                mapper: (SqlCursor) -> QueryResult<R>,
+                parameters: Int,
+                binders: (SqlPreparedStatement.() -> Unit)?,
+            ): QueryResult<R> = throw RuntimeException("cannot read")
+        }
+    field.set(this, broken)
+    try {
+        block()
+    } finally {
+        field.set(this, reader)
+    }
 }
 
 class FullDiskTest {

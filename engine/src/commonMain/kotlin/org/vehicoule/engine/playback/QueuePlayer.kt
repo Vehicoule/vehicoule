@@ -111,12 +111,14 @@ internal class QueuePlayer(
     /** The one of [playQueue]. Null until the last session is back or something plays. */
     private var universe: Universe? = null
 
-    private var queueVersion = 0L
     private val sleepTimer = SleepTimer(scope, turns) { pause() }
 
     /** Before that, nothing is written: what was kept is not known. */
     private var isRestored = false
     private var userMutated = false
+
+    /** There may be a queue, but it could not be read: only a new one may replace it. */
+    private var unread = false
 
     /** Called before the last session was back. They apply to it. */
     private val waiting = mutableListOf<suspend () -> Unit>()
@@ -138,7 +140,7 @@ internal class QueuePlayer(
             }
         }
         scope.launch(Dispatchers.IO) {
-            val loaded = store.loadLast()
+            val loaded = runCatching { store.loadLast() }
             turns.add { handleRestored(loaded) }
         }
     }
@@ -158,8 +160,10 @@ internal class QueuePlayer(
 
     override fun post(block: () -> Unit) = turns.add { block() }
 
-    private fun command(block: suspend () -> Unit) = turns.add {
+    /** [sounds]: whether what is still opening will. It does not wait for the last session. */
+    private fun command(sounds: Boolean? = null, block: suspend () -> Unit) = turns.add {
         transport.stoppedAtMs = null
+        if (sounds != null) wholeGroup.sounds = sounds
         if (isRestored) block() else waiting += block
     }
 
@@ -188,24 +192,23 @@ internal class QueuePlayer(
         radioFeed.start(item.id, playQueue.remaining)
     }
 
-    override fun resume() = command {
-        wholeGroup.sounds = true
-        playOn()
-    }
+    override fun resume() = command(sounds = true) { playOn() }
 
-    override fun resume(universe: Universe) = command {
-        if (universe != this.universe) {
-            val kept = store.load(universe)
-            if (kept == null || kept.queue.entries.isEmpty()) return@command
-            stopFeeding()
-            transport.pause()
-            transport.finalizeTrack(naturalEnd = false)
+    override fun resume(universe: Universe) =
+        command(sounds = true) {
+            if (universe != this.universe) {
+                val kept = store.load(universe)
+                if (kept == null || kept.queue.entries.isEmpty()) return@command
+                stopFeeding()
+                transport.pause()
+                transport.finalizeTrack(naturalEnd = false)
+                persistSession(includeProgress = false)
+                bringBack(kept)
+                unread = false
+            }
+            playOn()
             persistSession(includeProgress = false)
-            bringBack(kept)
         }
-        playOn()
-        persistSession(includeProgress = false)
-    }
 
     private fun playOn() {
         if (transport.status == Status.ENDED && playQueue.entries.isNotEmpty()) {
@@ -218,10 +221,7 @@ internal class QueuePlayer(
         }
     }
 
-    override fun pause() = command {
-        wholeGroup.sounds = false
-        transport.pause()
-    }
+    override fun pause() = command(sounds = false) { transport.pause() }
 
     override fun next() = command { playQueue.nextIndex(manual = true)?.let(::switchTo) }
 
@@ -233,34 +233,35 @@ internal class QueuePlayer(
 
     override fun seek(positionMs: Long) = command { transport.seek(positionMs) }
 
-    override fun stop() = command {
-        wholeGroup.sounds = false
-        transport.stop()
-    }
+    override fun stop() = command(sounds = false) { transport.stop() }
 
     override fun jump(entry: EntryId) = command {
         val idx = playQueue.jumpIndex(entry)
         if (idx >= 0) switchTo(idx)
     }
 
-    override fun addNext(items: List<Item>) = command { additions.add(items, next = true) }
+    override fun addNext(items: List<Item>) = add(items, next = true)
 
-    override fun addLast(items: List<Item>) = command { additions.add(items, next = false) }
+    override fun addLast(items: List<Item>) = add(items, next = false)
+
+    private fun add(items: List<Item>, next: Boolean) = command {
+        val (later, now) = items.partition { it.universe == wholeGroup.opens }
+        additions.add(now, next)
+        if (later.isNotEmpty()) wholeGroup.hold { additions.add(later, next) }
+    }
 
     override fun remove(entry: EntryId) = command { handleRemove(entry) }
 
     override fun move(entry: EntryId, before: EntryId?) = command {
-        applyQueueEdit(playQueue.move(entry, before), bumpVersion = true)
+        applyQueueEdit(playQueue.move(entry, before))
     }
 
     override fun shuffle(on: Boolean) = command {
-        applyQueueEdit(playQueue.shuffle(on, random), bumpVersion = true)
+        applyQueueEdit(playQueue.shuffle(on, random))
     }
 
     override fun repeat(mode: Repeat) = command {
-        if (playQueue.repeat != mode) {
-            applyQueueEdit(playQueue.copy(repeat = mode), bumpVersion = false)
-        }
+        if (playQueue.repeat != mode) applyQueueEdit(playQueue.copy(repeat = mode))
     }
 
     override fun sleep(timer: Sleep?) = command {
@@ -269,10 +270,9 @@ internal class QueuePlayer(
         refreshPrep()
     }
 
-    private fun applyQueueEdit(next: PlayQueue, bumpVersion: Boolean) {
+    private fun applyQueueEdit(next: PlayQueue) {
         if (next === playQueue) return
         playQueue = next
-        if (bumpVersion) queueVersion++
         publish()
         persistSession(includeProgress = false)
         refreshPrep()
@@ -280,7 +280,7 @@ internal class QueuePlayer(
     }
 
     /** Nothing more comes into the queue by itself. */
-    private fun stopFeeding() {
+    private suspend fun stopFeeding() {
         radioFeed.cancel()
         wholeGroup.cancel()
     }
@@ -296,7 +296,7 @@ internal class QueuePlayer(
         transport.finalizeTrack(naturalEnd = false)
         val wanted = items.universe(startAt)
         if (universe != wanted) {
-            // An empty one is written already, or could not be read.
+            // An empty one is written already.
             if (playQueue.entries.isNotEmpty()) persistSession(includeProgress = false)
             if (universe != null) playQueue = PlayQueue(repeat = store.repeatOf(wanted))
             universe = wanted
@@ -305,7 +305,7 @@ internal class QueuePlayer(
         transport.failures.resetConsecutive()
         preparer.clearAllCooldowns()
         playQueue = playQueue.replace(items, startAt, shuffled, random)
-        queueVersion++
+        unread = false
         transport.beginOpen(play = sounds)
         persistSession(includeProgress = false)
     }
@@ -316,11 +316,9 @@ internal class QueuePlayer(
         advanceTo(index)
     }
 
-    /** What was found goes last, and plays if the music stopped for want of it. */
-    private fun append(items: List<Item>) {
+    /** What was found goes last. */
+    private fun append(items: List<Item>) =
         handleAdd(items.map(::newEntry), playQueue.place(next = false))
-        transport.goOn()
-    }
 
     private suspend fun queueOf(wanted: Universe): PlayQueue =
         if (wanted == universe) playQueue else store.load(wanted)?.queue ?: PlayQueue()
@@ -331,40 +329,39 @@ internal class QueuePlayer(
             val kept = store.load(wanted)
             if (kept != null) bringBack(kept) else playQueue = PlayQueue()
             universe = wanted
+            unread = false
         }
-        if (wanted == universe) handleAdd(added, place)
-        else store.add(wanted, ++queueVersion, added, place)
+        if (wanted == universe) handleAdd(added, place) else store.add(wanted, added, place)
     }
 
+    /** It plays if the music stopped for want of it. */
     private fun handleAdd(added: List<Entry>, place: Place) {
         val wasEmpty = playQueue.entries.isEmpty()
         val ended = transport.status == Status.ENDED
         playQueue = playQueue.add(added, place, ended)
-        queueVersion++
         if (wasEmpty || ended) transport.clearActivePlayback(Status.PAUSED)
         publish()
         persistSession(includeProgress = false)
         if (!wasEmpty) refreshPrep()
+        transport.goOn()
     }
 
-    private fun handleRemove(entry: EntryId) {
+    private suspend fun handleRemove(entry: EntryId) {
         when (val outcome = playQueue.remove(entry)) {
             RemoveOutcome.Unchanged -> return
             is RemoveOutcome.Emptied -> {
                 transport.finalizeTrack(naturalEnd = false)
-                stopFeeding()
                 playQueue = outcome.queue
-                queueVersion++
                 transport.clearActivePlayback(Status.STOPPED, stopSound = true)
                 publish()
                 persistSession(includeProgress = false)
+                stopFeeding()
             }
-            is RemoveOutcome.KeptCurrent -> applyQueueEdit(outcome.queue, bumpVersion = true)
+            is RemoveOutcome.KeptCurrent -> applyQueueEdit(outcome.queue)
             is RemoveOutcome.CurrentChanged -> {
                 val wasPlaying = transport.wantPlay
                 transport.finalizeTrack(naturalEnd = false)
                 playQueue = outcome.queue
-                queueVersion++
                 if (!outcome.pauseAtZero && wasPlaying) {
                     transport.beginOpen()
                 } else {
@@ -377,11 +374,12 @@ internal class QueuePlayer(
         }
     }
 
-    private suspend fun handleRestored(loaded: LoadedSession?) {
+    private suspend fun handleRestored(loaded: Result<LoadedSession?>) {
         if (!userMutated) {
             isRestored = true
+            unread = loaded.isFailure
             universe = Universe.MUSIC
-            loaded?.let(::bringBack)
+            loaded.getOrNull()?.let(::bringBack)
             runWaiting()
         }
         restoredDone.complete(Unit)
@@ -396,7 +394,7 @@ internal class QueuePlayer(
     private fun bringBack(kept: LoadedSession) {
         universe = kept.universe
         playQueue = kept.queue
-        store.markQueuePersisted(kept.universe, ++queueVersion)
+        store.markRead(kept.universe, kept.queue)
         transport.clearActivePlayback(kept.status, saved = kept)
         publish()
     }
@@ -430,14 +428,17 @@ internal class QueuePlayer(
     override fun onTrackEnded(endPos: Long) {
         val nextIdx = playQueue.nextIndex(manual = false)
         val sleepEnd = sleepTimer.sleep == Sleep.EndOfItem
+        val goesOn = !sleepEnd && transport.wantPlay
         if (sleepEnd) sleepTimer.set(null)
         if (nextIdx == null) {
             transport.clearActivePlayback(Status.ENDED, posMs = endPos, stopSound = true)
+            // More may be on its way.
+            if (goesOn) transport.stoppedAtMs = now()
             publish()
             persistSession(includeProgress = false)
             return
         }
-        if (sleepEnd || !transport.wantPlay) {
+        if (!goesOn) {
             playQueue = playQueue.copy(current = nextIdx)
             transport.clearActivePlayback(Status.PAUSED, stopSound = true)
             radioFeed.maybeRefill(playQueue.remaining)
@@ -471,10 +472,10 @@ internal class QueuePlayer(
 
     override fun persistSession(includeProgress: Boolean, explicitPosMs: Long?) {
         val universe = universe ?: return
-        if (!isRestored || (store.unread && !userMutated)) return
+        if (!isRestored || unread) return
         val pos = (explicitPosMs ?: transport.currentPositionMs()).coerceAtLeast(0L)
         transport.markSavedNow()
-        store.submitSession(sessionOf(transport, universe, queueVersion, pos))
+        store.submitSession(sessionOf(transport, universe, pos))
         if (includeProgress && !transport.startGate.active) {
             transport.tracker.saveProgress(pos, transport.durationMs, now(), store::submitSide)
         }

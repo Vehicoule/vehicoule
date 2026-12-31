@@ -10,6 +10,7 @@ import org.vehicoule.api.ItemId
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Online
 import org.vehicoule.api.Problem
+import org.vehicoule.engine.online.playable
 
 /** What is brought is inside them. */
 internal val groupKinds = setOf(Kind.ALBUM, Kind.PLAYLIST, Kind.SERIES, Kind.SEASON)
@@ -37,7 +38,8 @@ internal suspend fun contents(
 
 /**
  * Gives what [group] holds, in order, page after page. Answers what stopped it before the end. Of a
- * person, only the songs.
+ * person, only the songs. A page may say again what one before said: only a playlist holds the same
+ * song twice on purpose.
  */
 internal suspend fun readContents(
     group: Item,
@@ -49,11 +51,13 @@ internal suspend fun readContents(
     if (!seen.add(group.id)) return null
     val details = read(group).firstOrNull { !it.loading } ?: return null
     var page = details.content
+    val given = HashSet<ItemId>()
     repeat(MAX_PAGES) {
         val found = ArrayList<Item>()
         for (item in page.items) {
-            if (item.kind !in groupKinds) found += item
-            else if (group.kind != Kind.PERSON) {
+            if (item.kind in playable) {
+                if (given.add(item.id) || group.kind == Kind.PLAYLIST) found += item
+            } else if (item.kind in groupKinds && group.kind != Kind.PERSON) {
                 if (found.isNotEmpty()) onPage(found.toList())
                 found.clear()
                 readContents(item, online, read, seen, onPage)?.let {

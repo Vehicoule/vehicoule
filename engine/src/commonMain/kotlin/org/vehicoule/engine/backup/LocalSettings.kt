@@ -36,18 +36,20 @@ internal class LocalSettings(
 
     init {
         scope.launch {
-            database
-                .watch("setting") { preferences() to setting("last_backup")?.toLongOrNull() }
-                .collect { (values, last) ->
-                    current.value = values
-                    backedUp.value = last
-                }
+            database.watch("setting") { all() }.collect(::show)
         }
+    }
+
+    private fun Tables.all() = preferences() to setting("last_backup")?.toLongOrNull()
+
+    private fun show(all: Pair<Preferences, Long?>) {
+        current.value = all.first
+        backedUp.value = all.second
     }
 
     /** Returns once the settings were read. */
     suspend fun ready() {
-        current.value = database.use { preferences() }
+        show(database.use { all() })
     }
 
     override suspend fun set(values: Preferences): Answer<Unit> = written {

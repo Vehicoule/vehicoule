@@ -109,7 +109,7 @@ internal class PlayTracker(private val store: SessionStore) {
         val prev = lastHeardPosMs
         if (!playing && (prev == null || listen == null)) return false
         sounded = true
-        var play = listen ?: Listen(nowMs, store.historyAtStart(), 0L, null)
+        var play = listen ?: Listen(nowMs, store.historyAtStart(current.universe), 0L, null)
         var resetRetries = false
         if (prev != null) {
             val delta = positionMs - prev

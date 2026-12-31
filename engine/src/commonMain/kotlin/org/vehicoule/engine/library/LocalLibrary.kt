@@ -253,9 +253,9 @@ internal class LocalLibrary(
     override suspend fun searchLists(text: String, universe: Universe): List<UserList> {
         val words = fold(text).split(' ').filter(String::isNotEmpty)
         if (words.isEmpty()) return emptyList()
-        return database
-            .read { readLists(universe) }
-            .filter { list -> fold(list.title).let { title -> words.all { it in title } } }
+        return database.read {
+            readLists(universe) { title -> fold(title).let { name -> words.all { it in name } } }
+        }
     }
 
     override fun listsWith(item: ItemId): Flow<Set<ItemId>> =

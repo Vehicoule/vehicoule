@@ -46,13 +46,11 @@ internal fun TransportHost.stateOf(transport: Transport, sleep: Sleep?) =
 internal fun TransportHost.sessionOf(
     transport: Transport,
     universe: Universe,
-    queueVersion: Long,
     positionMs: Long,
 ) =
     SessionSnapshot(
         universe = universe,
         present = true,
-        queueVersion = queueVersion,
         queue = playQueue,
         positionMs = positionMs,
         ended = transport.status == Status.ENDED,

@@ -199,6 +199,85 @@ class GroupsTest {
     }
 
     @Test
+    fun `a pause before the last session is back is kept too`() = runTest {
+        player = harness.run { player(sound = sound, inside = inside) }
+        player.playAll(album("x"))
+        player.pause()
+        page("x", "a")
+        player.restored()
+        runCurrent()
+        assertEquals("a", current)
+        assertEquals(Status.PAUSED, player.state.value.status)
+        assertEquals(false, sound.loads.any { it.play })
+    }
+
+    @Test
+    fun `what is added before the first page joins the album`() = runTest {
+        start("old")
+        player.playAll(album("x"))
+        player.addNext(listOf(track("n")))
+        player.addLast(listOf(track("l")))
+        page("x", "a", "b")
+        end("x")
+        assertEquals("a n b l", shown)
+        assertEquals("a", current)
+    }
+
+    @Test
+    fun `what is added stays with the old queue when the album cannot be read`() = runTest {
+        start("old")
+        player.playAll(album("x"))
+        player.addLast(listOf(track("l")))
+        runCurrent()
+        end("x", Problem.OFFLINE)
+        assertEquals("old l", shown)
+        assertEquals("old", current)
+    }
+
+    @Test
+    fun `what is added to the music is there after a film that came before the album`() = runTest {
+        start("old")
+        player.playAll(album("x"))
+        player.addLast(listOf(track("l")))
+        player.play(listOf(mediaItem("film", Kind.FILM)))
+        runCurrent()
+        assertEquals("film", shown)
+        player.resume(Universe.MUSIC)
+        player.queue.first { it.entries.size == 2 }
+        assertEquals("old l", shown)
+    }
+
+    private fun TestScope.ends() {
+        sound.emit(SoundEvent.Ended(sound.loads.last().load, 0))
+        runCurrent()
+    }
+
+    @Test
+    fun `the music goes on when a page comes after the end`() = runTest {
+        start()
+        player.playAll(album("x"))
+        page("x", "a")
+        ends()
+        assertEquals(Status.ENDED, player.state.value.status)
+        page("x", "b", "c")
+        assertEquals("a b c", shown)
+        assertEquals("b", current)
+        assertEquals(Status.PLAYING, player.state.value.status)
+    }
+
+    @Test
+    fun `a page that comes after the end stays silent once the user stopped`() = runTest {
+        start()
+        player.playAll(album("x"))
+        page("x", "a")
+        ends()
+        player.stop()
+        page("x", "b")
+        assertEquals("a b", shown)
+        assertEquals(1, sound.loads.size)
+    }
+
+    @Test
     fun `an album that is added keeps its place while the user adds more`() = runTest {
         start("a", "b")
         player.addNext(listOf(album("x")))
@@ -258,7 +337,7 @@ class GroupsTest {
         player.shuffle(false)
         page("x", "x2")
         end("x")
-        assertEquals("a b x1 x2 d", shown)
+        assertEquals("b x1 x2 d a", shown)
         assertEquals("b", current)
     }
 
@@ -291,6 +370,7 @@ class GroupsTest {
     fun `an album added to a queue that is replaced goes with it`() = runTest {
         start("a")
         player.addLast(listOf(album("x")))
+        runCurrent()
         player.play(listOf(track("b")))
         page("x", "x1")
         assertEquals("b", shown)

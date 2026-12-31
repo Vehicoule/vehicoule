@@ -52,15 +52,35 @@ internal class WholeGroup(
     /** A pause before the first page is for what was asked last. */
     var sounds = true
 
-    fun cancel() {
+    /** Whose queue it will replace. Null once it did. */
+    var opens: Universe? = null
+        private set
+
+    private val held = mutableListOf<suspend () -> Unit>()
+
+    /** What the user adds meanwhile is for the queue that comes, else for the one that stays. */
+    fun hold(add: suspend () -> Unit) {
+        held += add
+    }
+
+    private suspend fun opened() {
+        opens = null
+        val adds = held.toList()
+        held.clear()
+        adds.forEach { attempt(it) }
+    }
+
+    suspend fun cancel() {
         token++
         job?.cancel()
         job = null
+        opened()
     }
 
-    fun start(group: Item, startAt: ItemId?, shuffled: Boolean) {
+    suspend fun start(group: Item, startAt: ItemId?, shuffled: Boolean) {
         cancel()
         sounds = true
+        opens = group.universe
         val mine = token
         fun turn(block: suspend () -> Unit) = inTurn { if (mine == token) block() }
         job = scope.launch {
@@ -69,7 +89,10 @@ internal class WholeGroup(
             fun begin() {
                 plays = true
                 val at = waiting.indexOfFirst { it.id == startAt }.takeIf { it >= 0 }
-                turn { play(waiting, at, shuffled, sounds) }
+                turn {
+                    attempt { play(waiting, at, shuffled, sounds) }
+                    opened()
+                }
             }
             val problem =
                 inside.readSafely(group) { page ->
@@ -78,7 +101,11 @@ internal class WholeGroup(
                     if (!shuffled && (startAt == null || page.any { it.id == startAt })) begin()
                 }
             if (!plays && waiting.isNotEmpty()) begin()
-            if (problem != null) turn { onProblem(problem, waiting.isEmpty()) }
+            if (problem != null)
+                turn {
+                    onProblem(problem, waiting.isEmpty())
+                    opened()
+                }
         }
     }
 }
@@ -138,10 +165,10 @@ internal class Additions(
 
     private suspend fun put(mine: Pending, items: List<Item>) {
         val added = items.map(::newEntry)
+        insert(mine.universe, added, mine.place)
         // What follows goes after them, and so does all that waits behind.
         for (it in pending.drop(pending.indexOf(mine))) {
-            if (it.universe == mine.universe) it.place.after(added)
+            if (it.universe == mine.universe) it.place.after(added, own = it === mine)
         }
-        insert(mine.universe, added, mine.place)
     }
 }

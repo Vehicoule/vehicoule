@@ -1,0 +1,120 @@
+package org.vehicoule.engine.playback
+
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.vehicoule.api.Item
+import org.vehicoule.api.Kind
+import org.vehicoule.api.Status
+import org.vehicoule.api.Universe
+import org.vehicoule.engine.whileFull
+import org.vehicoule.engine.whileUnreadable
+
+/** What is kept of the queues when the database refuses for a while. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class DatabaseTroubleTest {
+    private val harness = PlaybackHarness()
+    private val film = mediaItem("film", Kind.FILM)
+    private lateinit var scope: CoroutineScope
+    private lateinit var player: QueuePlayer
+
+    @AfterTest
+    fun clean() {
+        runBlocking { harness.close() }
+    }
+
+    private suspend fun TestScope.launch() {
+        scope = harness.childScope(backgroundScope.coroutineContext)
+        player = harness.run { player(scope = scope) }
+        player.restored()
+    }
+
+    private suspend fun stop() {
+        player.flush()
+        scope.cancel()
+        scope.coroutineContext.job.join()
+    }
+
+    private suspend fun TestScope.does(command: QueuePlayer.() -> Unit) {
+        player.command()
+        player.flush()
+        runCurrent()
+    }
+
+    private suspend fun TestScope.play(vararg items: Item) = does { play(items.toList()) }
+
+    private fun shows(items: String, current: String?, status: Status) {
+        assertEquals(items, player.queue.value.entries.joinToString(" ") { it.item.id.value })
+        assertEquals(current, player.state.value.current?.item?.id?.value)
+        assertEquals(status, player.state.value.status)
+    }
+
+    @Test
+    fun `a queue that could not be read is not written over by a film`() = runTest {
+        launch()
+        play(track("a"), track("b"))
+        stop()
+        harness.database.whileUnreadable {
+            launch()
+            does { addLast(listOf(track("c"))) }
+        }
+        play(film)
+        does { resume(Universe.MUSIC) }
+        shows("a b", "a", Status.PLAYING)
+        does { addLast(listOf(track("c"))) }
+        stop()
+        launch()
+        shows("a b c", "a", Status.PAUSED)
+    }
+
+    @Test
+    fun `a queue that could not be written is not lost`() = runTest {
+        launch()
+        play(track("old"))
+        harness.database.whileFull {
+            play(track("a"), track("b"))
+            does { next() }
+            play(film)
+            does { resume(Universe.MUSIC) }
+            shows("a b", "b", Status.PLAYING)
+        }
+        stop()
+        launch()
+        shows("a b", "b", Status.PAUSED)
+        does { resume(Universe.VIDEO) }
+        shows("film", "film", Status.PLAYING)
+    }
+
+    @Test
+    fun `what is added at the end does not write the whole queue again`() = runTest {
+        launch()
+        play(track("a"), track("b"))
+        val again =
+            harness.database.whileFull("DELETE FROM queue_entry") {
+                does { addLast(listOf(track("c"), track("d"))) }
+                does { next() }
+            }
+        assertEquals(emptyList(), again)
+        stop()
+        launch()
+        shows("a b c d", "b", Status.PAUSED)
+        val moved =
+            harness.database.whileFull("DELETE FROM queue_entry") {
+                does { addLast(listOf(track("e"))) }
+                does { move(queue.value.entries.first().id, before = null) }
+            }
+        assertTrue(moved.isNotEmpty())
+        stop()
+        launch()
+        shows("b c d e a", "b", Status.PAUSED)
+    }
+}

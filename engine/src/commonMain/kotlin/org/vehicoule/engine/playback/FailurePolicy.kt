@@ -28,6 +28,10 @@ internal class FailurePolicy {
         failed = about
     }
 
+    fun problemOf(entry: Entry?): Problem? = problem.takeIf {
+        failed != null && failed?.id == entry?.id
+    }
+
     private var expiryRefreshCount = 0
     private var otherRetryCount = 0
     private val failedEntryIds = mutableSetOf<EntryId>()

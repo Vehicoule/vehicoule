@@ -475,12 +475,17 @@ internal class Transport(
         }
     }
 
-    /** Songs came after the one that failed. */
+    /** Songs came after the one that failed, or after the last one. */
     fun goOn() {
-        val problem = failures.problem.takeIf { stoppedAtMs != null && status == Status.PAUSED }
-        val next = problem?.let { failures.nextAfterFailure(it, host.playQueue) } ?: return
+        if (stoppedAtMs == null || status != Status.PAUSED || sound.isTaken) return
+        val queue = host.playQueue
+        val next =
+            when (val problem = failures.problemOf(queue.currentEntry)) {
+                null -> queue.current
+                else -> failures.nextAfterFailure(problem, queue) ?: return
+            }
         stoppedAtMs = null
-        finalizeTrack(naturalEnd = false, failed = true)
+        if (next != queue.current) finalizeTrack(naturalEnd = false, failed = true)
         host.advanceTo(next)
     }
 
