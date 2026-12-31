@@ -4,17 +4,18 @@ import kotlinx.coroutines.flow.StateFlow
 
 interface Downloads {
     /**
-     * Apart from the lists, like [Library.marks]. The items are on the shelf [Shelf.DOWNLOADED]. An
-     * album or a list downloaded as a whole is here too, with the sum of what it holds.
+     * Apart from the lists, like [Library.marks]. The items are on the shelves [Shelf.DOWNLOADED]
+     * and [Shelf.DOWNLOADING]. An album or a list downloaded as a whole is here too, with the sum
+     * of what it holds.
      */
     val states: StateFlow<Map<ItemId, Download>>
     val storage: StateFlow<Storage>
 
-    /** An album, a series or a playlist brings what it holds. */
-    suspend fun start(item: Item)
+    /** An album, a series or a playlist brings what it holds. Not for a person. */
+    fun start(item: Item)
 
     /** Stays complete: what joins the list is downloaded, what leaves it is removed. */
-    suspend fun startList(list: ItemId)
+    fun startList(list: ItemId)
 
     fun pause(ids: Set<ItemId>)
 

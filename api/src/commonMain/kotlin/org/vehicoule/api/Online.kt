@@ -1,9 +1,13 @@
 package org.vehicoule.api
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 /** What the plugins answer, all together. Each flow grows as they do, then says it is complete. */
 interface Online {
+    /** Whether the device has a network. Nothing says that a server answers. */
+    val connected: StateFlow<Boolean>
+
     /** On submit. Results follow the user's order of plugins, the same item only once. */
     fun search(text: String, universe: Universe, kinds: Set<Kind> = emptySet()): Flow<Found>
 
@@ -37,7 +41,23 @@ data class Page(
     val next: Next? = null,
     val loading: Boolean = false,
     val problems: List<PluginProblem> = emptyList(),
-)
+) {
+    /**
+     * With the page that followed. A row that goes on has the title of the last one: they become
+     * one, each item once.
+     */
+    operator fun plus(more: Page): Page {
+        val last = rows.lastOrNull()
+        val first = more.rows.firstOrNull()
+        val rows =
+            if (last == null || first == null || last.title != first.title) rows + more.rows
+            else {
+                val items = (last.items + first.items).distinctBy { it.id }
+                rows.dropLast(1) + last.copy(items = items) + more.rows.drop(1)
+            }
+        return more.copy(rows = rows, categories = (categories + more.categories).distinct())
+    }
+}
 
 data class Category(val place: Place.Inside, val cover: Cover? = null)
 

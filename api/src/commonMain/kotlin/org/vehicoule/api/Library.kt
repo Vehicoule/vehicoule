@@ -15,8 +15,18 @@ interface Library {
         sort: Sort = Sort.ADDED,
     ): Flow<List<Item>>
 
-    /** As the user types. Best first. */
-    suspend fun search(text: String, universe: Universe, limit: Int = 50): List<Item>
+    /**
+     * As the user types. Best first: at most [limit] of each of the [kinds], or in all without any.
+     */
+    suspend fun search(
+        text: String,
+        universe: Universe,
+        kinds: Set<Kind> = emptySet(),
+        limit: Int = 50,
+    ): List<Item>
+
+    /** The user's own lists with these words in their title. */
+    suspend fun searchLists(text: String, universe: Universe): List<UserList>
 
     /** What the device knows at once, then what a plugin adds. */
     fun details(item: Item): Flow<Details>
@@ -26,7 +36,10 @@ interface Library {
 
     suspend fun save(items: List<Item>, saved: Boolean): Answer<Unit>
 
-    /** On a person, this is following. */
+    /**
+     * On a person, this is following. Liking anything else also saves it; taking the like back does
+     * not remove it.
+     */
     suspend fun like(item: Item, liked: Boolean): Answer<Unit>
 
     suspend fun finish(items: List<Item>, finished: Boolean): Answer<Unit>
@@ -35,6 +48,9 @@ interface Library {
     fun lists(universe: Universe): Flow<List<UserList>>
 
     fun entries(list: ItemId): Flow<List<Entry>>
+
+    /** The lists where [item] already is. */
+    fun listsWith(item: ItemId): Flow<Set<ItemId>>
 
     suspend fun createList(
         universe: Universe,
@@ -62,7 +78,7 @@ interface Library {
 
     fun history(universe: Universe): Flow<List<Played>>
 
-    suspend fun clearHistory(): Answer<Unit>
+    suspend fun clearHistory(universe: Universe): Answer<Unit>
 
     // Folders of the device. A location is what the system's folder picker gave.
     val folders: StateFlow<List<Folder>>
@@ -81,6 +97,22 @@ interface Library {
     /** Null: none of them. Remembered either way. */
     suspend fun answer(item: ItemId, choice: Item?): Answer<Unit>
 
+    // For the screens.
+    /**
+     * The picture at an address of [Cover], from the device when it is there, else from the
+     * network.
+     */
+    suspend fun cover(address: String): Answer<ByteArray>
+
+    /** All of [item] as text, to open its page again after the system stopped the app. */
+    fun textOf(item: Item): String
+
+    /** Null when it cannot be read, or was written by another version. */
+    fun itemFrom(text: String): Item?
+
+    /** The letter a title is under when sorted: É is under E. A digit or a sign is under #. */
+    fun letterOf(title: String): String
+
     // Sharing.
     /** Asks a plugin for the titles of an online playlist. The rest needs no network. */
     suspend fun share(item: Item): Answer<Shared>
@@ -96,7 +128,12 @@ interface Library {
 enum class Shelf {
     SAVED,
     LIKED,
+    /** Finished: items, and albums downloaded as a whole. */
     DOWNLOADED,
+    /** Asked for and not finished: albums, and songs asked for alone. */
+    DOWNLOADING,
+    /** Who made what is saved, and those the user follows. */
+    PEOPLE,
     RESUME,
     RECENT,
     MOST_PLAYED,
@@ -115,6 +152,8 @@ data class Marks(
     val finished: Set<ItemId> = emptySet(),
     /** Nothing can open them now: file gone, no plugin has them. */
     val unavailable: Set<ItemId> = emptySet(),
+    /** On the device: they open without network. */
+    val onDevice: Set<ItemId> = emptySet(),
     /** Between 0 and 1. */
     val progress: Map<ItemId, Float> = emptyMap(),
 )
@@ -146,7 +185,14 @@ sealed interface Pin {
 
 data class Played(val item: Item, val atMs: Long)
 
-data class Folder(val location: String, val name: String, val state: FolderState, val files: Int)
+data class Folder(
+    val location: String,
+    val name: String,
+    val state: FolderState,
+    val files: Int,
+    /** While it is scanned: how many files there are to read, [files] being those read so far. */
+    val found: Int? = null,
+)
 
 enum class FolderState {
     READY,

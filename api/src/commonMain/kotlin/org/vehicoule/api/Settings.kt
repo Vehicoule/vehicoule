@@ -7,6 +7,9 @@ interface Settings {
 
     suspend fun set(values: Preferences): Answer<Unit>
 
+    /** When the last [backup] of this device was made. Null: never. */
+    val lastBackupMs: StateFlow<Long?>
+
     /** The library, the list of plugins and the catalogues. Not these [values]. */
     suspend fun backup(): ByteArray
 
@@ -25,6 +28,13 @@ data class Preferences(
     /** Null: no limit. */
     val downloadLimitBytes: Long? = null,
     val downloadOnMobileData: Boolean = false,
+    /** The first launch was seen. */
+    val welcomed: Boolean = false,
+    /** Where the user was. */
+    val universe: Universe = Universe.MUSIC,
+    val sidebarFolded: Boolean = false,
+    /** Last searches, the newest first. */
+    val searches: List<String> = emptyList(),
 )
 
 enum class Theme {
