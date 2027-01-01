@@ -23,6 +23,7 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
+import org.vehicoule.api.Entry
 import org.vehicoule.api.Player
 import org.vehicoule.api.PlayerState
 import org.vehicoule.api.Status
@@ -33,6 +34,10 @@ import org.vehicoule.app.shell.Saying
 
 internal val PlayerState.playing
     get() = status == Status.PLAYING || status == Status.LOADING
+
+/** What the player shows. Once stopped it shows nothing, even if the queue is still there. */
+internal val PlayerState.shown: Entry?
+    get() = current.takeIf { status != Status.STOPPED }
 
 /** 0 when its length is not known. */
 internal val PlayerState.part: Float
@@ -47,11 +52,14 @@ internal fun rememberGrowth(player: Player, saying: Saying): Growth {
     val scope = rememberCoroutineScope()
     return rememberGrowth {
         val state = player.state.value
-        val entry = state.current ?: return@rememberGrowth
+        val entry = state.shown ?: return@rememberGrowth
         val position = state.clock.now()
         player.stop()
         scope.launch {
-            if (saying.say(getString(Res.string.stopped), getString(Res.string.resume))) {
+            val resumes = saying.say(getString(Res.string.stopped), getString(Res.string.resume))
+            // Something else may play since, from another queue.
+            val still = player.queue.value.entries.any { it.id == entry.id }
+            if (resumes && still && player.state.value.shown == null) {
                 player.jump(entry.id)
                 player.seek(position)
             }
@@ -65,15 +73,19 @@ internal fun SmallPlayerPlace(growth: Growth, player: Player, modifier: Modifier
     val state by player.state.collectAsState()
     val motion = MaterialTheme.motionScheme
     AnimatedVisibility(
-        state.current != null,
+        state.shown != null,
         modifier,
         enter = slideInVertically(motion.defaultSpatialSpec()) { it } + fadeIn(),
         exit = ExitTransition.None,
     ) {
-        val item = state.current?.item ?: return@AnimatedVisibility
-        SmallPlayer(growth, item, state.playing, { state.part }) {
-            if (it) player.resume() else player.pause()
-        }
+        val item = state.shown?.item ?: return@AnimatedVisibility
+        SmallPlayer(
+            growth,
+            item,
+            state.playing,
+            { state.part },
+            { if (it) player.resume() else player.pause() },
+        )
     }
 }
 
@@ -86,7 +98,7 @@ internal fun LargePlayerPlace(
 ) {
     val state by player.state.collectAsState()
     val queue by player.queue.collectAsState()
-    val entry = state.current
+    val entry = state.shown
     // Nothing plays any more: the next time, it starts small.
     LaunchedEffect(entry == null) { if (entry == null) growth.close() }
     if (entry == null) return
@@ -105,12 +117,11 @@ internal fun LargePlayerPlace(
     val back = rememberNavigationEventState(NavigationEventInfo.None)
     LaunchedEffect(back) {
         snapshotFlow { (back.transitionState as? InProgress)?.latestEvent?.progress }
-            .collect { if (it != null) growth.peek(it) }
+            .collect { growth.peek(it) }
     }
     NavigationBackHandler(
         back,
         isBackEnabled = growth.large,
-        onBackCancelled = { growth.go(true) },
         onBackCompleted = { growth.go(false) },
     )
 }

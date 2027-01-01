@@ -65,7 +65,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
@@ -96,6 +96,7 @@ import org.vehicoule.app.player.PaneWidth
 import org.vehicoule.app.player.PlayerPane
 import org.vehicoule.app.player.SmallPlayerPlace
 import org.vehicoule.app.player.rememberGrowth
+import org.vehicoule.app.player.shown
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.back
 import org.vehicoule.app.res.explore
@@ -169,7 +170,7 @@ internal fun Shell(
     var folded by rememberSaveable { mutableStateOf(false) }
     var playerFolded by rememberSaveable { mutableStateOf(false) }
     val plays by
-        remember(engine) { engine.player.state.map { it.current != null }.distinctUntilChanged() }
+        remember(engine) { engine.player.state.map { it.shown != null }.distinctUntilChanged() }
             .collectAsState(false)
     BoxWithConstraints(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceDim),
@@ -193,7 +194,7 @@ internal fun Shell(
             LocalActions provides actions,
         ) {
             // Under the large player, nothing is for a screen reader.
-            Column(Modifier.semantics { if (large) hideFromAccessibility() }) {
+            Column(if (large) Modifier.clearAndSetSemantics {} else Modifier) {
                 Row(Modifier.weight(1f)) {
                     if (wide)
                         Sidebar(

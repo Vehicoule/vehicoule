@@ -71,10 +71,12 @@
     <string name="player_unfold">Unfold the player</string>
     <string name="player_open">Open the player</string>
     <string name="repeat">Repeat</string>
+    <string name="repeat_all">Repeat the queue</string>
     <string name="repeat_one">Repeat this track</string>
     <string name="sleep">Sleep timer</string>
     <string name="sleep_end">At the end of the track</string>
     <string name="sleep_off">Turn off</string>
+    <string name="stop">Stop playback</string>
     <string name="stopped">Playback stopped</string>
     <string name="resume">Resume</string>
     <string name="thousands">,</string>

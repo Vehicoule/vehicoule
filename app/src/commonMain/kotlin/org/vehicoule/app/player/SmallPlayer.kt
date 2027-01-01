@@ -22,7 +22,10 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -37,6 +40,7 @@ import org.vehicoule.app.lists.by
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.play
 import org.vehicoule.app.res.player_open
+import org.vehicoule.app.res.stop
 import org.vehicoule.app.shell.LocalFrame
 import org.vehicoule.design.Controls
 import org.vehicoule.design.PlayButton
@@ -57,12 +61,22 @@ internal fun SmallPlayer(
     onPlay: (Boolean) -> Unit,
 ) {
     val actions = LocalActions.current
-    val colors = MaterialTheme.colorScheme
+    val stop = stringResource(Res.string.stop)
     Row(
         Modifier.fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 2.dp)
             .offset { IntOffset(0, growth.away.roundToInt()) }
             .leads(growth)
+            .semantics {
+                // What pushing it down does, for who cannot.
+                customActions =
+                    listOf(
+                        CustomAccessibilityAction(stop) {
+                            growth.leave()
+                            true
+                        },
+                    )
+            }
             .drawWithContent { if (!growth.seen) drawContent() },
         Arrangement.spacedBy(4.dp, Alignment.End),
         Alignment.CenterVertically,
@@ -92,39 +106,41 @@ internal fun SmallPlayer(
                     MaterialTheme.shapes.large,
                     Modifier.size(48.dp).onPlaced { growth.cover = it.place },
                 )
-                Row(
-                    Modifier.weight(1f)
-                        .onPlaced { growth.wordsAt = it.positionInRoot() }
-                        .keptIn(growth.words),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            item.title,
-                            overflow = TextOverflow.Ellipsis,
-                            maxLines = 1,
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Text(
-                            item.by.orEmpty(),
-                            color = colors.onSurfaceVariant,
-                            overflow = TextOverflow.Ellipsis,
-                            maxLines = 1,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
+                SmallWords(item, Modifier.weight(1f).onPlaced { growth.words = it.place }) {
                     Heart(item.id in actions.marks.liked) { actions.like(item, it) }
                 }
             }
         }
         val corner = rememberPlayCorner(playing, PlaySize.MEDIUM)
-        PlayProgress(corner, playing, progress, Modifier.keptIn(growth.ring)) {
+        PlayProgress(corner, playing, progress) {
             Box(Modifier.onPlaced { growth.play = it.place }) {
                 PlayButton(playing, onPlay, stringResource(Res.string.play), corner)
             }
         }
     }
 }
+
+/** The title, who made it and the [heart]. */
+@Composable
+internal fun SmallWords(item: Item, modifier: Modifier, heart: @Composable () -> Unit) =
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                item.title,
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 1,
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                item.by.orEmpty(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 1,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        heart()
+    }
 
 /** All of it, even what the edge of the screen cuts. */
 private val LayoutCoordinates.place

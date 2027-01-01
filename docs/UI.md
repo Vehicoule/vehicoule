@@ -174,11 +174,12 @@ What each place shows, from the boards. The same parts serve the three universes
 
 - **Small, phone:** above the tabs. A grey bar with the cover, the title, the creator and the heart; beside it, play with its progress
   around it. Touched or pushed up, it opens. Pushed down, it goes away: playback stops, the queue is kept, and the official `Snackbar`
-  offers to go on from the same second.
+  offers to go on from the same second. A screen reader has the same action by name.
 - **Large, phone:** a sheet that leaves the top of the page visible, darkened. The cover fills its width, title and creator on its dark lower
   part, play half on its edge. On the image: close, heart, add to a playlist. Under it: previous and next joined, the seek bar with both
-  times, then shuffle, repeat and sleep timer joined.
-- **Between them:** one number, from 0 to 1, led by the finger and only read when drawing. The bar becomes the sheet, the cover and play go
+  times (the first says where the finger is, while it is there), then shuffle, repeat and sleep timer joined.
+- **Between them:** one number, from 0 to 1, led by the finger and only read when drawing: only its start and its end compose
+  something. One finger at a time; what it does, open or push away, is decided when it starts to move. The bar becomes the sheet, the cover and play go
   from their small place to their large one, the words of one leave for those of the other. Let go, it finishes at the speed of the finger.
   Back closes it.
 - **Another track:** the cover follows the finger sideways, the next or the previous one beside it. What plays changes when the finger leaves.
@@ -190,7 +191,7 @@ What each place shows, from the boards. The same parts serve the three universes
 - **Folded pane:** 112 dp. The whole cover, its own colours blurred under it, the title written along it as large as it fits, play on its
   lower edge with the progress around the button, then previous, next, heart and unfold.
 - The sidebar only opens when the page keeps 480 dp.
-- The large player is ready before it is opened, but not placed: nothing of it is drawn, moves or can be touched.
+- The large player is ready before it is opened, but not placed: nothing of it is drawn or can be touched.
 
 ## Screens
 

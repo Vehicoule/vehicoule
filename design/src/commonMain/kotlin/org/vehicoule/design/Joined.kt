@@ -36,8 +36,11 @@ object Joined {
     val splitEnd = SplitButtonShapes(last, lastPressed, whole)
 
     private fun rest(index: Int, count: Int) =
-        if (index == 0) first else if (index == count - 1) last else between
+        if (count == 1) whole
+        else if (index == 0) first else if (index == count - 1) last else between
 
     private fun press(index: Int, count: Int) =
-        if (index == 0) firstPressed else if (index == count - 1) lastPressed else betweenPressed
+        if (count == 1) between
+        else if (index == 0) firstPressed
+        else if (index == count - 1) lastPressed else betweenPressed
 }

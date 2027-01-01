@@ -5,15 +5,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -32,6 +36,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.coerceAtMost
@@ -40,18 +46,24 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.util.lerp
 import kotlin.math.abs
 import kotlin.math.pow
+import kotlin.math.roundToInt
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Item
 import org.vehicoule.api.Player
 import org.vehicoule.api.PlayerState
+import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.lists.by
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.play
 import org.vehicoule.app.res.player_close
 import org.vehicoule.design.PlayButton
+import org.vehicoule.design.PlayProgress
 import org.vehicoule.design.PlaySize
 import org.vehicoule.design.rememberPlayCorner
 import org.vehicoule.design.res.Res as Design
+import org.vehicoule.design.res.heart
+import org.vehicoule.design.res.heart_on
 import org.vehicoule.design.res.open
 
 /** Of everything but the cover. */
@@ -75,11 +87,14 @@ internal fun LargePlayer(
         val item = near.current.item
         val swipe = rememberSwipe(player, near)
         val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
-        val inside = WindowInsets.safeDrawing.asPaddingValues()
+        // Not the keyboard: it opens on other pages.
+        val inside = WindowInsets.statusBars.union(WindowInsets.displayCutout).asPaddingValues()
         val top = inside.calculateTopPadding() + 64.dp
         val width = maxWidth.coerceAtMost(560.dp)
         // Nearly a square, unless what is under it would not fit.
-        val image = min(width * 0.94f, (maxHeight - top) * 0.5f)
+        val image = min(width * 0.94f, (maxHeight - top) * 0.5f).coerceAtLeast(Play)
+        // One line where two would go up to the buttons.
+        val lines = if (image < 170.dp * LocalDensity.current.fontScale) 1 else 2
         val corner = rememberPlayCorner(state.playing, PlaySize.LARGE)
         val places = places(maxWidth, maxHeight, width, top, image)
         SideEffect { growth.top = places.sheet.top }
@@ -92,6 +107,7 @@ internal fun LargePlayer(
                 }
                 .drawPlayer(growth, swipe, places, corner),
         ) {
+            Leaving(growth, item, state, places)
             Box(
                 Modifier.align(Alignment.TopCenter).padding(top = top).width(width).fillMaxSize(),
             ) {
@@ -120,13 +136,13 @@ internal fun LargePlayer(
                         },
                     Alignment.BottomStart,
                 ) {
-                    Words(item, MaterialTheme.typography.displaySmall)
+                    Words(item, MaterialTheme.typography.displaySmall, lines)
                 }
                 Controls(
                     growth::seen,
                     state,
                     player,
-                    Modifier.offset(y = image + 8.dp).graphicsLayer {
+                    Modifier.offset(y = image + 4.dp).graphicsLayer {
                         translationY = places.cover(growth).bottom - places.cover.bottom
                         alpha = late(growth.part)
                     },
@@ -151,6 +167,60 @@ internal fun LargePlayer(
             }
         }
     }
+
+/**
+ * What only belongs to the small player, while it leaves: its words, and the ring around play. Only
+ * seen, and gone before the cover has grown over it.
+ */
+@Composable
+private fun Leaving(
+    growth: Growth,
+    item: Item,
+    state: PlayerState,
+    places: Places,
+) =
+    Box(Modifier.fillMaxSize().clearAndSetSemantics {}) {
+        fun gone() = (1f - growth.part * 7).coerceAtLeast(0f)
+        SmallWords(
+            item,
+            Modifier.at { growth.words }
+                .graphicsLayer {
+                    translationY = places.sheet(growth).top - growth.bar.top
+                    alpha = gone()
+                },
+        ) {
+            Box(Modifier.size(48.dp), Alignment.Center) {
+                val liked = item.id in LocalActions.current.marks.liked
+                Icon(
+                    painterResource(if (liked) Design.drawable.heart_on else Design.drawable.heart),
+                    null,
+                )
+            }
+        }
+        val small = rememberPlayCorner(state.playing, PlaySize.MEDIUM)
+        PlayProgress(
+            small,
+            playing = false,
+            // Drawn again while it moves: it is where it was when the large one closes.
+            { if (gone() > 0f) state.part else 0f },
+            Modifier.graphicsLayer {
+                val now = lerp(growth.play.center, places.play, growth.part)
+                translationX = now.x - size.width / 2
+                translationY = now.y - size.height / 2
+                alpha = gone()
+            },
+        ) {}
+    }
+
+/** At this place of the window, which is only read when placing. */
+private fun Modifier.at(place: () -> Rect) = layout { measurable, constraints ->
+    val it = place()
+    val placed =
+        measurable.measure(Constraints.fixed(it.width.roundToInt(), it.height.roundToInt()))
+    layout(constraints.maxWidth, constraints.maxHeight) {
+        placed.place(it.left.roundToInt(), it.top.roundToInt())
+    }
+}
 
 /** What only belongs to the large player comes in the last part of the way. */
 private fun late(part: Float) = ((part - 0.45f) / 0.55f).coerceIn(0f, 1f)

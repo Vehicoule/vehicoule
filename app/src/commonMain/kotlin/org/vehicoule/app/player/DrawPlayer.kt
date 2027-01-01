@@ -15,8 +15,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -65,7 +63,6 @@ internal fun Modifier.drawPlayer(
             val below = Rect(sheet.left, sheet.top, sheet.right, sheet.bottom + large * part)
             ground.box(below, lerp(barCorner, large, part))
             drawPath(ground, lerp(small, colors.surface, part))
-            leave(growth.words, growth.wordsAt + sheet.topLeft - growth.bar.topLeft, part)
             val box = places.cover(growth)
             cover.growingCover(
                 box,
@@ -87,25 +84,15 @@ internal fun Modifier.drawPlayer(
                     drawRect(shade, Offset.Zero, Size(box.width, places.cover.height), part)
                 }
             }
-            val play = lerp(growth.play.center, places.play, part)
-            val ring = growth.ring.size
-            leave(growth.ring, play - Offset(ring.width / 2f, ring.height / 2f), part)
         }
     }
-}
-
-/** Gone before the cover has grown over it. */
-private fun DrawScope.leave(layer: GraphicsLayer, at: Offset, part: Float) {
-    val alpha = 1f - part * 7
-    if (alpha <= 0f) return
-    layer.alpha = alpha
-    translate(at.x, at.y) { drawLayer(layer) }
 }
 
 @Composable private fun image(entry: Entry?) = entry?.item?.cover?.let { picture(it.large) }
 
 /** The middle of the picture, in the proportions of its place. */
 private fun DrawScope.fill(image: ImageBitmap?, box: Rect, none: Color) {
+    if (box.width < 1f || box.height < 1f) return
     if (image == null) return drawRect(none, box.topLeft, box.size)
     val scale = maxOf(box.width / image.width, box.height / image.height)
     val seen = IntSize((box.width / scale).toInt(), (box.height / scale).toInt())

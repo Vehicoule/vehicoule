@@ -78,7 +78,7 @@ internal fun OnCover(
 
 /** The title and who made it, in white on the dark part of the cover. */
 @Composable
-internal fun Words(item: Item, title: TextStyle) =
+internal fun Words(item: Item, title: TextStyle, lines: Int = 2) =
     Column(
         Modifier.padding(start = Edge, end = Edge, bottom = 24.dp),
         Arrangement.spacedBy(4.dp),
@@ -88,7 +88,7 @@ internal fun Words(item: Item, title: TextStyle) =
             Modifier.semantics { heading() },
             Color.White,
             overflow = TextOverflow.Ellipsis,
-            maxLines = 2,
+            maxLines = lines,
             style = title,
         )
         Text(

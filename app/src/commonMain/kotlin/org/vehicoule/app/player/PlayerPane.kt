@@ -16,14 +16,15 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -86,12 +88,12 @@ internal fun PlayerPane(player: Player, folded: Boolean, onFold: () -> Unit, pan
     val move = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
     AnimatedContent(
         // Nothing plays: the page has all the room.
-        if (state.current == null) null else folded,
+        if (state.shown == null) null else folded,
         transitionSpec = {
             fadeIn(fade) togetherWith fadeOut(fade) using SizeTransform { _, _ -> move }
         },
     ) { small ->
-        val item = state.current?.item
+        val item = state.shown?.item
         if (small == null || item == null) Spacer(Modifier.fillMaxHeight())
         else
             Column(
@@ -130,7 +132,7 @@ private fun OpenPlayer(item: Item, state: PlayerState, player: Player, onFold: (
             Modifier.align(Alignment.BottomEnd).padding(end = Edge).offset(y = Play / 2),
         )
     }
-    Controls({ true }, state, player, Modifier.padding(top = 8.dp))
+    Controls({ true }, state, player, Modifier.padding(top = 4.dp))
 }
 
 /** The whole cover, its own colours under it, and the title written along it. */
@@ -174,34 +176,37 @@ private fun ColumnScope.FoldedPlayer(
     }
     val actions = LocalActions.current
     val liked = item.id in actions.marks.liked
-    Column(
-        Modifier.padding(start = 10.dp, top = 46.dp, end = 10.dp, bottom = 10.dp),
-        Arrangement.spacedBy(4.dp),
-    ) {
-        Forwards {
+    // No finger here: the four of them are close to each other.
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+        Column(
+            Modifier.padding(start = 10.dp, top = 46.dp, end = 10.dp, bottom = 10.dp),
+            Arrangement.spacedBy(4.dp),
+        ) {
+            Forwards {
+                Row(horizontalArrangement = Arrangement.spacedBy(Joined.space)) {
+                    val one = Modifier.weight(1f)
+                    Step(0, Design.drawable.previous, stringResource(Res.string.previous), one) {
+                        player.previous()
+                    }
+                    Step(1, Design.drawable.next, stringResource(Res.string.next), one) {
+                        player.next()
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(Joined.space)) {
-                val one = Modifier.weight(1f).height(40.dp)
-                Step(0, Design.drawable.previous, stringResource(Res.string.previous), one) {
-                    player.previous()
+                val one = Modifier.weight(1f)
+                Step(
+                    0,
+                    if (liked) Design.drawable.heart_on else Design.drawable.heart,
+                    stringResource(Res.string.like),
+                    one,
+                    liked,
+                ) {
+                    actions.like(item, !liked)
                 }
-                Step(1, Design.drawable.next, stringResource(Res.string.next), one) {
-                    player.next()
+                Step(1, Design.drawable.pane_open, stringResource(Res.string.player_unfold), one) {
+                    onFold()
                 }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(Joined.space)) {
-            val one = Modifier.weight(1f).height(40.dp)
-            Step(
-                0,
-                if (liked) Design.drawable.heart_on else Design.drawable.heart,
-                stringResource(Res.string.like),
-                one,
-                liked,
-            ) {
-                actions.like(item, !liked)
-            }
-            Step(1, Design.drawable.pane_open, stringResource(Res.string.player_unfold), one) {
-                onFold()
             }
         }
     }

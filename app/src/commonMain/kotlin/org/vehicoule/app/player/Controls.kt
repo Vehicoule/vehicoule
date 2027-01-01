@@ -1,6 +1,7 @@
 package org.vehicoule.app.player
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.LayoutDirection
@@ -48,6 +51,7 @@ import org.vehicoule.app.res.next
 import org.vehicoule.app.res.position
 import org.vehicoule.app.res.previous
 import org.vehicoule.app.res.repeat
+import org.vehicoule.app.res.repeat_all
 import org.vehicoule.app.res.repeat_one
 import org.vehicoule.app.res.shuffle
 import org.vehicoule.app.res.sleep
@@ -76,7 +80,7 @@ internal fun Controls(
     Column(modifier.padding(horizontal = Edge)) {
         Forwards(Modifier.padding(end = Play + Edge)) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Joined.space)) {
-                val one = Modifier.weight(1f).height(40.dp)
+                val one = Modifier.weight(1f)
                 Step(0, Design.drawable.previous, stringResource(Res.string.previous), one) {
                     player.previous()
                 }
@@ -88,20 +92,24 @@ internal fun Controls(
         val length = state.durationMs?.takeIf { it > 0 }
         // Nothing moves for nobody.
         val playing = state.playing && shown()
-        Forwards(Modifier.padding(top = 20.dp)) {
+        Forwards(Modifier.padding(top = 16.dp)) {
+            // Where the finger is on the bar, while it is there.
+            var wanted by remember { mutableStateOf<Float?>(null) }
             SeekBar(
                 { state.part },
                 playing && length != null,
                 { if (length != null) player.seek((it * length).toLong()) },
                 stringResource(Res.string.position),
+                enabled = length != null,
+                onHeld = { wanted = it },
             )
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                Elapsed(state, playing)
+                Elapsed(state, playing) { wanted?.let { (it * (length ?: 0)).toLong() } }
                 if (length != null) Text(time(length), style = MaterialTheme.typography.labelMedium)
             }
         }
         Row(
-            Modifier.fillMaxWidth().padding(top = 12.dp),
+            Modifier.fillMaxWidth().padding(top = 8.dp),
             Arrangement.spacedBy(Joined.space, Alignment.End),
         ) {
             Toggle(0, Design.drawable.shuffle, stringResource(Res.string.shuffle), state.shuffled) {
@@ -113,6 +121,7 @@ internal fun Controls(
                 if (one) Design.drawable.repeat_one else Design.drawable.repeat,
                 stringResource(if (one) Res.string.repeat_one else Res.string.repeat),
                 state.repeat != Repeat.OFF,
+                if (state.repeat == Repeat.ALL) stringResource(Res.string.repeat_all) else null,
             ) {
                 val all = Repeat.entries
                 player.repeat(all[(state.repeat.ordinal + 1) % all.size])
@@ -138,18 +147,24 @@ internal fun Step(
     on: Boolean? = null,
     onClick: () -> Unit,
 ) =
-    FilledTonalIconButton(
-        onClick,
-        Joined.icon(index, 2),
-        modifier.semantics { if (on != null) toggleableState = ToggleableState(on) },
-        colors = Quiet.icon,
-    ) {
-        Icon(painterResource(icon), name)
+    Box(modifier) {
+        Named(name, under = true) {
+            FilledTonalIconButton(
+                onClick,
+                Joined.icon(index, 2),
+                Modifier.minimumInteractiveComponentSize().fillMaxWidth().height(40.dp).semantics {
+                    if (on != null) toggleableState = ToggleableState(on)
+                },
+                colors = Quiet.icon,
+            ) {
+                Icon(painterResource(icon), name)
+            }
+        }
     }
 
 /** Changes once per second, and composes nothing but itself. */
 @Composable
-private fun Elapsed(state: PlayerState, playing: Boolean) {
+private fun Elapsed(state: PlayerState, playing: Boolean, wanted: () -> Long?) {
     var now by remember { mutableLongStateOf(state.clock.now()) }
     LaunchedEffect(state.clock, playing) {
         now = state.clock.now()
@@ -159,7 +174,7 @@ private fun Elapsed(state: PlayerState, playing: Boolean) {
         }
     }
     Text(
-        time(state.durationMs?.let { now.coerceAtMost(it) } ?: now),
+        time(wanted() ?: state.durationMs?.let { now.coerceAtMost(it) } ?: now),
         style = MaterialTheme.typography.labelMedium,
     )
 }
@@ -171,13 +186,17 @@ private fun Toggle(
     icon: DrawableResource,
     name: String,
     on: Boolean,
+    /** What a screen reader says in place of on and off. */
+    words: String? = null,
     onChange: (Boolean) -> Unit,
 ) =
-    Named(name) {
+    Named(name, under = true) {
         ToggleButton(
             on,
             onChange,
-            Modifier.size(52.dp, 40.dp),
+            Modifier.minimumInteractiveComponentSize().size(52.dp, 40.dp).semantics {
+                if (words != null) stateDescription = words
+            },
             shapes = Joined.toggle(index, 3),
             contentPadding = PaddingValues(0.dp),
         ) {
@@ -189,7 +208,14 @@ private fun Toggle(
 private fun SleepTimer(sleep: Sleep?, onSleep: (Sleep?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val name = stringResource(Res.string.sleep)
-    Toggle(2, Design.drawable.sleep, name, sleep != null) { open = true }
+    val chosen =
+        when (sleep) {
+            null -> null
+            is Sleep.After ->
+                stringResource(Res.string.minutes, sleep.duration.inWholeMinutes.toInt())
+            Sleep.EndOfItem -> stringResource(Res.string.sleep_end)
+        }
+    Toggle(2, Design.drawable.sleep, name, sleep != null, chosen) { open = true }
     if (!open) return
     val times =
         listOf(15, 30, 45, 60).map {

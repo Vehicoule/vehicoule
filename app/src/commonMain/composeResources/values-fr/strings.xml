@@ -71,10 +71,12 @@
     <string name="player_unfold">Déplier le lecteur</string>
     <string name="player_open">Ouvrir le lecteur</string>
     <string name="repeat">Répéter</string>
+    <string name="repeat_all">Répéter la file</string>
     <string name="repeat_one">Répéter ce titre</string>
     <string name="sleep">Minuterie</string>
     <string name="sleep_end">À la fin du titre</string>
     <string name="sleep_off">Désactiver</string>
+    <string name="stop">Arrêter la lecture</string>
     <string name="stopped">Lecture arrêtée</string>
     <string name="resume">Reprendre</string>
     <string name="thousands">\u202f</string>

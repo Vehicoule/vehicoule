@@ -116,9 +116,11 @@ internal fun notch(
     flow: Float,
     bottom: Float,
 ): List<Offset> {
+    // Nothing to go around, or no room to do it: these would never end.
+    if (half <= 0f || radius < 0f || flow < 1f) return emptyList()
     val around = Offset(middle - half + radius, bottom - half + radius)
     val back = turnBack(around, radius, flow, bottom)
-    val lean = asin(((around.y - back.y) / (radius + flow)).coerceAtLeast(0f))
+    val lean = asin(((around.y - back.y) / (radius + flow)).coerceIn(0f, 1f))
     // Half of the neighbours, on each side. Shorter than the straight parts at both ends.
     val near = flow * 0.4f
     val step = near / NEIGHBOURS
@@ -150,7 +152,7 @@ internal fun notch(
         val end = Offset(back.x, bottom)
         line(end, end - Offset(near * 2, 0f))
     }
-    return List(points.size - NEIGHBOURS * 2) { i ->
+    return List((points.size - NEIGHBOURS * 2).coerceAtLeast(0)) { i ->
         var sum = Offset.Zero
         for (k in 0..NEIGHBOURS * 2) sum += points[i + k]
         sum / (NEIGHBOURS * 2 + 1f)
@@ -166,5 +168,5 @@ private const val NEIGHBOURS = 8
 internal fun turnBack(around: Offset, radius: Float, flow: Float, bottom: Float): Offset {
     val far = radius + flow
     val down = (bottom - flow - around.y).coerceAtMost(0f)
-    return Offset(around.x - sqrt(far * far - down * down), bottom - flow)
+    return Offset(around.x - sqrt((far * far - down * down).coerceAtLeast(0f)), bottom - flow)
 }
