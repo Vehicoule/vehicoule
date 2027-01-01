@@ -93,6 +93,18 @@ class DownloadCommandsTest {
     }
 
     @Test
+    fun `a song that did not fit is asked for again as a song`() = downloadsTest {
+        val song = item()
+        refuse("INSERT ON download")
+        downloads.start(song)
+        status(song.id, DownloadStatus.PAUSED)
+        allow()
+        downloads.resume(setOf(song.id))
+        done(song.id)
+        onlyFile(original(song.title))
+    }
+
+    @Test
     fun `a refused status write cannot start a phantom transfer or kill the command loop`() =
         downloadsTest {
             val song = item()

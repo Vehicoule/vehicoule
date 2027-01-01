@@ -113,17 +113,19 @@ internal class LocalDownloads(
         owner.start()
     }
 
-    override fun start(item: Item) = later {
+    override fun start(item: Item) = later { ask(item) }
+
+    private suspend fun ask(item: Item) =
         if (item.kind in groupKinds) openGroup(item)
         else rewrite(item.id, item) { want(null, listOf(item), now()) }
-    }
 
     private suspend fun openGroup(item: Item) {
         if (opening[item.id]?.second?.isActive == true) return
+        val isHere = database.use { known(item) } in groups
         // Asked again: how it went before says nothing any more.
         opening -= item.id
         unopened -= item.id
-        if (database.use { known(item) } in groups) return publish()
+        if (isHere) return publish()
         opening[item.id] =
             item to
                 children.launch {
@@ -191,7 +193,7 @@ internal class LocalDownloads(
     private suspend fun retryUnopened(ids: Set<ItemId>) {
         for (id in ids) {
             opening[id]?.let { (item) -> openGroup(item) }
-            unopened[id]?.let { (item) -> if (item != null) openGroup(item) else wantList(id) }
+            unopened[id]?.let { (item) -> if (item != null) ask(item) else wantList(id) }
         }
     }
 
@@ -489,10 +491,5 @@ internal class LocalDownloads(
     suspend fun forget(row: Row, part: Part) = inTurn {
         database.describe(row, part, null, null, null)
         files.erase(part)
-    }
-
-    private companion object {
-        const val AT_ONCE = 2
-        const val KEPT_FREE = 200_000_000L
     }
 }

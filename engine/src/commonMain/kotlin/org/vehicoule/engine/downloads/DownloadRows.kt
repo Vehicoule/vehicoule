@@ -363,6 +363,11 @@ internal fun roomLeft(
     return minOf(limit, left)
 }
 
+internal const val AT_ONCE = 2
+
+/** What downloads leave to the device. */
+internal const val KEPT_FREE = 200_000_000L
+
 /** Between two asks of a plugin or a server that wants fewer. */
 internal const val BUSY_MS = 30_000L
 

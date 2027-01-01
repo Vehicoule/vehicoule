@@ -15,6 +15,7 @@ import org.vehicoule.api.Kind
 import org.vehicoule.api.Source
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.db.Tables
+import org.vehicoule.engine.downloads.want
 import org.vehicoule.engine.library.readMarks
 
 class MergeTest {
@@ -122,6 +123,19 @@ class MergeTest {
             // The other way round nothing is in the way.
             assertTrue(merge(new.id, old.id))
         }
+    }
+
+    @Test
+    fun `what was downloaded with the old one comes after what the new one has`() = test {
+        fun playlist(id: String) = Item(ItemId(id), Universe.MUSIC, Kind.PLAYLIST, "Bay")
+        val songs = listOf("wave", "reed", "float").map { old.copy(id = ItemId(it), title = it) }
+        want(playlist("old"), listOf(songs[0], songs[2], songs[1]), now = 1)
+        want(playlist("new"), listOf(songs[1], songs[0]), now = 1)
+        assertTrue(merge(old.id, new.id))
+        assertEquals(
+            listOf("reed", "wave", "float"),
+            libraryQueries.downloadedWith("new").executeAsList(),
+        )
     }
 
     @Test
