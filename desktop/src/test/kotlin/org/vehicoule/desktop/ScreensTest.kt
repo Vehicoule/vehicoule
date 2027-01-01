@@ -44,6 +44,7 @@ import org.jaudiotagger.tag.FieldKey
 import org.jaudiotagger.tag.id3.ID3v24Tag
 import org.jaudiotagger.tag.images.StandardArtwork
 import org.jetbrains.skia.EncodedImageFormat
+import org.vehicoule.api.Theme
 import org.vehicoule.api.Universe
 import org.vehicoule.app.App
 import org.vehicoule.app.Pickers
@@ -234,6 +235,31 @@ class ScreensTest {
             until("the pin") {
                 runBlocking { engine.library.pins(Universe.MUSIC).first() }.size == 1
             }
+        }
+
+    @Test
+    fun `the theme and the language change at once, and their page stays`() =
+        on(824f, 1830f, 0.dp) {
+            press("Settings")
+            touch("Appearance")
+            touch("Dark")
+            until("the theme") { engine.settings.values.value.theme == Theme.DARK }
+            touch("Français")
+            see("Langue de l’appareil")
+            press("Retour")
+            see("Thème sombre, Français")
+            press("Retour")
+        }
+
+    @Test
+    fun `a folder is removed from the sources, and its songs go`() =
+        on(824f, 1830f, 0.dp) {
+            press("Settings")
+            touch("Sources")
+            see("12 tracks")
+            touch("Music")
+            touch("Remove this folder")
+            until("no folder") { engine.library.folders.value.isEmpty() }
         }
 
     private companion object {
