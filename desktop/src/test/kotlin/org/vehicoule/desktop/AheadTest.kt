@@ -126,6 +126,24 @@ class AheadTest {
     }
 
     @Test
+    fun `a request often passed by others is done too`() = runTest {
+        val ahead = ahead()
+        var given = 0L
+        ahead.scheduleLowPriorityPrefetch(
+            request("large") {
+                given = availableTimeNanos()
+                given < Long.MAX_VALUE
+            },
+        )
+        repeat(20) {
+            ahead.scheduleHighPriorityPrefetch(request("soon"))
+            frame()
+        }
+        assertEquals(Long.MAX_VALUE, given)
+        assertFalse(frames.hasAwaiters)
+    }
+
+    @Test
     fun `a request that fails does not come back`() = runTest {
         val ahead = ahead()
         ahead.scheduleHighPriorityPrefetch(request("bad") { throw CancellationException() })

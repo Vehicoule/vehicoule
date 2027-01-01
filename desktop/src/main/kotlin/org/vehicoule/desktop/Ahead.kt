@@ -26,18 +26,16 @@ internal class Ahead(
     private val scope: CoroutineScope,
     private val now: () -> Long = System::nanoTime,
 ) : PlatformPrefetchScheduler {
-    private val soon = ArrayDeque<PlatformPrefetchRequest>()
-    private val later = ArrayDeque<PlatformPrefetchRequest>()
+    private val soon = ArrayDeque<Waiting>()
+    private val later = ArrayDeque<Waiting>()
     private var work: Job? = null
-    private var first: PlatformPrefetchRequest? = null
-    private var frames = 0
 
     override fun scheduleHighPriorityPrefetch(request: PlatformPrefetchRequest) = add(soon, request)
 
     override fun scheduleLowPriorityPrefetch(request: PlatformPrefetchRequest) = add(later, request)
 
-    private fun add(to: ArrayDeque<PlatformPrefetchRequest>, request: PlatformPrefetchRequest) {
-        to += request
+    private fun add(to: ArrayDeque<Waiting>, request: PlatformPrefetchRequest) {
+        to += Waiting(request)
         if (work?.isActive == true) return
         work = scope.launch {
             while (soon.isNotEmpty() || later.isNotEmpty()) {
@@ -50,27 +48,32 @@ internal class Ahead(
     }
 
     private fun build(until: Long) {
-        // No room at all counts too, or a slow page would ask for frames for ever.
-        if (next() === first) frames++ else frames = 0
-        first = next()
-        val time =
-            object : PlatformPrefetchRequestScope {
-                override fun availableTimeNanos() =
-                    if (frames >= PATIENCE) Long.MAX_VALUE else (until - now()).coerceAtLeast(0)
-            }
-        while (frames >= PATIENCE || now() < until) {
-            val request = next() ?: return
+        while (true) {
             val from = if (soon.isNotEmpty()) soon else later
-            // Taken out before it runs: one that fails must not come back.
-            from.removeFirst()
-            if (with(request) { time.execute() }) {
-                from.addFirst(request)
+            val first = from.firstOrNull() ?: return
+            val patient = first.frames < PATIENCE
+            if (patient && now() >= until) {
+                // No room at all counts too, or a slow page would ask for frames for ever.
+                first.frames++
                 return
             }
-            frames = 0
-            first = null
+            val time =
+                object : PlatformPrefetchRequestScope {
+                    override fun availableTimeNanos() =
+                        if (patient) (until - now()).coerceAtLeast(0) else Long.MAX_VALUE
+                }
+            // Taken out before it runs: one that fails must not come back.
+            from.removeFirst()
+            if (with(first.request) { time.execute() }) {
+                first.frames++
+                from.addFirst(first)
+                return
+            }
         }
     }
 
-    private fun next() = soon.firstOrNull() ?: later.firstOrNull()
+    private class Waiting(val request: PlatformPrefetchRequest) {
+        /** That it has gone through without being done. */
+        var frames = 0
+    }
 }
