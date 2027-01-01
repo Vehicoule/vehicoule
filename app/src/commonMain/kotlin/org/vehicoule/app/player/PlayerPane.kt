@@ -1,24 +1,21 @@
 package org.vehicoule.app.player
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
@@ -26,9 +23,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -37,15 +37,16 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Item
 import org.vehicoule.api.Player
@@ -80,36 +81,54 @@ import org.vehicoule.design.trim
 internal val PaneWidth = 312.dp
 private val Folded = 112.dp
 
-/** The player of a wide window, always open beside the page. [pane] is the sheet it is on. */
+/**
+ * The player of a wide window, always open beside the page. [pane] is the sheet it is on. Its two
+ * forms are ready all the time, each at its own width: folding it only moves and fades them.
+ */
 @Composable
 internal fun PlayerPane(player: Player, folded: Boolean, onFold: () -> Unit, pane: Modifier) {
     val state by player.state.collectAsState()
-    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-    val move = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
-    AnimatedContent(
+    val motion = MaterialTheme.motionScheme
+    val open = animateFloatAsState(if (folded) 0f else 1f, motion.defaultSpatialSpec())
+    AnimatedVisibility(
         // Nothing plays: the page has all the room.
-        if (state.shown == null) null else folded,
-        transitionSpec = {
-            fadeIn(fade) togetherWith fadeOut(fade) using SizeTransform { _, _ -> move }
-        },
-    ) { small ->
-        val item = state.shown?.item
-        if (small == null || item == null) Spacer(Modifier.fillMaxHeight())
-        else
-            Column(
-                pane
-                    .width(if (small) Folded else PaneWidth)
-                    .fillMaxHeight()
-                    .background(MaterialTheme.colorScheme.surface),
-            ) {
-                if (small) FoldedPlayer(item, state, player, onFold)
-                else OpenPlayer(item, state, player, onFold)
+        state.shown != null,
+        enter = expandHorizontally(motion.defaultSpatialSpec()) + fadeIn(),
+        exit = ExitTransition.None,
+    ) {
+        val item = state.shown?.item ?: return@AnimatedVisibility
+        Layout(
+            {
+                val opened by remember { derivedStateOf { open.value > 0f } }
+                Column(Modifier.graphicsLayer { alpha = open.value.coerceIn(0f, 1f) }) {
+                    OpenPlayer(item, state, player, { opened }, onFold)
+                }
+                Column(Modifier.graphicsLayer { alpha = 1f - open.value.coerceIn(0f, 1f) }) {
+                    FoldedPlayer(item, state, player, folded, onFold)
+                }
+            },
+            pane.background(MaterialTheme.colorScheme.surface).clipToBounds(),
+        ) { (large, small), constraints ->
+            val height = constraints.maxHeight
+            val wide = large.measure(Constraints.fixed(PaneWidth.roundToPx(), height))
+            val narrow = small.measure(Constraints.fixed(Folded.roundToPx(), height))
+            val part = open.value
+            layout(lerp(narrow.width, wide.width, part).coerceAtLeast(0), height) {
+                if (part > 0f) wide.placeRelative(0, 0)
+                if (part < 1f) narrow.placeRelative(0, 0)
             }
+        }
     }
 }
 
 @Composable
-private fun OpenPlayer(item: Item, state: PlayerState, player: Player, onFold: () -> Unit) {
+private fun OpenPlayer(
+    item: Item,
+    state: PlayerState,
+    player: Player,
+    seen: () -> Boolean,
+    onFold: () -> Unit,
+) {
     val corner = rememberPlayCorner(state.playing, PlaySize.LARGE)
     Box(Modifier.fillMaxWidth().aspectRatio(1f), Alignment.BottomStart) {
         DemoCover(
@@ -132,7 +151,7 @@ private fun OpenPlayer(item: Item, state: PlayerState, player: Player, onFold: (
             Modifier.align(Alignment.BottomEnd).padding(end = Edge).offset(y = Play / 2),
         )
     }
-    Controls({ true }, state, player, Modifier.padding(top = 4.dp))
+    Controls(seen, state, player, Modifier.padding(top = 4.dp))
 }
 
 /** The whole cover, its own colours under it, and the title written along it. */
@@ -141,6 +160,7 @@ private fun ColumnScope.FoldedPlayer(
     item: Item,
     state: PlayerState,
     player: Player,
+    seen: Boolean,
     onFold: () -> Unit,
 ) {
     val corner = rememberPlayCorner(state.playing, PlaySize.MEDIUM)
@@ -162,7 +182,7 @@ private fun ColumnScope.FoldedPlayer(
         Along(item, Modifier.fillMaxSize().padding(top = Folded + 12.dp, bottom = 48.dp))
         PlayProgress(
             corner,
-            state.playing,
+            state.playing && seen,
             { state.part },
             Modifier.align(Alignment.BottomCenter).offset(y = 36.dp),
         ) {
