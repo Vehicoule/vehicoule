@@ -213,7 +213,7 @@ internal fun Shell(
                         Box(
                             if (wide)
                                 Modifier.weight(1f)
-                                    .pane(bar, last = roomy || !plays, end = !roomy || !plays)
+                                    .pane(last = roomy || !plays, end = !roomy || !plays)
                             else Modifier.weight(1f).consumeBars(),
                         ) {
                             Pages(places, onTests)
@@ -238,7 +238,7 @@ internal fun Shell(
                             sung,
                             playerFolded,
                             { playerFolded = !playerFolded },
-                            Modifier.pane(bar, still),
+                            Modifier.pane(still),
                         )
                 }
                 if (!wide) Bar(places)
@@ -298,18 +298,15 @@ private fun Modifier.lowest() =
 /** A sheet of the window. [last] when nothing is under it, [end] when nothing is after it. */
 @Composable
 private fun Modifier.pane(
-    bar: Dp,
     insets: WindowInsets = WindowInsets.safeDrawing,
     last: Boolean = true,
     end: Boolean = true,
 ): Modifier {
     val height = if (last) WindowInsetsSides.Vertical else WindowInsetsSides.Top
     val sides = if (end) height + WindowInsetsSides.End else height
-    // The Mac window has small corners, the screen of a tablet or a phone has large ones.
-    val shape = if (bar > 0.dp) PaneShape else MaterialTheme.shapes.extraLarge
     return windowInsetsPadding(insets.only(sides))
         .padding(top = 8.dp, end = 8.dp, bottom = 8.dp)
-        .trim(shape, MaterialTheme.colorScheme.surfaceDim)
+        .trim(PaneShape, MaterialTheme.colorScheme.surfaceDim)
 }
 
 /** The bar under the page already leaves room for the system's. */

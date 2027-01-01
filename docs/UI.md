@@ -27,8 +27,8 @@ When a board and this page disagree, this page wins. The boards also say what ea
   chips, search, text fields, sidebar lines, ends of joined buttons. Its corners are 38 % of the height, a little squarer than a
   pill, as on the boards. Only play is round, at rest. The switch and the marks of the navigation bars stay round: Material 3 does
   not let them change.
-- **Shapes one inside the other**, 8 dp apart or less, have parallel edges: the inner corner is the outer one less that space. A menu is
-  4 dp away from what opens it, over it as well as under it (`menuPlace`), as long as one side has room.
+- **Shapes one inside the other**, 8 dp apart or less, have parallel edges: the inner corner is the outer one less that space,
+  except the white pages of a window. A menu is 4 dp away from what opens it, over or under it (`menuPlace`), where there is room.
 - **Motion:** the official expressive scheme, unchanged. No hand-written duration or curve. Only a page closed by the finger goes at the
   speed of the finger.
 - **Icons:** Material Symbols Rounded, one official drawing per icon, filled when it is on. An icon stands alone only if everyone knows it, otherwise a word.
@@ -136,8 +136,8 @@ Same pages everywhere. Keyboard, right click and hover are added on the Mac.
 
 **The Mac window** has no title bar. It is grey, with the navigation on it, and the page is a white sheet with round corners. The system's
 own three buttons lie on top, and an empty place of that band moves the window. Back, forward, the universes and search are on the
-grey, and the page starts under them with the same curve as on the phone; a large image goes up behind them instead. macOS rounds the
-window at 17 dp and the page is 8 dp inside it, so its other corners are 9 dp. The lines of the sidebar are 20 dp from its edges and 4 dp from each other. Folded, it has the
+grey, and the page starts under them with the same curve as on the phone; a large image goes up behind them instead. The page and the
+player have that curve at their four corners, 32 dp, and do not follow the smaller one macOS gives the window. The lines of the sidebar are 20 dp from its edges and 4 dp from each other. Folded, it has the
 official 96 dp: the system's buttons fit in it, in line with the icons.
 It is judged on the native app only: on the regular JVM, macOS draws the buttons of an older system.
 
