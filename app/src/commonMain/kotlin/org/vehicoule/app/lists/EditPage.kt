@@ -19,8 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,8 +37,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Entry
@@ -69,13 +67,8 @@ import org.vehicoule.design.res.take_out
 @Composable
 internal fun EditPage(id: ItemId) {
     val actions = LocalActions.current
-    val universe = actions.places.universe
-    val lists by remember(id) { actions.library.lists(universe) }.collectAsState(null)
-    val entries by remember(id) { actions.library.entries(id) }.collectAsState(null)
-    // One that was just deleted stays there while its page slides away.
-    var known by remember(id) { mutableStateOf<UserList?>(null) }
-    val list = lists?.find { it.id == id } ?: known
-    SideEffect { known = list }
+    val shown = rememberUserList(id)
+    val entries by rememberSeen("entries ${id.value}") { actions.library.entries(id) }
 
     // What is written, and not read again yet.
     var writing by remember { mutableIntStateOf(0) }
@@ -91,27 +84,30 @@ internal fun EditPage(id: ItemId) {
             // The name, and on a computer the title of the page.
             above = if (LocalFrame.current.wide) 2 else 1,
             { "entry ${it.id.value}" },
+            first = entries.orEmpty(),
         ) { entry, before ->
             writing++
             actions.move(entry.id, before?.id, written)
         }
-    LaunchedEffect(entries, failures) {
-        val read = entries ?: return@LaunchedEffect
-        // The screen is ahead of what was read: nothing is taken from under the finger, and what
-        // comes after the last change, which starts this again, is the right one.
-        if (rows.held != null || writing > 0) {
+    // The rows are others when the window becomes wide or narrow.
+    LaunchedEffect(rows, entries, failures) {
+        var read = entries ?: return@LaunchedEffect
+        // The screen is ahead of what was read: nothing is taken from under the finger, and it is
+        // read again after the last change.
+        while (rows.held != null || writing > 0) {
             snapshotFlow { rows.held == null && writing == 0 }.first { it }
-            delay(500)
+            read = actions.library.entries(id).firstOrNull() ?: read
         }
         rows.items.clear()
         rows.items += read
     }
     val focus = LocalFocusManager.current
     OpenedPage(actions.places, stringResource(Res.string.edit_list), scroll) {
-        if (lists != null && list == null)
+        if (shown.gone)
             return@OpenedPage nothing(Design.drawable.playlist) {
                 stringResource(Res.string.playlist_gone)
             }
+        val list = shown.list
         // Both at once: a list keeps its first row in place, and the name would come above it.
         if (list == null || entries == null) return@OpenedPage loading()
         item("name") { ListName(list) }

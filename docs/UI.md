@@ -112,6 +112,7 @@ Dropped: hand-made buttons, tab bar, groups and rows; clipping of anything other
 - **Sidebar of the Mac:** the official rail and its official lines. A menu button at its top, then tabs, pinned items, and settings at the
   bottom. It folds as in the first version of the app: only its width changes and the names fade, every icon stays where it is. The
   title of the pins becomes a line. Pinning is offered while the page of an album or a list is open; a right click removes a pin.
+  The menu of each of them pins and unpins too, for who has no right click.
 - **Keyboard:** ⌘1, ⌘2, ⌘3 change universe, ⌘[ and ⌘] go back and forward, ⌘K searches.
 
 ## Performance rules
@@ -155,16 +156,18 @@ What each place shows, from the boards. The same parts serve the three universes
   tracks, and a new playlist. Covers are two in a row on a phone, as many as fit elsewhere. The choices of each filter are kept.
 - **Album and playlist, phone:** the cover fills the width up to the top of the screen, title, creator and "2013, 12 tracks, 55 min" on its
   dark lower part, play half on its edge. Under it, joined: shuffle, heart, add to a playlist, download. A playlist shows its first four
-  covers. **Computer:** the cover alone at the left, on itself blurred and darkened, the words beside it.
+  covers. **Computer:** the cover alone at the left, on itself blurred and darkened, the words beside it. Its joined buttons end with the
+  menu of the page, which a phone has above it. A long online playlist goes on as one scrolls.
 - **Editing a playlist:** the pencil opens a page with its name in a field, then its tracks with a handle at the start and a button to take
   them out at the end. Each change is written at once, so there is no "Done" as on the board, and leaving loses nothing. A track taken out
-  can be put back from the snackbar. Held near an edge, a row makes the list go on. A screen reader moves a row up or down.
+  can be put back from the snackbar. Held near an edge, a row makes the list go on. A screen reader moves a row up or down,
+  and a keyboard does with Alt and an arrow on the handle.
 - **Person:** always round, on their own picture blurred, on the phone too. The heart follows. First tracks, then albums.
 - **When it scrolls:** the large image goes away. Once it has passed the controls, the band behind them is back, with the title
   and a small play button on the phone. Nothing folds.
 - **Menu of a track:** play next, add to the queue, add to a playlist, download, start a radio, go to the album, go to the artist,
   remove from the library. A sheet on the phone, a menu on a computer. An album, a playlist and a person have the same one, less what
-  makes no sense for them. Choosing a playlist takes the place of the menu, and a new one is named there.
+  makes no sense for them. A radio is offered when a plugin can make one. Choosing a playlist takes the place of the menu, and a new one is named there.
 - **History:** by day. **Most played:** numbered. **Offline:** see Tools.
 - **Before it is known:** a page keeps its shape, with a plain grey where a cover will be. The official loading shape only comes after
   300 ms. When a source fails, what the device knows stays, and one line under it says why there is no more.
@@ -195,6 +198,7 @@ What each place shows, from the boards. The same parts serve the three universes
   above the first line and go away with it. Touching a line goes there; moved by hand, they follow again after 4 seconds.
   The board of the phone shows the words on a cover that grows instead: this page won, the owner is asked.
 - **Sleep timer:** 15, 30, 45 or 60 minutes, or the end of the track. A choice starts it at once.
+- **What does not play** is said in the official `Snackbar`, with its title and why, also when the next one plays already.
 - **Middle widths:** the same two, and the small one lies on the grey under the page.
 - **Its own pane:** 312 dp at the end of a window of at least 840 by 480 dp, there as long as something plays, open or folded. The cover goes up to the top with fold, heart and add to a playlist on it;
   under it, the same controls and the queue, which folds it in the same way. When nothing plays, the page has its place.
@@ -218,7 +222,7 @@ What each place shows, from the boards. The same parts serve the three universes
   said to be empty only when every source answered.
 - **Search** is a page with the official field in ink at its top, ready to type: beside the back arrow on a phone, in place of the search
   button on a computer, where ⌘K selects its words. Explore has no field of its own, whatever its board says. Empty: the last tracks played.
-  - As one types, the library answers: the best four, a line that asks all the sources, then the rest. Enter or that line: "Yours", four
+  - As one types, the library answers: the best four, of which two playlists of the user at most, a line that asks all the sources, then the rest. Enter or that line: "Yours", four
     and an arrow to all, then "From your sources", which goes on. Chips keep one kind and ask for it. A track touched plays alone.
     Without a source to ask, Enter only closes the keyboard of a phone.
   - The boards make Enter open the best answer and give the Mac a window with a preview. `SCOPE.md` wins, and the Mac has this page.

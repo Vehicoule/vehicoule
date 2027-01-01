@@ -87,6 +87,7 @@
     <string name="problem_source">La source n’a pas répondu.</string>
     <string name="added_to_list">Ajouté à la playlist</string>
     <string name="download_started">Téléchargement lancé</string>
+    <string name="not_played">« %1$s » ne se lance pas. %2$s</string>
     <string name="not_done">Ça n’a pas marché</string>
     <string name="queued_last">Ajouté à la file</string>
     <string name="queued_next">Sera lu ensuite</string>
@@ -111,6 +112,7 @@
     <string name="queue_empty">Rien ne suit.</string>
     <string name="take_out">Retirer de la playlist</string>
     <string name="edit_list">Modifier la playlist</string>
+    <string name="move">Déplacer</string>
     <string name="move_down">Descendre</string>
     <string name="move_up">Monter</string>
     <string name="taken_out">Retiré de la playlist</string>

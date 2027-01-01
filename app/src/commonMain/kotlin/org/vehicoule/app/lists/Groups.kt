@@ -32,11 +32,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import org.vehicoule.app.shell.Named
 import org.vehicoule.design.Joined
 import org.vehicoule.design.Quiet
 
@@ -64,16 +66,22 @@ internal fun ActionGroup(actions: List<Action>) =
             customItem(
                 {
                     val touch = remember { MutableInteractionSource() }
-                    FilledTonalIconButton(
-                        action.onClick,
-                        Joined.icon(i, actions.size),
-                        Modifier.weight(1f).height(48.dp).animateWidth(touch).semantics {
-                            if (action.on != null) toggleableState = ToggleableState(action.on)
-                        },
-                        colors = Quiet.icon,
-                        interactionSource = touch,
+                    Named(
+                        action.name,
+                        under = true,
+                        modifier = Modifier.weight(1f).animateWidth(touch),
                     ) {
-                        Icon(painterResource(action.icon), action.name)
+                        FilledTonalIconButton(
+                            action.onClick,
+                            Joined.icon(i, actions.size),
+                            Modifier.fillMaxWidth().height(48.dp).semantics {
+                                if (action.on != null) toggleableState = ToggleableState(action.on)
+                            },
+                            colors = Quiet.icon,
+                            interactionSource = touch,
+                        ) {
+                            Icon(painterResource(action.icon), it)
+                        }
                     }
                 },
                 { menu ->
@@ -106,13 +114,14 @@ internal fun Connected(
     chosen: Int,
     onChoose: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    most: Dp = 560.dp,
     icons: List<DrawableResource> = emptyList(),
 ) {
     // Equal parts of the width, unless large text would not fit: the group then scrolls.
     val equal = icons.isEmpty() && LocalDensity.current.fontScale <= 1.3f
     val scroll = if (equal) Modifier else Modifier.horizontalScroll(rememberScrollState())
     Row(
-        modifier.then(scroll).widthIn(max = 560.dp).fillMaxWidth().selectableGroup(),
+        modifier.then(scroll).widthIn(max = most).fillMaxWidth().selectableGroup(),
         Arrangement.spacedBy(Joined.space),
     ) {
         names.forEachIndexed { i, name ->

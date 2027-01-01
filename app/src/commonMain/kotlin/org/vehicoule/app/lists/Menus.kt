@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import org.vehicoule.api.Ability
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Kind
@@ -27,6 +28,7 @@ import org.vehicoule.app.res.delete_list_why
 import org.vehicoule.app.res.device_remove
 import org.vehicoule.app.res.download
 import org.vehicoule.app.res.new_playlist
+import org.vehicoule.app.res.pin_page
 import org.vehicoule.app.res.play_last
 import org.vehicoule.app.res.play_next
 import org.vehicoule.app.res.radio
@@ -36,6 +38,9 @@ import org.vehicoule.app.res.share
 import org.vehicoule.app.res.take_out
 import org.vehicoule.app.res.to_album
 import org.vehicoule.app.res.to_artist
+import org.vehicoule.app.res.unpin
+import org.vehicoule.app.shell.LocalFrame
+import org.vehicoule.app.shell.page
 import org.vehicoule.design.Controls
 import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.add
@@ -45,6 +50,8 @@ import org.vehicoule.design.res.download
 import org.vehicoule.design.res.downloaded
 import org.vehicoule.design.res.edit
 import org.vehicoule.design.res.person
+import org.vehicoule.design.res.pin
+import org.vehicoule.design.res.pinned
 import org.vehicoule.design.res.play_next
 import org.vehicoule.design.res.playlist
 import org.vehicoule.design.res.playlist_add
@@ -74,8 +81,7 @@ internal fun ItemMenu(
     takeOut: StringResource = Res.string.take_out,
 ) {
     val actions = LocalActions.current
-    fun all(what: (List<Item>) -> Unit) =
-        if (item.kind == Kind.TRACK) what(listOf(item)) else actions.with(item, what)
+    val able by actions.abilities.collectAsState()
     when (open) {
         null -> {}
         Open.MENU ->
@@ -86,13 +92,13 @@ internal fun ItemMenu(
                                 stringResource(Res.string.play_next),
                                 Design.drawable.play_next,
                             ) {
-                                all(actions::next)
+                                actions.next(listOf(item))
                             },
                             Choice(
                                 stringResource(Res.string.play_last),
                                 Design.drawable.queue_add,
                             ) {
-                                all(actions::last)
+                                actions.last(listOf(item))
                             },
                             Choice(
                                     stringResource(Res.string.add_to_playlist),
@@ -105,11 +111,14 @@ internal fun ItemMenu(
                             deviceChoice(item.id) { actions.download(item) }
                                 .takeIf { item.kind != Kind.PERSON },
                             Choice(stringResource(Res.string.radio), Design.drawable.radio) {
-                                actions.radio(item)
-                            },
+                                    actions.radio(item)
+                                }
+                                .takeIf { Ability.RADIO in able[item.universe].orEmpty() },
                             Choice(stringResource(Res.string.share), Design.drawable.share) {
                                 actions.share(item)
                             },
+                            pinChoice(pageOf(item)) { actions.pin(item, it) }
+                                .takeIf { item.kind != Kind.TRACK },
                         ),
                         places(item),
                         listOfNotNull(
@@ -133,7 +142,14 @@ internal fun ItemMenu(
                 { onOpen(null) },
                 item.title,
             )
-        else -> ToList({ what -> all(what) }, open, onOpen)
+        else ->
+            ToList(
+                {
+                    if (item.kind == Kind.TRACK) it(listOf(item)) else actions.with(item, it)
+                },
+                open,
+                onOpen,
+            )
     }
 }
 
@@ -227,6 +243,7 @@ internal fun ListMenu(list: UserList, open: Open?, onOpen: (Open?) -> Unit) {
                                 actions.share(list)
                             }
                             .takeIf { list.count > 0 },
+                        pinChoice(pageOf(list.id)) { actions.pin(list.id, it) },
                     ),
                     listOf(
                         Choice(
@@ -314,6 +331,23 @@ internal fun deviceChoice(id: ItemId, onDownload: () -> Unit): Choice {
             Design.drawable.download,
             onClick = onDownload,
         )
+}
+
+/** To the sidebar, or off it. None on a phone, which has no sidebar. */
+@Composable
+private fun pinChoice(page: String, onPin: (Boolean) -> Unit): Choice? {
+    if (!LocalFrame.current.wide) return null
+    val actions = LocalActions.current
+    val universe = actions.places.universe
+    val pins by remember(actions, universe) { actions.library.pins(universe) }.collectAsState(null)
+    // Before it is known, nothing says the wrong one.
+    val pinned = pins?.any { it.page == page } ?: return null
+    return Choice(
+        stringResource(if (pinned) Res.string.unpin else Res.string.pin_page),
+        if (pinned) Design.drawable.pinned else Design.drawable.pin,
+    ) {
+        onPin(!pinned)
+    }
 }
 
 internal fun pageOf(item: Item) = "$ITEM${item.id.value}"

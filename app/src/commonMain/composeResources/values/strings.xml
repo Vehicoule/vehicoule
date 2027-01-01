@@ -87,6 +87,7 @@
     <string name="problem_source">The source did not answer.</string>
     <string name="added_to_list">Added to the playlist</string>
     <string name="download_started">Download started</string>
+    <string name="not_played">“%1$s” did not play. %2$s</string>
     <string name="not_done">That did not work</string>
     <string name="queued_last">Added to the queue</string>
     <string name="queued_next">Plays next</string>
@@ -111,6 +112,7 @@
     <string name="queue_empty">Nothing comes after.</string>
     <string name="take_out">Remove from the playlist</string>
     <string name="edit_list">Edit the playlist</string>
+    <string name="move">Move</string>
     <string name="move_down">Move down</string>
     <string name="move_up">Move up</string>
     <string name="taken_out">Removed from the playlist</string>

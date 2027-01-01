@@ -25,6 +25,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
@@ -193,6 +194,26 @@ class PicturesTest {
         assertTrue(tooLarge(answers.getValue(FILE)))
         assertTrue(tooLarge("<html>".encodeToByteArray()))
         assertNull(pictures.read(Picture(FILE, IntSize(100, 100), round)))
+    }
+
+    @Test
+    fun theRowsOfAnAlbumReadItsCoverOnce() = runTest {
+        answers[FILE] = twoColours(300, 300)
+        val pictures = pictures()
+        val picture = Picture(FILE, IntSize(100, 100), round)
+        val rows = List(6) { async { pictures.read(picture) } }
+        runCurrent()
+        // The first one scrolls away: another one reads it in its place.
+        rows[0].cancel()
+        assertTrue(rows.drop(1).awaitAll().all { it != null })
+        assertTrue(asked.size <= 2, "$asked")
+        asked.clear()
+        // Nothing is left of what failed: it can be asked again.
+        val other = Picture(FILE, IntSize(140, 140), round)
+        answers[FILE] = "<html>".encodeToByteArray()
+        assertNull(pictures.read(other))
+        answers[FILE] = twoColours(300, 300)
+        assertNotNull(pictures.read(other))
     }
 
     @Test

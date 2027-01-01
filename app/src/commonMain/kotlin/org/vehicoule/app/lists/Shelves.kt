@@ -13,7 +13,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,7 +25,6 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Item
 import org.vehicoule.api.Kind
-import org.vehicoule.api.Played
 import org.vehicoule.api.Shelf
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.clear
@@ -78,18 +76,18 @@ internal fun DoorPage(door: Door) {
     val actions = LocalActions.current
     if (door == Door.HISTORY) return History()
     if (door == Door.OFFLINE) return OfflinePage()
+    val universe = rememberUniverse()
     val tracks by
-        remember(door) {
-                actions.library.shelf(
-                    when (door) {
-                        Door.LIKED -> Shelf.LIKED
-                        else -> Shelf.MOST_PLAYED
-                    },
-                    actions.places.universe,
-                    setOf(Kind.TRACK),
-                )
-            }
-            .collectAsState(null)
+        rememberSeen("$door $universe") {
+            actions.library.shelf(
+                when (door) {
+                    Door.LIKED -> Shelf.LIKED
+                    else -> Shelf.MOST_PLAYED
+                },
+                universe,
+                setOf(Kind.TRACK),
+            )
+        }
     OpenedPage(actions.places, stringResource(door.title)) {
         val all = tracks ?: return@OpenedPage loading()
         if (all.isEmpty()) return@OpenedPage nothing(door)
@@ -136,10 +134,8 @@ private fun ButtonIcon(icon: DrawableResource) =
 @Composable
 private fun History() {
     val actions = LocalActions.current
-    val played by remember {
-        actions.library.history(actions.places.universe)
-    }
-        .collectAsState(null as List<Played>?)
+    val universe = rememberUniverse()
+    val played by rememberSeen("history $universe") { actions.library.history(universe) }
     val days = remember(played) { played?.let(::byDay) }
     val tracks = remember(played) { played.orEmpty().map { it.item } }
     var asking by remember { mutableStateOf(false) }

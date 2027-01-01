@@ -113,14 +113,18 @@ internal fun LibraryPage() {
     var looks by rememberSaveable { mutableStateOf("1011") }
     val sort = Sort.entries[orders[chosen].digitToInt()]
     val covers = looks[chosen] == '1'
-    val kept by remember(filter, sort) { actions.library.kept(filter, sort) }.collectAsState(null)
+    val kept by rememberSeen("kept $filter $sort") { actions.library.kept(filter, sort) }
     val questions by actions.library.questions.collectAsState()
     BoxWithConstraints {
         val columns = (maxWidth / 176.dp).toInt().coerceAtLeast(2)
         PageList(places, stringResource(Res.string.library)) {
             if (questions.isNotEmpty())
                 item("questions") {
-                    Box(Modifier.padding(bottom = 16.dp)) {
+                    // As wide as the doors under it.
+                    Box(
+                        Modifier.widthIn(max = DoorsWidth + pageMargin() * 2)
+                            .padding(bottom = 16.dp),
+                    ) {
                         SettingRow(
                             Alone,
                             pluralStringResource(
@@ -295,6 +299,8 @@ private fun Small(icon: DrawableResource, name: StringResource, onClick: () -> U
         IconButton(onClick, Controls.icon) { Icon(painterResource(icon), it) }
     }
 
+private val DoorsWidth = 560.dp
+
 /** The likes as a tall image, beside three joined doors. */
 @Composable
 private fun Doors() {
@@ -313,7 +319,7 @@ private fun Doors() {
                 }
             }
         }
-    val place = Modifier.margin().widthIn(max = 560.dp)
+    val place = Modifier.margin().widthIn(max = DoorsWidth)
     // Side by side, large text would be cut in the middle of its words.
     if (LocalDensity.current.fontScale > 1.3f)
         Column(place, Arrangement.spacedBy(8.dp)) {

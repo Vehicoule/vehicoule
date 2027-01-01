@@ -24,6 +24,7 @@ dependencies {
     testImplementation(kotlin("test"))
     testImplementation(libs.compose.ui.test)
     testImplementation(libs.coroutines.test)
+    testImplementation(projects.design)
 }
 
 tasks.test {

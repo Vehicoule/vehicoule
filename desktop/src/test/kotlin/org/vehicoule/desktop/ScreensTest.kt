@@ -5,15 +5,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -32,9 +37,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -46,6 +50,7 @@ import org.jaudiotagger.tag.id3.ID3v24Tag
 import org.jaudiotagger.tag.images.StandardArtwork
 import org.jetbrains.skia.EncodedImageFormat
 import org.vehicoule.api.Answer
+import org.vehicoule.api.Problem
 import org.vehicoule.api.Shared
 import org.vehicoule.api.Theme
 import org.vehicoule.api.Universe
@@ -88,10 +93,14 @@ class ScreensTest {
         audio.commit()
     }
 
-    private object Silence : Sound {
-        override val events: Flow<SoundEvent> = emptyFlow()
+    /** It only says when there is nothing to play. */
+    private class Silence : Sound {
+        override val events = MutableSharedFlow<SoundEvent>(extraBufferCapacity = 64)
 
-        override fun load(load: Long, media: Media, startMs: Long, play: Boolean) = Unit
+        override fun load(load: Long, media: Media, startMs: Long, play: Boolean) {
+            if (!File(media.location).exists())
+                events.tryEmit(SoundEvent.Failed(load, Problem.UNAVAILABLE, expired = false))
+        }
 
         override fun prepare(load: Long, media: Media?) = Unit
 
@@ -125,6 +134,12 @@ class ScreensTest {
             mainClock.advanceTimeByFrame()
         }
     }
+
+    /** The songs on the screen, and where they are. */
+    private fun SkikoComposeUiTest.top() =
+        onAllNodes(hasText("Song", substring = true)).fetchSemanticsNodes().map {
+            it.config[SemanticsProperties.Text].first().text to it.positionInRoot.y
+        }
 
     private fun SkikoComposeUiTest.see(text: String) =
         until(text) {
@@ -172,7 +187,7 @@ class ScreensTest {
                 NoNetwork,
                 DiskFolders(covers),
                 DiskFiles(File(base, "downloads")),
-                Silence,
+                Silence(),
                 DiskFiles(File(base, "backups")),
                 covers = DiskFiles(covers),
             )
@@ -247,7 +262,108 @@ class ScreensTest {
             until("the pin") {
                 runBlocking { engine.library.pins(Universe.MUSIC).first() }.size == 1
             }
+            // Without a right click.
+            press("More")
+            press("Unpin")
+            until("no pin") {
+                runBlocking { engine.library.pins(Universe.MUSIC).first() }.isEmpty()
+            }
         }
+
+    @Test
+    fun `a song whose file has gone says so`() =
+        on(824f, 1830f, 0.dp) {
+            press("Library")
+            touch("Low Tide")
+            see("Song 2 by Ana")
+            File(base, "music").listFiles().orEmpty().forEach { it.delete() }
+            touch("Song 2 by Ana")
+            see("did not play")
+        }
+
+    @Test
+    fun `a playlist of the user is found by its name`() {
+        val _ = runBlocking { engine.library.createList(Universe.MUSIC, "Sunday", emptyList()) }
+        on(824f, 1830f, 0.dp) {
+            press("Search")
+            onAllNodes(hasSetTextAction()).onFirst().performTextInput("sun")
+            see("Your playlist")
+            touch("Sunday")
+            until("its page") {
+                onAllNodes(hasContentDescription("Edit the playlist"))
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            press("Back")
+            press("More")
+            press("Delete")
+            press("Delete")
+            until("nothing by that name") {
+                onAllNodes(hasText("Sunday")).fetchSemanticsNodes().isEmpty()
+            }
+        }
+    }
+
+    @Test
+    fun `a page is where it was left when one comes back to it`() {
+        val songs = runBlocking { engine.library.search("Song", Universe.MUSIC) }
+        val long = List(60) { songs[it % songs.size] }
+        val _ = runBlocking { engine.library.createList(Universe.MUSIC, "Long", long) }
+        on(824f, 1830f, 0.dp) {
+            press("Library")
+            press("Playlists")
+            touch("Long")
+            see(songs[0].title)
+            onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(40)
+            settle()
+            val before = top()
+            press("Search")
+            press("Back")
+            assertEquals(before, top())
+            press("Back")
+            press("Tracks")
+            see(songs[0].title)
+            onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(8)
+            settle()
+            val library = top()
+            press("Search")
+            press("Back")
+            assertEquals(library, top())
+        }
+    }
+
+    @Test
+    fun `in a window, the order of a playlist is where it was left`() {
+        val songs = runBlocking { engine.library.search("Song", Universe.MUSIC) }
+        val long = List(60) { songs[it % songs.size] }
+        val _ = runBlocking { engine.library.createList(Universe.MUSIC, "Long", long) }
+        on(2400f, 1500f, 52.dp) {
+            press("Library")
+            press("Playlists")
+            touch("Long")
+            press("Edit the playlist")
+            see(songs[0].title)
+            onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(30)
+            settle()
+            val before = top()
+            press("Search")
+            press("Back")
+            assertEquals(before, top())
+            // While its page goes away for another universe, it is not said to be gone.
+            onAllNodes(named("Video")).onFirst().performClick()
+            repeat(10) {
+                mainClock.advanceTimeByFrame()
+                Thread.sleep(10)
+                assertEquals(
+                    0,
+                    onAllNodes(hasText("not there any", true)).fetchSemanticsNodes().size,
+                )
+            }
+            settle()
+            press("Music")
+            assertEquals(before, top())
+        }
+    }
 
     @Test
     fun `the theme and the language change at once, and their page stays`() =

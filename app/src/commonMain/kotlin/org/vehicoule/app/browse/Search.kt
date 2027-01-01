@@ -19,14 +19,17 @@ import kotlinx.coroutines.launch
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Found
 import org.vehicoule.api.Item
+import org.vehicoule.api.ItemList
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Library
 import org.vehicoule.api.Online
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Universe
+import org.vehicoule.api.UserList
+import org.vehicoule.app.Latest
 
 /** What the library has for some [words]. */
-internal class Mine(val words: String, val items: List<Item>)
+internal class Mine(val words: String, val items: List<Item>, val lists: List<UserList>)
 
 /**
  * One search: the library answers as one types, the sources once they are [asked]. What they
@@ -60,6 +63,7 @@ internal class Search(
     private var mine by mutableStateOf<Mine?>(null)
     private val answers = mutableStateMapOf<Kind?, Found>()
     private val jobs = mutableMapOf<Kind?, Job>()
+    private val ends = mutableMapOf<Kind?, Ends>()
     private var turn by mutableIntStateOf(0)
 
     override var stopped by mutableStateOf<Problem?>(null)
@@ -80,6 +84,10 @@ internal class Search(
     /** What the library has. Null until it has answered once. */
     val yours: List<Item>?
         get() = mine?.items?.ofKind()
+
+    /** The user's own playlists. */
+    val lists: List<UserList>
+        get() = mine?.lists?.takeIf { kind == null || kind == Kind.PLAYLIST }.orEmpty()
 
     /** Whether [yours] answers what is written now, and not a word less. */
     val upToDate
@@ -104,7 +112,9 @@ internal class Search(
             if (it != words) return@collectLatest
             if (it != asked) forget() else if (answers.isEmpty()) ask()
             // A search that starts stops the one before: a late answer never comes here.
-            mine = Mine(it, if (it.isEmpty()) emptyList() else library.search(it, universe))
+            mine =
+                if (it.isEmpty()) Mine(it, emptyList(), emptyList())
+                else Mine(it, library.search(it, universe), library.searchLists(it, universe))
         }
 
     fun submit() {
@@ -129,6 +139,11 @@ internal class Search(
         turn++
     }
 
+    /** The library changed: what it has for the same words is read again. */
+    fun lookAgain() {
+        turn++
+    }
+
     /** No page shows it any more. */
     fun close() {
         jobs.values.forEach { it.cancel() }
@@ -149,6 +164,7 @@ internal class Search(
         val before = answers[kind]?.list
         answers[kind] = Found(before ?: Found().list, loading = true)
         jobs[kind]?.cancel()
+        ends[kind] = Ends()
         jobs[kind] = scope.launch {
             online.search(words, universe, setOfNotNull(kind)).collect {
                 // Asked again, the sources answer one by one: what is there stays meanwhile.
@@ -176,7 +192,8 @@ internal class Search(
             answers[kind] =
                 if (answer is Answer.Ok) {
                     val items = (found.list.items + answer.value.items).once()
-                    found.copy(list = answer.value.copy(items = items))
+                    val after = ends.getOrPut(kind, ::Ends).after(next, answer.value.next)
+                    found.copy(list = ItemList(items, after))
                 } else found
             // Another kind may be shown by now: it is asked again when this one comes back.
             if (answer is Answer.Failed && kind == this@Search.kind) stopped = answer.problem
@@ -191,7 +208,7 @@ private fun List<Item>.once() = distinctBy { it.id }
  * The searches that are open, each under its page. Their words are kept when Android stops the app.
  */
 internal class Searches(saved: List<String> = emptyList()) {
-    private val all = LinkedHashMap<String, Search>()
+    private val all = Latest<String, Search>(Search::close)
 
     /** Those that were open before, until their page is shown again. */
     private val before =
@@ -200,24 +217,21 @@ internal class Searches(saved: List<String> = emptyList()) {
     /** The one of a [page], made the first time. */
     fun of(page: String, make: (words: String, asked: String?) -> Search): Search {
         val kept = before.remove(page)
-        val search =
-            all.remove(page)
-                ?: make(kept?.get(1).orEmpty(), kept?.get(2)?.takeIf { it.isNotEmpty() })
-        // The last one read is the last one forgotten.
-        all[page] = search
-        if (all.size > KEPT) all.remove(all.keys.first())?.close()
-        return search
+        return all.of(page) {
+            make(kept?.get(1).orEmpty(), kept?.get(2)?.takeIf { it.isNotEmpty() })
+        }
     }
 
-    fun turn() = all.values.forEach { it.turn() }
+    fun turn() = all.entries.values.forEach { it.turn() }
+
+    fun lookAgain() = all.entries.values.forEach { it.lookAgain() }
 
     fun saved(): List<String> {
-        val open = all.map { (page, it) -> listOf(page, "${it.field.text}", it.asked.orEmpty()) }
-        return (before.values + open).takeLast(KEPT).flatten()
+        val open =
+            all.entries.map { (page, it) -> listOf(page, "${it.field.text}", it.asked.orEmpty()) }
+        return (before.values + open).takeLast(Latest.KEPT).flatten()
     }
 }
-
-private const val KEPT = 16
 
 @Composable
 internal fun rememberSearches(): Searches =

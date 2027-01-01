@@ -58,6 +58,8 @@ import org.vehicoule.app.lists.PlayAll
 import org.vehicoule.app.lists.by
 import org.vehicoule.app.lists.heading
 import org.vehicoule.app.lists.loading
+import org.vehicoule.app.lists.rememberSeen
+import org.vehicoule.app.lists.rememberUniverse
 import org.vehicoule.app.lists.size
 import org.vehicoule.app.lists.tracks
 import org.vehicoule.app.lists.words
@@ -116,15 +118,16 @@ private fun UserList.whole() = Whole(id, title, null, covers, "list ${id.value}"
 @Composable
 internal fun OfflinePage() {
     val actions = LocalActions.current
-    val universe = actions.places.universe
+    val universe = rememberUniverse()
     val downloads = actions.downloads
     val coming by
-        remember(universe) { actions.library.shelf(Shelf.DOWNLOADING, universe) }
-            .collectAsState(null)
+        rememberSeen("coming $universe") {
+            actions.library.shelf(Shelf.DOWNLOADING, universe)
+        }
     val ready by
-        remember(universe) { actions.library.shelf(Shelf.DOWNLOADED, universe) }
-            .collectAsState(null)
-    val lists by remember(universe) { actions.library.lists(universe) }.collectAsState(emptyList())
+        rememberSeen("ready $universe") { actions.library.shelf(Shelf.DOWNLOADED, universe) }
+    val known by rememberSeen("lists $universe") { actions.library.lists(universe) }
+    val lists = known.orEmpty()
     val asked by downloads.asked.collectAsState()
     // How far each one is moves all the time: only its own row reads it.
     val whole by
@@ -359,7 +362,8 @@ private fun stateOf(download: Download?): String {
                 if (download.problem == Problem.NO_SPACE) Res.string.coming_waits_room
                 else Res.string.coming_paused,
             )
-        DownloadStatus.FAILED -> download.problem?.let { words(it) }.orEmpty()
+        DownloadStatus.FAILED -> // The name of who made it may follow.
+        download.problem?.let { words(it).removeSuffix(".") }.orEmpty()
         else ->
             stringResource(
                 if (download?.problem == Problem.OFFLINE) Res.string.coming_waits_network

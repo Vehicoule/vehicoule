@@ -101,6 +101,9 @@ internal fun aboveColors(on: Boolean = false) =
             IconButtonDefaults.filledTonalIconButtonColors(
                 if (on) Color.White else Color.Black,
                 if (on) Color.Black else Color.White,
+                // The ink of the theme would not be seen there.
+                disabledContainerColor = Color.Black.copy(alpha = 0.5f),
+                disabledContentColor = Color.White.copy(alpha = 0.5f),
             )
         else IconButtonDefaults.filledTonalIconButtonColors(quiet(), onSurface)
     }

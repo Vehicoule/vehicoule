@@ -46,7 +46,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,6 +58,8 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,10 +68,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Library
+import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.pictures.Cover
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.fold
@@ -111,7 +112,7 @@ internal fun Sidebar(places: Places, library: Library, folded: Boolean, onFold: 
     val known by
         remember(library, places.universe) { library.pins(places.universe) }.collectAsState(null)
     val pins = known.orEmpty()
-    val scope = rememberCoroutineScope()
+    val actions = LocalActions.current
     val opened = places.pages.lastOrNull()
     val page = opened?.page
     // Read while measuring and drawing only: folding composes nothing again.
@@ -149,13 +150,24 @@ internal fun Sidebar(places: Places, library: Library, folded: Boolean, onFold: 
                 val missing = pin != null && known != null && pins.none { it.page == page }
                 if (pins.isNotEmpty() || missing) PinnedTitle(open)
                 for (pinned in pins) key(pinned.page) {
-                    Unpinnable({ scope.launch { library.unpin(pinned) } }) {
+                    val unpin = stringResource(Res.string.unpin)
+                    Unpinnable({ actions.unpin(pinned) }) {
                         Line(
                             pinned.page == page,
                             { places.open(pinned) },
                             pinned.title,
                             folded,
                             open,
+                            // For who has no right click. The page of it has a menu too.
+                            Modifier.semantics {
+                                customActions =
+                                    listOf(
+                                        CustomAccessibilityAction(unpin) {
+                                            actions.unpin(pinned)
+                                            true
+                                        },
+                                    )
+                            },
                         ) {
                             // Larger than an icon, in the room of one: the names stay in line.
                             Cover(
@@ -169,7 +181,7 @@ internal fun Sidebar(places: Places, library: Library, folded: Boolean, onFold: 
                 if (missing)
                     Line(
                         false,
-                        { scope.launch { library.pin() } },
+                        { actions.pin() },
                         stringResource(Res.string.pin_page),
                         folded,
                         open,
@@ -226,6 +238,7 @@ private fun Line(
     name: String,
     folded: Boolean,
     open: State<Float>,
+    modifier: Modifier = Modifier,
     icon: @Composable () -> Unit,
 ) =
     Named(name, folded) {
@@ -249,6 +262,7 @@ private fun Line(
                     )
                 }
             },
+            modifier = modifier,
             railExpanded = true,
             indicatorPadding = remember(open) { MarkPadding(open) },
         )
@@ -306,6 +320,7 @@ internal fun Named(
     name: String,
     on: Boolean = true,
     under: Boolean = false,
+    modifier: Modifier = Modifier,
     content: @Composable (String) -> Unit,
 ) =
     TooltipBox(
@@ -314,6 +329,7 @@ internal fun Named(
         ),
         { PlainTooltip { Text(name) } },
         rememberTooltipState(),
+        modifier,
         enableUserInput = on && LocalNames.current,
     ) {
         content(name)

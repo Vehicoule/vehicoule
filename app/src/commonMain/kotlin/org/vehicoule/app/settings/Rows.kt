@@ -45,7 +45,7 @@ internal fun LazyListScope.group(
             // An icon at the end is in line with the rest, not the room around it.
             Modifier.padding(start = pageMargin(), end = pageMargin() - 12.dp)
                 .padding(top = top)
-                .widthIn(max = Widest + 12.dp)
+                .widthIn(max = BlockWidth + 12.dp)
                 .heightIn(min = 44.dp)
                 .fillMaxWidth(),
             Arrangement.SpaceBetween,
@@ -62,9 +62,9 @@ internal fun LazyListScope.group(
     }
 
 /** Wider, a computer would put a switch too far from its name. */
-private val Widest = 720.dp
+internal val BlockWidth = 720.dp
 
-@Composable internal fun Modifier.block() = margin().widthIn(max = Widest).fillMaxWidth()
+@Composable internal fun Modifier.block() = margin().widthIn(max = BlockWidth).fillMaxWidth()
 
 /** Where a row stands among those it is joined to. */
 internal class At(val index: Int, val count: Int) {

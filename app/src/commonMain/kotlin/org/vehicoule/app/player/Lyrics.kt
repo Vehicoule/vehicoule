@@ -4,6 +4,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -37,7 +39,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -117,6 +123,8 @@ internal fun SungLines(
     val lines = (lyrics as? Lyrics.Synced)?.lines.orEmpty()
     val now = rememberLine(lines, clock)
     Follow(list, lines, now, above = if (head == null) 0 else 1)
+    // Another song starts at its top.
+    if (found == null) LaunchedEffect(list) { list.scrollToItem(0) }
     LazyColumn(
         modifier,
         list,
@@ -160,12 +168,20 @@ private fun Line(text: String, on: Boolean, style: TextStyle, onClick: () -> Uni
         )
     val ink = MaterialTheme.colorScheme.onSurface
     val quiet = MaterialTheme.colorScheme.outline
+    val touch = remember { MutableInteractionSource() }
+    val focused by touch.collectIsFocusedAsState()
     BasicText(
         // A pause between two verses.
         text.ifBlank { "♪" },
-        // What answers the finger is the line itself, which lights up.
+        // What answers the finger is the line itself, which lights up. A keyboard has to see where
+        // it is.
         Modifier.fillMaxWidth()
-            .clickable(interactionSource = null, indication = null, onClick = onClick)
+            .drawBehind {
+                if (focused)
+                    drawRoundRect(quiet, cornerRadius = CornerRadius(12.dp.toPx()), alpha = 0.3f)
+            }
+            .clickable(touch, indication = null, onClick = onClick)
+            .semantics { selected = on }
             .padding(vertical = 10.dp),
         style = style,
         // Read when drawing.

@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Kind
-import org.vehicoule.api.Library
 import org.vehicoule.api.Pin
 import org.vehicoule.api.Universe
 import org.vehicoule.app.browse.CATEGORIES
@@ -14,6 +13,7 @@ import org.vehicoule.app.browse.InsidePage
 import org.vehicoule.app.browse.SearchPage
 import org.vehicoule.app.browse.insideOf
 import org.vehicoule.app.lists.ALL
+import org.vehicoule.app.lists.Actions
 import org.vehicoule.app.lists.AllTracks
 import org.vehicoule.app.lists.Door
 import org.vehicoule.app.lists.DoorPage
@@ -53,18 +53,18 @@ internal val Pin.cover
             is Pin.OfList -> list.covers.firstOrNull()
         }
 
-internal suspend fun Library.unpin(pin: Pin) =
+internal fun Actions.unpin(pin: Pin) =
     when (pin) {
         is Pin.OfItem -> pin(pin.item, false)
-        is Pin.OfList -> pinList(pin.list.id, false)
+        is Pin.OfList -> pin(pin.list.id, false)
     }
 
 internal fun Places.open(pin: Pin) = open(pin.page, (pin as? Pin.OfItem)?.item)
 
 /** What the sidebar offers to pin while its page is open. */
-internal fun pinnable(opened: Opened?): (suspend Library.() -> Unit)? {
+internal fun pinnable(opened: Opened?): (Actions.() -> Unit)? {
     val page = opened?.page ?: return null
-    if (page.startsWith(LIST)) return { pinList(ItemId(page.removePrefix(LIST)), true) }
+    if (page.startsWith(LIST)) return { pin(ItemId(page.removePrefix(LIST)), true) }
     val item = opened.item?.takeIf { page.startsWith(ITEM) && it.kind != Kind.TRACK }
     return item?.let { { pin(it, true) } }
 }

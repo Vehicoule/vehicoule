@@ -93,15 +93,15 @@ private fun grouped(count: Int): String {
 internal val Item.by: String?
     get() = creators.takeIf { it.isNotEmpty() }?.joinToString { it.name }
 
-@Composable
-internal fun words(problem: Problem) =
-    stringResource(
-        when (problem) {
+@Composable internal fun words(problem: Problem) = stringResource(problem.why)
+
+internal val Problem.why
+    get() =
+        when (this) {
             Problem.OFFLINE -> Res.string.problem_offline
             Problem.NOT_FOUND,
             Problem.UNAVAILABLE -> Res.string.problem_missing
             Problem.NO_SPACE -> Res.string.problem_full
             Problem.TOO_MANY_REQUESTS,
             Problem.PLUGIN_FAILED -> Res.string.problem_source
-        },
-    )
+        }

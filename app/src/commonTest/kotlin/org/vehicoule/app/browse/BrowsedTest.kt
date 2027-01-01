@@ -58,6 +58,24 @@ class BrowsedTest {
     }
 
     @Test
+    fun `a source that turns in circles is left`() = runTest {
+        fun page(next: String) = Page(listOf(row("A", items[0])), next = Next(next))
+        val online =
+            Made(
+                mutableListOf(page("1")),
+                mutableListOf(Answer.Ok(page("2")), Answer.Ok(page("1"))),
+            )
+        val browsed = Browsed(online, Place.Home(Universe.MUSIC), backgroundScope)
+        runCurrent()
+        repeat(3) {
+            browsed.more()
+            runCurrent()
+        }
+        assertNull(browsed.next)
+        assertEquals(emptyList(), online.after)
+    }
+
+    @Test
     fun `a page that does not come is only asked again on demand`() = runTest {
         val online =
             Made(

@@ -57,6 +57,7 @@ import org.vehicoule.app.lists.SeeAll
 import org.vehicoule.app.lists.by
 import org.vehicoule.app.lists.heading
 import org.vehicoule.app.lists.playing
+import org.vehicoule.app.lists.rememberSeen
 import org.vehicoule.app.lists.trackCount
 import org.vehicoule.app.pictures.Cover
 import org.vehicoule.app.res.Res
@@ -97,15 +98,13 @@ internal fun HomePage() {
     val actions = LocalActions.current
     val places = actions.places
     val suggested by
-        remember(actions) {
-                actions.library.shelf(Shelf.SUGGESTED, Universe.MUSIC, setOf(Kind.ALBUM))
-            }
-            .collectAsState(null)
+        rememberSeen("suggested") {
+            actions.library.shelf(Shelf.SUGGESTED, Universe.MUSIC, setOf(Kind.ALBUM))
+        }
     val played by
-        remember(actions) {
-                actions.library.shelf(Shelf.RECENT, Universe.MUSIC, setOf(Kind.TRACK))
-            }
-            .collectAsState(null)
+        rememberSeen("recent") {
+            actions.library.shelf(Shelf.RECENT, Universe.MUSIC, setOf(Kind.TRACK))
+        }
     val browsed = remember(actions, actions.turn) { actions.browse(Place.Home(Universe.MUSIC)) }
 
     // Suggestions change as one listens: the large one stays while the page does.

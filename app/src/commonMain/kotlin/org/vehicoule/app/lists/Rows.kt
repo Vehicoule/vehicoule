@@ -50,6 +50,7 @@ import org.vehicoule.app.res.downloaded
 import org.vehicoule.app.res.like
 import org.vehicoule.app.res.more
 import org.vehicoule.app.res.take_out
+import org.vehicoule.app.res.your_playlist
 import org.vehicoule.app.shell.onRightClick
 import org.vehicoule.app.shell.rowMargin
 import org.vehicoule.design.Controls
@@ -62,7 +63,8 @@ import org.vehicoule.design.trim
 
 /**
  * The tracks of a page. Touching one plays them all from there. When only a part is shown here,
- * [all] is the whole of them, and this part starts at [from].
+ * [all] is the whole of them, and this part starts at [from]. When even more of them are to come,
+ * they are those of [inside].
  */
 internal fun LazyListScope.tracks(
     tracks: List<Item>,
@@ -70,13 +72,16 @@ internal fun LazyListScope.tracks(
     key: (Int) -> String = { tracks[it].id.value },
     all: List<Item> = tracks,
     from: Int = 0,
+    inside: Item? = null,
     onTakeOut: ((Int) -> Unit)? = null,
 ) =
     items(tracks.size, { "track ${key(it)}" }, { "track" }) { i ->
         val actions = LocalActions.current
         ItemRow(
             tracks[i],
-            { actions.play(all, from + i) },
+            {
+                if (inside != null) actions.play(inside, tracks[i]) else actions.play(all, from + i)
+            },
             number = if (numbered) i + 1 else null,
             onTakeOut = onTakeOut?.let { { it(i) } },
         )
@@ -155,11 +160,12 @@ private fun Actions.stateOf(id: ItemId) =
     RowState(id in marks.liked, id !in marks.unavailable, id in onDevice, now?.item?.id == id)
 
 @Composable
-internal fun ListRow(list: UserList) {
+internal fun ListRow(list: UserList, named: Boolean = false) {
     val places = LocalActions.current.places
     LineRow(
         list.title,
-        trackCount(list.count),
+        if (named) "${stringResource(Res.string.your_playlist)} · ${trackCount(list.count)}"
+        else trackCount(list.count),
         { places.open(pageOf(list.id)) },
         leading = { Covers(list.covers, MaterialTheme.shapes.medium, Modifier.size(Leading)) },
     ) { open, onOpen ->
