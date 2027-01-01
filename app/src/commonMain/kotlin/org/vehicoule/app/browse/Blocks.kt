@@ -33,7 +33,6 @@ import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Category
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Problem
-import org.vehicoule.app.demo.DemoCover
 import org.vehicoule.app.lists.CoverRow
 import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.lists.SeeAll
@@ -43,6 +42,7 @@ import org.vehicoule.app.lists.loading
 import org.vehicoule.app.lists.name
 import org.vehicoule.app.lists.tracks
 import org.vehicoule.app.lists.words
+import org.vehicoule.app.pictures.Cover
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.ask_again
 import org.vehicoule.app.res.silent_sources
@@ -140,7 +140,7 @@ private fun Tile(category: Category, modifier: Modifier) {
             Alignment.BottomStart,
         ) {
             if (cover != null)
-                DemoCover(
+                Cover(
                     cover,
                     RectangleShape,
                     Modifier.matchParentSize().drawWithContent {

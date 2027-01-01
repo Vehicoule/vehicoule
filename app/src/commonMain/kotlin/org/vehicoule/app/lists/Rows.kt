@@ -41,7 +41,7 @@ import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Kind
 import org.vehicoule.api.UserList
-import org.vehicoule.app.demo.DemoCover
+import org.vehicoule.app.pictures.Cover
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.a_playlist
 import org.vehicoule.app.res.album
@@ -122,7 +122,7 @@ internal fun ItemRow(
         leading = {
             if (number != null) Number(number)
             else
-                DemoCover(
+                Cover(
                     item.cover,
                     if (item.kind == Kind.PERSON) CircleShape else MaterialTheme.shapes.medium,
                     Modifier.size(Leading),

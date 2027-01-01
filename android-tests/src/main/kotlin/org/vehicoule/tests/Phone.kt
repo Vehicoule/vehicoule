@@ -42,13 +42,14 @@ internal class Phone {
         val context = instrumentation.context
         val start = assertNotNull(context.packageManager.getLaunchIntentForPackage(APP))
         start.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val app = By.pkg(APP).scrollable(true)
+        // An empty page does not scroll, and the picture of the start says nothing.
+        val app = By.pkg(APP).text(Pattern.compile("(?s).+"))
         context.startActivity(start)
         if (device.wait(Until.hasObject(app), WAIT_MS) != true) {
-            // The emulator itself can be too slow after its start: this message is not about our
-            // app.
-            if (device.hasObject(By.textStartsWith("System UI isn")))
-                device.findObject(By.text("Wait"))?.click()
+            // The emulator itself can be too slow after its start: its home screen or its bars do
+            // not respond. When it is our app, the test has to fail.
+            val slow = By.text(Pattern.compile("(?!Vehicoule ).+ isn.t responding"))
+            if (device.hasObject(slow)) device.findObject(By.text("Wait"))?.click()
             // A phone in the middle of its very first start can close what it just opened.
             context.startActivity(start)
         }

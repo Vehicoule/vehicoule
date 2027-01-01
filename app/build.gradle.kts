@@ -37,6 +37,7 @@ kotlin {
         commonMain.dependencies {
             api(projects.api)
             implementation(projects.design)
+            implementation(libs.coil.compose)
             implementation(libs.navigation3.ui)
         }
         commonTest.dependencies {
