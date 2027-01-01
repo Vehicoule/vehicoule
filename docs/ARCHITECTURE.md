@@ -210,6 +210,9 @@ too; an almost empty page is measured first, to know what the device takes by it
 | Local search, per keystroke | under 50 ms |
 
 Start time and memory get a budget after the first measurement. No live blur, no effect that needs an extra layer on every list row.
+On the Mac, two things are ours, as neither Compose nor Nucleus does them. The next rows of a list are built between two frames, as on
+Android. The garbage is collected when the hand has rested for half a second: the collector of a native image stops everything for about
+15 ms, and would do it in the middle of a scroll.
 One script measures and its result goes in the pull request; the Mac gets the same table. `baseline-prof.txt` compiles the player at install.
 
 ## Tests

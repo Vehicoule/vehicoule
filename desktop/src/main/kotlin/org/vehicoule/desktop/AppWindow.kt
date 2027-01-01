@@ -4,15 +4,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.platform.LocalPlatformPrefetchScheduler
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -34,6 +38,7 @@ private val Bar = 52.dp
  * The page receives the height it must leave free for them. An empty place of that band moves the
  * window.
  */
+@OptIn(InternalComposeUiApi::class)
 @Composable
 internal fun NucleusApplicationScope.AppWindow(
     onClose: () -> Unit,
@@ -53,7 +58,14 @@ internal fun NucleusApplicationScope.AppWindow(
             titleBar = { Box(Modifier.fillMaxWidth().height(Bar).windowDragArea()) },
             titleBarPlacement = TitleBarPlacement.Overlay(passThroughToContent = true),
         ) { inside ->
-            Box(Modifier.redrawnAfterResize()) { content(inside.calculateTopPadding()) }
+            val scope = rememberCoroutineScope()
+            CompositionLocalProvider(
+                LocalPlatformPrefetchScheduler provides remember(scope) { Ahead(scope) },
+            ) {
+                Box(Modifier.redrawnAfterResize().tidiedAtRest()) {
+                    content(inside.calculateTopPadding())
+                }
+            }
         }
     }
 
