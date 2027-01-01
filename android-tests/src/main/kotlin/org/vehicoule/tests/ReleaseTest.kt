@@ -4,7 +4,6 @@ import android.os.Build
 import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
-import java.util.regex.Pattern
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.junit.After
@@ -34,59 +33,66 @@ class ReleaseTest {
                 Regex("primaryCpuAbi=(\\S+)").find(phone.shell("dumpsys package org.vehicoule"))
             assertEquals("armeabi-v7a", abi?.groupValues?.get(1), "the code of 32-bit phones")
         }
-        phone.scrollTo(By.text("Run the checks")).click()
-        phone.waitGone(By.text("Not run"))
-        val done = By.text(Pattern.compile("(OK|FAILED): .*", Pattern.DOTALL))
-        val results = phone.all(done).map { it.text }
-        assertEquals(3, results.size, "$results")
-        assertTrue(results.all { it.startsWith("OK") }, "$results")
+        val results = phone.check()
+        assertEquals(4, results.size, "$results")
+        assertTrue(results.dropLast(1).all { ": OK: " in it }, "$results")
+        assertEquals("Done: passed", results.last())
+    }
+
+    @Test
+    fun onlyTheComputerCanAskForTheChecks() {
+        assertEquals(emptyList(), phone.checkAsAnotherApp())
     }
 
     /** They are files added to the app: missing, the page closes the app. */
     @Test
-    fun ourTextsAndIconsAreInTheApp() {
-        phone.scrollTo(By.text("Components")).click()
-        phone.find(By.text("Colours"))
+    fun ourTextsAreInTheApp() {
+        phone.openSettings("About")
+        phone.tap(By.text("Licences"))
+        phone.tap(By.text("AndroidX"))
+        phone.find(By.textContains("Apache License"))
     }
 
     @Test
     fun songsPlayInTheBackgroundUntilTheHeadsetSaysPause() {
         phone.addSongs("First", "Second")
-        phone.press("Play", line = "First")
-        phone.player("PLAYING, .* 1 of 2")
+        phone.tap(By.text("First"))
+        phone.waitUntil("First", playing = true)
 
         phone.home()
-        assertTrue(playing(), "silent in the background")
+        phone.waitUntil("First", playing = true)
         phone.press(KeyEvent.KEYCODE_MEDIA_NEXT)
         phone.press(KeyEvent.KEYCODE_MEDIA_PAUSE)
+        phone.waitUntil("Second", playing = false)
         phone.open()
-        phone.player("PAUSED, .* 2 of 2")
-        assertTrue(!playing(), "still playing")
+        phone.openPlayer("Second")
+        phone.waitUntil("Second", playing = false)
     }
 
     @Test
     fun aKilledAppComesBackAtTheSameSecond() {
         phone.addSongs("First", "Second")
-        phone.press("Play", line = "Second")
-        phone.player("PLAYING, .* 2 of 2")
-        phone.find(By.text("+30 s")).click()
-        // A slow emulator took 11 s to come back up to the button.
-        phone.player("PLAYING, [345]\\d / 60 s, 2 of 2")
-        val before = position("PLAYING")
+        phone.tap(By.text("Second"))
+        phone.waitUntil("Second", playing = true)
+        phone.openPlayer("Second")
+        phone.seekToTheMiddle()
+        // A slow emulator takes seconds to find it.
+        val before = phone.second("0:[345]\\d")
 
         phone.kill()
         phone.open()
-        val after = position("PAUSED")
+        phone.openPlayer("Second")
+        val after = phone.second()
         assertTrue(after in before - 1..before + 2, "was at $before s, came back at $after s")
-        phone.find(By.text("Play")).click()
-        phone.player("PLAYING, .* 2 of 2")
+        phone.pressPlay()
+        phone.waitUntil("Second", playing = true)
     }
 
     @Test
     fun aFolderPickedWhileTheAppWasStoppedIsNotLost() {
         phone.addSongs("First", "Second", stopped = true)
-        phone.press("Play", line = "First")
-        phone.player("PLAYING, .* 1 of 2")
+        phone.tap(By.text("First"))
+        phone.waitUntil("First", playing = true)
     }
 
     @Test
@@ -94,6 +100,7 @@ class ReleaseTest {
         fun files(more: String = "") =
             phone.shell("find /sdcard/ -name vehicoule-backup* $more").lines().count { it != "" }
         val before = files()
+        phone.openSettings("Backup")
         phone.saveBackupStopped()
         val end = System.currentTimeMillis() + 10_000
         while (files("-size 0") > 0 && System.currentTimeMillis() < end) Thread.sleep(200)
@@ -105,13 +112,5 @@ class ReleaseTest {
             Regex("\"format\":1,").findAll(read).count(),
             "not all can be read",
         )
-    }
-
-    private fun position(status: String) =
-        phone.player("$status, (\\d+) / 60 s, 2 of 2").groupValues[1].toInt()
-
-    private fun playing(): Boolean {
-        val ours = phone.shell("dumpsys media_session").substringAfter("package=org.vehicoule")
-        return Regex("state=(PLAYING\\(3\\)|3),").find(ours.take(1_500)) != null
     }
 }

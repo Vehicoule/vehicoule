@@ -6,20 +6,26 @@ import kotlin.time.measureTime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
+import org.vehicoule.api.DownloadStatus
 import org.vehicoule.api.Engine
+import org.vehicoule.api.Kind
 import org.vehicoule.api.Shelf
 import org.vehicoule.api.Status
 import org.vehicoule.api.Universe
+
+private val underWay =
+    setOf(DownloadStatus.WAITING, DownloadStatus.WAITING_FOR_WIFI, DownloadStatus.RUNNING)
 
 /**
  * Tap to sound, then the next track, heard for real with the first songs on this device, and a
  * search in the real library. Downloads may run meanwhile, to see what they slow down.
  */
-internal suspend fun playerSpeed(engine: Engine): String {
+suspend fun playerSpeed(engine: Engine): String {
+    engine.ready()
     val here = engine.library.marks.value.onDevice
     val songs =
         engine.library
-            .shelf(Shelf.SAVED, Universe.MUSIC, trackOnly)
+            .shelf(Shelf.SAVED, Universe.MUSIC, setOf(Kind.TRACK))
             .first()
             .filter { it.id in here }
             .take(6)
@@ -49,7 +55,7 @@ internal suspend fun playerSpeed(engine: Engine): String {
                 .flatMap { song -> song.title.indices.map { song.title.take(it + 1) } }
                 .map { measureTime { engine.library.search(it, Universe.MUSIC, limit = 20) } }
                 .sorted()
-        val running = engine.downloads.states.value.values.count { it.status.isRunningOrWaiting() }
+        val running = engine.downloads.states.value.values.count { it.status in underWay }
         return "tap to sound ${tap.inWholeMilliseconds} ms, " +
             "next tracks ${next.map { it.inWholeMilliseconds }} ms, " +
             "a key ${keys[keys.size / 2].inWholeMilliseconds} ms, " +

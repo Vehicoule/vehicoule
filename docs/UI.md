@@ -278,7 +278,7 @@ Every page has its empty, loading, offline and error state. A missing ability of
 ## Order
 
 1. **Catalogue:** every component above with our tokens, in families, each under its official name; our own parts are in a family of
-   their own. Nothing else starts before it is right.
+   their own. Nothing else starts before it is right. It is not in the app any more.
 2. Tabs, universes and movement between pages.
 3. Lists, library, detail pages.
 4. Mini player, full player, queue, lyrics.

@@ -225,7 +225,7 @@ class ScreensTest {
         runSkikoComposeUiTest(Size(width, height), Density(2f), testTimeout = 1.minutes) {
             mainClock.autoAdvance = false
             val pictures = picturesOf(engine, File(base, "pictures"))
-            setContent { App(engine, pictures, pick, emptyMap(), bar = bar) }
+            setContent { App(engine, pictures, pick, bar = bar) }
             test()
         }
     }

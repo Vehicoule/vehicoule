@@ -31,7 +31,6 @@ import org.vehicoule.app.res.room_limit
 import org.vehicoule.app.res.room_used
 import org.vehicoule.app.res.settings
 import org.vehicoule.app.res.sources
-import org.vehicoule.app.res.test_page
 import org.vehicoule.app.res.theme
 import org.vehicoule.app.res.theme_dark
 import org.vehicoule.app.res.theme_dark_short
@@ -60,7 +59,7 @@ internal const val LICENCES = "$SETTINGS licences"
 
 /** The settings and the pages they lead to: [page] starts with [SETTINGS]. */
 @Composable
-internal fun SettingsPages(page: String, onTests: () -> Unit) =
+internal fun SettingsPages(page: String) =
     when (page) {
         APPEARANCE -> AppearancePage()
         SOURCES -> SourcesPage()
@@ -69,11 +68,11 @@ internal fun SettingsPages(page: String, onTests: () -> Unit) =
         MORE_PLUGINS -> MorePluginsPage()
         ABOUT -> AboutPage()
         LICENCES -> LicencesPage()
-        else -> if (page.startsWith(LICENCES)) LicencePage(page) else SettingsPage(onTests)
+        else -> if (page.startsWith(LICENCES)) LicencePage(page) else SettingsPage()
     }
 
 @Composable
-private fun SettingsPage(onTests: () -> Unit) {
+private fun SettingsPage() {
     val actions = LocalActions.current
     val values by actions.settings.values.collectAsState()
     val plugins by actions.plugins.installed.collectAsState()
@@ -140,16 +139,6 @@ private fun SettingsPage(onTests: () -> Unit) {
                 Design.drawable.info,
                 ABOUT,
                 Modifier.padding(top = 24.dp),
-            )
-        }
-        // Gone at the end of block 6.
-        item("test") {
-            SettingRow(
-                Alone,
-                stringResource(Res.string.test_page),
-                leads = true,
-                modifier = Modifier.padding(top = 24.dp),
-                onClick = onTests,
             )
         }
     }

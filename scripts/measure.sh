@@ -1,6 +1,6 @@
 #!/bin/sh
 # Start time, smoothness and memory of the release app, on one phone: `sh scripts/measure.sh <serial>`,
-# then scroll by hand until it ends. The rest of the table of ARCHITECTURE.md is behind "Measure the speed", on the test page.
+# then scroll by hand until it says so. It ends with the checks and the measures the app makes itself, which play a few songs.
 set -eu
 serial=${1:?give the serial shown by adb devices}
 seconds=${2:-20}
@@ -61,3 +61,23 @@ sort -u "$frames" | awk -F, -v names="$names" '
     printf "Whole frame: half %.1f ms, 99 %% %.1f ms (budget 8.3)\n", at(all, count, .5), at(all, count, .99)
   }'
 phone dumpsys meminfo $app | awk '$1 == "TOTAL" { printf "Memory: %d MB\n", $2 / 1024; exit }'
+
+# The log of the phone keeps the earlier runs too: each line starts with the number of its run.
+result=0
+for what in check speed; do
+  echo "Inside the app: $what. Leave the app open."
+  run=$(date +%s)$what
+  said() { phone logcat -d -v raw -s VehicouleCheck:I | tr -d '\r' | sed -n "s/^$run //p"; }
+  phone am broadcast -n $app/.android.CheckReceiver -a "$what" --es run "$run" >/dev/null
+  tries=0
+  until said | grep -q '^Done: '; do
+    tries=$((tries + 1))
+    [ $tries -lt 180 ] || { echo "No answer: is this the release app, and is it open?"; exit 1; }
+    # The screen stays on: Android stops an app that nobody sees.
+    phone input keyevent KEYCODE_WAKEUP
+    sleep 1
+  done
+  said
+  said | grep -q '^Done: passed' || result=1
+done
+exit $result

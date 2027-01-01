@@ -8,10 +8,12 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.jetbrains.compose.resources.StringResource
+import org.vehicoule.api.Settings
 import org.vehicoule.app.Pickers
 import org.vehicoule.app.demo.DemoEngine
 import org.vehicoule.app.res.Res
@@ -22,13 +24,18 @@ import org.vehicoule.app.res.restored
 @OptIn(ExperimentalCoroutinesApi::class)
 class BackupsTest {
     private val said = mutableListOf<StringResource>()
+    private var dated = 0
 
     private fun TestScope.backups(
         file: ByteArray? = null,
         save: suspend (String, ByteArray) -> Boolean = { _, _ -> true },
     ) =
         Backups(
-            DemoEngine().settings,
+            object : Settings by DemoEngine().settings {
+                override suspend fun backupSaved() {
+                    dated++
+                }
+            },
             Pickers({ null }, { null }, backupFile = { file }, saveFile = save),
             this,
         ) {
@@ -40,9 +47,23 @@ class BackupsTest {
         backups { _, _ -> false }.make()
         advanceUntilIdle()
         assertEquals(emptyList(), said)
+        assertEquals(0, dated)
         backups().make()
         advanceUntilIdle()
         assertEquals(listOf(Res.string.backup_made), said)
+        assertEquals(1, dated)
+    }
+
+    @Test
+    fun `it has its date even when the app goes away while it is written`() = runTest {
+        val written = CompletableDeferred<Boolean>()
+        val screens = TestScope(testScheduler)
+        screens.backups { _, _ -> written.await() }.make()
+        advanceUntilIdle()
+        screens.cancel()
+        written.complete(true)
+        advanceUntilIdle()
+        assertEquals(1, dated)
     }
 
     @Test
