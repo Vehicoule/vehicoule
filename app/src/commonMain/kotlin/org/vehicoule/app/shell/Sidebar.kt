@@ -79,6 +79,7 @@ import org.vehicoule.app.res.pinned
 import org.vehicoule.app.res.settings
 import org.vehicoule.app.res.unfold
 import org.vehicoule.app.res.unpin
+import org.vehicoule.app.settings.SETTINGS
 import org.vehicoule.design.Controls
 import org.vehicoule.design.menuPlace
 import org.vehicoule.design.res.Res as Design
@@ -137,8 +138,9 @@ internal fun Sidebar(places: Places, library: Library, folded: Boolean, onFold: 
                 Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 Arrangement.spacedBy(4.dp),
             ) {
+                val settings = page?.startsWith(SETTINGS) == true
                 Tab.entries.forEach { tab ->
-                    val on = tab == places.tab && page != SETTINGS && pins.none { it.page == page }
+                    val on = tab == places.tab && !settings && pins.none { it.page == page }
                     Line(on, { places.choose(tab) }, stringResource(tab.title), folded, open) {
                         Icon(painterResource(tab.icon(places.universe, on)), null)
                     }
@@ -176,8 +178,8 @@ internal fun Sidebar(places: Places, library: Library, folded: Boolean, onFold: 
                     }
             }
             Line(
-                page == SETTINGS,
-                { places.open(SETTINGS) },
+                page?.startsWith(SETTINGS) == true,
+                places::settings,
                 stringResource(Res.string.settings),
                 folded,
                 open,

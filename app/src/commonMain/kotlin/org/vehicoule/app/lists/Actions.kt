@@ -27,8 +27,10 @@ import org.vehicoule.api.ItemId
 import org.vehicoule.api.Marks
 import org.vehicoule.api.Place
 import org.vehicoule.api.PlayerState
+import org.vehicoule.api.Preferences
 import org.vehicoule.api.Status
 import org.vehicoule.api.UserList
+import org.vehicoule.app.Pickers
 import org.vehicoule.app.browse.Browsed
 import org.vehicoule.app.browse.Search
 import org.vehicoule.app.browse.Searches
@@ -41,6 +43,8 @@ import org.vehicoule.app.res.queued_last
 import org.vehicoule.app.res.queued_next
 import org.vehicoule.app.res.taken_out
 import org.vehicoule.app.res.undo
+import org.vehicoule.app.settings.Sources
+import org.vehicoule.app.settings.wordsOf
 import org.vehicoule.app.shell.Places
 import org.vehicoule.app.shell.newSearch
 
@@ -66,12 +70,16 @@ internal class Actions(
     private val searches: Searches,
     /** The phone asks then whether it may show notifications. */
     private val onDownload: () -> Unit,
+    /** What the system is asked for. */
+    val pick: Pickers,
     /** Says what was done, and whether what it offers then was touched. */
     private val say: suspend (what: StringResource, then: StringResource?) -> Boolean,
 ) {
     val library = engine.library
     private val online = engine.online
-    private val plugins = engine.plugins
+    val plugins = engine.plugins
+    val settings = engine.settings
+    val sources = Sources(plugins, library, scope, ::tell)
     val abilities = plugins.abilities
     val marks by marks
     val now by now
@@ -216,6 +224,11 @@ internal class Actions(
         library.moveInList(entry, before).also { onWritten(it is Answer.Ok) }
     }
 
+    /** Changes some of the settings, and keeps the others. */
+    fun set(change: Preferences.() -> Preferences) = ask {
+        settings.set(settings.values.value.change())
+    }
+
     fun clearHistory() {
         val universe = places.universe
         ask { library.clearHistory(universe) }
@@ -244,7 +257,8 @@ internal class Actions(
     private fun ask(done: StringResource? = null, what: suspend () -> Answer<*>) {
         scope.launch {
             val answer = what()
-            if (answer is Answer.Failed) tell(Res.string.not_done) else if (done != null) tell(done)
+            if (answer is Answer.Failed) tell(wordsOf(answer.problem))
+            else if (done != null) tell(done)
         }
     }
 
@@ -266,6 +280,7 @@ internal val LocalActions = staticCompositionLocalOf<Actions> { error("Only insi
 internal fun rememberActions(
     engine: Engine,
     places: Places,
+    pick: Pickers,
     onDownload: () -> Unit,
     say: suspend (StringResource, StringResource?) -> Boolean,
 ): Actions {
@@ -281,7 +296,7 @@ internal fun rememberActions(
     val searches = rememberSearches()
     val download by rememberUpdatedState(onDownload)
     return remember(engine, places) {
-        Actions(engine, places, scope, marks, now, onDevice, searches, { download() }, say)
+        Actions(engine, places, scope, marks, now, onDevice, searches, { download() }, pick, say)
     }
 }
 

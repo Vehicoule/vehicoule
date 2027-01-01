@@ -13,6 +13,7 @@ import org.vehicoule.api.Details
 import org.vehicoule.api.Entry
 import org.vehicoule.api.EntryId
 import org.vehicoule.api.Folder
+import org.vehicoule.api.FolderState
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.ItemList
@@ -61,7 +62,16 @@ internal class DemoLibrary(samples: Boolean) : Library {
 
     override val marks =
         MutableStateFlow(Marks(saved = DemoItems.all.mapTo(mutableSetOf()) { it.id }))
-    override val folders = MutableStateFlow(emptyList<Folder>())
+    override val folders =
+        MutableStateFlow(
+            if (!samples) emptyList()
+            else
+                listOf(
+                    Folder("music", "Musique", FolderState.READY, 1_799),
+                    Folder("card", "Carte SD", FolderState.SCANNING, 412, found = 2_036),
+                    Folder("old", "Vieux disque", FolderState.ACCESS_LOST, 84),
+                ),
+        )
     override val questions = MutableStateFlow(emptyList<Question>())
 
     override fun shelf(
@@ -222,7 +232,9 @@ internal class DemoLibrary(samples: Boolean) : Library {
 
     override suspend fun addFolder(location: String, name: String) = done {}
 
-    override suspend fun removeFolder(location: String) = done {}
+    override suspend fun removeFolder(location: String) = done {
+        folders.update { all -> all.filter { it.location != location } }
+    }
 
     override suspend fun scan() = done {}
 

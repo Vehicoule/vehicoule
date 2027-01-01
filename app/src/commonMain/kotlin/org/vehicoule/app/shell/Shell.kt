@@ -83,6 +83,7 @@ import org.vehicoule.api.Ability
 import org.vehicoule.api.Engine
 import org.vehicoule.api.Player
 import org.vehicoule.api.Universe
+import org.vehicoule.app.Pickers
 import org.vehicoule.app.browse.ExplorePage
 import org.vehicoule.app.browse.HomePage
 import org.vehicoule.app.lists.LibraryPage
@@ -107,6 +108,7 @@ import org.vehicoule.app.res.home
 import org.vehicoule.app.res.library
 import org.vehicoule.app.res.search
 import org.vehicoule.app.res.settings
+import org.vehicoule.app.settings.SETTINGS
 import org.vehicoule.design.Joined
 import org.vehicoule.design.PaneShape
 import org.vehicoule.design.res.Res as Design
@@ -125,7 +127,6 @@ import org.vehicoule.design.res.video_library
 import org.vehicoule.design.res.video_library_on
 import org.vehicoule.design.trim
 
-internal const val SETTINGS = "settings"
 internal const val SEARCH = "search "
 
 /** Each one is a page of its own, with its words. */
@@ -161,13 +162,14 @@ internal fun Shell(
     pictures: Pictures,
     places: Places,
     bar: Dp,
+    pick: Pickers,
     onTests: () -> Unit,
     onDownload: () -> Unit,
     onImage: (Boolean) -> Unit,
 ) {
     val saying = remember { Saying() }
     val actions =
-        rememberActions(engine, places, onDownload) { what, then ->
+        rememberActions(engine, places, pick, onDownload) { what, then ->
             saying.say(getString(what), then?.let { getString(it) })
         }
     val growth = rememberGrowth(engine.player, saying)

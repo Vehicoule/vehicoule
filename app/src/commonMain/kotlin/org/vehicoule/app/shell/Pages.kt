@@ -235,5 +235,7 @@ internal fun blockColors() =
             selectedContainerColor = surfaceContainer,
             selectedContentColor = onSurface,
             selectedSupportingContentColor = onSurfaceVariant,
+            selectedLeadingContentColor = onSurfaceVariant,
+            selectedTrailingContentColor = onSurface,
         )
     }

@@ -1,11 +1,6 @@
 package org.vehicoule.app.shell
 
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Kind
@@ -31,9 +26,9 @@ import org.vehicoule.app.lists.ListPage
 import org.vehicoule.app.lists.pageOf
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.books_later
-import org.vehicoule.app.res.settings
-import org.vehicoule.app.res.test_page
 import org.vehicoule.app.res.video_later
+import org.vehicoule.app.settings.SETTINGS
+import org.vehicoule.app.settings.SettingsPages
 
 internal val Pin.page
     get() =
@@ -87,13 +82,8 @@ internal fun LaterPage(places: Places, universe: Universe, tab: Tab) = UnderBar 
 @Composable
 internal fun OpenPage(places: Places, opened: Opened, onTests: () -> Unit) {
     val page = opened.page
+    if (page.startsWith(SETTINGS)) return SettingsPages(page, onTests)
     when (page) {
-        SETTINGS ->
-            OpenedPage(places, stringResource(Res.string.settings)) {
-                item {
-                    Row(0, 1, onTests) { Text(stringResource(Res.string.test_page)) }
-                }
-            }
         CATEGORIES -> CategoriesPage()
         else -> {
             val door = Door.entries.find { it.page == page }
@@ -109,15 +99,3 @@ internal fun OpenPage(places: Places, opened: Opened, onTests: () -> Unit) {
         }
     }
 }
-
-/** Rows of settings stand on the page as grey blocks. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun Row(index: Int, count: Int, onClick: () -> Unit, content: @Composable () -> Unit) =
-    SegmentedListItem(
-        onClick,
-        ListItemDefaults.segmentedShapes(index, count),
-        Modifier.margin(),
-        colors = blockColors(),
-        content = content,
-    )

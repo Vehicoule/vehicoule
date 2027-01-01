@@ -18,6 +18,7 @@ import org.vehicoule.api.Marks
 import org.vehicoule.api.Played
 import org.vehicoule.api.Status
 import org.vehicoule.api.Universe
+import org.vehicoule.app.Pickers
 import org.vehicoule.app.browse.Searches
 import org.vehicoule.app.demo.DemoEngine
 import org.vehicoule.app.demo.DemoItems
@@ -46,6 +47,7 @@ class ListsTest {
             mutableStateOf(emptySet()),
             Searches(),
             { asked++ },
+            Pickers({ null }, { null }),
         ) { what, _ ->
             said += what
             undo
