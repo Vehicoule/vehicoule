@@ -49,7 +49,7 @@ CREATE TABLE mark (
     liked_at_ms    INTEGER,                        -- on a person: followed
     finished_at_ms INTEGER
 ) WITHOUT ROWID;
-CREATE INDEX mark_liked ON mark(item_id) WHERE liked_at_ms IS NOT NULL;
+CREATE INDEX mark_liked ON mark(item_id, liked_at_ms) WHERE liked_at_ms IS NOT NULL;
 
 CREATE TABLE progress (
     item_id       TEXT    PRIMARY KEY NOT NULL REFERENCES item(id) ON DELETE CASCADE,
