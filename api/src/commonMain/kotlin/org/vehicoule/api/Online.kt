@@ -50,13 +50,22 @@ data class Page(
         val last = rows.lastOrNull()
         val first = more.rows.firstOrNull()
         val rows =
-            if (last == null || first == null || last.title != first.title) rows + more.rows
+            if (last == null || first == null || !last.goesOnWith(first)) rows + more.rows
             else {
                 val items = (last.items + first.items).distinctBy { it.id }
                 rows.dropLast(1) + last.copy(items = items) + more.rows.drop(1)
             }
-        return more.copy(rows = rows, categories = (categories + more.categories).distinct())
+        return more.copy(
+            rows = rows,
+            categories = (categories + more.categories).distinctBy { it.place.source },
+            problems = (problems + more.problems).distinct(),
+        )
     }
+
+    /** Without a title, a row is named after what it holds: another kind is another row. */
+    private fun Row.goesOnWith(next: Row) =
+        title == next.title &&
+            (title.isNotEmpty() || items.firstOrNull()?.kind == next.items.firstOrNull()?.kind)
 }
 
 data class Category(val place: Place.Inside, val cover: Cover? = null)

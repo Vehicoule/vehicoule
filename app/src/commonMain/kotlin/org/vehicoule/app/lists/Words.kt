@@ -26,6 +26,10 @@ internal fun time(ms: Long): String {
     else "$hours:${two(minutes)}:${two(seconds % 60)}"
 }
 
+/** Null when one of them does not say how long it is: the sum would be wrong. */
+internal fun lasting(items: List<Item>): Long? =
+    items.sumOf { it.durationMs ?: return null }.takeIf { it > 0 }
+
 /** How long a whole album lasts: 55 min, or 1 h 38. */
 @Composable
 internal fun length(ms: Long): String {

@@ -2,11 +2,15 @@ package org.vehicoule.app.lists
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -14,7 +18,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -43,7 +49,10 @@ import org.vehicoule.design.rememberCoverCut
 import org.vehicoule.design.rememberPlayCorner
 import org.vehicoule.design.trim
 
-/** What the top of a page says. [onBy] opens the page of who made it. */
+/**
+ * What the top of a page says: [over] its title, why it is there. [onBy] opens the page of who made
+ * it, [onOpen] that of what the image shows.
+ */
 internal class Headline(
     val title: String,
     val covers: List<Cover>,
@@ -51,6 +60,8 @@ internal class Headline(
     val about: String?,
     val kind: Kind,
     val onBy: (() -> Unit)? = null,
+    val over: String? = null,
+    val onOpen: (() -> Unit)? = null,
 )
 
 /** Half of the play button hangs under the image. */
@@ -69,20 +80,30 @@ internal fun Head(
     height: Dp,
     top: Dp,
     onEdge: (Int) -> Unit,
-    actions: @Composable () -> Unit,
+    actions: @Composable (() -> Unit)?,
 ) {
     val wide = LocalFrame.current.wide
     val aside = wide || headline.kind == Kind.PERSON
     val side = pageMargin()
     val corner = rememberPlayCorner(playing, PlaySize.LARGE)
+    val touch = remember { MutableInteractionSource() }
     Column {
         Box(
-            Modifier.fillMaxWidth().heightIn(min = height).onSizeChanged { onEdge(it.height) },
+            Modifier.fillMaxWidth()
+                .heightIn(min = height)
+                .onSizeChanged { onEdge(it.height) }
+                .then(
+                    headline.onOpen?.let {
+                        // What shows the touch is on the image, which is cut.
+                        Modifier.clickable(touch, null, role = Role.Button, onClick = it)
+                    } ?: Modifier,
+                ),
             Alignment.BottomStart,
         ) {
             val image =
                 Modifier.matchParentSize()
                     .trim(rememberCoverCut(corner, side), MaterialTheme.colorScheme.surface)
+                    .indication(touch, ripple(color = Color.White))
                     .shade(if (aside) 0.1f else 0.35f)
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             if (aside) DemoBlur(headline.covers.firstOrNull(), image)
@@ -132,17 +153,27 @@ internal fun Head(
                 Modifier.align(Alignment.BottomEnd).padding(end = side).offset(y = Half),
             )
         }
-        Box(
-            Modifier.margin().padding(top = 12.dp, end = 112.dp, bottom = 12.dp).heightIn(48.dp),
-        ) {
-            actions()
-        }
+        if (actions == null) Spacer(Modifier.height(Half))
+        else
+            Box(
+                Modifier.margin()
+                    .padding(top = 12.dp, end = 112.dp, bottom = 12.dp)
+                    .heightIn(48.dp),
+            ) {
+                actions()
+            }
     }
 }
 
 @Composable
 private fun Words(headline: Headline, modifier: Modifier, beside: Dp = 0.dp) =
     Column(modifier, Arrangement.spacedBy(4.dp)) {
+        if (headline.over != null)
+            Text(
+                headline.over,
+                color = Color.White.copy(alpha = 0.85f),
+                style = MaterialTheme.typography.labelLarge,
+            )
         Text(
             headline.title,
             Modifier.semantics { heading() },

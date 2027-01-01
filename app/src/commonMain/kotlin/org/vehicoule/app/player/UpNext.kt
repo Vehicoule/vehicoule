@@ -33,6 +33,7 @@ import org.vehicoule.api.Queue
 import org.vehicoule.app.lists.Handle
 import org.vehicoule.app.lists.ItemRow
 import org.vehicoule.app.lists.Moving
+import org.vehicoule.app.lists.lasting
 import org.vehicoule.app.lists.length
 import org.vehicoule.app.lists.moved
 import org.vehicoule.app.lists.rememberMoving
@@ -106,10 +107,6 @@ internal fun Queue.place(entry: Entry, before: Entry?): Goes? {
     return next.first().takeIf { it.id != entry.id }?.let { Goes(it.id) }
 }
 
-/** Null when one of them does not say how long it is: the sum would be wrong. */
-internal fun lasting(entries: List<Entry>): Long? =
-    entries.sumOf { it.item.durationMs ?: return null }.takeIf { it > 0 }
-
 /** Two lines at least: its title, then the rows or why there are none. */
 internal fun LazyListScope.upNext(rows: Moving<Entry>, player: Player) {
     item("up next") { Title(player) }
@@ -151,7 +148,7 @@ private fun Title(player: Player) {
     val (count, lasts) =
         remember(queue) {
             val next = queue.entries.drop(queue.current + 1)
-            next.size to lasting(next)
+            next.size to lasting(next.map { it.item })
         }
     Row(
         Modifier.fillMaxWidth().padding(start = Edge, top = 16.dp, end = Edge, bottom = 8.dp),

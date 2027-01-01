@@ -104,15 +104,14 @@ private fun between(a: CornerSize, b: CornerSize, t: Float) =
         }
     }
 
-/** Upper corners only: the sheet a page is laid on. */
-val SheetShape =
-    SmoothCornerShape(CornerSize(32.dp), CornerSize(32.dp), CornerSize(0.dp), CornerSize(0.dp))
+/** Of every white surface, on a phone and in a window. */
+private val Sheet = CornerSize(32.dp)
 
-/**
- * A page inside the Mac window, 8 dp from its edges. macOS rounds the window at 17 dp: 9 more dp
- * inside, both curves are parallel.
- */
-val PaneShape = CornerSize(9.dp).let { SmoothCornerShape(it, it, it, it) }
+/** Upper corners only: the sheet a page is laid on. */
+val SheetShape = SmoothCornerShape(Sheet, Sheet, CornerSize(0.dp), CornerSize(0.dp))
+
+/** A sheet with grey all around it, in a window. */
+val PaneShape = SmoothCornerShape(Sheet, Sheet, Sheet, Sheet)
 
 /**
  * Starts in the middle of the top side and goes clockwise, so that a progress can follow it. A

@@ -24,9 +24,14 @@ import org.vehicoule.api.EntryId
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Marks
+import org.vehicoule.api.Place
 import org.vehicoule.api.PlayerState
 import org.vehicoule.api.Status
 import org.vehicoule.api.UserList
+import org.vehicoule.app.browse.Browsed
+import org.vehicoule.app.browse.Search
+import org.vehicoule.app.browse.Searches
+import org.vehicoule.app.browse.rememberSearches
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.added_to_list
 import org.vehicoule.app.res.download_started
@@ -36,9 +41,14 @@ import org.vehicoule.app.res.queued_next
 import org.vehicoule.app.res.taken_out
 import org.vehicoule.app.res.undo
 import org.vehicoule.app.shell.Places
+import org.vehicoule.app.shell.newSearch
 
 /** What plays, for the rows that show it. */
-internal data class Now(val item: ItemId, val playing: Boolean)
+internal data class Now(val item: Item, val playing: Boolean) {
+    /** Whether it is of this album or by this person. Their own list may not be known yet. */
+    fun isOf(inside: Item) =
+        item.parent?.id == inside.id || item.creators.any { it.person == inside.id }
+}
 
 /**
  * What the screens can do, the same everywhere. What they show about an item, [marks] and [now], is
@@ -52,15 +62,47 @@ internal class Actions(
     marks: State<Marks>,
     now: State<Now?>,
     onDevice: State<Set<ItemId>>,
+    private val searches: Searches,
     /** Says what was done, and whether what it offers then was touched. */
     private val say: suspend (what: StringResource, then: StringResource?) -> Boolean,
 ) {
     val library = engine.library
+    private val online = engine.online
+    private val plugins = engine.plugins
+    val abilities = plugins.abilities
     val marks by marks
     val now by now
     val onDevice by onDevice
     private val player = engine.player
     private val downloads = engine.downloads
+    private val pages = LinkedHashMap<Place, Browsed>()
+
+    fun nameOf(plugin: String) =
+        plugins.installed.value.find { it.info.id == plugin }?.info?.name ?: plugin
+
+    /** What the plugins give for a [place], kept so that coming back does not ask them again. */
+    fun browse(place: Place): Browsed {
+        val page = pages.remove(place) ?: Browsed(online, place, scope)
+        pages[place] = page
+        if (pages.size > KEPT) pages -= pages.keys.first()
+        return page
+    }
+
+    /** The one of a [page], with what it found. */
+    fun search(page: String) =
+        searches.of(page) { words, asked ->
+            Search(library, online, places.universe, scope, words, asked)
+        }
+
+    /** The same words in the library alone, in a page of their own. */
+    fun search(same: Search) {
+        val page = newSearch()
+        val _ =
+            searches.of(page) { _, _ ->
+                Search(library, online, places.universe, scope, same.words)
+            }
+        places.open(page)
+    }
 
     /** Without a place to start [at], any of them and in no order. */
     fun play(items: List<Item>, at: Int?) {
@@ -71,8 +113,19 @@ internal class Actions(
     /** Plays [items], or goes on with the one of them that was playing. */
     fun toggle(items: List<Item>, on: Boolean) {
         if (!on) player.pause()
-        else if (items.any { it.id == now?.item }) player.resume() else play(items, 0)
+        else if (items.any { it.id == now?.item?.id }) player.resume() else play(items, 0)
     }
+
+    /** All of [inside], also what is not among the [known] ones yet. */
+    fun toggle(inside: Item, known: List<Item>, on: Boolean) {
+        when {
+            !on -> player.pause()
+            now?.isOf(inside) == true || known.any { it.id == now?.item?.id } -> player.resume()
+            else -> player.playAll(inside)
+        }
+    }
+
+    fun shuffle(inside: Item) = player.playAll(inside, shuffled = true)
 
     fun next(items: List<Item>) {
         player.addNext(items)
@@ -84,7 +137,9 @@ internal class Actions(
         said(Res.string.queued_last)
     }
 
-    fun radio(item: Item) = player.playRadio(item)
+    fun radio(item: Item) {
+        player.playRadio(item)
+    }
 
     fun download(item: Item) = start { downloads.start(item) }
 
@@ -200,6 +255,9 @@ internal class Actions(
     }
 }
 
+/** Home and Explore of each universe, and some pages opened from them. */
+private const val KEPT = 16
+
 internal val LocalActions = staticCompositionLocalOf<Actions> { error("Only inside the shell") }
 
 @Composable
@@ -217,25 +275,31 @@ internal fun rememberActions(
     val onDevice =
         remember(engine) { engine.downloads.states.map(::doneOf).distinctUntilChanged() }
             .collectAsState(doneOf(engine.downloads.states.value))
-    return remember(engine, places) { Actions(engine, places, scope, marks, now, onDevice, say) }
+    val searches = rememberSearches()
+    return remember(engine, places) {
+        Actions(engine, places, scope, marks, now, onDevice, searches, say)
+    }
 }
 
 private fun doneOf(states: Map<ItemId, Download>) =
     states.filterValues { it.status == DownloadStatus.DONE }.keys
 
-/** Whether one of [items] plays. Only said again when the answer changes. */
+/** Whether one of [items] plays, or one of [inside]. Only said again when the answer changes. */
 @Composable
-internal fun playing(items: List<Item>): Boolean {
+internal fun playing(items: List<Item>, inside: Item? = null): Boolean {
     val actions = LocalActions.current
     val ids = remember(items) { items.mapTo(HashSet()) { it.id } }
     val playing by
-        remember(actions, ids) {
-            derivedStateOf { actions.now?.let { it.playing && it.item in ids } == true }
+        remember(actions, ids, inside) {
+            derivedStateOf {
+                val now = actions.now
+                now?.playing == true && (now.item.id in ids || inside?.let(now::isOf) == true)
+            }
         }
     return playing
 }
 
 private fun nowOf(state: PlayerState) =
     state.current?.let {
-        Now(it.item.id, state.status == Status.PLAYING || state.status == Status.LOADING)
+        Now(it.item, state.status == Status.PLAYING || state.status == Status.LOADING)
     }

@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Cover
@@ -133,12 +134,15 @@ internal fun CoverCard(
 
 @Composable
 internal fun ItemCard(item: Item, modifier: Modifier = Modifier) {
-    val places = LocalActions.current.places
+    val actions = LocalActions.current
     CoverCard(
         listOfNotNull(item.cover),
         item.title,
-        if (item.kind == Kind.ALBUM) item.by else null,
-        { places.open(pageOf(item)) },
+        if (item.kind == Kind.PERSON) null else item.by,
+        {
+            if (item.kind == Kind.TRACK) actions.play(listOf(item), 0)
+            else actions.places.open(pageOf(item))
+        },
         modifier,
         item.kind,
     ) { open, onOpen ->
@@ -168,13 +172,14 @@ internal fun <T> LazyListScope.cards(
     all: List<T>,
     columns: Int,
     key: (T) -> String,
+    gap: Dp = 12.dp,
     card: @Composable (T, Modifier) -> Unit,
 ) {
     val lines = (all.size + columns - 1) / columns
     items(lines, { "cards ${key(all[it * columns])}" }, { "cards" }) { line ->
         Row(
-            Modifier.margin().fillMaxWidth().padding(bottom = 12.dp),
-            Arrangement.spacedBy(12.dp),
+            Modifier.margin().fillMaxWidth().padding(bottom = gap),
+            Arrangement.spacedBy(gap),
         ) {
             for (i in line * columns until (line + 1) * columns) {
                 // An item that changes place takes its open menu with it.

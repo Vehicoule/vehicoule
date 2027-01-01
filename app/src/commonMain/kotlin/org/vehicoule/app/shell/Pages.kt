@@ -5,10 +5,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -31,7 +34,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import org.vehicoule.app.lists.BarHeight
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.back
 import org.vehicoule.design.Controls
@@ -88,6 +94,27 @@ internal fun OpenedPage(
         }
 }
 
+/** A tab without an image: on a phone, its sheet starts under the bar that all of them share. */
+@Composable
+internal fun UnderBar(content: @Composable () -> Unit) {
+    if (LocalFrame.current.wide) return content()
+    val top = BarHeight + WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    Box(
+        Modifier.fillMaxSize()
+            .background(MaterialTheme.colorScheme.surfaceDim)
+            .padding(top = top)
+            .sheet(),
+    ) {
+        content()
+    }
+}
+
+@Composable
+internal fun BackToTop(places: Places, list: LazyListState) {
+    val before = remember { places.toTop }
+    LaunchedEffect(places.toTop) { if (places.toTop != before) list.animateScrollToItem(0) }
+}
+
 /** The list that every page is. The current tab, touched again, brings it back to its top. */
 @Composable
 internal fun PageList(
@@ -97,12 +124,13 @@ internal fun PageList(
     list: LazyListState = rememberLazyListState(),
     content: LazyListScope.() -> Unit,
 ) {
-    val before = remember { places.toTop }
-    LaunchedEffect(places.toTop) { if (places.toTop != before) list.animateScrollToItem(0) }
+    BackToTop(places, list)
     val wide = LocalFrame.current.wide
     LazyColumn(
-        if (wide) Modifier.fillMaxSize().padding(top = Above).sheet()
-        else Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
+        Modifier.fillMaxSize()
+            // Under the controls, which are on the page too.
+            .padding(top = if (wide) Above else 0.dp)
+            .background(MaterialTheme.colorScheme.surface),
         list,
         inside,
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
@@ -126,7 +154,7 @@ internal fun PageList(
     }
 }
 
-/** The page itself, under its controls: white, with our curve at its top. */
+/** The page of a phone, under its controls: white, with our curve at its top. */
 @Composable
 internal fun Modifier.sheet() =
     trim(SheetShape, MaterialTheme.colorScheme.surfaceDim)
@@ -157,7 +185,8 @@ internal fun LazyListScope.nothing(icon: DrawableResource, why: @Composable () -
             Icon(painterResource(icon), null, Modifier.size(48.dp), quiet)
             Text(
                 why(),
-                color = quiet,
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                quiet,
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodyLarge,
             )
