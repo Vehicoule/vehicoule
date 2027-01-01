@@ -24,9 +24,11 @@ import org.vehicoule.api.EntryId
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Marks
+import org.vehicoule.api.Place
 import org.vehicoule.api.PlayerState
 import org.vehicoule.api.Status
 import org.vehicoule.api.UserList
+import org.vehicoule.app.browse.Browsed
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.added_to_list
 import org.vehicoule.app.res.download_started
@@ -56,11 +58,25 @@ internal class Actions(
     private val say: suspend (what: StringResource, then: StringResource?) -> Boolean,
 ) {
     val library = engine.library
+    private val online = engine.online
+    private val plugins = engine.plugins
     val marks by marks
     val now by now
     val onDevice by onDevice
     private val player = engine.player
     private val downloads = engine.downloads
+    private val pages = LinkedHashMap<Place, Browsed>()
+
+    fun nameOf(plugin: String) =
+        plugins.installed.value.find { it.info.id == plugin }?.info?.name ?: plugin
+
+    /** What the plugins give for a [place], kept so that coming back does not ask them again. */
+    fun browse(place: Place): Browsed {
+        val page = pages.remove(place) ?: Browsed(online, place, scope)
+        pages[place] = page
+        if (pages.size > KEPT) pages -= pages.keys.first()
+        return page
+    }
 
     /** Without a place to start [at], any of them and in no order. */
     fun play(items: List<Item>, at: Int?) {
@@ -196,6 +212,9 @@ internal class Actions(
         scope.launch { tell(what) }
     }
 }
+
+/** Home and Explore of each universe, and some pages opened from them. */
+private const val KEPT = 16
 
 internal val LocalActions = staticCompositionLocalOf<Actions> { error("Only inside the shell") }
 

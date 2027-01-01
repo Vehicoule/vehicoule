@@ -1,8 +1,6 @@
 package org.vehicoule.app.demo
 
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flowOf
 import org.vehicoule.api.Ability
 import org.vehicoule.api.Answer
 import org.vehicoule.api.AvailablePlugin
@@ -11,23 +9,15 @@ import org.vehicoule.api.Catalogue
 import org.vehicoule.api.Download
 import org.vehicoule.api.Downloads
 import org.vehicoule.api.Engine
-import org.vehicoule.api.Found
 import org.vehicoule.api.InstalledPlugin
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
-import org.vehicoule.api.ItemList
-import org.vehicoule.api.Kind
 import org.vehicoule.api.Library
-import org.vehicoule.api.Lyrics
-import org.vehicoule.api.Next
 import org.vehicoule.api.Online
-import org.vehicoule.api.Page
-import org.vehicoule.api.Place
 import org.vehicoule.api.Player
 import org.vehicoule.api.Plugins
 import org.vehicoule.api.Preferences
 import org.vehicoule.api.Problem
-import org.vehicoule.api.Row
 import org.vehicoule.api.Settings
 import org.vehicoule.api.Storage
 import org.vehicoule.api.Universe
@@ -40,44 +30,7 @@ class DemoEngine(samples: Boolean = false) : Engine {
     override val library: Library = DemoLibrary(samples)
     override val player: Player = DemoPlayer()
 
-    override val online =
-        object : Online {
-            override fun search(text: String, universe: Universe, kinds: Set<Kind>): Flow<Found> =
-                flowOf(
-                    Found(
-                        ItemList(
-                            DemoItems.all.filter {
-                                it.universe == universe && (kinds.isEmpty() || it.kind in kinds)
-                            },
-                        ),
-                    ),
-                )
-
-            override fun page(place: Place): Flow<Page> {
-                val universe =
-                    when (place) {
-                        is Place.Home -> place.universe
-                        is Place.Explore -> place.universe
-                        is Place.Inside -> place.universe
-                    }
-                return flowOf(
-                    Page(listOf(Row("Made up", DemoItems.all.filter { it.universe == universe }))),
-                )
-            }
-
-            override suspend fun more(next: Next) = Answer.Ok(ItemList(emptyList()))
-
-            override suspend fun morePage(next: Next) = Answer.Ok(Page())
-
-            override suspend fun lyrics(item: Item) =
-                Answer.Ok(
-                    Lyrics.Synced(
-                        List(20) {
-                            Lyrics.Line(it * 4_000L, "Line ${it + 1} of a song that does not exist")
-                        },
-                    ),
-                )
-        }
+    override val online: Online = DemoOnline()
 
     override val downloads =
         object : Downloads {

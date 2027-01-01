@@ -73,9 +73,16 @@ class Places internal constructor(saved: List<String> = emptyList()) {
 
     /** The open page shows a large image under the controls. */
     internal val overImage
-        get() = pages.lastOrNull()?.let { images["$it"] ?: hasImage(it.page) } == true
+        get() =
+            pages.lastOrNull().let {
+                if (it == null) images[tabKey] == true else images["$it"] ?: hasImage(it.page)
+            }
 
-    /** [key] is the text of its [Opened]. */
+    /** Of the tab itself, for its image and its scroll position. */
+    internal val tabKey
+        get() = "$universe $tab"
+
+    /** [key] is the text of its [Opened], or the [tabKey] of a tab. */
     internal fun showImage(key: String, there: Boolean) {
         images[key] = there
     }

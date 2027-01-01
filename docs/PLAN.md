@@ -3,7 +3,7 @@
 One step at a time. The owner tries each result before the next one starts. This is an order, not a list of versions: the scope is
 whole from the start.
 
-**Now:** step 3, block 4b (the queue, then the lyrics), on the demo engine until the border of block 9 is merged.
+**Now:** step 3, block 5 (Home and Explore, then Search), on the demo engine until the border of block 9 is merged.
 Blocks 1 to 4 are tried together on the phone, by the owner's choice; until then block 1 is only accepted on the Mac. Left from step 2 on the phone: the first tap measured with its profile, and scrolling by hand. Change this line when that changes.
 
 | Step | Finished when |

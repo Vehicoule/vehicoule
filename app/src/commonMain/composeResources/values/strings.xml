@@ -152,4 +152,15 @@
         <item quantity="one">%1$s album</item>
         <item quantity="other">%1$s albums</item>
     </plurals>
+    <string name="suggestion">Suggestion</string>
+    <string name="for_you">For you</string>
+    <string name="categories">Categories</string>
+    <string name="home_empty">What you play and like will fill this page.</string>
+    <string name="explore_empty">No source gives anything to explore yet.</string>
+    <string name="ask_again">Try again</string>
+    <string name="nothing_here">There is nothing here.</string>
+    <plurals name="silent_sources">
+        <item quantity="one">%1$s did not answer.</item>
+        <item quantity="other">%1$s did not answer.</item>
+    </plurals>
 </resources>

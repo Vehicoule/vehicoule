@@ -58,6 +58,7 @@ import org.vehicoule.app.res.play
 import org.vehicoule.app.res.search
 import org.vehicoule.app.shell.Above
 import org.vehicoule.app.shell.BackButton
+import org.vehicoule.app.shell.BackToTop
 import org.vehicoule.app.shell.LocalFrame
 import org.vehicoule.app.shell.LocalOverImage
 import org.vehicoule.app.shell.Opened
@@ -73,9 +74,8 @@ import org.vehicoule.design.res.play
 import org.vehicoule.design.res.search
 
 /**
- * An album, a playlist or a person: a large image that scrolls away. Once it has passed the
- * controls, the grey band of the other pages is back, with the title and a small play button on a
- * phone. [page] is the text of its [Opened].
+ * An album, a playlist or a person: its image, and on a phone its own bar, which takes the title
+ * and a small play button once the image has gone. [page] is the text of its [Opened].
  */
 @Composable
 internal fun DetailPage(
@@ -86,12 +86,37 @@ internal fun DetailPage(
     actions: @Composable () -> Unit,
     menu: @Composable (Open?, (Open?) -> Unit) -> Unit,
     content: LazyListScope.() -> Unit,
+) =
+    ImagePage(
+        page,
+        headline,
+        playing,
+        onPlay,
+        actions,
+        { past -> Bar(headline.title, past, playing, onPlay, menu) },
+        content,
+    )
+
+/**
+ * A large image that scrolls away. Once it has passed the controls, the grey band of the other
+ * pages is back. [bar] is over the top of it on a phone.
+ */
+@Composable
+internal fun ImagePage(
+    page: String,
+    headline: Headline,
+    playing: Boolean,
+    onPlay: (Boolean) -> Unit,
+    actions: @Composable (() -> Unit)? = null,
+    bar: @Composable (past: Boolean) -> Unit = {},
+    content: LazyListScope.() -> Unit,
 ) {
     val frame = LocalFrame.current
     val places = LocalActions.current.places
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val top = if (frame.wide) Above else BarHeight + status
     val list = rememberLazyListState()
+    BackToTop(places, list)
     // Kept: a page opened again knows at once whether its image is still under the controls.
     var edge by rememberSaveable { mutableIntStateOf(0) }
     val passed =
@@ -112,11 +137,12 @@ internal fun DetailPage(
             content()
         }
         Band(top, passed)
-        if (!frame.wide) Bar(headline.title, past, playing, onPlay, menu)
+        if (!frame.wide) bar(past)
     }
 }
 
-private val BarHeight = 64.dp
+/** Of the official bar of a phone. */
+internal val BarHeight = 64.dp
 
 /** From 0, the image is there, to 1, it has gone under the controls. Read when drawing. */
 @Composable

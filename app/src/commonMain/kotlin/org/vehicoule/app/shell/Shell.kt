@@ -56,6 +56,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -81,6 +82,8 @@ import org.vehicoule.api.Ability
 import org.vehicoule.api.Engine
 import org.vehicoule.api.Player
 import org.vehicoule.api.Universe
+import org.vehicoule.app.browse.ExplorePage
+import org.vehicoule.app.browse.HomePage
 import org.vehicoule.app.lists.LibraryPage
 import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.lists.rememberActions
@@ -366,40 +369,45 @@ private data object Root
 @Composable
 private fun TabPages(places: Places) {
     val frame = LocalFrame.current
-    val grey = MaterialTheme.colorScheme.surfaceDim
-    Column(Modifier.fillMaxSize().background(grey)) {
-        if (!frame.wide)
-            TopAppBar(
-                { Universes(places) },
-                Modifier.padding(top = frame.bar),
-                actions = {
-                    Row(
-                        Modifier.padding(end = 12.dp),
-                        Arrangement.spacedBy(Joined.space),
-                    ) {
-                        Tool(0, Design.drawable.search, Res.string.search) { places.open(SEARCH) }
-                        Tool(1, Design.drawable.settings, Res.string.settings) {
-                            places.open(SETTINGS)
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(grey),
-            )
-        val states = rememberSaveableStateHolder()
-        val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-        Box(if (frame.wide) Modifier else Modifier.sheet()) {
-            AnimatedContent(
-                places.universe to places.tab,
-                transitionSpec = {
-                    fadeIn(fade) togetherWith ExitTransition.KeepUntilTransitionsFinished
-                },
-            ) { (universe, tab) ->
-                states.SaveableStateProvider("$universe $tab") {
-                    if (universe == Universe.MUSIC && tab == Tab.LIBRARY) LibraryPage()
-                    else DemoTab(places, universe, tab)
+    val states = rememberSaveableStateHolder()
+    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    Box(Modifier.fillMaxSize()) {
+        AnimatedContent(
+            places.universe to places.tab,
+            transitionSpec = {
+                fadeIn(fade) togetherWith ExitTransition.KeepUntilTransitionsFinished
+            },
+        ) { (universe, tab) ->
+            states.SaveableStateProvider("$universe $tab") {
+                when {
+                    universe != Universe.MUSIC -> LaterPage(places, universe, tab)
+                    tab == Tab.HOME -> HomePage()
+                    tab == Tab.EXPLORE -> ExplorePage()
+                    else -> UnderBar { LibraryPage() }
                 }
             }
         }
+        if (!frame.wide)
+            CompositionLocalProvider(LocalOverImage provides places.overImage) {
+                TopAppBar(
+                    { Universes(places) },
+                    Modifier.padding(top = frame.bar),
+                    actions = {
+                        Row(
+                            Modifier.padding(end = 12.dp),
+                            Arrangement.spacedBy(Joined.space),
+                        ) {
+                            Tool(0, Design.drawable.search, Res.string.search) {
+                                places.open(SEARCH)
+                            }
+                            Tool(1, Design.drawable.settings, Res.string.settings) {
+                                places.open(SETTINGS)
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(Color.Transparent),
+                )
+            }
     }
 }
 

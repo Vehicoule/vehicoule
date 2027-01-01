@@ -152,4 +152,15 @@
         <item quantity="one">%1$s album</item>
         <item quantity="other">%1$s albums</item>
     </plurals>
+    <string name="suggestion">Suggestion</string>
+    <string name="for_you">Pour toi</string>
+    <string name="categories">Catégories</string>
+    <string name="home_empty">Ce que tu écoutes et aimes remplira cette page.</string>
+    <string name="explore_empty">Aucune source ne donne encore de quoi explorer.</string>
+    <string name="ask_again">Réessayer</string>
+    <string name="nothing_here">Il n’y a rien ici.</string>
+    <plurals name="silent_sources">
+        <item quantity="one">%1$s n’a pas répondu.</item>
+        <item quantity="other">%1$s n’ont pas répondu.</item>
+    </plurals>
 </resources>

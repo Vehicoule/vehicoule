@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.painterResource
@@ -331,6 +332,8 @@ private fun NoList(page: String, loading: Boolean) {
 internal fun LazyListScope.heading(
     key: String,
     title: @Composable () -> String,
+    /** From what comes before. The first one of a page has the room of its title already. */
+    top: Dp = 20.dp,
     end: @Composable () -> Unit = {},
 ) =
     item("heading $key") {
@@ -338,7 +341,7 @@ internal fun LazyListScope.heading(
             Modifier.fillMaxWidth()
                 // An icon at the end is in line with the rest, not the room around it.
                 .padding(start = pageMargin(), end = pageMargin() - 12.dp)
-                .padding(top = 20.dp, bottom = 8.dp),
+                .padding(top = top, bottom = 8.dp),
             Arrangement.SpaceBetween,
             Alignment.CenterVertically,
         ) {
@@ -353,14 +356,14 @@ internal fun LazyListScope.heading(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SeeAll(onClick: () -> Unit) =
+internal fun SeeAll(onClick: () -> Unit) =
     IconButton(onClick, Controls.icon) {
         Icon(painterResource(Design.drawable.forward), stringResource(Res.string.see_all))
     }
 
 /** A row is named after what it holds when the source gave it no title. */
 @Composable
-private fun ItemsRow.name() = title.ifEmpty {
+internal fun ItemsRow.name() = title.ifEmpty {
     stringResource(
         when (items.first().kind) {
             Kind.TRACK -> Res.string.tracks

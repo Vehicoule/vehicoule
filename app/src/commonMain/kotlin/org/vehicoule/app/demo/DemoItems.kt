@@ -141,7 +141,7 @@ internal object DemoItems {
 
     val all = albums + tracks + video + books
 
-    private val persons = people.mapIndexed { i, name ->
+    val persons = people.mapIndexed { i, name ->
         Item(
             ItemId("person-$i"),
             Universe.MUSIC,

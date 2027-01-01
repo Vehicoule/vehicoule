@@ -1,6 +1,5 @@
 package org.vehicoule.app.shell
 
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.SegmentedListItem
@@ -8,12 +7,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import org.jetbrains.compose.resources.stringResource
-import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Library
 import org.vehicoule.api.Pin
 import org.vehicoule.api.Universe
+import org.vehicoule.app.browse.CATEGORIES
+import org.vehicoule.app.browse.CategoriesPage
+import org.vehicoule.app.browse.INSIDE
+import org.vehicoule.app.browse.InsidePage
+import org.vehicoule.app.browse.insideOf
 import org.vehicoule.app.demo.DemoItems
 import org.vehicoule.app.lists.ALL
 import org.vehicoule.app.lists.AllTracks
@@ -23,10 +26,8 @@ import org.vehicoule.app.lists.EDIT
 import org.vehicoule.app.lists.EditPage
 import org.vehicoule.app.lists.ITEM
 import org.vehicoule.app.lists.ItemPage
-import org.vehicoule.app.lists.ItemRow
 import org.vehicoule.app.lists.LIST
 import org.vehicoule.app.lists.ListPage
-import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.lists.pageOf
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.books_later
@@ -77,19 +78,14 @@ internal fun pinnable(page: String?): (suspend Library.() -> Unit)? {
     return { pin(item, true) }
 }
 
+/** Video and books have their places, and nothing in them yet. */
 @Composable
-internal fun DemoTab(places: Places, universe: Universe, tab: Tab) {
-    val items =
-        when (tab) {
-            Tab.HOME -> DemoItems.albums + DemoItems.tracks
-            Tab.EXPLORE -> DemoItems.tracks.sortedBy { it.number }
-            Tab.LIBRARY -> DemoItems.tracks.reversed()
-        }
+internal fun LaterPage(places: Places, universe: Universe, tab: Tab) = UnderBar {
     PageList(places, stringResource(tab.title)) {
-        when (universe) {
-            Universe.MUSIC -> rows(items, places)
-            Universe.VIDEO -> nothing(universe.icon) { stringResource(Res.string.video_later) }
-            Universe.BOOKS -> nothing(universe.icon) { stringResource(Res.string.books_later) }
+        nothing(universe.icon) {
+            stringResource(
+                if (universe == Universe.VIDEO) Res.string.video_later else Res.string.books_later,
+            )
         }
     }
 }
@@ -108,10 +104,12 @@ internal fun OpenPage(places: Places, opened: Opened, onTests: () -> Unit) {
             OpenedPage(places, stringResource(Res.string.search)) {
                 nothing(Design.drawable.search) { stringResource(Res.string.search_later) }
             }
+        CATEGORIES -> CategoriesPage()
         else -> {
             val door = Door.entries.find { it.page == page }
             when {
                 door != null -> DoorPage(door)
+                page.startsWith(INSIDE) -> insideOf(page)?.let { InsidePage(it) }
                 page.startsWith(LIST) -> ListPage("$opened", ItemId(page.removePrefix(LIST)))
                 page.startsWith(EDIT) -> EditPage(ItemId(page.removePrefix(EDIT)))
                 page.startsWith(ALL) -> itemOf(page, ALL)?.let { AllTracks(places, it) }
@@ -120,19 +118,6 @@ internal fun OpenPage(places: Places, opened: Opened, onTests: () -> Unit) {
         }
     }
 }
-
-private fun LazyListScope.rows(items: List<Item>, places: Places) =
-    items(items.size, { items[it].id.value }) { i ->
-        val item = items[i]
-        val actions = LocalActions.current
-        ItemRow(
-            item,
-            {
-                if (item.kind == Kind.TRACK) actions.play(listOf(item), 0)
-                else places.open(pageOf(item))
-            },
-        )
-    }
 
 /** Rows of settings stand on the page as grey blocks. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

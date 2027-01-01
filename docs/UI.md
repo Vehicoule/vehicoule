@@ -205,6 +205,21 @@ What each place shows, from the boards. The same parts serve the three universes
 - The sidebar only opens when the page keeps 480 dp beside it and the player, folded or not. The keyboard covers the player, it does not move it.
 - The large player is ready before it is opened, but not placed: nothing of it is drawn or can be touched.
 
+## Home, Explore, Search
+
+- **Home** answers "what do I play?". From the top: one album suggested from what the user has, as the large image of an album page, with
+  play on its edge; touching the image opens it. Then the last tracks played, four at most, as joined grey doors: one touch plays. Then the
+  other suggestions, then the rows of the plugins, and more of them at the end of the page as long as there are. With nothing to suggest,
+  the page starts with its title.
+- **Explore** answers "what is there?". The categories as full-image tiles, in ink without an image, eight at first and an arrow to all of
+  them. Then the rows of the plugins: charts, new releases.
+- **A row:** tracks are lines, four at most when the row goes on; anything else is covers that go on beyond the edge. An arrow opens the
+  whole of it. No carousel: nothing says what a source puts forward.
+- **A category, or the whole of a row:** a page with its title, its own categories, then its rows. A single row shows all it holds, and
+  goes on as the page scrolls.
+- **A silent source:** what came stays, and one line says which one did not answer, with a button to ask again.
+- The board of Explore has a search field in the page. There is none: search is already at the top of every page.
+
 ## Screens
 
 The same list for the three universes, with the presentation adapted: square covers, posters and wide images, book covers.
