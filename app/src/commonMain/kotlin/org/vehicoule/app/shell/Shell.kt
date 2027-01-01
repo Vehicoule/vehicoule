@@ -51,6 +51,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +79,8 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
@@ -89,6 +92,8 @@ import org.vehicoule.app.lists.LibraryPage
 import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.lists.rememberActions
 import org.vehicoule.app.player.LargePlayerPlace
+import org.vehicoule.app.player.PaneWidth
+import org.vehicoule.app.player.PlayerPane
 import org.vehicoule.app.player.SmallPlayerPlace
 import org.vehicoule.app.player.rememberGrowth
 import org.vehicoule.app.res.Res
@@ -162,6 +167,10 @@ internal fun Shell(
     val growth = rememberGrowth(engine.player, saying)
     val image = places.overImage
     var folded by rememberSaveable { mutableStateOf(false) }
+    var playerFolded by rememberSaveable { mutableStateOf(false) }
+    val plays by
+        remember(engine) { engine.player.state.map { it.current != null }.distinctUntilChanged() }
+            .collectAsState(false)
     BoxWithConstraints(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceDim),
     ) {
@@ -171,7 +180,12 @@ internal fun Shell(
         // A phone on its side is wide, but the sidebar would take a third of what it shows.
         val roomy = maxWidth >= 840.dp && maxHeight >= 480.dp
         // Elsewhere than on a phone, the page starts under the clock.
-        val dark = !wide && (image || growth.large)
+        val large = growth.large && !roomy
+        // The page keeps enough room between the two sides.
+        val beside = if (roomy && plays && !playerFolded) PaneWidth else 0.dp
+        val unfolds = roomy && maxWidth - beside >= 720.dp
+        LaunchedEffect(roomy) { if (roomy) growth.close() }
+        val dark = image && !wide || large
         LaunchedEffect(dark) { onImage(dark) }
         CompositionLocalProvider(
             LocalFrame provides Frame(wide, narrow, bar),
@@ -179,34 +193,48 @@ internal fun Shell(
             LocalActions provides actions,
         ) {
             // Under the large player, nothing is for a screen reader.
-            Column(Modifier.semantics { if (!wide && growth.large) hideFromAccessibility() }) {
+            Column(Modifier.semantics { if (large) hideFromAccessibility() }) {
                 Row(Modifier.weight(1f)) {
                     if (wide)
                         Sidebar(
                             places,
                             engine.library,
-                            folded || !roomy,
-                            if (roomy) ({ folded = !folded }) else null,
+                            folded || !unfolds,
+                            if (unfolds) ({ folded = !folded }) else null,
                         )
                     // The same place in the tree whatever the width: a window made narrower keeps
                     // its page as it is.
-                    Box(if (wide) Modifier.pane(bar) else Modifier.consumeBars()) {
-                        Pages(places, onTests)
-                        if (wide)
-                            CompositionLocalProvider(LocalOverImage provides image) {
-                                AbovePages(places)
-                            }
-                        if (wide || !growth.large)
-                            Said(saying, Modifier.align(Alignment.BottomCenter))
+                    Column(Modifier.weight(1f)) {
+                        Box(
+                            if (wide) Modifier.weight(1f).pane(bar, last = roomy || !plays)
+                            else Modifier.weight(1f).consumeBars(),
+                        ) {
+                            Pages(places, onTests)
+                            if (wide)
+                                CompositionLocalProvider(LocalOverImage provides image) {
+                                    AbovePages(places)
+                                }
+                            if (!large) Said(saying, Modifier.align(Alignment.BottomCenter))
+                        }
+                        if (!roomy)
+                            SmallPlayerPlace(
+                                growth,
+                                engine.player,
+                                if (wide) Modifier.lowest()
+                                else Modifier.background(MaterialTheme.colorScheme.surface),
+                            )
                     }
+                    if (roomy)
+                        PlayerPane(
+                            engine.player,
+                            playerFolded,
+                            { playerFolded = !playerFolded },
+                            Modifier.pane(bar),
+                        )
                 }
-                if (!wide)
-                    Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
-                        SmallPlayerPlace(growth, engine.player)
-                        Bar(places)
-                    }
+                if (!wide) Bar(places)
             }
-            if (!wide) LargePlayerPlace(growth, engine.player) { Said(saying, it) }
+            if (!roomy) LargePlayerPlace(growth, engine.player) { Said(saying, it) }
         }
     }
 }
@@ -215,10 +243,19 @@ internal fun Shell(
 private fun Said(saying: Saying, modifier: Modifier) =
     SnackbarHost(saying.host, modifier) { Snackbar(it, shape = MaterialTheme.shapes.large) }
 
-/** Where the pages are, inside the window. */
+/** Under the page, when it is not the page that ends the window. */
 @Composable
-private fun Modifier.pane(bar: Dp): Modifier {
-    val sides = WindowInsetsSides.End + WindowInsetsSides.Vertical
+private fun Modifier.lowest() =
+    windowInsetsPadding(
+            WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Bottom),
+        )
+        .padding(bottom = 8.dp)
+
+/** Where the pages are, inside the window. [last] when nothing is under them. */
+@Composable
+private fun Modifier.pane(bar: Dp, last: Boolean = true): Modifier {
+    val sides =
+        WindowInsetsSides.End + if (last) WindowInsetsSides.Vertical else WindowInsetsSides.Top
     // The Mac window has small corners, the screen of a tablet or a phone has large ones.
     val shape = if (bar > 0.dp) PaneShape else MaterialTheme.shapes.extraLarge
     return windowInsetsPadding(WindowInsets.safeDrawing.only(sides))

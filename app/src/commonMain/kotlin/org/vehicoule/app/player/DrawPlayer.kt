@@ -44,6 +44,7 @@ internal fun Modifier.drawPlayer(
     val before = image(swipe.near.before)
     val after = image(swipe.near.after)
     val colors = MaterialTheme.colorScheme
+    val small = smallGround()
     return drawWithCache {
         val ground = Path()
         val cover = Path()
@@ -63,7 +64,7 @@ internal fun Modifier.drawPlayer(
             // It goes on under the screen: no corner at its bottom once it is large.
             val below = Rect(sheet.left, sheet.top, sheet.right, sheet.bottom + large * part)
             ground.box(below, lerp(barCorner, large, part))
-            drawPath(ground, lerp(colors.surfaceDim, colors.surface, part))
+            drawPath(ground, lerp(small, colors.surface, part))
             leave(growth.words, growth.wordsAt + sheet.topLeft - growth.bar.topLeft, part)
             val box = places.cover(growth)
             cover.growingCover(

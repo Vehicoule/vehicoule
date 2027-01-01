@@ -67,6 +67,8 @@
     <string name="books_later">Books come in a later version.</string>
     <string name="search_later">Search comes in a later version.</string>
     <string name="player_close">Close the player</string>
+    <string name="player_fold">Fold the player</string>
+    <string name="player_unfold">Unfold the player</string>
     <string name="player_open">Open the player</string>
     <string name="repeat">Repeat</string>
     <string name="repeat_one">Repeat this track</string>

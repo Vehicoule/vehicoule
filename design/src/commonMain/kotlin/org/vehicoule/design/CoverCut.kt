@@ -21,17 +21,25 @@ import kotlin.math.sqrt
 
 /**
  * The shape of a full-width cover whose lower edge goes around a play button. The middle of the
- * button is on that edge, at [end] from the end side. [top] rounds the upper corners of a cover
- * that does not touch the edges of the window.
+ * button is on that edge, at [end] from the end side, or in the middle of it without [end]. [top]
+ * rounds the upper corners of a cover that does not touch the edges of the window. [gap] is around
+ * the button, [foot] is how much room the curves of the lower edge take.
  */
 @Composable
-fun rememberCoverCut(button: PlayCorner, end: Dp, top: Dp = 0.dp): Shape =
-    remember(button, end, top) { CoverCut(button, end, top) }
+fun rememberCoverCut(
+    button: PlayCorner,
+    end: Dp?,
+    top: Dp = 0.dp,
+    gap: Dp = 8.dp,
+    foot: Dp = 32.dp,
+): Shape = remember(button, end, top, gap, foot) { CoverCut(button, end, top, gap, foot) }
 
 private class CoverCut(
     private val button: PlayCorner,
-    private val end: Dp,
+    private val end: Dp?,
     private val top: Dp,
+    private val gap: Dp,
+    private val foot: Dp,
 ) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) =
         with(density) {
@@ -39,12 +47,14 @@ private class CoverCut(
             Outline.Generic(
                 cut(
                         size,
-                        middle = size.width - end.toPx() - side / 2,
-                        half = side / 2 + 8.dp.toPx(),
-                        radius = button.radius(side) + 8.dp.toPx(),
-                        corner = 32.dp.toPx(),
-                        flow = 24.dp.toPx(),
+                        middle =
+                            if (end == null) size.width / 2 else size.width - end.toPx() - side / 2,
+                        half = side / 2 + gap.toPx(),
+                        radius = button.radius(side) + gap.toPx(),
+                        corner = foot.toPx(),
+                        flow = foot.toPx() * 0.75f,
                         upper = top.toPx(),
+                        both = end == null,
                     )
                     .apply {
                         // The button changes sides with the language of the phone.
@@ -62,7 +72,8 @@ private class CoverCut(
 
 /**
  * [middle], [half] and [radius] are the button with its gap. [corner] rounds the cover, [flow] is
- * the curve that leads from the button back to the lower edge.
+ * the curve that leads from the button back to the lower edge, on [both] sides of a button in the
+ * middle.
  */
 internal fun cut(
     size: Size,
@@ -72,6 +83,7 @@ internal fun cut(
     corner: Float,
     flow: Float,
     upper: Float = 0f,
+    both: Boolean = false,
 ): Path {
     val right = Offset(1f, 0f)
     val down = Offset(0f, 1f)
@@ -80,8 +92,12 @@ internal fun cut(
     return Path().apply {
         moveTo(size.width / 2, 0f)
         smoothCorner(Offset(size.width, 0f), right, down, upper, room)
-        smoothCorner(Offset(size.width, top), down, -right, corner, corner * 2)
-        for (point in notch(middle, half, radius, flow, size.height)) lineTo(point.x, point.y)
+        val edge = notch(middle, half, radius, flow, size.height)
+        if (both) {
+            smoothCorner(Offset(size.width, size.height), down, -right, corner, corner * 2)
+            for (point in edge.asReversed()) lineTo(middle * 2 - point.x, point.y)
+        } else smoothCorner(Offset(size.width, top), down, -right, corner, corner * 2)
+        for (point in edge) lineTo(point.x, point.y)
         smoothCorner(Offset(0f, size.height), -right, -down, corner, room)
         smoothCorner(Offset.Zero, -down, right, upper, room)
         close()

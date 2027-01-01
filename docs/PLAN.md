@@ -118,7 +118,9 @@ The page concerned is changed in the pull request of the block, before its code.
 
 Nobody chooses these alone. Each is proposed to the owner before the block that needs it.
 
-- Step 3, block 4a: progress of the folded player on the Mac, either around the whole player or around its button as on the phone.
+- Step 3, block 4a, to confirm: on the folded player of the Mac, the progress is around its button, as on the phone. The boards also show it
+  around the whole player.
+- Step 3: the boards show the volume in the player of the Mac. `Player` has no volume, and the sleep timer has its place for now.
 - Steps 4 and 5: which providers.
 - Before a first release: how the app is distributed and signed. The Mac app must also carry the licences of libmpv and its libraries.
 - Before a first release: where users download our plugins, whose repository is private, who signs the catalogue and where the key is

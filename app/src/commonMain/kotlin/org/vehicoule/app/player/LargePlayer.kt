@@ -1,11 +1,8 @@
 package org.vehicoule.app.player
 
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,12 +15,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,9 +32,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.coerceAtMost
@@ -53,26 +44,15 @@ import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Item
 import org.vehicoule.api.Player
 import org.vehicoule.api.PlayerState
-import org.vehicoule.app.lists.LocalActions
-import org.vehicoule.app.lists.Open
-import org.vehicoule.app.lists.ToList
 import org.vehicoule.app.lists.by
 import org.vehicoule.app.res.Res
-import org.vehicoule.app.res.add_to_playlist
-import org.vehicoule.app.res.like
 import org.vehicoule.app.res.play
 import org.vehicoule.app.res.player_close
-import org.vehicoule.app.shell.LocalOverImage
-import org.vehicoule.app.shell.Tool
-import org.vehicoule.design.Joined
 import org.vehicoule.design.PlayButton
 import org.vehicoule.design.PlaySize
 import org.vehicoule.design.rememberPlayCorner
 import org.vehicoule.design.res.Res as Design
-import org.vehicoule.design.res.heart
-import org.vehicoule.design.res.heart_on
 import org.vehicoule.design.res.open
-import org.vehicoule.design.res.playlist_add
 
 /** Of everything but the cover. */
 internal val Edge = 16.dp
@@ -140,10 +120,10 @@ internal fun LargePlayer(
                         },
                     Alignment.BottomStart,
                 ) {
-                    Words(item)
+                    Words(item, MaterialTheme.typography.displaySmall)
                 }
                 Controls(
-                    growth,
+                    growth::seen,
                     state,
                     player,
                     Modifier.offset(y = image + 8.dp).graphicsLayer {
@@ -228,60 +208,10 @@ private fun places(window: Dp, height: Dp, width: Dp, top: Dp, image: Dp): Place
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Above(item: Item, onClose: () -> Unit, modifier: Modifier) =
-    CompositionLocalProvider(LocalOverImage provides true) {
-        val actions = LocalActions.current
-        val liked = item.id in actions.marks.liked
-        Box(modifier.fillMaxWidth()) {
-            BottomSheetDefaults.DragHandle(
-                Modifier.align(Alignment.TopCenter).offset(y = (-14).dp),
-                color = Color.White,
-            )
-            Row(
-                Modifier.fillMaxWidth().padding(start = 12.dp, top = 12.dp, end = 12.dp),
-                Arrangement.SpaceBetween,
-            ) {
-                Tool(0, Design.drawable.open, Res.string.player_close, count = 1, onClick = onClose)
-                Row(horizontalArrangement = Arrangement.spacedBy(Joined.space)) {
-                    Tool(
-                        0,
-                        if (liked) Design.drawable.heart_on else Design.drawable.heart,
-                        Res.string.like,
-                        on = liked,
-                    ) {
-                        actions.like(item, !liked)
-                    }
-                    Box {
-                        var open by remember { mutableStateOf<Open?>(null) }
-                        Tool(1, Design.drawable.playlist_add, Res.string.add_to_playlist) {
-                            open = Open.LISTS
-                        }
-                        ToList({ it(listOf(item)) }, open) { open = it }
-                    }
-                }
-            }
-        }
-    }
-
-@Composable
-private fun Words(item: Item) =
-    Column(
-        Modifier.padding(start = Edge, end = Edge, bottom = 24.dp),
-        Arrangement.spacedBy(4.dp),
-    ) {
-        Text(
-            item.title,
-            Modifier.semantics { heading() },
-            Color.White,
-            overflow = TextOverflow.Ellipsis,
-            maxLines = 2,
-            style = MaterialTheme.typography.displaySmall,
+    Box(modifier.fillMaxWidth()) {
+        BottomSheetDefaults.DragHandle(
+            Modifier.align(Alignment.TopCenter).offset(y = (-14).dp),
+            color = Color.White,
         )
-        Text(
-            item.by.orEmpty(),
-            Modifier.padding(end = Play + Edge),
-            Color.White,
-            overflow = TextOverflow.Ellipsis,
-            maxLines = 1,
-            style = MaterialTheme.typography.titleMedium,
-        )
+        OnCover(item, Design.drawable.open, Res.string.player_close, onClose)
     }

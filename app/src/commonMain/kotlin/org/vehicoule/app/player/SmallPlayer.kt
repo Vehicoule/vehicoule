@@ -37,6 +37,7 @@ import org.vehicoule.app.lists.by
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.play
 import org.vehicoule.app.res.player_open
+import org.vehicoule.app.shell.LocalFrame
 import org.vehicoule.design.Controls
 import org.vehicoule.design.PlayButton
 import org.vehicoule.design.PlayProgress
@@ -71,7 +72,7 @@ internal fun SmallPlayer(
                 growth.bar = it.place
             },
             Controls.shape,
-            colors.surfaceDim,
+            smallGround(),
         ) {
             Row(
                 Modifier.fillMaxWidth()
@@ -128,3 +129,8 @@ internal fun SmallPlayer(
 /** All of it, even what the edge of the screen cuts. */
 private val LayoutCoordinates.place
     get() = Rect(positionInRoot(), size.toSize())
+
+/** Grey on the white page of a phone, white on the grey of a wider window. */
+@Composable
+internal fun smallGround() =
+    with(MaterialTheme.colorScheme) { if (LocalFrame.current.wide) surface else surfaceDim }

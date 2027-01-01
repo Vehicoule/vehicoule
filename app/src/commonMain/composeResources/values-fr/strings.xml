@@ -67,6 +67,8 @@
     <string name="books_later">Les livres arrivent dans une prochaine version.</string>
     <string name="search_later">La recherche arrive dans une prochaine version.</string>
     <string name="player_close">Fermer le lecteur</string>
+    <string name="player_fold">Replier le lecteur</string>
+    <string name="player_unfold">Déplier le lecteur</string>
     <string name="player_open">Ouvrir le lecteur</string>
     <string name="repeat">Répéter</string>
     <string name="repeat_one">Répéter ce titre</string>

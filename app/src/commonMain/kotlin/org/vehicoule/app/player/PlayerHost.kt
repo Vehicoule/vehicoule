@@ -61,11 +61,12 @@ internal fun rememberGrowth(player: Player, saying: Saying): Growth {
 
 /** The place of the small player: none when nothing plays. */
 @Composable
-internal fun SmallPlayerPlace(growth: Growth, player: Player) {
+internal fun SmallPlayerPlace(growth: Growth, player: Player, modifier: Modifier) {
     val state by player.state.collectAsState()
     val motion = MaterialTheme.motionScheme
     AnimatedVisibility(
         state.current != null,
+        modifier,
         enter = slideInVertically(motion.defaultSpatialSpec()) { it } + fadeIn(),
         exit = ExitTransition.None,
     ) {

@@ -25,6 +25,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.time.Duration.Companion.minutes
@@ -62,10 +65,10 @@ import org.vehicoule.design.res.repeat_one
 import org.vehicoule.design.res.shuffle
 import org.vehicoule.design.res.sleep
 
-/** Under the cover. */
+/** Under the cover. [shown] is false while nobody sees it. */
 @Composable
 internal fun Controls(
-    growth: Growth,
+    shown: () -> Boolean,
     state: PlayerState,
     player: Player,
     modifier: Modifier = Modifier,
@@ -84,7 +87,7 @@ internal fun Controls(
         }
         val length = state.durationMs?.takeIf { it > 0 }
         // Nothing moves for nobody.
-        val playing = state.playing && growth.seen
+        val playing = state.playing && shown()
         Forwards(Modifier.padding(top = 20.dp)) {
             SeekBar(
                 { state.part },
@@ -120,21 +123,27 @@ internal fun Controls(
 
 /** Time goes to the right in every language, as on the buttons of a real player. */
 @Composable
-private fun Forwards(modifier: Modifier, content: @Composable () -> Unit) =
+internal fun Forwards(modifier: Modifier = Modifier, content: @Composable () -> Unit) =
     Column(modifier) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, content)
     }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Step(
+internal fun Step(
     index: Int,
     icon: DrawableResource,
     name: String,
     modifier: Modifier,
+    on: Boolean? = null,
     onClick: () -> Unit,
 ) =
-    FilledTonalIconButton(onClick, Joined.icon(index, 2), modifier, colors = Quiet.icon) {
+    FilledTonalIconButton(
+        onClick,
+        Joined.icon(index, 2),
+        modifier.semantics { if (on != null) toggleableState = ToggleableState(on) },
+        colors = Quiet.icon,
+    ) {
         Icon(painterResource(icon), name)
     }
 

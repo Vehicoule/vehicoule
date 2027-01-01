@@ -184,6 +184,12 @@ What each place shows, from the boards. The same parts serve the three universes
 - **Another track:** the cover follows the finger sideways, the next or the previous one beside it. What plays changes when the finger leaves.
   Time and its buttons go to the right in every language.
 - **Sleep timer:** 15, 30, 45 or 60 minutes, or the end of the track. A choice starts it at once.
+- **Middle widths:** the same two, and the small one lies on the grey under the page.
+- **Its own pane:** 312 dp at the end of the window, always open. The cover goes up to the top with fold, heart and add to a playlist on it;
+  under it, the same controls. Without anything playing there is no pane, and the page has its place.
+- **Folded pane:** 112 dp. The whole cover, its own colours blurred under it, the title written along it as large as it fits, play on its
+  lower edge with the progress around the button, then previous, next, heart and unfold.
+- The sidebar only opens when the page keeps 480 dp.
 - The large player is ready before it is opened, but not placed: nothing of it is drawn, moves or can be touched.
 
 ## Screens
