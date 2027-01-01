@@ -191,6 +191,7 @@ class PicturesTest {
                 for (i in 0..3) it[29 + i] = (crc shr (24 - i * 8)).toByte()
             }
         assertTrue(tooLarge(answers.getValue(FILE)))
+        assertTrue(tooLarge("<html>".encodeToByteArray()))
         assertNull(pictures.read(Picture(FILE, IntSize(100, 100), round)))
     }
 

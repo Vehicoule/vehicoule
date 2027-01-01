@@ -22,7 +22,10 @@ class ReleaseTest {
         phone.open()
     }
 
-    @After fun alwaysResponded() = phone.checkAlwaysResponded()
+    @After
+    fun alwaysResponded() {
+        if (::phone.isInitialized) phone.checkAlwaysResponded()
+    }
 
     @Test
     fun nativeCodeWorksHere() {

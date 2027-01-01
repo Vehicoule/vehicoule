@@ -29,8 +29,9 @@ internal class Phone {
         // The tests start from an empty app: they would erase a real library.
         check(Build.HARDWARE in setOf("ranchu", "goldfish")) { "only on an emulator" }
         // On a slow emulator the home screen stops responding, again and again, and the message
-        // about it hides everything. Without it, Android closes what does not respond.
-        shell("settings put global hide_error_dialogs 1")
+        // about it hides everything. Without it, Android closes what does not respond. Older ones
+        // would not say when it was our app.
+        if (Build.VERSION.SDK_INT >= 30) shell("settings put global hide_error_dialogs 1")
         // Up to a second after an app is cleared, Android closes what was in its window. Started
         // again by then, the new one goes, as soon as another app covers it.
         kill()

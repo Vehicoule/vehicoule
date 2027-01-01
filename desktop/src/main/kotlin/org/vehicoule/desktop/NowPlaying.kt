@@ -88,10 +88,7 @@ internal class NowPlaying(
             player.state
                 .map { it.current?.item?.cover?.large }
                 .distinctUntilChanged()
-                .collectLatest { address ->
-                    ready.value = null
-                    if (address != null) offer(address)
-                }
+                .collectLatest { address -> if (address != null) offer(address) }
         }
         // One after the other, or an old place could be said after a new one.
         combine(player.state, ready, ::Pair).collectLatest { (state, ready) ->
@@ -169,6 +166,7 @@ internal class NowPlaying(
             ready.value = Ready(address, file)
             awaitCancellation()
         } finally {
+            ready.value = null
             file.delete()
         }
     }
