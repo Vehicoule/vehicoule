@@ -21,26 +21,26 @@ import coil3.toBitmap
 import coil3.transform.Transformation
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import org.vehicoule.api.Answer
 import org.vehicoule.api.Cover
-import org.vehicoule.api.Engine
 import org.vehicoule.design.blurred
 import org.vehicoule.design.cut
 
 /**
- * The covers of the [engine], decoded at the size they are shown. The last ones stay in memory as
- * they are drawn, so that a row that comes back costs nothing. Those of the network stay in the
- * cache folder of the system too.
+ * The covers that the engine can [read], decoded at the size they are shown. The last ones stay in
+ * memory as they are drawn, so that a row that comes back costs nothing. Those of the network stay
+ * in the cache folder of the system too.
  */
 internal class Pictures(
     private val context: PlatformContext,
-    engine: Engine,
+    read: suspend (address: String) -> Answer<ByteArray>,
+    private val connected: StateFlow<Boolean>,
     disk: DiskCache? = null,
 ) {
-    private val connected: StateFlow<Boolean> = engine.online.connected
     private val memory = MemoryCache.Builder().maxSizeBytes(MEMORY).build()
     private val loader =
         ImageLoader.Builder(context)
-            .components { add(CoverFetcher.Factory(engine.library::cover), Address::class) }
+            .components { add(CoverFetcher.Factory(read), Address::class) }
             .memoryCache(memory)
             .apply { if (disk != null) diskCache(disk) }
             .emptiedInBackground()

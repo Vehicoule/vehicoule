@@ -31,37 +31,22 @@ import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Cover
-import org.vehicoule.api.Engine
-import org.vehicoule.api.Library
-import org.vehicoule.api.Online
 import org.vehicoule.api.Problem
-import org.vehicoule.app.demo.DemoEngine
 
 class PicturesTest {
     private val folder = Files.createTempDirectory("covers")
     private val asked = mutableListOf<String>()
     private val answers = mutableMapOf<String, ByteArray>()
     private val connected = MutableStateFlow(true)
-    private val base = DemoEngine()
-    private val engine =
-        object : Engine by base {
-            override val library =
-                object : Library by base.library {
-                    override suspend fun cover(address: String): Answer<ByteArray> {
-                        asked += address
-                        return answers[address]?.let { Answer.Ok(it) }
-                            ?: Answer.Failed(Problem.OFFLINE)
-                    }
-                }
-            override val online =
-                object : Online by base.online {
-                    override val connected = this@PicturesTest.connected
-                }
-        }
+
+    private fun cover(address: String): Answer<ByteArray> {
+        asked += address
+        return answers[address]?.let { Answer.Ok(it) } ?: Answer.Failed(Problem.OFFLINE)
+    }
 
     private fun pictures(): Pictures {
         val disk = DiskCache.Builder().directory(folder.toOkioPath()).build()
-        return Pictures(PlatformContext.INSTANCE, engine, disk).also { disks += disk }
+        return Pictures(PlatformContext.INSTANCE, ::cover, connected, disk).also { disks += disk }
     }
 
     private val disks = mutableListOf<DiskCache>()

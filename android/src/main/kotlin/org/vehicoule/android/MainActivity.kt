@@ -45,6 +45,7 @@ import org.vehicoule.app.App as Screens
 import org.vehicoule.app.Incoming
 import org.vehicoule.app.IncomingInbox
 import org.vehicoule.app.Pickers
+import org.vehicoule.app.pictures.coverChecks
 import org.vehicoule.engine.Connection
 import org.vehicoule.engine.Device
 import org.vehicoule.engine.DiskFiles
@@ -86,7 +87,7 @@ class App : Application(), PlaybackHost {
     val engine: Engine
         get() = local
 
-    val checks by lazy { deviceChecks(cacheDir) }
+    val checks by lazy { deviceChecks(cacheDir) + coverChecks(this) }
 
     val incoming = IncomingInbox()
 

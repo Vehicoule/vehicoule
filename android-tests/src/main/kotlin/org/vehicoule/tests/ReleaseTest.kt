@@ -32,7 +32,7 @@ class ReleaseTest {
         phone.waitGone(By.text("Not run"))
         val done = By.text(Pattern.compile("(OK|FAILED): .*", Pattern.DOTALL))
         val results = phone.all(done).map { it.text }
-        assertEquals(2, results.size, "$results")
+        assertEquals(3, results.size, "$results")
         assertTrue(results.all { it.startsWith("OK") }, "$results")
     }
 

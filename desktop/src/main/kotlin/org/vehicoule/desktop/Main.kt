@@ -15,6 +15,7 @@ import org.vehicoule.app.App
 import org.vehicoule.app.Incoming
 import org.vehicoule.app.IncomingInbox
 import org.vehicoule.app.Pickers
+import org.vehicoule.app.pictures.coverChecks
 import org.vehicoule.app.runChecks
 import org.vehicoule.app.shell.onKey
 import org.vehicoule.app.shell.rememberPlaces
@@ -31,7 +32,7 @@ private const val MAX_DESKTOP_LINK_BYTES = 4096 + "vehicoule://open#1".length
 /** `--check` runs the device checks without a window, and `--speed` the measures. */
 fun main(args: Array<String>) {
     val temporary = File(System.getProperty("java.io.tmpdir"))
-    val checks = deviceChecks(temporary) + desktopChecks(temporary)
+    val checks = deviceChecks(temporary) + desktopChecks(temporary) + coverChecks()
     val speed = speedChecks(temporary)
     val asked = if ("--check" in args) checks else speed.takeIf { "--speed" in args }
     if (asked != null) {

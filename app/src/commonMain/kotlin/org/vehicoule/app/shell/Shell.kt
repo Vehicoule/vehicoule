@@ -170,7 +170,10 @@ internal fun Shell(
             saying.say(getString(what), then?.let { getString(it) })
         }
     val context = LocalPlatformContext.current
-    val pictures = remember(engine, context) { Pictures(context, engine) }
+    val pictures =
+        remember(engine, context) {
+            Pictures(context, engine.library::cover, engine.online.connected)
+        }
     val growth = rememberGrowth(engine.player, saying)
     val image = places.overImage
     var folded by rememberSaveable { mutableStateOf(false) }
