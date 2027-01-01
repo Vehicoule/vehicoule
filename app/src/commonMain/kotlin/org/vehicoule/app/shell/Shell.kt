@@ -96,6 +96,7 @@ import org.vehicoule.app.player.LargePlayerPlace
 import org.vehicoule.app.player.LyricsPage
 import org.vehicoule.app.player.PaneWidth
 import org.vehicoule.app.player.PlayerPane
+import org.vehicoule.app.player.SayProblems
 import org.vehicoule.app.player.SmallPlayerPlace
 import org.vehicoule.app.player.Sung
 import org.vehicoule.app.player.rememberGrowth
@@ -185,7 +186,10 @@ internal fun Shell(
         remember(engine) { engine.player.state.map { it.shown != null }.distinctUntilChanged() }
             .collectAsState(engine.player.state.value.shown != null)
     var reads by rememberSaveable { mutableStateOf(false) }
+    // What plays next does not open on its lyrics.
+    LaunchedEffect(plays) { if (!plays) reads = false }
     val sung = sungHere(engine, reads && plays) { reads = it }
+    SayProblems(engine.player, saying)
     BoxWithConstraints(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceDim),
     ) {

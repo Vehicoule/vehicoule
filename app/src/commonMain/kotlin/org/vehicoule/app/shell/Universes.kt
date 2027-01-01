@@ -32,6 +32,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.DrawableResource
@@ -176,6 +178,11 @@ private fun Split(places: Places) {
         {
             SplitButtonDefaults.LeadingButton(
                 { places.choose(universe) },
+                // It is the one that is on, like the official buttons beside it.
+                Modifier.semantics {
+                    role = Role.RadioButton
+                    toggleableState = ToggleableState.On
+                },
                 shapes = Joined.splitStart,
                 contentPadding = PaddingValues(start = 12.dp, end = 10.dp),
             ) {

@@ -3,18 +3,26 @@ package org.vehicoule.app.lists
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.verticalDrag
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -29,6 +37,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -45,6 +59,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.app.res.Res
+import org.vehicoule.app.res.move
 import org.vehicoule.app.res.move_down
 import org.vehicoule.app.res.move_up
 import org.vehicoule.design.res.Res as Design
@@ -215,6 +230,8 @@ internal fun <T : Any> rememberMoving(
     above: Int,
     key: (T) -> String,
     hidden: () -> Float = { 0f },
+    /** What is known already: a page one comes back to is not empty, or it would be at its top. */
+    first: List<T> = emptyList(),
     onMoved: (item: T, before: T?) -> Unit,
 ): Moving<T> {
     val scope = rememberCoroutineScope()
@@ -223,6 +240,7 @@ internal fun <T : Any> rememberMoving(
     val over by rememberUpdatedState(hidden)
     return remember(list, above) {
         Moving(list, above, scope, touch, key, { over() }) { item, before -> latest(item, before) }
+            .also { it.items += first }
     }
 }
 
@@ -240,10 +258,30 @@ internal fun <T : Any> Handle(moving: Moving<T>, item: T, place: Int, onHold: ()
     val down = stringResource(Res.string.move_down)
     val last = moving.items.lastIndex
     val latest by rememberUpdatedState(item)
+    val touch = remember { MutableInteractionSource() }
+    val focused by touch.collectIsFocusedAsState()
+    val here = remember { BringIntoViewRequester() }
+    // Moved by the keyboard, it stays on the screen.
+    LaunchedEffect(place) { if (focused) here.bringIntoView() }
     Icon(
         painterResource(Design.drawable.handle),
-        null,
-        Modifier.pointerInput(moving) {
+        stringResource(Res.string.move),
+        Modifier.bringIntoViewRequester(here)
+            .onKeyEvent {
+                // Alone, an arrow goes to the next row.
+                val by =
+                    when (it.key) {
+                        Key.DirectionUp -> -1
+                        Key.DirectionDown -> 1
+                        else -> 0
+                    }
+                val moves = by != 0 && it.isAltPressed
+                if (moves && it.type == KeyEventType.KeyDown) moving.step(latest, by)
+                moves
+            }
+            .indication(touch, ripple(bounded = false, radius = 24.dp))
+            .focusable(interactionSource = touch)
+            .pointerInput(moving) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val mouse = down.type == PointerType.Mouse

@@ -21,7 +21,9 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.NavigationEventTransitionState.InProgress
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
 import org.vehicoule.api.Entry
@@ -30,7 +32,9 @@ import org.vehicoule.api.PlayerState
 import org.vehicoule.api.Repeat
 import org.vehicoule.api.Status
 import org.vehicoule.app.lists.LocalActions
+import org.vehicoule.app.lists.why
 import org.vehicoule.app.res.Res
+import org.vehicoule.app.res.not_played
 import org.vehicoule.app.res.resume
 import org.vehicoule.app.res.stopped
 import org.vehicoule.app.shell.Over
@@ -70,6 +74,29 @@ internal fun rememberGrowth(player: Player, saying: Saying): Growth {
         }
     }
 }
+
+/** Why something does not play. Another one may play already: the words stay their time. */
+@Composable
+internal fun SayProblems(player: Player, saying: Saying) =
+    LaunchedEffect(player, saying) {
+        player.state
+            .map { it.problem to it.failed }
+            .distinctUntilChanged()
+            // What was there before these screens was said already.
+            .drop(1)
+            .collect { (problem, failed) ->
+                if (problem != null)
+                    launch {
+                        val why = getString(problem.why)
+                        val _ =
+                            saying.say(
+                                failed?.let { getString(Res.string.not_played, it.item.title, why) }
+                                    ?: why,
+                                null,
+                            )
+                    }
+            }
+    }
 
 /** The place of the small player: none when nothing plays. */
 @Composable

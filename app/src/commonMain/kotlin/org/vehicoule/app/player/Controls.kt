@@ -16,11 +16,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -103,19 +105,24 @@ internal fun Progress(
         // Nothing moves for nobody.
         val playing = state.playing && shown()
         Forwards(Modifier.padding(top = 12.dp)) {
-            // Where the finger is on the bar, while it is there.
-            var wanted by remember { mutableStateOf<Float?>(null) }
-            SeekBar(
-                { state.part },
-                playing && length != null,
-                { if (length != null) player.seek((it * length).toLong()) },
-                stringResource(Res.string.position),
-                enabled = length != null,
-                onHeld = { wanted = it },
-            )
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                Elapsed(state, playing) { wanted?.let { (it * (length ?: 0)).toLong() } }
-                if (length != null) Text(time(length), style = MaterialTheme.typography.labelMedium)
+            // Where the finger was on another song says nothing of this one.
+            key(state.current?.id) {
+                // Where the finger is on the bar, while it is there.
+                var wanted by remember { mutableStateOf<Float?>(null) }
+                SeekBar(
+                    { state.part },
+                    playing && length != null,
+                    { if (length != null) player.seek((it * length).toLong()) },
+                    stringResource(Res.string.position),
+                    enabled = length != null,
+                    said = { time((it * (length ?: 0)).toLong()) },
+                    onHeld = { wanted = it },
+                )
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                    Elapsed(state, playing) { wanted?.let { (it * (length ?: 0)).toLong() } }
+                    if (length != null)
+                        Text(time(length), style = MaterialTheme.typography.labelMedium)
+                }
             }
         }
         Row(
@@ -210,11 +217,18 @@ private fun Toggle(
                 if (words != null) stateDescription = words
             },
             shapes = Joined.toggle(index, 3),
+            colors = inInk(),
             contentPadding = PaddingValues(0.dp),
         ) {
             Icon(painterResource(icon), it, Modifier.size(24.dp))
         }
     }
+
+/** In ink like the buttons beside them: grey would look as if they were off. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun inInk() =
+    ToggleButtonDefaults.colors(contentColor = MaterialTheme.colorScheme.onSurface)
 
 /** With its word, unless large text leaves no room for it. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -227,6 +241,7 @@ private fun LyricsButton(sung: Sung) {
         sung.onChange,
         Modifier.minimumInteractiveComponentSize().height(40.dp),
         shapes = Joined.toggle(0, 1),
+        colors = inInk(),
         contentPadding = PaddingValues(horizontal = 14.dp),
     ) {
         Icon(
@@ -265,9 +280,13 @@ private fun SleepChoices(
 ) {
     val times =
         listOf(15, 30, 45, 60).map {
-            val after = Sleep.After(it.minutes)
-            Choice(stringResource(Res.string.minutes, it), chosen = sleep == after) {
-                onSleep(after)
+            val lasts = it.minutes
+            Choice(
+                stringResource(Res.string.minutes, it),
+                chosen = (sleep as? Sleep.After)?.duration == lasts,
+            ) {
+                // From now, not from when the menu opened.
+                onSleep(Sleep.After(lasts))
             }
         } +
             Choice(

@@ -66,7 +66,7 @@ internal fun rememberUpNext(
             moves++
             if (goes != null) player.move(entry.id, goes.before)
         }
-    LaunchedEffect(queue, moves) {
+    LaunchedEffect(rows, queue, moves) {
         // Nothing is taken from under the finger.
         snapshotFlow { rows.held }.first { it == null }
         // No answer: the move was refused, and the rows go back.

@@ -52,6 +52,7 @@ import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.add
 import org.vehicoule.design.res.delete
 import org.vehicoule.design.res.file
+import org.vehicoule.design.res.globe
 import org.vehicoule.design.res.plugin
 
 /** What can be added: from the catalogues, which are asked when this page opens, or from a file. */
@@ -184,7 +185,9 @@ private fun CatalogueRow(at: At, catalogue: Catalogue) {
     val sources = LocalActions.current.sources
     var open by remember { mutableStateOf(false) }
     Box {
-        SettingRow(at, catalogue.name, catalogue.url) { open = !catalogue.ours }
+        SettingRow(at, catalogue.name, catalogue.url, Design.drawable.globe) {
+            open = !catalogue.ours
+        }
         if (open)
             Choices(
                 listOf(

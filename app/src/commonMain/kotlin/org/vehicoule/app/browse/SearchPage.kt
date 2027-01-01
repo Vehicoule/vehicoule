@@ -59,8 +59,10 @@ import org.vehicoule.api.Item
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Shelf
 import org.vehicoule.api.Universe
+import org.vehicoule.api.UserList
 import org.vehicoule.app.lists.BarHeight
 import org.vehicoule.app.lists.ItemRow
+import org.vehicoule.app.lists.ListRow
 import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.lists.SeeAll
 import org.vehicoule.app.lists.heading
@@ -256,23 +258,35 @@ private fun LazyListScope.lately(played: List<Item>) {
 /** As one types. The line of the sources stays in place once the best ones are above it. */
 private fun LazyListScope.typed(search: Search, sources: Boolean) {
     val yours = search.yours ?: return
-    found("yours", yours.take(LINES), inPlace = true)
+    val lists = search.lists
+    val first = lists.take(LISTS)
+    val left = LINES - first.size
+    own("lists", first)
+    found("yours", yours.take(left), inPlace = true)
     if (sources) item("sources") { AskSources(search) }
-    else if (yours.isEmpty() && search.upToDate) none(search)
-    found("more yours", yours.drop(LINES), inPlace = true)
+    else if (yours.isEmpty() && lists.isEmpty() && search.upToDate) none(search)
+    own("more lists", lists.drop(LISTS))
+    found("more yours", yours.drop(left), inPlace = true)
 }
+
+/** The playlists of the user, in place as the rest. */
+private fun LazyListScope.own(key: String, lists: List<UserList>) =
+    items(lists.size, { "$key $it" }, { "row" }) { ListRow(lists[it], named = true) }
 
 private fun LazyListScope.answers(search: Search) {
     item("kinds") { Kinds(search) }
     val yours = search.yours ?: return loading()
-    val first = yours.take(LINES)
+    val lists = search.lists.take(LISTS)
+    val first = yours.take(LINES - lists.size)
     val ids = first.mapTo(HashSet()) { it.id }
     val theirs = search.theirs.filter { it.id !in ids }
-    if (first.isNotEmpty()) {
+    if (first.isNotEmpty() || lists.isNotEmpty()) {
         heading("yours", { stringResource(Res.string.yours) }, top = 12.dp) {
             val actions = LocalActions.current
-            if (yours.size > first.size) SeeAll { actions.search(search) }
+            val all = yours.size + search.lists.size
+            if (all > first.size + lists.size) SeeAll { actions.search(search) }
         }
+        own("lists", lists)
         found("yours", first)
     }
     if (theirs.isNotEmpty()) {
@@ -281,7 +295,7 @@ private fun LazyListScope.answers(search: Search) {
     }
     val answered = search.upToDate && !search.loading && search.next == null
     val well = search.problems.isEmpty() && search.stopped == null
-    if (yours.isEmpty() && theirs.isEmpty() && answered && well) none(search)
+    if (yours.isEmpty() && lists.isEmpty() && theirs.isEmpty() && answered && well) none(search)
     endOf(search)
 }
 
@@ -362,3 +376,6 @@ private fun Kinds(search: Search) =
     }
 
 private const val LATELY = 8
+
+/** How many of the user's own playlists come before what else the library has. */
+private const val LISTS = 2

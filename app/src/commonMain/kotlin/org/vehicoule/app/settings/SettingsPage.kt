@@ -192,6 +192,8 @@ private fun AppearancePage() {
                 values.theme.ordinal,
                 { actions.set { copy(theme = Theme.entries[it]) } },
                 Modifier.margin(),
+                // As wide as the rows under it.
+                BlockWidth,
             )
         }
         group("language", { stringResource(Res.string.language) })

@@ -112,7 +112,8 @@ internal fun SmallPlayer(
             }
         }
         val corner = rememberPlayCorner(playing, PlaySize.MEDIUM)
-        PlayProgress(corner, playing, progress) {
+        // Nothing moves under the large one.
+        PlayProgress(corner, playing && !growth.seen, progress) {
             Box(Modifier.onPlaced { growth.play = it.place }) {
                 PlayButton(playing, onPlay, stringResource(Res.string.play), corner)
             }

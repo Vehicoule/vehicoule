@@ -22,6 +22,8 @@ import coil3.toBitmap
 import coil3.transform.Transformation
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Cover
@@ -54,8 +56,37 @@ internal constructor(
     internal fun kept(picture: Picture): ImageBitmap? =
         memory[picture.key]?.image?.toBitmap()?.forCompose()
 
-    /** Null when there is none. */
+    /**
+     * Null when there is none. The rows of an album ask for the same one at once: it is read for
+     * the first, and the others wait for it. Only from the thread of the screens.
+     */
     internal suspend fun read(picture: Picture): ImageBitmap? {
+        val reading = readings.getOrPut(picture) { Reading() }
+        reading.waiting++
+        try {
+            return reading.turn.withLock {
+                // When the one before went away in the middle, this one starts again.
+                if (!reading.done) {
+                    reading.image = kept(picture) ?: load(picture)
+                    reading.done = true
+                }
+                reading.image
+            }
+        } finally {
+            if (--reading.waiting == 0) readings -= picture
+        }
+    }
+
+    private class Reading {
+        val turn = Mutex()
+        var waiting = 0
+        var done = false
+        var image: ImageBitmap? = null
+    }
+
+    private val readings = HashMap<Picture, Reading>()
+
+    private suspend fun load(picture: Picture): ImageBitmap? {
         val request =
             ImageRequest.Builder(context)
                 .data(Address(picture.address))

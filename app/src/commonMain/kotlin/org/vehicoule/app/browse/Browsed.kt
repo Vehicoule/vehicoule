@@ -30,6 +30,17 @@ internal interface Coming {
     fun more()
 }
 
+/** A source that answers again with what it was asked before would never end. */
+internal class Ends {
+    private val asked = HashSet<Next>()
+
+    /** What to ask after [now], if it is something new. */
+    fun after(now: Next, next: Next?): Next? {
+        asked += now
+        return next?.takeIf { it !in asked }
+    }
+}
+
 /** What the plugins give for a [place]: its page, and those that follow as one scrolls. */
 @Stable
 internal class Browsed(
@@ -53,6 +64,7 @@ internal class Browsed(
         get() = page.next
 
     private var job: Job? = null
+    private var ends = Ends()
 
     init {
         ask()
@@ -66,6 +78,7 @@ internal class Browsed(
 
     private fun ask() {
         job?.cancel()
+        ends = Ends()
         job = scope.launch {
             page = page.copy(loading = true, problems = emptyList())
             online.page(place).collect {
@@ -82,13 +95,21 @@ internal class Browsed(
         page = page.copy(loading = true)
         job = scope.launch {
             when (val answer = online.morePage(next)) {
-                is Answer.Ok -> page = (page + answer.value).copy(loading = false)
+                is Answer.Ok -> {
+                    val more = answer.value
+                    page = (page + more).copy(next = ends.after(next, more.next), loading = false)
+                }
                 is Answer.Failed -> {
                     stopped = answer.problem
                     page = page.copy(loading = false)
                 }
             }
         }
+    }
+
+    /** No page shows it any more. */
+    fun close() {
+        job?.cancel()
     }
 }
 

@@ -8,6 +8,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -24,6 +25,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.jetbrains.compose.resources.StringResource
 import org.vehicoule.api.Answer
+import org.vehicoule.api.Details
 import org.vehicoule.api.Download
 import org.vehicoule.api.DownloadStatus
 import org.vehicoule.api.Engine
@@ -31,17 +33,21 @@ import org.vehicoule.api.Entry
 import org.vehicoule.api.EntryId
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
+import org.vehicoule.api.ItemList
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Marks
 import org.vehicoule.api.Place
 import org.vehicoule.api.PlayerState
 import org.vehicoule.api.Preferences
+import org.vehicoule.api.Problem
 import org.vehicoule.api.Received
 import org.vehicoule.api.Shared
 import org.vehicoule.api.Status
 import org.vehicoule.api.UserList
+import org.vehicoule.app.Latest
 import org.vehicoule.app.Pickers
 import org.vehicoule.app.browse.Browsed
+import org.vehicoule.app.browse.Ends
 import org.vehicoule.app.browse.Search
 import org.vehicoule.app.browse.Searches
 import org.vehicoule.app.browse.rememberSearches
@@ -101,7 +107,11 @@ internal class Actions(
     val onDevice by onDevice
     private val player = engine.player
     val downloads = engine.downloads
-    private val pages = LinkedHashMap<Place, Browsed>()
+    private val pages = Latest<Place, Browsed>(Browsed::close)
+
+    /** A page has several of them, and each filter of the library its own. */
+    val seen = Latest<String, State<*>>({}, kept = 64)
+    private val rests = Latest<ItemId, Rest>(Rest::close)
 
     /** Changes with the plugins: what they gave has to be asked again. */
     var turn by mutableIntStateOf(0)
@@ -121,6 +131,7 @@ internal class Actions(
             .drop(1)
             .collect {
                 pages.clear()
+                rests.clear()
                 searches.turn()
                 turn++
             }
@@ -130,11 +141,12 @@ internal class Actions(
         plugins.installed.value.find { it.info.id == plugin }?.info?.name ?: plugin
 
     /** What the plugins give for a [place], kept so that coming back does not ask them again. */
-    fun browse(place: Place): Browsed {
-        val page = pages.remove(place) ?: Browsed(online, place, scope)
-        pages[place] = page
-        if (pages.size > KEPT) pages -= pages.keys.first()
-        return page
+    fun browse(place: Place) = pages.of(place) { Browsed(online, place, scope) }
+
+    /** What follows the [first] tracks of an item, kept for as long as they are the same. */
+    fun rest(id: ItemId, first: ItemList): Rest {
+        rests.entries[id]?.takeIf { it.first != first }?.let { rests.forget(id) }
+        return rests.of(id) { Rest(online, first, scope) }
     }
 
     /** The one of a [page], with what it found. */
@@ -159,6 +171,9 @@ internal class Actions(
             player.play(items, at ?: items.indices.random(), shuffled = at == null)
     }
 
+    /** All of [inside], from one of its tracks: what no page has read yet follows too. */
+    fun play(inside: Item, from: Item) = player.playAll(inside, from.id)
+
     /** Plays [items], or goes on with the one of them that was playing. */
     fun toggle(items: List<Item>, on: Boolean) {
         if (!on) player.pause()
@@ -176,6 +191,7 @@ internal class Actions(
 
     fun shuffle(inside: Item) = player.playAll(inside, shuffled = true)
 
+    /** An album or a playlist brings all it holds. */
     fun next(items: List<Item>) {
         player.addNext(items)
         said(Res.string.queued_next)
@@ -209,31 +225,40 @@ internal class Actions(
         library.like(item, liked)
     }
 
-    fun remove(item: Item) = ask { library.save(listOf(item), false) }
+    fun remove(item: Item) = change { library.save(listOf(item), false) }
 
     fun add(list: UserList, items: List<Item>) =
-        ask(Res.string.added_to_list) {
+        change(Res.string.added_to_list) {
             library.addToList(list.id, items)
         }
 
     /** A new list opens when it is made empty: there is something to do in it. */
     fun create(title: String, items: List<Item>) {
         val universe = places.universe
-        ask(if (items.isEmpty()) null else Res.string.added_to_list) {
+        change(if (items.isEmpty()) null else Res.string.added_to_list) {
             val made = library.createList(universe, title, items)
             if (made is Answer.Ok && items.isEmpty()) places.open(pageOf(made.value))
             made
         }
     }
 
-    fun rename(list: UserList, title: String) = ask { library.renameList(list.id, title) }
+    fun rename(list: UserList, title: String) = change { library.renameList(list.id, title) }
 
-    fun delete(list: UserList) = ask {
-        library.deleteList(list.id).also {
-            if (it is Answer.Ok) {
-                places.forget(EDIT + list.id.value)
-                places.forget(pageOf(list.id))
+    /** Until its pages are closed. */
+    var deleting by mutableStateOf<ItemId?>(null)
+        private set
+
+    fun delete(list: UserList) = change {
+        deleting = list.id
+        try {
+            library.deleteList(list.id).also {
+                if (it is Answer.Ok) {
+                    places.forget(EDIT + list.id.value)
+                    places.forget(pageOf(list.id))
+                }
             }
+        } finally {
+            deleting = null
         }
     }
 
@@ -311,6 +336,10 @@ internal class Actions(
         library.answer(item.id, choice).also { if (it is Answer.Failed) onFailed() }
     }
 
+    fun pin(item: Item, pinned: Boolean) = ask { library.pin(item, pinned) }
+
+    fun pin(list: ItemId, pinned: Boolean) = ask { library.pinList(list, pinned) }
+
     fun clearHistory() {
         val universe = places.universe
         ask { library.clearHistory(universe) }
@@ -327,7 +356,23 @@ internal class Actions(
     fun with(item: Item, what: (List<Item>) -> Unit) {
         scope.launch {
             val details = library.details(item).firstOrNull { !it.loading }
-            some(details?.content?.items.orEmpty(), what)
+            // A part of it alone would pass for the whole.
+            details?.missing?.let {
+                return@launch tell(wordsOf(it))
+            }
+            var list = details?.content ?: ItemList(emptyList())
+            val ends = Ends()
+            while (true) {
+                val next = list.next ?: break
+                when (val answer = online.more(next)) {
+                    is Answer.Ok -> {
+                        val more = answer.value
+                        list = (list + more).copy(next = ends.after(next, more.next))
+                    }
+                    is Answer.Failed -> return@launch tell(wordsOf(answer.problem))
+                }
+            }
+            some(list.items, what)
         }
     }
 
@@ -335,6 +380,10 @@ internal class Actions(
     private suspend fun some(items: List<Item>, what: (List<Item>) -> Unit) {
         if (items.isEmpty()) tell(Res.string.not_done) else what(items)
     }
+
+    /** The search that is open shows some of what this changes. */
+    private fun change(done: StringResource? = null, what: suspend () -> Answer<*>) =
+        ask(done) { what().also { searches.lookAgain() } }
 
     private fun ask(done: StringResource? = null, what: suspend () -> Answer<*>) {
         scope.launch {
@@ -353,8 +402,13 @@ internal class Actions(
     }
 }
 
-/** Home and Explore of each universe, and some pages opened from them. */
-private const val KEPT = 16
+/** Why some of its tracks are not known. Those no source has any more are not waited for. */
+internal val Details.missing: Problem?
+    get() {
+        val known = content.items.size
+        val lost = problem == Problem.NOT_FOUND || problem == Problem.UNAVAILABLE
+        return problem?.takeIf { known == 0 || !lost && known < (item.count ?: 0) }
+    }
 
 internal val LocalActions = staticCompositionLocalOf<Actions> { error("Only inside the shell") }
 

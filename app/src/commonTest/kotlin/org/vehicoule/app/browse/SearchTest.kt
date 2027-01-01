@@ -21,6 +21,7 @@ import kotlinx.coroutines.withContext
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Found
 import org.vehicoule.api.Item
+import org.vehicoule.api.ItemId
 import org.vehicoule.api.ItemList
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Library
@@ -29,6 +30,7 @@ import org.vehicoule.api.Online
 import org.vehicoule.api.PluginProblem
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Universe
+import org.vehicoule.api.UserList
 import org.vehicoule.app.demo.DemoEngine
 import org.vehicoule.app.demo.DemoItems
 import org.vehicoule.app.demo.DemoOnline
@@ -51,6 +53,11 @@ class SearchTest {
             delay(100L / text.length)
             return listOf(albums[text.length])
         }
+
+        override suspend fun searchLists(text: String, universe: Universe) =
+            listOf(UserList(ItemId("mine"), universe, "$named $text", 3, emptyList()))
+
+        var named = "My"
     }
 
     private inner class Sources : Online by DemoOnline() {
@@ -72,8 +79,10 @@ class SearchTest {
     private val sources = Sources()
     private var stubborn = 0L
 
+    private val library = Shelves()
+
     private fun TestScope.search(words: String = "", asked: String? = null): Search {
-        val search = Search(Shelves(), sources, Universe.MUSIC, backgroundScope, words, asked)
+        val search = Search(library, sources, Universe.MUSIC, backgroundScope, words, asked)
         backgroundScope.launch { search.follow() }
         runCurrent()
         return search
@@ -100,6 +109,36 @@ class SearchTest {
         assertEquals(listOf(albums[2]), search.yours)
         assertTrue(search.upToDate)
         assertEquals(emptyList(), sources.asked)
+    }
+
+    @Test
+    fun `the playlists of the user are found too`() = runTest {
+        val search = search()
+        type(search, "ab")
+        after(200)
+        assertEquals(listOf("My ab"), search.lists.map { it.title })
+        search.submit()
+        search.choose(Kind.ALBUM)
+        assertEquals(emptyList(), search.lists)
+        search.choose(Kind.PLAYLIST)
+        assertEquals(1, search.lists.size)
+        type(search, "")
+        after(200)
+        assertEquals(emptyList(), search.lists)
+    }
+
+    @Test
+    fun `what changes in the library is read again, and the sources are left alone`() = runTest {
+        val search = search()
+        type(search, "ab")
+        search.submit()
+        after(200)
+        library.named = "Our"
+        search.lookAgain()
+        Snapshot.sendApplyNotifications()
+        after(200)
+        assertEquals(listOf("Our ab"), search.lists.map { it.title })
+        assertEquals(listOf("ab"), sources.asked)
     }
 
     @Test
