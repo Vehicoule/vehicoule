@@ -180,7 +180,7 @@ private fun Words(headline: Headline, modifier: Modifier, beside: Dp = 0.dp) =
     }
 
 /** White words are read on any picture: it darkens from [from] down, and a little at its top. */
-private fun Modifier.shade(from: Float): Modifier {
+internal fun Modifier.shade(from: Float): Modifier {
     val shade =
         Brush.verticalGradient(
             0f to Color.Black.copy(alpha = 0.35f),

@@ -30,6 +30,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 private val BeforeThumb = 9.dp
 private val AfterThumb = 5.dp
@@ -46,16 +48,30 @@ fun SeekBar(
     onSeek: (Float) -> Unit,
     label: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onHeld: (Float?) -> Unit = {},
 ) {
     val state = remember { SliderState(position()) }
     val interactions = remember { MutableInteractionSource() }
     val dragged by interactions.collectIsDraggedAsState()
     var held by remember { mutableStateOf(false) }
+    var sought by remember { mutableStateOf<Float?>(null) }
     var width by remember { mutableIntStateOf(0) }
     val current by rememberUpdatedState(position)
 
-    LaunchedEffect(playing, held) {
+    LaunchedEffect(playing, held, sought) {
         if (held) return@LaunchedEffect
+        // The player answers a little later: the thumb waits where the finger left it.
+        sought?.let { to ->
+            val _ =
+                withTimeoutOrNull(1_000) {
+                    snapshotFlow { current() }.first { abs(it - to) < 0.01f }
+                }
+            // It starts again from here.
+            sought = null
+            onHeld(null)
+            return@LaunchedEffect
+        }
         if (!playing) {
             snapshotFlow { current() }.collect { state.value = it }
         } else {
@@ -78,10 +94,13 @@ fun SeekBar(
         onValueChange = {
             held = true
             state.value = it
+            onHeld(it)
         },
         modifier.onSizeChanged { width = it.width }.semantics { contentDescription = label },
+        enabled = enabled,
         onValueChangeFinished = {
             onSeek(state.value)
+            sought = state.value
             held = false
         },
         interactionSource = interactions,

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -21,17 +22,25 @@ import kotlin.math.sqrt
 
 /**
  * The shape of a full-width cover whose lower edge goes around a play button. The middle of the
- * button is on that edge, at [end] from the end side. [top] rounds the upper corners of a cover
- * that does not touch the edges of the window.
+ * button is on that edge, at [end] from the end side, or in the middle of it without [end]. [top]
+ * rounds the upper corners of a cover that does not touch the edges of the window. [gap] is around
+ * the button, [foot] is how much room the curves of the lower edge take.
  */
 @Composable
-fun rememberCoverCut(button: PlayCorner, end: Dp, top: Dp = 0.dp): Shape =
-    remember(button, end, top) { CoverCut(button, end, top) }
+fun rememberCoverCut(
+    button: PlayCorner,
+    end: Dp?,
+    top: Dp = 0.dp,
+    gap: Dp = 8.dp,
+    foot: Dp = 32.dp,
+): Shape = remember(button, end, top, gap, foot) { CoverCut(button, end, top, gap, foot) }
 
 private class CoverCut(
     private val button: PlayCorner,
-    private val end: Dp,
+    private val end: Dp?,
     private val top: Dp,
+    private val gap: Dp,
+    private val foot: Dp,
 ) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) =
         with(density) {
@@ -39,12 +48,14 @@ private class CoverCut(
             Outline.Generic(
                 cut(
                         size,
-                        middle = size.width - end.toPx() - side / 2,
-                        half = side / 2 + 8.dp.toPx(),
-                        radius = button.radius(side) + 8.dp.toPx(),
-                        corner = 32.dp.toPx(),
-                        flow = 24.dp.toPx(),
+                        middle =
+                            if (end == null) size.width / 2 else size.width - end.toPx() - side / 2,
+                        half = side / 2 + gap.toPx(),
+                        radius = button.radius(side) + gap.toPx(),
+                        corner = foot.toPx(),
+                        flow = foot.toPx() * 0.75f,
                         upper = top.toPx(),
+                        both = end == null,
                     )
                     .apply {
                         // The button changes sides with the language of the phone.
@@ -62,7 +73,8 @@ private class CoverCut(
 
 /**
  * [middle], [half] and [radius] are the button with its gap. [corner] rounds the cover, [flow] is
- * the curve that leads from the button back to the lower edge.
+ * the curve that leads from the button back to the lower edge, on [both] sides of a button in the
+ * middle.
  */
 internal fun cut(
     size: Size,
@@ -72,16 +84,24 @@ internal fun cut(
     corner: Float,
     flow: Float,
     upper: Float = 0f,
+    both: Boolean = false,
 ): Path {
     val right = Offset(1f, 0f)
     val down = Offset(0f, 1f)
     val top = size.height - half
     val room = size.minDimension / 2
+    val edge = notch(middle, half, radius, flow, size.height).filter { !both || it.x <= middle }
+    if (edge.isEmpty() || top < upper + corner)
+        // No room to go around the button: a plain cover, under it.
+        return Path().apply { smoothRectangle(size.toRect(), upper, upper, corner, corner) }
     return Path().apply {
         moveTo(size.width / 2, 0f)
         smoothCorner(Offset(size.width, 0f), right, down, upper, room)
-        smoothCorner(Offset(size.width, top), down, -right, corner, corner * 2)
-        for (point in notch(middle, half, radius, flow, size.height)) lineTo(point.x, point.y)
+        if (both) {
+            smoothCorner(Offset(size.width, size.height), down, -right, corner, corner * 2)
+            for (point in edge.asReversed()) lineTo(middle * 2 - point.x, point.y)
+        } else smoothCorner(Offset(size.width, top), down, -right, corner, corner * 2)
+        for (point in edge) lineTo(point.x, point.y)
         smoothCorner(Offset(0f, size.height), -right, -down, corner, room)
         smoothCorner(Offset.Zero, -down, right, upper, room)
         close()
@@ -100,9 +120,11 @@ internal fun notch(
     flow: Float,
     bottom: Float,
 ): List<Offset> {
+    // Nothing to go around, or no room to do it: these would never end.
+    if (half <= 0f || radius < 0f || flow < 1f) return emptyList()
     val around = Offset(middle - half + radius, bottom - half + radius)
     val back = turnBack(around, radius, flow, bottom)
-    val lean = asin(((around.y - back.y) / (radius + flow)).coerceAtLeast(0f))
+    val lean = asin(((around.y - back.y) / (radius + flow)).coerceIn(0f, 1f))
     // Half of the neighbours, on each side. Shorter than the straight parts at both ends.
     val near = flow * 0.4f
     val step = near / NEIGHBOURS
@@ -134,7 +156,7 @@ internal fun notch(
         val end = Offset(back.x, bottom)
         line(end, end - Offset(near * 2, 0f))
     }
-    return List(points.size - NEIGHBOURS * 2) { i ->
+    return List((points.size - NEIGHBOURS * 2).coerceAtLeast(0)) { i ->
         var sum = Offset.Zero
         for (k in 0..NEIGHBOURS * 2) sum += points[i + k]
         sum / (NEIGHBOURS * 2 + 1f)
@@ -150,5 +172,5 @@ private const val NEIGHBOURS = 8
 internal fun turnBack(around: Offset, radius: Float, flow: Float, bottom: Float): Offset {
     val far = radius + flow
     val down = (bottom - flow - around.y).coerceAtMost(0f)
-    return Offset(around.x - sqrt(far * far - down * down), bottom - flow)
+    return Offset(around.x - sqrt((far * far - down * down).coerceAtLeast(0f)), bottom - flow)
 }
