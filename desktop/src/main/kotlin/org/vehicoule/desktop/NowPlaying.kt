@@ -7,9 +7,8 @@ import dev.nucleusframework.media.control.MediaPlaybackState
 import dev.nucleusframework.media.control.MediaPlaybackStatus
 import java.io.File
 import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +35,9 @@ internal interface SystemCard {
     fun move(to: MediaPlaybackState)
 
     fun clear()
+
+    /** Nothing is heard nor shown any more. */
+    fun close()
 }
 
 internal object MacCard : SystemCard {
@@ -49,10 +51,13 @@ internal object MacCard : SystemCard {
         show(MediaMetadata())
         move(MediaPlaybackState(MediaPlaybackStatus.STOPPED))
     }
+
+    override fun close() = MediaControlService.detach()
 }
 
 /**
- * Keeps the [card] of the computer like the [player]. The [cover] goes through a file of [folder].
+ * Keeps the [card] of the computer like the [player]. The [cover] goes through a file of [folder],
+ * which is for that alone.
  */
 internal class NowPlaying(
     private val player: Player,
@@ -60,21 +65,32 @@ internal class NowPlaying(
     private val folder: File,
     private val card: SystemCard,
 ) {
-    private val file = File(folder, "vehicoule-now-playing")
+    /** The picture of [address], in a [file] of its own. */
+    private data class Ready(val address: String, val file: File)
 
-    /** The address of the picture that is in [file]. */
-    private val ready = MutableStateFlow<String?>(null)
+    private val ready = MutableStateFlow<Ready?>(null)
     private var shown: MediaMetadata? = null
+    private var covers = 0
 
-    suspend fun run() = coroutineScope {
+    suspend fun run() {
+        withContext(Dispatchers.IO) { folder.deleteRecursively() }
         card.listen(::obey)
+        try {
+            follow()
+        } finally {
+            if (shown != null) card.clear()
+            card.close()
+        }
+    }
+
+    private suspend fun follow() = coroutineScope {
         launch {
             player.state
                 .map { it.current?.item?.cover?.large }
                 .distinctUntilChanged()
                 .collectLatest { address ->
                     ready.value = null
-                    if (address != null && read(address)) ready.value = address
+                    if (address != null) offer(address)
                 }
         }
         // One after the other, or an old place could be said after a new one.
@@ -88,7 +104,7 @@ internal class NowPlaying(
         }
     }
 
-    private fun show(state: PlayerState, ready: String?) {
+    private fun show(state: PlayerState, ready: Ready?) {
         val item = state.current?.item
         if (item == null) {
             if (shown != null) card.clear()
@@ -96,13 +112,13 @@ internal class NowPlaying(
             return
         }
         // The card never waits for a picture, nor keeps that of another song.
-        val picture = if (ready != null && ready == item.cover?.large) "${file.toURI()}" else null
+        val picture = ready?.takeIf { it.address == item.cover?.large }?.file?.toURI()
         val song =
             MediaMetadata(
                 title = item.title,
                 artist = item.creators.joinToString(", ") { it.name }.ifEmpty { null },
                 album = item.parent?.title,
-                coverUrl = picture,
+                coverUrl = picture?.toString(),
                 duration = state.durationMs ?: item.durationMs,
             )
         if (song != shown) card.show(song)
@@ -142,19 +158,28 @@ internal class NowPlaying(
         }
     }
 
-    private suspend fun read(address: String): Boolean {
+    /**
+     * Until another one is wanted. The system opens it when it can: a name used twice could give it
+     * the picture of another song.
+     */
+    private suspend fun offer(address: String) {
+        val file = File(folder, "${covers++}")
+        try {
+            if (!read(address, file)) return
+            ready.value = Ready(address, file)
+            awaitCancellation()
+        } finally {
+            file.delete()
+        }
+    }
+
+    private suspend fun read(address: String, to: File): Boolean {
         val bytes = (cover(address) as? Answer.Ok)?.value ?: return false
         return withContext(Dispatchers.IO) {
             if (tooLarge(bytes)) return@withContext false
             try {
-                val part = File.createTempFile("vehicoule", ".part", folder)
-                try {
-                    part.writeBytes(bytes)
-                    // The system may still be reading the one before: it is replaced, not changed.
-                    Files.move(part.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-                } finally {
-                    part.delete()
-                }
+                folder.mkdirs()
+                to.writeBytes(bytes)
                 true
             } catch (_: IOException) {
                 false

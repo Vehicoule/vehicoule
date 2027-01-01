@@ -14,7 +14,10 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -38,6 +41,11 @@ import org.vehicoule.api.Universe
 
 class NowPlayingTest {
     private val folder = createTempDirectory("now-playing").toFile()
+
+    init {
+        File(folder, "of the last time").writeText("")
+    }
+
     private val state = MutableStateFlow(PlayerState())
     private val asked = mutableListOf<String>()
     private val covers = mutableMapOf<String, CompletableDeferred<ByteArray?>>()
@@ -57,6 +65,7 @@ class NowPlayingTest {
         var at: MediaPlaybackState? = null
         var cleared = 0
         var moves = 0
+        var isClosed = false
 
         override fun listen(pressed: (MediaControlEvent) -> Unit) {
             this.pressed = pressed
@@ -76,6 +85,11 @@ class NowPlayingTest {
             cleared++
             song = null
             at = null
+        }
+
+        override fun close() {
+            pressed = { error("closed") }
+            isClosed = true
         }
     }
 
@@ -104,7 +118,10 @@ class NowPlayingTest {
         val playing = NowPlaying(player, ::cover, folder, card)
         val job = launch { playing.run() }
         withTimeout(10_000) { block() }
-        job.cancel()
+        job.cancelAndJoin()
+        assertNull(card.song)
+        assertTrue(card.isClosed)
+        assertEquals(emptyList(), folder.list().orEmpty().toList(), "files left behind")
     }
 
     private suspend fun cover(address: String): Answer<ByteArray> =
@@ -168,6 +185,29 @@ class NowPlayingTest {
 
         state.value = PlayerState(song("C"), Status.PLAYING)
         until { card.song?.title == "C" && card.at != null }
+        assertNull(card.song?.coverUrl)
+        until { folder.list()?.size == 0 }
+    }
+
+    @Test
+    fun twoSongsThatLookTheSameHaveTheirOwnCovers() = test {
+        var last: String? = null
+        for (name in listOf("a", "b")) {
+            val picture = picture(name.hashCode())
+            covers[name] = CompletableDeferred(picture)
+            state.value = PlayerState(song("Same", name), Status.PLAYING)
+            until { card.song?.coverUrl.let { it != null && it != last } }
+            last = card.song?.coverUrl
+            assertContentEquals(picture, coverFile().readBytes())
+        }
+    }
+
+    @Test
+    fun whatIsNotAPictureIsNotGivenToTheSystem() = test {
+        covers["a"] = CompletableDeferred("<html>".encodeToByteArray())
+        state.value = PlayerState(song("A", "a"), Status.PLAYING)
+        until { covers.getValue("a").isCompleted && card.at != null }
+        delay(200)
         assertNull(card.song?.coverUrl)
     }
 

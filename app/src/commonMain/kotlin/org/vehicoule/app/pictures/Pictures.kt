@@ -20,9 +20,9 @@ import coil3.size.Scale
 import coil3.size.Size
 import coil3.toBitmap
 import coil3.transform.Transformation
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Cover
 import org.vehicoule.design.blurred
@@ -81,11 +81,10 @@ internal constructor(
      */
     internal suspend fun again(soon: Boolean): Boolean {
         if (connected.value) {
-            if (soon) {
-                delay(SOON)
-                return false
-            }
-            connected.first { !it }
+            // It may go meanwhile: then its return is what counts.
+            val gone =
+                withTimeoutOrNull(if (soon) SOON else Long.MAX_VALUE) { connected.first { !it } }
+            if (gone == null) return false
         }
         connected.first { it }
         return true

@@ -7,6 +7,7 @@ import androidx.test.uiautomator.By
 import java.util.regex.Pattern
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,6 +21,8 @@ class ReleaseTest {
         phone = Phone()
         phone.open()
     }
+
+    @After fun alwaysResponded() = phone.checkAlwaysResponded()
 
     @Test
     fun nativeCodeWorksHere() {

@@ -220,6 +220,17 @@ class PicturesTest {
     }
 
     @Test
+    fun aNetworkThatGoesSoonAfterAFailureIsWaitedFor() = runTest {
+        val back = async { pictures().again(soon = true) }
+        testScheduler.advanceTimeBy(1_000)
+        connected.value = false
+        testScheduler.advanceTimeBy(60_000)
+        assertTrue(back.isActive)
+        connected.value = true
+        assertTrue(back.await())
+    }
+
+    @Test
     fun withoutANetworkItWaitsForOneAndNoLonger() = runTest {
         connected.value = false
         val back = async { pictures().again(soon = true) }

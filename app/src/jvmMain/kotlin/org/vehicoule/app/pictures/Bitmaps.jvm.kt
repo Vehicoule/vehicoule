@@ -17,7 +17,7 @@ internal actual fun ImageBitmap.forCoil(): Bitmap = asSkiaBitmap().apply { setIm
 
 actual fun tooLarge(bytes: ByteArray): Boolean =
     Data.makeFromBytes(bytes).use { data ->
-        // What is not a picture is refused by the decoder.
-        val codec = runCatching { Codec.makeFromData(data) }.getOrNull() ?: return false
+        // Its size is not known, and nothing here can draw it.
+        val codec = runCatching { Codec.makeFromData(data) }.getOrNull() ?: return true
         codec.use { it.width.toLong() * it.height > MAX_PIXELS }
     }
