@@ -165,7 +165,7 @@ What each place shows, from the boards. The same parts serve the three universes
 - **Menu of a track:** play next, add to the queue, add to a playlist, download, start a radio, go to the album, go to the artist,
   remove from the library. A sheet on the phone, a menu on a computer. An album, a playlist and a person have the same one, less what
   makes no sense for them. Choosing a playlist takes the place of the menu, and a new one is named there.
-- **History:** by day. **Most played:** numbered. **Offline:** what is on the device; the rest of that board is in block 6.
+- **History:** by day. **Most played:** numbered. **Offline:** see Tools.
 - **Before it is known:** a page keeps its shape, with a plain grey where a cover will be. The official loading shape only comes after
   300 ms. When a source fails, what the device knows stays, and one line under it says why there is no more.
 - What an action did, when nothing on the screen shows it, is said in an official `Snackbar`.
@@ -223,6 +223,38 @@ What each place shows, from the boards. The same parts serve the three universes
     Without a source to ask, Enter only closes the keyboard of a phone.
   - The boards make Enter open the best answer and give the Mac a window with a preview. `SCOPE.md` wins, and the Mac has this page.
 
+## Tools
+
+Pages opened over a tab, from the settings button. Their rows are official and stand on the page as joined grey blocks; a small title
+names each group, and they are never wider than 720 dp. What a row opens is said by an arrow at its end, what it changes at once by a switch.
+
+- **Settings:** appearance; then "Content": sources, offline; then "Your data": backup; then about. Each row says its state under its
+  name: "theme of the phone, French", "3 plugins, 2 folders".
+- **Appearance:** the theme as three joined buttons, device, light or dark, and not the drawn tiles of the board, which nothing official
+  does. The languages are rows with a mark on the chosen one. Both change at once.
+- **Sources** has two groups, and an action at the end of each title: look for updates, scan again.
+  - **Plugins**, in the order they are asked, moved by their handle when there are several. A row: name, what it says of itself or what is
+    wrong with it, a switch. Touched, it opens its sheet. The last row leads to those that can be added.
+  - **Folders**, with their number of tracks, or how far the scan is, or that access was lost. Touched, a menu: choose it again, or remove it. The
+    last row adds one.
+- **Add a plugin:** what the catalogues offer, asked for when this page opens and not before, then the catalogues, one more by its address, and a
+  plugin from a file.
+- **Sheet of a plugin,** a dialog on a computer: name, version, where it comes from, what it can do, every host it contacts, and that it sees
+  neither the files nor the library. Its filled button installs, or accepts an update that asks for more hosts, those marked as new. Under it: go
+  back to the version before, remove. Nothing is installed without this sheet, except at first launch, which shows the hosts itself.
+- **Offline,** the door of the library: a bar with what is used and what is left, then what is coming, with its progress and one button to pause or
+  go on, then what is ready, tracks or albums. Its settings are a page of their own: Wi-Fi only, the limit, remove everything.
+- **Backup:** when the last one was made, a filled button to make one, a row to restore. The sheet that restores says what is inside and the
+  plugins to install again. It adds to the library, whatever the board says.
+- **History** can be cleared, after a dialog.
+- **First launch:** two doors, a folder or the sources, and a way to skip both. The sources are ticked when they are recommended, each with its hosts;
+  one button installs them. Nothing asks the network before that page. A folder being read shows its progress on Home, which fills itself.
+- **Received by link:** a sheet with the cover, title and creator, play, keep. A playlist can be added to one's own.
+- **Doubtful matches:** a line at the top of the library says how many. It opens one question at a time: the track, what was found, and
+  "none of these".
+- **Left out** of the boards because the engine does not do it: a switch for the whole network or for the history, the playback page, the page
+  shown first, less motion (the system says it), a weekly backup, the place of the files, a search among the settings.
+
 ## Screens
 
 The same list for the three universes, with the presentation adapted: square covers, posters and wide images, book covers.
@@ -231,7 +263,6 @@ The same list for the three universes, with the presentation adapted: square cov
 - **Detail:** album, playlist, artist or author, film, series, book, category, chart.
 - **Playing:** mini player, full player, queue, lyrics, video, reader.
 - **Tools:** downloads, plugins, settings, backup, sleep timer, history, first launch.
-- **Not drawn yet:** recommended plugins at first launch, an item received by link, doubtful matches after a change of provider.
 
 Every page has its empty, loading, offline and error state. A missing ability of a plugin hides its part of the page.
 

@@ -8,6 +8,9 @@ import org.vehicoule.api.Item
 import org.vehicoule.api.Universe
 import org.vehicoule.app.demo.DemoItems
 import org.vehicoule.app.lists.ALL
+import org.vehicoule.app.settings.MORE_PLUGINS
+import org.vehicoule.app.settings.SETTINGS
+import org.vehicoule.app.settings.SOURCES
 
 class PlacesTest {
     private val places = Places()
@@ -175,5 +178,15 @@ class PlacesTest {
     private companion object {
         /** All of it can be read but the last line, which has no page. */
         const val LINES = "MUSIC HOME|MUSIC 0|VIDEO 0|BOOKS 0|MUSIC HOME 0"
+    }
+
+    @Test
+    fun settingsAreOpenedOnceAndFoundAgainFromTheirPages() {
+        val places = Places()
+        places.settings()
+        places.open(SOURCES)
+        places.open(MORE_PLUGINS)
+        places.settings()
+        assertEquals(listOf(SETTINGS), places.pages.map { it.page })
     }
 }

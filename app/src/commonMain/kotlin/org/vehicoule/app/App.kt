@@ -1,13 +1,20 @@
 package org.vehicoule.app
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
@@ -15,9 +22,11 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 import org.vehicoule.api.Engine
+import org.vehicoule.api.Theme
 import org.vehicoule.app.catalog.Catalog
 import org.vehicoule.app.catalog.StillPage
 import org.vehicoule.app.pictures.Pictures
+import org.vehicoule.app.settings.InLanguage
 import org.vehicoule.app.shell.Places
 import org.vehicoule.app.shell.Shell
 import org.vehicoule.app.shell.rememberPlaces
@@ -25,8 +34,8 @@ import org.vehicoule.design.VehicouleTheme
 
 /**
  * The app, on its [engine]. The test page is reached from the settings. [bar] is the height of the
- * window's own buttons on the Mac. [onImage] says when a large image is under the clock of the
- * phone, and [onDownload] that one was asked for.
+ * window's own buttons on the Mac. [onDark] says whether the page is dark, and what is under the
+ * clock of the phone: a large image may be there. [onDownload] says that one was asked for.
  */
 @Composable
 fun App(
@@ -38,8 +47,36 @@ fun App(
     speed: Map<String, suspend () -> String> = emptyMap(),
     bar: Dp = 0.dp,
     places: Places = rememberPlaces(engine.library),
-    onImage: (Boolean) -> Unit = {},
-) = VehicouleTheme {
+    onDark: (clock: Boolean, page: Boolean) -> Unit = { _, _ -> },
+) {
+    val settings by engine.settings.values.collectAsState()
+    val dark =
+        when (settings.theme) {
+            Theme.SYSTEM -> isSystemInDarkTheme()
+            Theme.LIGHT -> false
+            Theme.DARK -> true
+        }
+    var image by remember { mutableStateOf(false) }
+    LaunchedEffect(image, dark) { onDark(image || dark, dark) }
+    VehicouleTheme(dark) {
+        InLanguage(settings.language) {
+            Pages(engine, pictures, pick, checks, onDownload, speed, bar, places) { image = it }
+        }
+    }
+}
+
+@Composable
+private fun Pages(
+    engine: Engine,
+    pictures: Pictures,
+    pick: Pickers,
+    checks: Map<String, suspend () -> String>,
+    onDownload: () -> Unit,
+    speed: Map<String, suspend () -> String>,
+    bar: Dp,
+    places: Places,
+    onImage: (Boolean) -> Unit,
+) {
     // Over the app, and gone with the test page in block 6.
     val pages =
         rememberSaveable(saver = listSaver({ it.toList() }, { it.toMutableStateList() })) {
@@ -50,7 +87,16 @@ fun App(
         NavEntry(page) {
             when {
                 page == "app" ->
-                    Shell(engine, pictures, places, bar, { pages += "tests" }, onDownload, onImage)
+                    Shell(
+                        engine,
+                        pictures,
+                        places,
+                        bar,
+                        pick,
+                        { pages += "tests" },
+                        onDownload,
+                        onImage,
+                    )
                 page == "still" -> StillPage()
                 page.startsWith("catalog") ->
                     Catalog(

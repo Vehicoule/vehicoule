@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlin.time.measureTimedValue
 import kotlinx.coroutines.launch
-import org.vehicoule.api.Answer
 import org.vehicoule.api.Engine
 import org.vehicoule.api.Found
 import org.vehicoule.api.Item
@@ -75,7 +74,6 @@ internal fun Tests(
     val plugins by engine.plugins.installed.collectAsState()
     val results = remember { mutableStateMapOf<String, String>() }
     val measured = remember { mutableStateMapOf<String, String>() }
-    var said by remember { mutableStateOf("") }
     var text by remember { mutableStateOf("") }
     var here by remember { mutableStateOf(emptyList<Item>()) }
     var hereTime by remember { mutableStateOf("") }
@@ -130,16 +128,6 @@ internal fun Tests(
             }
 
             item { Title("Plugins") }
-            item {
-                Buttons {
-                    Button({
-                        scope.launch { pick.file()?.let { said = install(engine, it) } }
-                    }) {
-                        Text("Install from a file")
-                    }
-                    Text(said)
-                }
-            }
             items(plugins, key = { "plugin ${it.info.id}" }) { plugin ->
                 val state =
                     if (!plugin.enabled) "off" else if (plugin.failing) "failing" else "fine"
@@ -229,16 +217,6 @@ internal fun Tests(
 }
 
 internal val trackOnly = setOf(Kind.TRACK)
-
-private suspend fun install(engine: Engine, file: ByteArray): String =
-    when (val read = engine.plugins.read(file)) {
-        is Answer.Failed -> "${read.problem}"
-        is Answer.Ok ->
-            when (val done = engine.plugins.install(read.value)) {
-                is Answer.Failed -> "${done.problem}"
-                is Answer.Ok -> "Installed. It may contact ${read.value.info.hosts.joinToString()}"
-            }
-    }
 
 /** Runs them one by one and says whether all of them passed. */
 suspend fun runChecks(

@@ -3,8 +3,8 @@
 One step at a time. The owner tries each result before the next one starts. This is an order, not a list of versions: the scope is
 whole from the start.
 
-**Now:** step 3, block 5 (Home and Explore, then Search). Every screen is on the real engine; the demo one only serves tests.
-Blocks 1 to 4 are tried together on the phone, by the owner's choice; until then block 1 is only accepted on the Mac. Left from step 2 on the phone: the first tap measured with its profile, and scrolling by hand. Change this line when that changes.
+**Now:** step 3, block 6 (settings and sources, then offline and backup, then first launch and links). Every screen is on the real engine; the demo one only serves tests.
+Blocks 1 to 5 are tried together on the phone, by the owner's choice; until then block 1 is only accepted on the Mac. Left from step 2 on the phone: the first tap measured with its profile, and scrolling by hand. Change this line when that changes.
 
 | Step | Finished when |
 | --- | --- |

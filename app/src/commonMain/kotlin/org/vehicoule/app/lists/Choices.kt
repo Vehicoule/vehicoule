@@ -50,14 +50,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.app.res.Res
+import org.vehicoule.app.res.catalogue_address
 import org.vehicoule.app.res.playlist_name
 import org.vehicoule.app.shell.LocalFrame
 import org.vehicoule.design.Controls
@@ -95,7 +98,7 @@ internal fun Choices(groups: List<List<Choice>>, onClose: () -> Unit, title: Str
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Sheet(
+internal fun Sheet(
     onClose: () -> Unit,
     title: String?,
     content: @Composable (close: () -> Unit) -> Unit,
@@ -202,7 +205,24 @@ private fun ChoicesMenu(groups: List<List<Choice>>, onClose: () -> Unit) =
 private fun MenuIcon(icon: DrawableResource) =
     Icon(painterResource(icon), null, Modifier.size(MenuDefaults.LeadingIconSize))
 
-/** Asks for the name of a playlist, where the menu was. [verb] is what the button does. */
+/** What a field is for, and the keyboard that suits it. */
+internal enum class Asked(val what: StringResource, val keyboard: KeyboardOptions) {
+    PLAYLIST_NAME(
+        Res.string.playlist_name,
+        KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+    ),
+    ADDRESS(
+        Res.string.catalogue_address,
+        KeyboardOptions(
+            KeyboardCapitalization.None,
+            autoCorrectEnabled = false,
+            KeyboardType.Uri,
+            ImeAction.Done,
+        ),
+    ),
+}
+
+/** Asks for some words, where the menu was. [verb] is what the button does. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun NameChoice(
@@ -210,12 +230,13 @@ internal fun NameChoice(
     verb: String,
     before: String,
     onClose: () -> Unit,
+    asked: Asked = Asked.PLAYLIST_NAME,
     onDone: (String) -> Unit,
 ) =
     if (LocalFrame.current.wide)
         DropdownMenuPopup(true, onClose, popupPositionProvider = menuPlace()) {
             DropdownMenuGroup(MenuDefaults.groupShapes()) {
-                Name(verb, before, Modifier.padding(8.dp).widthIn(max = 320.dp)) {
+                Name(asked, verb, before, Modifier.padding(8.dp).widthIn(max = 320.dp)) {
                     onDone(it)
                     onClose()
                 }
@@ -223,7 +244,7 @@ internal fun NameChoice(
         }
     else
         Sheet(onClose, title) { close ->
-            Name(verb, before, Modifier.padding(horizontal = 16.dp)) {
+            Name(asked, verb, before, Modifier.padding(horizontal = 16.dp)) {
                 onDone(it)
                 close()
             }
@@ -231,7 +252,13 @@ internal fun NameChoice(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Name(verb: String, before: String, modifier: Modifier, onDone: (String) -> Unit) {
+private fun Name(
+    asked: Asked,
+    verb: String,
+    before: String,
+    modifier: Modifier,
+    onDone: (String) -> Unit,
+) {
     var name by
         rememberSaveable(stateSaver = TextFieldValue.Saver) {
             mutableStateOf(TextFieldValue(before, TextRange(0, before.length)))
@@ -240,7 +267,7 @@ private fun Name(verb: String, before: String, modifier: Modifier, onDone: (Stri
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val field: @Composable (Modifier) -> Unit = { modifier ->
-        NameField(name, { name = it }, modifier.focusRequester(focus), done)
+        WordsField(asked, name, { name = it }, modifier.focusRequester(focus), done)
     }
     val button =
         @Composable {
@@ -270,23 +297,22 @@ private fun Name(verb: String, before: String, modifier: Modifier, onDone: (Stri
         }
 }
 
-/** The name of a playlist, wherever it is written. */
 @Composable
-internal fun NameField(
+internal fun WordsField(
+    asked: Asked,
     name: TextFieldValue,
     onName: (TextFieldValue) -> Unit,
     modifier: Modifier,
     onDone: () -> Unit,
 ) {
-    val what = stringResource(Res.string.playlist_name)
+    val what = stringResource(asked.what)
     TextField(
         name,
         onName,
         // The official field only says what it is while it is empty.
         modifier.semantics { contentDescription = what },
         placeholder = { Text(what) },
-        keyboardOptions =
-            KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+        keyboardOptions = asked.keyboard,
         keyboardActions = KeyboardActions { onDone() },
         singleLine = true,
         shape = Controls.shape,

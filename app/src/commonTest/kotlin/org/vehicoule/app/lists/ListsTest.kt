@@ -4,20 +4,32 @@ import androidx.compose.runtime.mutableStateOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotSame
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.jetbrains.compose.resources.StringResource
 import org.vehicoule.api.Answer
+import org.vehicoule.api.Engine
 import org.vehicoule.api.Marks
+import org.vehicoule.api.Place
 import org.vehicoule.api.Played
+import org.vehicoule.api.Preferences
+import org.vehicoule.api.Settings
 import org.vehicoule.api.Status
+import org.vehicoule.api.Theme
 import org.vehicoule.api.Universe
+import org.vehicoule.app.Pickers
 import org.vehicoule.app.browse.Searches
 import org.vehicoule.app.demo.DemoEngine
 import org.vehicoule.app.demo.DemoItems
@@ -36,7 +48,7 @@ class ListsTest {
     private var asked = 0
     private val said = mutableListOf<StringResource>()
 
-    private fun actions(scope: CoroutineScope) =
+    private fun actions(scope: CoroutineScope, engine: Engine = this.engine) =
         Actions(
             engine,
             places,
@@ -46,6 +58,7 @@ class ListsTest {
             mutableStateOf(emptySet()),
             Searches(),
             { asked++ },
+            Pickers({ null }, { null }),
         ) { what, _ ->
             said += what
             undo
@@ -69,6 +82,53 @@ class ListsTest {
         // Two whole days touch three of them, unless the first one starts exactly at midnight.
         assertTrue(days.size in 2..3)
         assertEquals(days.keys.sortedDescending(), days.keys.toList())
+    }
+
+    @Test
+    fun twoSettingsChangedAtOnceAreBothKeptAndNoneBeforeTheOldOnesWereRead() = runTest {
+        val saved = Preferences(universe = Universe.BOOKS)
+        val slow =
+            object : Settings by engine.settings {
+                override val values = MutableStateFlow(Preferences())
+
+                override suspend fun set(values: Preferences): Answer<Unit> {
+                    delay(50)
+                    this.values.value = values
+                    return Answer.Ok(Unit)
+                }
+            }
+        val actions =
+            actions(
+                this,
+                object : Engine by engine {
+                    override val settings = slow
+                    private var read = false
+
+                    override suspend fun ready() {
+                        delay(50)
+                        if (!read) slow.values.value = saved
+                        read = true
+                    }
+                },
+            )
+        actions.set { copy(theme = Theme.DARK) }
+        actions.set { copy(language = "fr") }
+        advanceUntilIdle()
+        assertEquals(saved.copy(theme = Theme.DARK, language = "fr"), slow.values.value)
+    }
+
+    @Test
+    fun thePagesAreAskedAgainOnceAPluginIsTurnedOff() = runTest {
+        val engine = DemoEngine(samples = true)
+        val actions = actions(this, engine)
+        backgroundScope.launch { actions.followSources() }
+        val home = actions.browse(Place.Home(Universe.MUSIC))
+        advanceUntilIdle()
+        assertSame(home, actions.browse(Place.Home(Universe.MUSIC)))
+        actions.sources.enable(engine.plugins.installed.value.first().info.id, false)
+        advanceUntilIdle()
+        runCurrent()
+        assertNotSame(home, actions.browse(Place.Home(Universe.MUSIC)))
     }
 
     @Test
