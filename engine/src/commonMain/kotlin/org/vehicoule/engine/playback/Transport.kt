@@ -1,14 +1,12 @@
 package org.vehicoule.engine.playback
 
 import kotlin.math.abs
-import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import org.vehicoule.api.Answer
-import org.vehicoule.api.Clock
 import org.vehicoule.api.EntryId
 import org.vehicoule.api.Item
 import org.vehicoule.api.Problem
@@ -18,10 +16,7 @@ import org.vehicoule.engine.Playable
 import org.vehicoule.engine.Sound
 import org.vehicoule.engine.SoundEvent
 
-/**
- * Owns opening, loading, seeking, clock interpolation, sound-event fencing, start-gate filtering,
- * and play/progress tracking for the active entry.
- */
+/** Opens, loads, seeks and follows the current entry, and drops the events of another one. */
 internal class Transport(
     private val opener: Opener,
     private val sound: Sound,
@@ -34,18 +29,13 @@ internal class Transport(
     var status: Status = Status.STOPPED
     var durationMs: Long? = null
 
-    private var clockAnchorPosMs = 0L
-    private var clockAnchorNowMs = elapsed()
-    private var clockSpeed = 0f
-    var clockValue: Clock = Clock()
-        private set
-
+    val clock = PlayClock(elapsed)
+    private val talk = TalkSkipper(scope, host::post, { durationMs }, ::jumpTo)
     private var nextLoadId = 0L
     var activeLoad = 0L
         private set
 
     private var currentExpiresAtMs: Long? = null
-
     private var nextSeekId = 0L
     private var expectedSeek = 0L
     private var pendingSeekMs: Long? = null
@@ -63,8 +53,7 @@ internal class Transport(
     private var openToken = 0L
     private var openJob: Job? = null
     private var retryJob: Job? = null
-    private var lastPosSaveNowMs = clockAnchorNowMs
-    private var lastProgressSaveNowMs = clockAnchorNowMs
+    val saves = SavePace(elapsed)
 
     val failures = FailurePolicy()
     val startGate = StartGate()
@@ -72,25 +61,18 @@ internal class Transport(
 
     fun nextLoadId(): Long = ++nextLoadId
 
-    fun markSavedNow() {
-        lastPosSaveNowMs = elapsed()
-    }
+    fun currentPositionMs(): Long = clock.nowMs()
 
-    fun currentPositionMs(): Long =
-        if (clockSpeed == 0f) clockAnchorPosMs
-        else (clockAnchorPosMs + (elapsed() - clockAnchorNowMs)).coerceAtLeast(0L)
+    fun sinceStartMs(): Long = talk.sinceStartMs(currentPositionMs())
 
     fun remainingMs(explicitPosMs: Long? = null): Long? {
-        val dur = durationMs ?: return null
-        return (dur - (explicitPosMs ?: currentPositionMs())).coerceAtLeast(0L)
+        val pos = explicitPosMs ?: currentPositionMs()
+        return durationMs?.let { (it - pos - talk.aheadMs(pos)).coerceAtLeast(0L) }
     }
 
-    fun setClock(positionMs: Long, speed: Float) {
-        val pos = positionMs.coerceAtLeast(0L)
-        clockAnchorPosMs = pos
-        clockAnchorNowMs = elapsed()
-        clockSpeed = speed
-        clockValue = Clock(pos, TimeSource.Monotonic.markNow(), speed)
+    private fun setClock(positionMs: Long, speed: Float) {
+        if (speed == 0f) talk.stop()
+        clock.set(positionMs, speed)
     }
 
     /** Leaves the entry. [failed]: the next one plays because this one cannot. */
@@ -129,6 +111,7 @@ internal class Transport(
         resetLoad()
         wantPlay = false
         startGate.clear()
+        talk.reset()
         status = newStatus
         durationMs = saved?.durationMs ?: item?.durationMs
         setClock(saved?.positionMs ?: posMs, 0f)
@@ -147,6 +130,8 @@ internal class Transport(
         status = if (wantPlay) Status.PLAYING else Status.PAUSED
         durationMs = item.durationMs
         setClock(0L, if (wantPlay) 1f else 0f)
+        talk.reset(playable?.talk.orEmpty())
+        if (wantPlay) talk.follow(0L)
         tracker.reset(item)
         tracker.onStarted()
     }
@@ -170,6 +155,7 @@ internal class Transport(
         opening = true
         openingStartMs = startMs.coerceAtLeast(0L)
         if (resetRetries) failures.resetRetries()
+        if (resetTracker) talk.reset()
         if (resetTracker) tracker.reset(cur.item) else tracker.onGap()
         startGate.clear()
         if (resetTracker) durationMs = cur.item.durationMs
@@ -213,7 +199,8 @@ internal class Transport(
         }
     }
 
-    private fun loadMedia(playable: Playable, startMs: Long, play: Boolean) {
+    private fun loadMedia(playable: Playable, fromMs: Long, play: Boolean) {
+        val startMs = talk.opened(playable.talk, fromMs)
         val load = nextLoadId()
         activeLoad = load
         currentExpiresAtMs = playable.expiresAtMs
@@ -279,6 +266,20 @@ internal class Transport(
         if (host.playQueue.currentEntry == null) return
         // Past the end, the sound never says that it arrived there.
         val pos = rawPositionMs.coerceAtMost(durationMs ?: rawPositionMs).coerceAtLeast(0L)
+        talk.soughtTo(pos)
+        moveTo(pos)
+    }
+
+    fun restart() = moveTo(talk.restart())
+
+    /** Not a place that the user waits for: when the song ends before it, the song is over. */
+    private fun jumpTo(pos: Long) {
+        tracker.heardTo(currentPositionMs())
+        moveTo(pos)
+        pendingSeekMs = null
+    }
+
+    private fun moveTo(pos: Long) {
         startGate.clear()
         tracker.onGap()
         when {
@@ -337,6 +338,7 @@ internal class Transport(
             is SoundEvent.Length -> {
                 if (event.load != activeLoad || event.durationMs <= 0L) return
                 durationMs = event.durationMs
+                if (clock.speed > 0f) talk.follow(currentPositionMs())
                 host.publish()
                 host.refreshPrep()
             }
@@ -351,7 +353,7 @@ internal class Transport(
             is SoundEvent.Ended -> {
                 if (event.load != activeLoad || status == Status.ENDED) return
                 // It ended before that seek reached it, and may have dropped it.
-                if (event.seek < expectedSeek)
+                if (event.seek < expectedSeek && pendingSeekMs != null)
                     return beginOpen(currentPositionMs(), wantPlay, resetTracker = false)
                 finish()
             }
@@ -399,9 +401,10 @@ internal class Transport(
 
         val drift = abs(event.positionMs - currentPositionMs())
         status = newStatus
-        if (newStatus != prevStatus || newSpeed != clockSpeed || drift > 300L) {
+        if (newStatus != prevStatus || newSpeed != clock.speed || drift > 300L) {
             setClock(event.positionMs, newSpeed)
         }
+        if (event.playing) talk.follow(event.positionMs)
         host.publish()
 
         if (
@@ -410,12 +413,7 @@ internal class Transport(
             failures.resetRetries()
         }
         if (newStatus == Status.PLAYING) {
-            if (nowMs - lastPosSaveNowMs >= 1_000L) {
-                // The library reads its marks again after each change of progress: less often.
-                val withProgress = nowMs - lastProgressSaveNowMs >= 5_000L
-                if (withProgress) lastProgressSaveNowMs = nowMs
-                host.persistSession(withProgress, explicitPosMs = event.positionMs)
-            }
+            if (saves.isDue()) host.persistSession(saves.withProgress(), event.positionMs)
             host.refreshPrep(explicitPosMs = event.positionMs)
         } else if (prevStatus == Status.PLAYING && newStatus == Status.PAUSED) {
             host.persistSession(includeProgress = true, explicitPosMs = event.positionMs)

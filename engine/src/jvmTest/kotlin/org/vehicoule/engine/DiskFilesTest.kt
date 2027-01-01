@@ -1,9 +1,11 @@
 package org.vehicoule.engine
 
+import com.sun.management.UnixOperatingSystemMXBean
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
 import java.io.SyncFailedException
+import java.lang.management.ManagementFactory
 import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -12,6 +14,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -43,6 +47,27 @@ class DiskFilesTest {
         // A hole in the middle would be a damaged file.
         assertFailsWith<IllegalArgumentException> { put("a", "far", from = 4) }
         assertEquals(mapOf("a" to 3L), files.list())
+    }
+
+    /** Left open, Windows refuses to rename it until the app is closed. */
+    @Test
+    fun `a file is closed when its writer is stopped while it opens`() = runBlocking {
+        fun open() =
+            (ManagementFactory.getOperatingSystemMXBean() as? UnixOperatingSystemMXBean)
+                ?.openFileDescriptorCount ?: 0
+        val before = open()
+        repeat(200) {
+            var job: Job? = null
+            val place =
+                object : File(folder, "stopped") {
+                    override fun mkdirs() = super.mkdirs().also { job?.cancel() }
+                }
+            job = launch(start = CoroutineStart.LAZY) { DiskFiles(place).write("a.part").close() }
+            job.join()
+            assertTrue(job.isCancelled)
+        }
+        assertTrue(open() - before < 100, "${open() - before} files left open")
+        DiskFiles(File(folder, "stopped")).rename("a.part", "a.mp3")
     }
 
     @Test

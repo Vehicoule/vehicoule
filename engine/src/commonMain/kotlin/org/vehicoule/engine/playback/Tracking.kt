@@ -1,8 +1,49 @@
 package org.vehicoule.engine.playback
 
+import kotlin.time.TimeSource
 import kotlinx.coroutines.Deferred
+import org.vehicoule.api.Clock
 import org.vehicoule.api.Item
 import org.vehicoule.api.Kind
+
+/** Where the sound is, between two things it says. */
+internal class PlayClock(private val elapsed: () -> Long) {
+    private var anchorMs = 0L
+    private var anchorAtMs = elapsed()
+    var speed = 0f
+        private set
+
+    var value = Clock()
+        private set
+
+    fun nowMs(): Long =
+        if (speed == 0f) anchorMs else (anchorMs + (elapsed() - anchorAtMs)).coerceAtLeast(0L)
+
+    fun set(positionMs: Long, speed: Float) {
+        anchorMs = positionMs.coerceAtLeast(0L)
+        anchorAtMs = elapsed()
+        this.speed = speed
+        value = Clock(anchorMs, TimeSource.Monotonic.markNow(), speed)
+    }
+}
+
+/** How often the place is written while it plays. */
+internal class SavePace(private val elapsed: () -> Long) {
+    private var savedAtMs = elapsed()
+    private var progressAtMs = savedAtMs
+
+    fun isDue() = elapsed() - savedAtMs >= 1_000L
+
+    /** The library reads its marks again after each change of progress: less often. */
+    fun withProgress() =
+        (elapsed() - progressAtMs >= 5_000L).also {
+            if (it) progressAtMs = elapsed()
+        }
+
+    fun done() {
+        savedAtMs = elapsed()
+    }
+}
 
 /**
  * Hides spurious low positions (like 0 ms) emitted while resuming a track at [targetMs] until the
@@ -82,6 +123,12 @@ internal class PlayTracker(private val store: SessionStore) {
 
     fun onGap() {
         lastHeardPosMs = null
+    }
+
+    /** What was heard since the last sample, before a jump. */
+    fun heardTo(positionMs: Long) {
+        val sinceMs = positionMs - (lastHeardPosMs ?: return)
+        if (sinceMs in 1L..2_500L) listen = listen?.let { it.copy(heardMs = it.heardMs + sinceMs) }
     }
 
     fun onFailure() {
