@@ -448,11 +448,24 @@ LIMIT 1000;
 
 -- Details.
 
+-- Also what was downloaded with it: a plugin does not always say which album a track is from.
 albumTracks:
-SELECT id
-FROM item
-WHERE parent_id = :albumId AND kind = 'track'
-ORDER BY coalesce(group_number, 0), coalesce(number, 999999999), sort_title, id;
+SELECT i.id
+FROM item i
+LEFT JOIN download_reason w ON w.item_id = i.id AND w.owner_id = :albumId
+WHERE i.kind = 'track' AND (
+    i.parent_id = :albumId
+    OR i.id IN (SELECT r.item_id FROM download_reason r WHERE r.owner_id = :albumId)
+  )
+ORDER BY coalesce(i.group_number, 0), coalesce(i.number, 999999999),
+    coalesce(w.position, 999999999), i.sort_title, i.id;
+
+-- All that is known of a playlist or a series without its plugin. What was asked for alone is its own reason.
+downloadedWith:
+SELECT item_id
+FROM download_reason
+WHERE owner_id = :group AND item_id != owner_id
+ORDER BY position;
 
 personTracks:
 SELECT i.id

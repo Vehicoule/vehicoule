@@ -52,6 +52,12 @@ internal class WholeGroup(
     /** A pause before the first page is for what was asked last. */
     var sounds = true
 
+    /**
+     * What it will replace was paused already when it was asked for, and the user saw it. Not so
+     * while the last session is on its way back.
+     */
+    private var isOverPaused = false
+
     /** Whose queue it will replace. Null once it did. */
     var opens: Universe? = null
         private set
@@ -77,9 +83,20 @@ internal class WholeGroup(
         opened()
     }
 
-    suspend fun start(group: Item, startAt: ItemId?, shuffled: Boolean) {
+    /**
+     * The user wants sound. The last gesture wins: what was paused before goes on, and the group is
+     * given up. After a pause made since, it is the group that is wanted.
+     */
+    suspend fun goOn(isPaused: Boolean) {
+        if (!sounds) isOverPaused = false
+        if (opens != null && isOverPaused && isPaused) cancel()
+        sounds = true
+    }
+
+    suspend fun start(group: Item, startAt: ItemId?, shuffled: Boolean, isPaused: Boolean) {
         cancel()
         sounds = true
+        isOverPaused = isPaused
         opens = group.universe
         val mine = token
         fun turn(block: suspend () -> Unit) = inTurn { if (mine == token) block() }

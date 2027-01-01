@@ -7,11 +7,14 @@ interface Settings {
 
     suspend fun set(values: Preferences): Answer<Unit>
 
-    /** When the last [backup] of this device was made. Null: never. */
+    /** When the last [backup] of this device was saved. Null: never. */
     val lastBackupMs: StateFlow<Long?>
 
     /** The library, the list of plugins and the catalogues. Not these [values]. */
     suspend fun backup(): ByteArray
+
+    /** The file of the last [backup] is written where the user wanted it. */
+    suspend fun backupSaved()
 
     /** To show it before asking. */
     suspend fun readBackup(file: ByteArray): Answer<BackupSummary>

@@ -61,6 +61,8 @@ class DemoEngine(samples: Boolean = false) : Engine {
 
             override suspend fun backup() = ByteArray(0)
 
+            override suspend fun backupSaved() {}
+
             override suspend fun readBackup(file: ByteArray): Answer<BackupSummary> =
                 Answer.Failed(Problem.NOT_FOUND)
 

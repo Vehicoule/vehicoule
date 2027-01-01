@@ -250,7 +250,7 @@ class LocalFilesTest {
     /** Paused, so that nothing is asked of the network. */
     private fun Phone.download(id: ItemId) {
         sql("INSERT INTO download VALUES (?, 'paused', NULL, 1)", id.value)
-        sql("INSERT INTO download_reason VALUES (?, ?)", id.value, id.value)
+        sql("INSERT INTO download_reason(item_id, owner_id) VALUES (?, ?)", id.value, id.value)
     }
 
     @Test

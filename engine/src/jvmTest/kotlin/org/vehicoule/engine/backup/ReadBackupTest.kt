@@ -202,7 +202,35 @@ class ReadBackupTest {
                     """"plays":[{"item":"a","startedAtMs":9223372036854775807,"playedMs":12}]""",
                     """"marks":[{"item":"a","likedAtMs":9223372036854775807}]""",
                     """"lists":[{"id":"l","title":"List","universe":"v","createdAtMs":1,"updatedAtMs":1,"entries":[{"id":"e","item":"a","addedAtMs":1}]}]""",
+                    """"lists":[{"id":"a","title":"List","universe":"m","createdAtMs":1,"updatedAtMs":1,"entries":[]}]""",
+                    """"merged":[{"old":"c","new":"a"}],"lists":[{"id":"c","title":"List","universe":"m","createdAtMs":1,"updatedAtMs":1,"entries":[]}]""",
                 )) refuses(gzip("$head$bad}"), bad)
+        }
+    }
+
+    @Test
+    fun `an ID that says something else here is refused`() = runBlocking {
+        fun list(id: String) =
+            """"lists":[{"id":"$id","title":"List","universe":"m","createdAtMs":1,"updatedAtMs":1,"entries":[]}]"""
+        fun file(item: String, more: String) =
+            gzip(
+                """{"format":1,"madeAtMs":1,"items":[{"id":"$item","u":"m","k":"t","t":"$item"}],$more}""",
+            )
+        other.run {
+            val first = file("a", """"merged":[{"old":"b","new":"a"}],${list("l")}""")
+            assertEquals(Answer.Ok(Unit), settings.restore(first))
+            val before = other.dump()
+            for (bad in
+                listOf(
+                    file("c", list("a")),
+                    file("c", list("b")),
+                    file("l", list("m")),
+                    file("c", """"merged":[{"old":"l","new":"c"}]"""),
+                )) {
+                assertIs<Answer.Failed>(settings.restore(bad))
+                assertSameContent(before, other.dump(), gunzip(bad))
+            }
+            assertEquals(Answer.Ok(Unit), settings.restore(first))
         }
     }
 

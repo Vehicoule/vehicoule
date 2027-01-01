@@ -67,7 +67,7 @@ class SettingsTest {
         val database = Database(File(folder, "library.db").path)
         // It never listens to the changes.
         val stopped = CoroutineScope(Job().apply { cancel() })
-        LocalSettings(database, stopped, now = { 42 }).backup()
+        LocalSettings(database, stopped, now = { 42 }).backupSaved()
         val settings = LocalSettings(database, stopped)
         settings.ready()
         assertEquals(42, settings.lastBackupMs.value)
@@ -79,6 +79,9 @@ class SettingsTest {
         run { settings ->
             assertNull(settings.lastBackupMs.value)
             settings.backup()
+            settings.ready()
+            assertNull(settings.lastBackupMs.value, "its file may never be saved")
+            settings.backupSaved()
             assertEquals(42, settings.lastBackupMs.first { it != null })
         }
         run { settings -> assertEquals(42, settings.lastBackupMs.first { it != null }) }
