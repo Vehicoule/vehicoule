@@ -9,6 +9,7 @@ import kotlin.system.exitProcess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.vehicoule.app.App
@@ -52,6 +53,7 @@ fun main(args: Array<String>) {
             DiskFiles(File(folder, "covers")),
         )
     val engine = localEngine(folder, device, scope)
+    scope.launch { NowPlaying(engine.player, engine.library::cover, temporary, MacCard).run() }
     val incoming = IncomingInbox()
     nucleusApplication(args) {
         // Nucleus buffers cold-start macOS openURLs events in TaoDeepLinkBridge until setSink runs.

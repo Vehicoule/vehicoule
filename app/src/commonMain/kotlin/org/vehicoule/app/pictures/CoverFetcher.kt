@@ -62,6 +62,6 @@ internal class CoverFetcher(
 }
 
 /** From its first bytes: decoding it would take hundreds of megabytes. */
-internal expect fun tooLarge(bytes: ByteArray): Boolean
+expect fun tooLarge(bytes: ByteArray): Boolean
 
 internal const val MAX_PIXELS = 40_000_000L

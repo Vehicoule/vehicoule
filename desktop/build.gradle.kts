@@ -16,6 +16,7 @@ dependencies {
     implementation(libs.jaudiotagger)
     implementation(libs.nucleus.application)
     implementation(libs.nucleus.graalvm.runtime)
+    implementation(libs.nucleus.media.control)
     implementation(libs.vorbis.java)
     implementation(projects.app)
     implementation(projects.engine)
