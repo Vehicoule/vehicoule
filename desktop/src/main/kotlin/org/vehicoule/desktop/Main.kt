@@ -15,6 +15,8 @@ import org.vehicoule.app.App
 import org.vehicoule.app.Incoming
 import org.vehicoule.app.IncomingInbox
 import org.vehicoule.app.Pickers
+import org.vehicoule.app.pictures.coverChecks
+import org.vehicoule.app.pictures.picturesOf
 import org.vehicoule.app.runChecks
 import org.vehicoule.app.shell.onKey
 import org.vehicoule.app.shell.rememberPlaces
@@ -31,14 +33,15 @@ private const val MAX_DESKTOP_LINK_BYTES = 4096 + "vehicoule://open#1".length
 /** `--check` runs the device checks without a window, and `--speed` the measures. */
 fun main(args: Array<String>) {
     val temporary = File(System.getProperty("java.io.tmpdir"))
-    val checks = deviceChecks(temporary) + desktopChecks(temporary)
+    val checks = deviceChecks(temporary) + desktopChecks(temporary) + coverChecks()
     val speed = speedChecks(temporary)
     val asked = if ("--check" in args) checks else speed.takeIf { "--speed" in args }
     if (asked != null) {
         val passed = runBlocking { runChecks(asked) { name, result -> println("$name: $result") } }
         exitProcess(if (passed) 0 else 1)
     }
-    val folder = File(System.getProperty("user.home"), "Library/Application Support/Vehicoule")
+    val home = File(System.getProperty("user.home"))
+    val folder = File(home, "Library/Application Support/Vehicoule")
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val device =
         Device(
@@ -51,6 +54,7 @@ fun main(args: Array<String>) {
             DiskFiles(File(folder, "covers")),
         )
     val engine = localEngine(folder, device, scope)
+    val pictures = picturesOf(engine, File(home, "Library/Caches/Vehicoule/covers"))
     val incoming = IncomingInbox()
     nucleusApplication(args) {
         // Nucleus buffers cold-start macOS openURLs events in TaoDeepLinkBridge until setSink runs.
@@ -58,7 +62,7 @@ fun main(args: Array<String>) {
             onDeepLink { uri -> classifyDesktopUri(uri)?.let(incoming::offer) }
             onDispose {}
         }
-        val places = rememberPlaces()
+        val places = rememberPlaces(engine.library)
         val close = {
             runBlocking { engine.flush() }
             exitApplication()
@@ -66,6 +70,7 @@ fun main(args: Array<String>) {
         AppWindow(close, onKey = places::onKey) { bar ->
             App(
                 engine,
+                pictures,
                 Pickers(
                     folder = ::pickFolder,
                     file = ::pickFile,

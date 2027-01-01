@@ -93,6 +93,9 @@ class SmoothCornerShape(
             bottomStart == other.bottomStart
 
     override fun hashCode() = listOf(topStart, topEnd, bottomEnd, bottomStart).hashCode()
+
+    /** What is cut with it is kept under this name. */
+    override fun toString() = "SmoothCornerShape($topStart, $topEnd, $bottomEnd, $bottomStart)"
 }
 
 private fun between(a: CornerSize, b: CornerSize, t: Float) =

@@ -88,6 +88,8 @@ import org.vehicoule.app.browse.HomePage
 import org.vehicoule.app.lists.LibraryPage
 import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.lists.rememberActions
+import org.vehicoule.app.pictures.LocalPictures
+import org.vehicoule.app.pictures.Pictures
 import org.vehicoule.app.player.FoldedWidth
 import org.vehicoule.app.player.LargePlayerPlace
 import org.vehicoule.app.player.LyricsPage
@@ -156,14 +158,16 @@ internal fun Tab.icon(universe: Universe, on: Boolean): DrawableResource =
 @Composable
 internal fun Shell(
     engine: Engine,
+    pictures: Pictures,
     places: Places,
     bar: Dp,
     onTests: () -> Unit,
+    onDownload: () -> Unit,
     onImage: (Boolean) -> Unit,
 ) {
     val saying = remember { Saying() }
     val actions =
-        rememberActions(engine, places) { what, then ->
+        rememberActions(engine, places, onDownload) { what, then ->
             saying.say(getString(what), then?.let { getString(it) })
         }
     val growth = rememberGrowth(engine.player, saying)
@@ -196,6 +200,7 @@ internal fun Shell(
             LocalFrame provides Frame(wide, narrow, bar),
             LocalContentColor provides MaterialTheme.colorScheme.onSurface,
             LocalActions provides actions,
+            LocalPictures provides pictures,
         ) {
             // Under the large player, nothing is for a screen reader.
             Column(if (large) Modifier.clearAndSetSemantics {} else Modifier) {
@@ -256,8 +261,9 @@ private fun sungHere(engine: Engine, on: Boolean, onChange: (Boolean) -> Unit): 
         remember(engine) { engine.player.state.map { it.shown?.item }.distinctUntilChanged() }
             .collectAsState(engine.player.state.value.shown?.item)
     val able by engine.plugins.abilities.collectAsState()
-    val sung = rememberSung(engine.online, item, on, onChange)
-    return sung.takeIf { Ability.LYRICS in able[item?.universe].orEmpty() }
+    val there = Ability.LYRICS in able[item?.universe].orEmpty()
+    val sung = rememberSung(engine.online, item, on && there, onChange)
+    return sung.takeIf { there }
 }
 
 /** The lyrics over the page, until it changes or back is asked for. */

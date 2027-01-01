@@ -46,7 +46,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Entry
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.UserList
-import org.vehicoule.app.demo.DemoCover
+import org.vehicoule.app.pictures.Cover
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.edit_list
 import org.vehicoule.app.res.playlist_empty
@@ -200,7 +200,7 @@ private fun EntryRow(
         leadingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Handle(moving, entry, place, onHold)
-                DemoCover(entry.item.cover, MaterialTheme.shapes.medium, Modifier.size(48.dp))
+                Cover(entry.item.cover, MaterialTheme.shapes.medium, Modifier.size(48.dp))
             }
         },
         trailingContent = {

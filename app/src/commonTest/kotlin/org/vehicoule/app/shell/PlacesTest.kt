@@ -4,7 +4,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.vehicoule.api.Item
 import org.vehicoule.api.Universe
+import org.vehicoule.app.demo.DemoItems
+import org.vehicoule.app.lists.ALL
 
 class PlacesTest {
     private val places = Places()
@@ -111,23 +114,66 @@ class PlacesTest {
         places.choose(Universe.VIDEO)
         places.choose(Tab.LIBRARY)
         places.section = 2
-        places.open("item a b")
+        places.open("search a b")
         places.choose(Universe.MUSIC)
-        val back = Places(places.saved())
-        assertEquals(places.saved(), back.saved())
+        val saved = places.saved { it.title }
+        val back = Places(saved)
+        assertEquals(saved, back.saved { it.title })
         assertEquals(Tab.LIBRARY, back.tab)
         assertEquals(0, back.section)
         back.choose(Universe.VIDEO)
         assertEquals(2, back.section)
-        assertEquals(listOf("item a b"), back.pages.map { it.page })
+        assertEquals(listOf("search a b"), back.pages.map { it.page })
+    }
+
+    @Test
+    fun thePageOfAnItemComesBackWithIt() {
+        val (album, other) = DemoItems.albums
+        places.open("first")
+        places.open(album)
+        places.open("$ALL${other.id.value}", other)
+        fun textOf(item: Item) = "text of ${item.id.value}"
+        val saved = places.saved(::textOf)
+        val back = Places(saved) { text -> listOf(album, other).find { textOf(it) == text } }
+        assertEquals(places.pages, back.pages)
+        assertEquals(listOf(null, album, other), back.pages.map { it.item })
+        // Written by another version: that page alone is missing.
+        val less = Places(saved) { text -> other.takeIf { textOf(it) == text } }
+        assertEquals(listOf(null, other), less.pages.map { it.item })
+    }
+
+    @Test
+    fun aPageKnowsItsItemOnceTheSourcesAnswered() {
+        val whole = DemoItems.albums.first()
+        val named = whole.copy(cover = null, creators = emptyList())
+        places.open(named)
+        places.know("${places.pages.last()}", whole)
+        assertEquals(whole, places.pages.last().item)
+        // The same page: nothing opens, and it keeps its place.
+        assertEquals(1, places.pages.size)
+        places.know("${places.pages.last()}", DemoItems.albums.last())
+        assertEquals(whole, places.pages.last().item)
+    }
+
+    @Test
+    fun thePageOfAnItemWithoutItIsNotOpened() {
+        places.open("first")
+        places.open("item lost")
+        places.open("${ALL}lost")
+        assertEquals(listOf("first"), Places(places.saved { "" }).pages.map { it.page })
     }
 
     @Test
     fun whatAnotherVersionSavedIsForgotten() {
-        for (odd in listOf("SPACE HOME", "MUSIC", "", "MUSIC HOME|VIDEO 9|MUSIC HOME x")) {
+        for (odd in listOf("SPACE HOME", "MUSIC", "", "MUSIC HOME|VIDEO 9|MUSIC HOME x", LINES)) {
             val back = Places(odd.split("|"))
             assertEquals(Tab.HOME, back.tab)
             assertEquals(emptyList(), back.pages)
         }
+    }
+
+    private companion object {
+        /** All of it can be read but the last line, which has no page. */
+        const val LINES = "MUSIC HOME|MUSIC 0|VIDEO 0|BOOKS 0|MUSIC HOME 0"
     }
 }

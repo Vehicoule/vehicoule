@@ -18,12 +18,14 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,7 +46,7 @@ import org.vehicoule.api.Kind
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Row as ItemsRow
 import org.vehicoule.api.UserList
-import org.vehicoule.app.demo.DemoItems
+import org.vehicoule.api.personOf
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.add_to_playlist
 import org.vehicoule.app.res.album_empty
@@ -94,9 +96,10 @@ internal fun ItemPage(page: String, asked: Item) {
     val actions = LocalActions.current
     val places = actions.places
     val details by
-        remember(asked) { actions.library.details(asked) }
+        remember(asked.id) { actions.library.details(asked) }
             .collectAsState(Details(asked, loading = true))
     val item = details.item
+    LaunchedEffect(details) { if (!details.loading) places.know(page, item) }
     val tracks = details.content.items
     val person = item.kind == Kind.PERSON
     val shown = remember(tracks) { if (person) tracks.take(FIRST) else tracks }
@@ -112,20 +115,15 @@ internal fun ItemPage(page: String, asked: Item) {
             if (person) stringResource(Res.string.artist) else item.by,
             if (person) null else about(item, tracks),
             item.kind,
-            item.creators
-                .firstNotNullOfOrNull { it.person }
-                ?.let(DemoItems::find)
-                ?.let {
-                    { places.open(pageOf(it)) }
-                },
+            item.creators.firstNotNullOfOrNull(item::personOf)?.let { { places.open(it) } },
         )
-    val toAll = { places.open("$ALL${item.id.value}") }
+    val toAll = { places.open("$ALL${item.id.value}", item) }
     DetailPage(
         page,
         headline,
         playing(tracks, item),
         { on -> actions.toggle(item, tracks, on) },
-        { ItemActions(item, all) },
+        { ItemActions(item, details.loading && item.cover == null, all) },
         { open, onOpen -> ItemMenu(item, open, onOpen) },
     ) {
         when {
@@ -140,8 +138,10 @@ internal fun ItemPage(page: String, asked: Item) {
             details.loading -> {}
             else -> {
                 val problem = details.problem
-                if (problem != null) nothing(Design.drawable.error) { words(problem) }
-                else if (details.rows.isEmpty())
+                if (details.rows.isNotEmpty()) {
+                    // They say enough, and why there is no more comes under them.
+                } else if (problem != null) nothing(Design.drawable.error) { words(problem) }
+                else
                     nothing(if (person) Design.drawable.person else Design.drawable.album) {
                         stringResource(
                             if (person) Res.string.artist_empty else Res.string.album_empty,
@@ -156,7 +156,7 @@ internal fun ItemPage(page: String, asked: Item) {
         }
         if (details.loading) loading()
         // What the device knows is above. This is why there is no more of it.
-        else if (shown.isNotEmpty()) details.problem?.let { less(it) }
+        else if (shown.isNotEmpty() || details.rows.isNotEmpty()) details.problem?.let { less(it) }
     }
 }
 
@@ -165,7 +165,7 @@ internal fun ItemPage(page: String, asked: Item) {
 internal fun AllTracks(places: Places, item: Item) {
     val library = LocalActions.current.library
     val details by
-        remember(item) { library.details(item) }.collectAsState(Details(item, loading = true))
+        remember(item.id) { library.details(item) }.collectAsState(Details(item, loading = true))
     OpenedPage(places, item.title) {
         val tracks = details.content.items
         val problem = details.problem
@@ -217,10 +217,21 @@ private fun wholeLength(tracks: List<Item>) =
     remember(tracks) { lasting(tracks) }?.let { length(it) }
 
 @Composable
-private fun ItemActions(item: Item, all: ((List<Item>) -> Unit) -> Unit) {
+private fun ItemActions(item: Item, partial: Boolean, all: ((List<Item>) -> Unit) -> Unit) {
     val actions = LocalActions.current
     val person = item.kind == Kind.PERSON
-    val liked = item.id in actions.marks.liked
+    // Opened by its name alone, it is liked at once and kept when its cover is known, or when the
+    // page is left.
+    var wanted by remember { mutableStateOf(false) }
+    val latest by rememberUpdatedState(item)
+    if (wanted && partial)
+        DisposableEffect(actions) {
+            onDispose {
+                if (wanted) actions.like(latest, true)
+                wanted = false
+            }
+        }
+    val liked = wanted || item.id in actions.marks.liked
     var open by remember { mutableStateOf<Open?>(null) }
     Box {
         ActionGroup(
@@ -233,7 +244,11 @@ private fun ItemActions(item: Item, all: ((List<Item>) -> Unit) -> Unit) {
                     stringResource(Res.string.like),
                     liked,
                 ) {
-                    actions.like(item, !liked)
+                    when {
+                        wanted -> wanted = false
+                        partial && !liked -> wanted = true
+                        else -> actions.like(item, !liked)
+                    }
                 },
                 Action(Design.drawable.playlist_add, stringResource(Res.string.add_to_playlist)) {
                         open = Open.LISTS
