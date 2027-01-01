@@ -152,7 +152,7 @@ private data class RowState(
 )
 
 private fun Actions.stateOf(id: ItemId) =
-    RowState(id in marks.liked, id !in marks.unavailable, id in onDevice, now?.item == id)
+    RowState(id in marks.liked, id !in marks.unavailable, id in onDevice, now?.item?.id == id)
 
 @Composable
 internal fun ListRow(list: UserList) {

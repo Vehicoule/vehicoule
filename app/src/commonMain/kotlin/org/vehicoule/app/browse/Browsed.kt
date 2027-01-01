@@ -93,9 +93,13 @@ internal class Browsed(
 }
 
 /** Whether nothing of [before] would go away. */
-private fun Page.has(before: Page) =
-    rows.map { it.title }.containsAll(before.rows.map { it.title }) &&
+private fun Page.has(before: Page): Boolean {
+    // Two rows may have the same title, or none.
+    fun Page.names() = rows.map { it.title to it.items.firstOrNull()?.kind }
+    val left = names().toMutableList()
+    return before.names().all(left::remove) &&
         categories.map { it.place.source }.containsAll(before.categories.map { it.place.source })
+}
 
 /**
  * Nothing to show, and nothing more to come, though everything answered. Otherwise the page says

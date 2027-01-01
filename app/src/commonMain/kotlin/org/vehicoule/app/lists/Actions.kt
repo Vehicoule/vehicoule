@@ -44,7 +44,11 @@ import org.vehicoule.app.shell.Places
 import org.vehicoule.app.shell.newSearch
 
 /** What plays, for the rows that show it. */
-internal data class Now(val item: ItemId, val playing: Boolean)
+internal data class Now(val item: Item, val playing: Boolean) {
+    /** Whether it is of this album or by this person. Their own list may not be known yet. */
+    fun isOf(inside: Item) =
+        item.parent?.id == inside.id || item.creators.any { it.person == inside.id }
+}
 
 /**
  * What the screens can do, the same everywhere. What they show about an item, [marks] and [now], is
@@ -109,12 +113,16 @@ internal class Actions(
     /** Plays [items], or goes on with the one of them that was playing. */
     fun toggle(items: List<Item>, on: Boolean) {
         if (!on) player.pause()
-        else if (items.any { it.id == now?.item }) player.resume() else play(items, 0)
+        else if (items.any { it.id == now?.item?.id }) player.resume() else play(items, 0)
     }
 
     /** All of [inside], also what is not among the [known] ones yet. */
     fun toggle(inside: Item, known: List<Item>, on: Boolean) {
-        if (!on || known.any { it.id == now?.item }) toggle(known, on) else player.playAll(inside)
+        when {
+            !on -> player.pause()
+            now?.isOf(inside) == true || known.any { it.id == now?.item?.id } -> player.resume()
+            else -> player.playAll(inside)
+        }
     }
 
     fun shuffle(inside: Item) = player.playAll(inside, shuffled = true)
@@ -276,19 +284,22 @@ internal fun rememberActions(
 private fun doneOf(states: Map<ItemId, Download>) =
     states.filterValues { it.status == DownloadStatus.DONE }.keys
 
-/** Whether one of [items] plays. Only said again when the answer changes. */
+/** Whether one of [items] plays, or one of [inside]. Only said again when the answer changes. */
 @Composable
-internal fun playing(items: List<Item>): Boolean {
+internal fun playing(items: List<Item>, inside: Item? = null): Boolean {
     val actions = LocalActions.current
     val ids = remember(items) { items.mapTo(HashSet()) { it.id } }
     val playing by
-        remember(actions, ids) {
-            derivedStateOf { actions.now?.let { it.playing && it.item in ids } == true }
+        remember(actions, ids, inside) {
+            derivedStateOf {
+                val now = actions.now
+                now?.playing == true && (now.item.id in ids || inside?.let(now::isOf) == true)
+            }
         }
     return playing
 }
 
 private fun nowOf(state: PlayerState) =
     state.current?.let {
-        Now(it.item.id, state.status == Status.PLAYING || state.status == Status.LOADING)
+        Now(it.item, state.status == Status.PLAYING || state.status == Status.LOADING)
     }

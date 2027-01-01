@@ -86,7 +86,7 @@ class ListsTest {
         actions.play(tracks, 1)
         actions.toggle(tracks, false)
         assertEquals(Status.PAUSED, engine.player.state.value.status)
-        now.value = Now(tracks[1].id, false)
+        now.value = Now(tracks[1], false)
         actions.toggle(tracks, true)
         assertEquals(tracks[1], engine.player.state.value.current?.item)
         assertEquals(Status.PLAYING, engine.player.state.value.status)
@@ -169,8 +169,13 @@ class ListsTest {
         actions.toggle(album, inside.take(1), true)
         assertEquals(inside, engine.player.queue.value.entries.map { it.item })
         actions.play(tracks, 1)
-        now.value = Now(tracks[1].id, true)
+        now.value = Now(tracks[1], true)
         actions.toggle(album, tracks, true)
+        assertEquals(tracks, engine.player.queue.value.entries.map { it.item })
+        // The album of the one that is paused is not read again from its start.
+        val played = tracks[1]
+        val its = DemoItems.albums.first { it.id == played.parent?.id }
+        actions.toggle(its, emptyList(), true)
         assertEquals(tracks, engine.player.queue.value.entries.map { it.item })
     }
 }

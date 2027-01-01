@@ -26,6 +26,7 @@ internal class DemoPlayer : Player {
     private var entries = 0
 
     override fun play(items: List<Item>, startAt: Int?, shuffled: Boolean) {
+        if (items.isEmpty()) return
         queue.value = Queue(items.map(::entry), startAt ?: 0)
         show(startAt ?: 0)
     }

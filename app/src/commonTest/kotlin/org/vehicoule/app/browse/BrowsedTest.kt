@@ -132,6 +132,23 @@ class BrowsedTest {
     }
 
     @Test
+    fun `rows without a title stay too while the sources are asked again`() = runTest {
+        val answers = MutableSharedFlow<Page>()
+        val online =
+            object : Online by DemoOnline() {
+                override fun page(place: Place) = answers
+            }
+        val browsed = Browsed(online, Place.Home(Universe.MUSIC), backgroundScope)
+        runCurrent()
+        answers.emit(Page(listOf(row("", items[0]), row("", DemoItems.tracks[0]))))
+        browsed.again()
+        runCurrent()
+        answers.emit(Page(listOf(row("", items[1])), loading = true))
+        runCurrent()
+        assertEquals(2, browsed.page.rows.size)
+    }
+
+    @Test
     fun `a page that no source gave is not an empty one`() = runTest {
         val silent = PluginProblem("other", Problem.OFFLINE)
         val online =

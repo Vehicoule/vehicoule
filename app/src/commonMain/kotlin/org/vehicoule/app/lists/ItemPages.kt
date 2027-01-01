@@ -123,7 +123,7 @@ internal fun ItemPage(page: String, asked: Item) {
     DetailPage(
         page,
         headline,
-        playing(tracks),
+        playing(tracks, item),
         { on -> actions.toggle(item, tracks, on) },
         { ItemActions(item, all) },
         { open, onOpen -> ItemMenu(item, open, onOpen) },

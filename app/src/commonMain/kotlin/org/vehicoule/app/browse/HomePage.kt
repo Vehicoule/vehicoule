@@ -135,7 +135,7 @@ internal fun HomePage() {
             over = if (first == null) null else stringResource(Res.string.suggestion),
             onOpen = first?.let { { places.open(pageOf(it)) } },
         ),
-        playing(tracks),
+        playing(tracks, first),
         { on -> if (first != null) actions.toggle(first, tracks, on) },
         content = blocks,
     )
@@ -178,7 +178,7 @@ private fun Last(played: List<Item>) {
 private fun LastDoor(item: Item, shape: Shape, onClick: () -> Unit, modifier: Modifier) {
     val actions = LocalActions.current
     val colors = MaterialTheme.colorScheme
-    val current = actions.now?.item == item.id
+    val current = actions.now?.item?.id == item.id
     var open by remember { mutableStateOf<Open?>(null) }
     SegmentedListItem(
         onClick,
