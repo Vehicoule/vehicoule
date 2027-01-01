@@ -1,0 +1,2 @@
+-- Few songs are liked: a search asks this for each song it finds.
+CREATE INDEX mark_liked ON mark(item_id) WHERE liked_at_ms IS NOT NULL;

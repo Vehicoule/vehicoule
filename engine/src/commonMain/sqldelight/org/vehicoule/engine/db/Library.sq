@@ -405,6 +405,35 @@ WHERE i.universe = :universe
 ORDER BY m.saved_at_ms ASC, i.id
 LIMIT :limit;
 
+-- Search. A word may match the whole library: the likes are looked up in their own small index.
+
+searchFts:
+SELECT i.id
+FROM item_search s
+JOIN item i ON i.pk = s.rowid
+WHERE item_search MATCH :query
+  AND i.universe = :universe
+  AND (:kind IS NULL OR i.kind = :kind)
+ORDER BY
+    EXISTS (SELECT 1 FROM mark m INDEXED BY mark_liked WHERE m.item_id = i.id AND m.liked_at_ms IS NOT NULL) DESC,
+    (SELECT count(*) FROM play p WHERE p.item_id = i.id) DESC,
+    i.sort_title,
+    i.id
+LIMIT :limit;
+
+searchContains:
+SELECT i.id
+FROM item i
+WHERE i.universe = :universe
+  AND (:kind IS NULL OR i.kind = :kind)
+  AND instr(i.sort_title, :folded) > 0
+ORDER BY
+    EXISTS (SELECT 1 FROM mark m INDEXED BY mark_liked WHERE m.item_id = i.id AND m.liked_at_ms IS NOT NULL) DESC,
+    (SELECT count(*) FROM play p WHERE p.item_id = i.id) DESC,
+    i.sort_title,
+    i.id
+LIMIT :limit;
+
 -- History.
 
 historyOf:
