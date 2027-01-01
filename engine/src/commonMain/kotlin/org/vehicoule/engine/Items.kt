@@ -11,6 +11,7 @@ import org.vehicoule.api.Parent
 import org.vehicoule.api.Section
 import org.vehicoule.api.Source
 import org.vehicoule.api.Universe
+import org.vehicoule.api.parent
 import org.vehicoule.engine.db.Tables
 
 /** The same for the same source, in every list, after a restart and on another device. */
@@ -128,7 +129,7 @@ private fun Tables.write(id: String, item: Item) {
 
 private fun Tables.fill(id: String, item: Item) {
     val parent = item.parent
-    val parentId = parent?.let { page(it.id, it.source, it.title, item, parentKind(item.kind)) }
+    val parentId = parent?.let { page(it.id, it.source, it.title, item, item.kind.parent) }
     itemQueries.fill(
         section = item.section?.name?.lowercase(),
         parentId = parentId,
@@ -192,16 +193,6 @@ private fun Tables.page(
             keep(Item(id ?: itemId(source), of.universe, kind, title, source = source)).value
         id != null && itemQueries.exists(id.value).executeAsOne() -> id.value
         id != null -> mergeQueries.mergedInto(id.value).executeAsOneOrNull()
-        else -> null
-    }
-
-private fun parentKind(kind: Kind): Kind? =
-    when (kind) {
-        Kind.TRACK -> Kind.ALBUM
-        Kind.SEASON,
-        Kind.EPISODE -> Kind.SERIES
-        Kind.BOOK,
-        Kind.CHAPTER -> Kind.BOOK
         else -> null
     }
 

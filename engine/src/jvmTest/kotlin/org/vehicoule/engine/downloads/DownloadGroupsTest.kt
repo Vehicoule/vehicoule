@@ -6,6 +6,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.vehicoule.api.DownloadStatus
+import org.vehicoule.api.ItemId
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Shelf
 import org.vehicoule.api.Universe
@@ -44,7 +45,10 @@ class DownloadGroupsTest {
             downloads.start(group)
             done(group.id)
             assertEquals(keys.sorted(), server.calls.map { it.key }.sorted())
-            val items = library.shelf(Shelf.DOWNLOADED, group.universe).first()
+            assertTrue(library.shelf(Shelf.DOWNLOADING, group.universe).first().isEmpty())
+            val shelf = library.shelf(Shelf.DOWNLOADED, group.universe).first()
+            assertEquals(listOf(group.id), shelf.filter { it.kind == kind }.map { it.id })
+            val items = shelf.filter { it.kind != kind }
             assertEquals(keys.sorted(), items.map { it.title }.sorted())
             assertEquals(items.map { it.id }.toSet() + group.id, states.keys)
             val pages = server.http.requests.filter { it.url.startsWith("$SITE/page/") }
@@ -66,7 +70,8 @@ class DownloadGroupsTest {
         val album = item("shoal", Kind.ALBUM)
         downloads.start(album)
         done(album.id)
-        val songs = library.shelf(Shelf.DOWNLOADED, Universe.MUSIC).first().sortedBy { it.title }
+        val tracks = library.shelf(Shelf.DOWNLOADED, Universe.MUSIC, setOf(Kind.TRACK))
+        val songs = tracks.first().sortedBy { it.title }
         assertEquals(3, songs.size)
         val list = library.makeList(Universe.MUSIC, "Pier", songs.take(2))
         downloads.startList(list)
@@ -136,6 +141,31 @@ class DownloadGroupsTest {
         gate.release()
         loading.join()
         assertTrue(states.isEmpty())
+    }
+
+    @Test
+    fun `an album without its songs yet is there to be shown`() = downloadsTest {
+        suspend fun asked(expected: List<ItemId>) {
+            downloads.asked.first { items -> items.map { it.id } == expected }
+        }
+        val album = item("tide", Kind.ALBUM)
+        val gate = Gate()
+        var attempts = 0
+        server.http.route("$SITE/page/tide/0") {
+            if (++attempts == 1) throw HttpFailed(HttpFailed.Reason.OFFLINE)
+            gate.stop()
+            FakeReply.text("""["reed"]""")
+        }
+        downloads.start(album)
+        status(album.id, DownloadStatus.FAILED)
+        asked(listOf(album.id))
+        downloads.resume(setOf(album.id))
+        gate.reached.await()
+        status(album.id, DownloadStatus.WAITING)
+        asked(listOf(album.id))
+        gate.release()
+        done(album.id)
+        asked(emptyList())
     }
 
     @Test

@@ -8,17 +8,12 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.jetbrains.compose.resources.StringResource
 import org.vehicoule.api.Answer
-import org.vehicoule.api.Engine
-import org.vehicoule.api.Item
-import org.vehicoule.api.Library
 import org.vehicoule.api.Marks
 import org.vehicoule.api.Played
 import org.vehicoule.api.Status
@@ -40,7 +35,7 @@ class ListsTest {
     private var undo = false
     private val said = mutableListOf<StringResource>()
 
-    private fun actions(scope: CoroutineScope, engine: Engine = this.engine) =
+    private fun actions(scope: CoroutineScope) =
         Actions(
             engine,
             places,
@@ -167,27 +162,15 @@ class ListsTest {
     }
 
     @Test
-    fun anAlbumThatComesLateDoesNotPlayOverTheNextOne() = runTest {
-        val albums = DemoItems.albums
-        val slow =
-            object : Engine by engine {
-                override val library =
-                    object : Library by engine.library {
-                        override fun details(item: Item) =
-                            engine.library.details(item).onStart {
-                                delay(if (item == albums[0]) 500 else 100)
-                            }
-                    }
-            }
-        val actions = actions(this, slow)
-        actions.start(albums[0])
-        actions.start(albums[1])
-        advanceUntilIdle()
-        assertEquals(albums[1].id, engine.player.queue.value.entries.first().item.parent?.id)
-        // One that was touched meanwhile counts too.
-        actions.start(albums[0])
-        actions.play(tracks.takeLast(1), 0)
-        advanceUntilIdle()
-        assertEquals(tracks.takeLast(1), engine.player.queue.value.entries.map { it.item })
+    fun anAlbumGoesOnWithItsTrackOrPlaysWhole() = test { actions ->
+        val album = DemoItems.albums[0]
+        val inside = DemoItems.tracks.filter { it.parent?.id == album.id }
+        // Only its first tracks are known yet.
+        actions.toggle(album, inside.take(1), true)
+        assertEquals(inside, engine.player.queue.value.entries.map { it.item })
+        actions.play(tracks, 1)
+        now.value = Now(tracks[1].id, true)
+        actions.toggle(album, tracks, true)
+        assertEquals(tracks, engine.player.queue.value.entries.map { it.item })
     }
 }

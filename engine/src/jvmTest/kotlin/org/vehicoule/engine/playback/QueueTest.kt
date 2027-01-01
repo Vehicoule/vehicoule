@@ -87,6 +87,23 @@ class QueueTest {
     }
 
     @Test
+    fun `without a start, the first one plays, or any of them when shuffled`() = runTest {
+        val items = (1..8).map { track("t$it") }
+        val player = harness.run { player() }
+        fun played(shuffled: Boolean): String? {
+            player.play(items, shuffled = shuffled)
+            runCurrent()
+            assertEquals(
+                items.map { it.id },
+                (player.playQueue.original ?: player.playQueue.entries).map { it.item.id },
+            )
+            return player.state.value.current?.item?.id?.value
+        }
+        repeat(5) { assertEquals("t1", played(shuffled = false)) }
+        assertTrue(List(20) { played(shuffled = true) }.toSet().size > 3)
+    }
+
+    @Test
     fun `shuffle on and off keeps the current entry sounding and restores original order`() =
         runTest {
             val sound = FakeSound(autoStart = true)
@@ -281,26 +298,48 @@ class QueueTest {
     @Test
     fun `move places an entry before another or last when null and ignores unknown entries`() =
         runTest {
-            val (a, b, c) = listOf(track("a"), track("b"), track("c"))
             val player = harness.run { player() }
-
-            player.play(listOf(a, b, c), startAt = 1)
+            player.play(listOf(track("a"), track("b"), track("c"), track("d")), startAt = 1)
             player.state.first { it.status == Status.PLAYING }
-            val (ea, eb, ec) = player.queue.value.entries.map { it.id }
+            val (ea, eb, ec, ed) = player.queue.value.entries.map { it.id }
 
-            player.move(ec, before = ea)
-            player.queue.first { it.entries.map { e -> e.id } == listOf(ec, ea, eb) }
-            assertEquals(2, player.queue.value.current)
-
-            player.move(ec, before = null)
-            player.queue.first { it.entries.map { e -> e.id } == listOf(ea, eb, ec) }
+            player.move(ed, before = ec)
+            player.queue.first { it.entries.map { e -> e.id } == listOf(ea, eb, ed, ec) }
             assertEquals(1, player.queue.value.current)
 
-            player.move(EntryId("unknown"), before = ea)
-            player.move(ea, before = EntryId("unknown"))
+            // To hear it again.
+            player.move(ea, before = null)
+            player.queue.first { it.entries.map { e -> e.id } == listOf(eb, ed, ec, ea) }
+            assertEquals(0, player.queue.value.current)
+
+            player.move(EntryId("unknown"), before = eb)
+            player.move(ed, before = EntryId("unknown"))
             runCurrent()
-            assertEquals(listOf(ea, eb, ec), player.queue.value.entries.map { it.id })
+            assertEquals(listOf(eb, ed, ec, ea), player.queue.value.entries.map { it.id })
         }
+
+    @Test
+    fun `a move asked before the queue went on makes nothing unheard`() = runTest {
+        val player = harness.run { player() }
+        fun shown() = player.queue.value.entries.joinToString(" ") { it.item.id.value }
+        player.play(listOf("a", "b", "c", "d", "e").map { track(it) })
+        player.state.first { it.status == Status.PLAYING }
+        val (_, b, c, _, e) = player.queue.value.entries
+
+        // The next one plays before the engine reads the move.
+        player.next()
+        player.move(e.id, before = b.id)
+        runCurrent()
+        assertEquals("a b e c d", shown())
+        assertEquals(b, player.state.value.current)
+
+        player.next()
+        player.next()
+        player.move(c.id, before = null)
+        runCurrent()
+        assertEquals("a b e c d", shown())
+        assertEquals(c, player.state.value.current)
+    }
 
     @Test
     fun `jump plays the chosen entry and ignores unknown ids`() = runTest {

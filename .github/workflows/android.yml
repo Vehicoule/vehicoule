@@ -33,9 +33,11 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Accept the licences of the Android images
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      # The other software renderer, swiftshader_indirect, closes the Android 14 emulator when our
+      # first page moves away.
       - run: >
           ./gradlew ":android-tests:${DEVICE}ReleaseAndroidTest" --console=plain
-          -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+          -Pandroid.testoptions.manageddevices.emulator.gpu=swangle_indirect
         env:
           DEVICE: ${{ matrix.device }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -127,7 +127,8 @@ class InterruptionsTest {
             val sound = FakeSound()
             val player = harness.run { player(sound = sound) }
             player.restored()
-            player.play(listOf(film, track("a")))
+            val a = mediaItem("a", Kind.FILM)
+            player.play(listOf(film, a))
             val load = sound.awaitLoads(1).last().load
             sound.emit(SoundEvent.Moved(load, 0, 40_000, true))
             player.state.first { it.clock.positionMs == 40_000L }
@@ -136,7 +137,7 @@ class InterruptionsTest {
             player.flush()
             assertEquals(40_000L, harness.readProgress().single().positionMs)
 
-            player.play(listOf(film, track("a")))
+            player.play(listOf(film, a))
             sound.awaitLoads(3)
             player.pause()
             player.next()
@@ -157,12 +158,12 @@ class InterruptionsTest {
         player.pause()
         player.flush()
 
-        player.play(listOf(track("a"), film))
+        player.play(listOf(mediaItem("a", Kind.FILM), film))
         sound.emit(SoundEvent.Moved(sound.awaitLoads(2).last().load, 0, 0, true))
         sound.emit(SoundEvent.Started(sound.awaitPrepares(1).last().load))
         player.state.first { it.current?.item?.id == film.id }
         player.flush()
-        assertEquals(40_000L, harness.readProgress().single().positionMs)
+        assertEquals(40_000L, harness.readProgress().single { it.itemId == "film" }.positionMs)
     }
 
     @Test

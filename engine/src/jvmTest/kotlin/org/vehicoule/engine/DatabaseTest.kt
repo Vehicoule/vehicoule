@@ -167,16 +167,79 @@ class DatabaseTest {
 
     @Test
     fun `an older library becomes the same as a new one and keeps its content`() = runBlocking {
-        assertEquals(6L, Tables.Schema.version)
-        for (version in 1..5) migrate(version)
+        assertEquals(7L, Tables.Schema.version)
+        for (version in 1..6) migrate(version)
+    }
+
+    /** The sessions and queues once [rows] were kept by version 6. */
+    private suspend fun queuesAfter(name: String, vararg rows: String): List<String> {
+        val path = File(folder, "$name.db").path
+        SqliteDriver(path) {}
+            .use { driver ->
+                createFirst(driver)
+                Tables.Schema.migrate(driver, 1, 6)
+                for (row in rows) driver.execute(null, "INSERT INTO $row", 0)
+            }
+        setVersion(path, 6)
+        val older = Database(path)
+        return older
+            .use {
+                sessionQueries
+                    .sessions()
+                    .executeAsList()
+                    .sortedBy { it.universe }
+                    .map { row ->
+                        val session = sessionQueries.readSession(row.universe).executeAsOne()
+                        val queue = sessionQueries.readQueue(row.universe).executeAsList()
+                        "${row.universe} ${row.present} ${row.repeat} ${session.entry_id} " +
+                            "${session.position_ms} ${session.heard_ms} ${queue.map { it.id }}"
+                    }
+            }
+            .also { older.close() }
+    }
+
+    @Test
+    fun `the queue kept before goes to the universe of its items`() = runBlocking {
+        val song =
+            "item(id, universe, kind, title, sort_title) VALUES ('s','music','track','S','s')"
+        val film = "item(id, universe, kind, title, sort_title) VALUES ('f','video','film','F','f')"
+        fun session(entry: String) = "session VALUES (1,$entry,65000,0,0,'all',90000,5,7,NULL,1)"
+        assertEquals(
+            listOf("music 1 all null 65000 7 []"),
+            queuesAfter("empty", session("NULL")),
+        )
+        assertEquals(
+            listOf("video 1 all a 65000 7 [a, b]"),
+            queuesAfter(
+                "video",
+                film,
+                "queue_entry VALUES ('b','f',1,1),('a','f',0,0)",
+                session("'a'"),
+            ),
+        )
+        assertEquals(
+            listOf("music 0 all null 0 null [a, c]", "video 1 all b 65000 7 [b]"),
+            queuesAfter(
+                "both",
+                song,
+                film,
+                "queue_entry VALUES ('a','s',0,0),('b','f',1,1),('c','s',2,2)",
+                session("'b'"),
+            ),
+        )
+        assertEquals(emptyList(), queuesAfter("nothing"))
+    }
+
+    private fun createFirst(driver: SqliteDriver) {
+        val schema = checkNotNull(javaClass.getResource("/schema-1.sql")).readText()
+        for (statement in statements(schema)) driver.execute(null, statement, 0)
     }
 
     private suspend fun migrate(version: Int) {
         val path = File(folder, "older-$version.db").path
-        val schema = checkNotNull(javaClass.getResource("/schema-1.sql")).readText()
         SqliteDriver(path) {}
             .use { driver ->
-                for (statement in statements(schema)) driver.execute(null, statement, 0)
+                createFirst(driver)
                 driver.execute(
                     null,
                     "INSERT INTO item(id, universe, kind, title, sort_title) " +
@@ -206,7 +269,7 @@ class DatabaseTest {
         val older = Database(path)
         older.use {
             assertEquals(listOf("Song 1"), titles())
-            val session = sessionQueries.readSession().executeAsOne()
+            val session = sessionQueries.readSession("music").executeAsOne()
             assertEquals(65_000L, session.position_ms)
             assertEquals(null, session.duration_ms)
             assertEquals(null, session.started_at_ms)

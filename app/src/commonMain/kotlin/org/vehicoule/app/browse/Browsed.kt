@@ -14,7 +14,6 @@ import org.vehicoule.api.Page
 import org.vehicoule.api.Place
 import org.vehicoule.api.PluginProblem
 import org.vehicoule.api.Problem
-import org.vehicoule.api.Row
 
 /** What comes little by little from the plugins, as the end of its page is reached. */
 internal interface Coming {
@@ -83,7 +82,7 @@ internal class Browsed(
         page = page.copy(loading = true)
         job = scope.launch {
             when (val answer = online.morePage(next)) {
-                is Answer.Ok -> page = page.with(answer.value)
+                is Answer.Ok -> page = (page + answer.value).copy(loading = false)
                 is Answer.Failed -> {
                     stopped = answer.problem
                     page = page.copy(loading = false)
@@ -98,11 +97,6 @@ private fun Page.has(before: Page) =
     rows.map { it.title }.containsAll(before.rows.map { it.title }) &&
         categories.map { it.place.source }.containsAll(before.categories.map { it.place.source })
 
-/** Without a title, a row is named after what it holds: another kind is another row. */
-private fun Row.goesOnWith(next: Row) =
-    title == next.title &&
-        (title.isNotEmpty() || items.firstOrNull()?.kind == next.items.firstOrNull()?.kind)
-
 /**
  * Nothing to show, and nothing more to come, though everything answered. Otherwise the page says
  * what went wrong.
@@ -115,21 +109,3 @@ internal val Browsed.nothingThere
             next == null &&
             page.categories.isEmpty() &&
             page.rows.all { it.items.isEmpty() }
-
-/** With the page that followed. A row that goes on has the title of the last one. */
-internal fun Page.with(more: Page): Page {
-    val last = rows.lastOrNull()
-    val first = more.rows.firstOrNull()
-    val rows =
-        if (last == null || first == null || !last.goesOnWith(first)) rows + more.rows
-        else {
-            val items = (last.items + first.items).distinctBy { it.id }
-            rows.dropLast(1) + last.copy(items = items) + more.rows.drop(1)
-        }
-    return more.copy(
-        rows = rows,
-        categories = (categories + more.categories).distinctBy { it.place.source },
-        problems = (problems + more.problems).distinct(),
-        loading = false,
-    )
-}

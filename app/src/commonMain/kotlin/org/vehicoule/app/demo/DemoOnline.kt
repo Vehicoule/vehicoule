@@ -2,6 +2,7 @@ package org.vehicoule.app.demo
 
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Category
@@ -22,6 +23,7 @@ import org.vehicoule.api.Universe
 
 /** Two made-up sources. The second one does not answer at first, for Explore or a search. */
 internal class DemoOnline : Online {
+    override val connected = MutableStateFlow(true)
     private var asked = 0
     private var looked = 0
 

@@ -57,6 +57,8 @@ internal class LocalDownloads(
     private val current = MutableStateFlow(emptyMap<ItemId, Download>())
     override val states: StateFlow<Map<ItemId, Download>> = current.asStateFlow()
     private val space = MutableStateFlow(Storage())
+    private val unshelved = MutableStateFlow(emptyList<Item>())
+    override val asked: StateFlow<List<Item>> = unshelved.asStateFlow()
     override val storage: StateFlow<Storage> = space.asStateFlow()
 
     /** Two songs often share one. */
@@ -72,7 +74,7 @@ internal class LocalDownloads(
     private var groups = emptyMap<ItemId, List<ItemId>>()
     /** An unreadable album or a request that could not be written. Null item for a user list. */
     private val unopened = LinkedHashMap<ItemId, Pair<Item?, Problem>>()
-    private val opening = HashMap<ItemId, Job>()
+    private val opening = LinkedHashMap<ItemId, Pair<Item, Job>>()
     private var preferences = Preferences()
     private var otherBytes = 0L
 
@@ -110,21 +112,21 @@ internal class LocalDownloads(
         owner.start()
     }
 
-    override suspend fun start(item: Item) {
-        if (item.kind !in groupKinds)
-            return inTurn { rewrite(item.id, item) { want(null, listOf(item), now()) } }
-        inTurn { openGroup(item) }?.join()
+    override fun start(item: Item) = later {
+        if (item.kind in groupKinds) openGroup(item)
+        else rewrite(item.id, item) { want(null, listOf(item), now()) }
     }
 
-    private suspend fun openGroup(item: Item): Job? {
-        if (database.use { known(item) } in groups) return null
-        return opening[item.id]?.takeIf { it.isActive }
-            ?: children
-                .launch {
+    private suspend fun openGroup(item: Item) {
+        if (database.use { known(item) } in groups || opening[item.id]?.second?.isActive == true)
+            return
+        opening[item.id] =
+            item to
+                children.launch {
                     val job = coroutineContext.job
                     val inside = contents(item, online, library::whole)
                     inTurn {
-                        if (opening[item.id] !== job) return@inTurn
+                        if (opening[item.id]?.second !== job) return@inTurn
                         opening.remove(item.id)
                         when {
                             inside is Answer.Failed -> unopened[item.id] = item to inside.problem
@@ -138,7 +140,7 @@ internal class LocalDownloads(
                         publish()
                     }
                 }
-                .also { opening[item.id] = it }
+        publish()
     }
 
     /** The player found a missing or truncated file. Recheck in case it was replaced meanwhile. */
@@ -153,7 +155,7 @@ internal class LocalDownloads(
         }
     }
 
-    override suspend fun startList(list: ItemId) = inTurn { wantList(list) }
+    override fun startList(list: ItemId) = later { wantList(list) }
 
     private suspend fun wantList(list: ItemId) =
         rewrite(list) {
@@ -188,7 +190,7 @@ internal class LocalDownloads(
     }
 
     override suspend fun remove(ids: Set<ItemId>) = inTurn {
-        for (id in ids) opening.remove(id)?.cancel()
+        for (id in ids) opening.remove(id)?.second?.cancel()
         unopened -= ids
         rewrite { release(ids) }
     }
@@ -413,20 +415,13 @@ internal class LocalDownloads(
         val before = current.value
         current.value =
             buildMap(rows.size + groups.size + unopened.size) {
-                for ((id, request) in unopened) {
-                    val why = request.second
-                    put(
-                        id,
-                        Download(
-                            if (why == Problem.NO_SPACE) DownloadStatus.PAUSED
-                            else DownloadStatus.FAILED,
-                            problem = why,
-                        ),
-                    )
-                }
+                for ((id, request) in unopened) put(id, unopened(request.second))
+                for (id in opening.keys) put(id, Download(DownloadStatus.WAITING))
                 for ((id, row) in rows) put(id, row.download(connection, allowed, before[id]))
                 for ((id, members) in groups) put(id, together(members, this))
             }
+        val items = unopened.values.mapNotNull { it.first } + opening.values.map { it.first }
+        unshelved.value = items.distinctBy { it.id }
         space.value = Storage(otherBytes + rows.values.sumOf { it.bytes }, files.freeBytes())
     }
 

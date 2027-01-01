@@ -136,14 +136,7 @@ internal fun HomePage() {
             onOpen = first?.let { { places.open(pageOf(it)) } },
         ),
         playing(tracks),
-        { on ->
-            when {
-                // What is on the device comes first: the rest of the album is waited for.
-                !on || (tracks.isNotEmpty() && details?.loading == false) ->
-                    actions.toggle(tracks, on)
-                first != null -> actions.start(first)
-            }
-        },
+        { on -> if (first != null) actions.toggle(first, tracks, on) },
         content = blocks,
     )
 }

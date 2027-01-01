@@ -3,6 +3,7 @@ package org.vehicoule.app.demo
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.vehicoule.api.Ability
 import org.vehicoule.api.Answer
+import org.vehicoule.api.Available
 import org.vehicoule.api.AvailablePlugin
 import org.vehicoule.api.BackupSummary
 import org.vehicoule.api.Catalogue
@@ -15,6 +16,7 @@ import org.vehicoule.api.ItemId
 import org.vehicoule.api.Library
 import org.vehicoule.api.Online
 import org.vehicoule.api.Player
+import org.vehicoule.api.PluginProblem
 import org.vehicoule.api.Plugins
 import org.vehicoule.api.Preferences
 import org.vehicoule.api.Problem
@@ -32,14 +34,17 @@ class DemoEngine(samples: Boolean = false) : Engine {
 
     override val online: Online = DemoOnline()
 
+    override suspend fun ready() = Unit
+
     override val downloads =
         object : Downloads {
             override val states = MutableStateFlow(emptyMap<ItemId, Download>())
+            override val asked = MutableStateFlow(emptyList<Item>())
             override val storage = MutableStateFlow(Storage())
 
-            override suspend fun start(item: Item) = Unit
+            override fun start(item: Item) = Unit
 
-            override suspend fun startList(list: ItemId) = Unit
+            override fun startList(list: ItemId) = Unit
 
             override fun pause(ids: Set<ItemId>) = Unit
 
@@ -60,13 +65,15 @@ class DemoEngine(samples: Boolean = false) : Engine {
 
             override suspend fun removeCatalogue(url: String) = Answer.Ok(Unit)
 
-            override suspend fun available(): Answer<List<AvailablePlugin>> = none
+            override suspend fun available() = Available(emptyList())
 
             override suspend fun install(plugin: AvailablePlugin): Answer<Unit> = none
 
             override suspend fun read(file: ByteArray): Answer<AvailablePlugin> = none
 
-            override suspend fun update(): Answer<Unit> = none
+            override suspend fun update() = emptyList<PluginProblem>()
+
+            override suspend fun goBack(id: String): Answer<Unit> = none
 
             override suspend fun remove(id: String) = Answer.Ok(Unit)
 
@@ -83,6 +90,8 @@ class DemoEngine(samples: Boolean = false) : Engine {
                 this.values.value = values
                 return Answer.Ok(Unit)
             }
+
+            override val lastBackupMs = MutableStateFlow<Long?>(null)
 
             override suspend fun backup() = ByteArray(0)
 

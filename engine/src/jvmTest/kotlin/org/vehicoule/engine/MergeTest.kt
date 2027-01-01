@@ -42,8 +42,8 @@ class MergeTest {
         libraryQueries.markSaved("new", 7)
         libraryQueries.markFinished("new", 3)
         join()
-        assertEquals(7, libraryQueries.savedAll("music").executeAsOne().added_at_ms)
-        assertEquals(5, libraryQueries.likedAll("music").executeAsOne().added_at_ms)
+        assertEquals(7, libraryQueries.saved("music", 1, emptyList()).executeAsOne().added_at_ms)
+        assertEquals(5, libraryQueries.liked("music", 1, emptyList()).executeAsOne().added_at_ms)
         assertEquals(setOf(new.id), readMarks().finished)
     }
 

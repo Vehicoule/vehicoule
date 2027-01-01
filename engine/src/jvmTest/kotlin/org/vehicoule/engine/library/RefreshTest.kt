@@ -113,7 +113,7 @@ class RefreshTest {
         val item = track("one", "Cold Sea")
         library.save(listOf(item), true)
         val (found, queries) =
-            env.database.countQueries { library.search("c s", Universe.MUSIC, 1) }
+            env.database.countQueries { library.search("c s", Universe.MUSIC, limit = 1) }
         assertEquals(listOf(item.id), found.map { it.id })
         val fts = queries.filter { "item_search MATCH" in it }
         assertEquals(1, fts.size)

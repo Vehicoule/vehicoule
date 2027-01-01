@@ -40,7 +40,12 @@ class SearchTest {
 
     /** The longer the words, the sooner they are found. */
     private inner class Shelves : Library by DemoEngine().library {
-        override suspend fun search(text: String, universe: Universe, limit: Int): List<Item> {
+        override suspend fun search(
+            text: String,
+            universe: Universe,
+            kinds: Set<Kind>,
+            limit: Int,
+        ): List<Item> {
             // A query that has started does not stop at once.
             withContext(NonCancellable) { delay(stubborn) }
             delay(100L / text.length)

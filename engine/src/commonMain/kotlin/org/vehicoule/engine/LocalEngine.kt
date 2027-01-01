@@ -1,6 +1,9 @@
 package org.vehicoule.engine
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import org.vehicoule.api.Downloads
 import org.vehicoule.api.Engine
 import org.vehicoule.api.ItemId
@@ -11,6 +14,8 @@ import org.vehicoule.api.Plugins
 import org.vehicoule.api.Settings
 import org.vehicoule.engine.backup.LocalSettings
 import org.vehicoule.engine.downloads.LocalDownloads
+import org.vehicoule.engine.downloads.readContents
+import org.vehicoule.engine.library.Covers
 import org.vehicoule.engine.library.FileOpener
 import org.vehicoule.engine.library.LocalLibrary
 import org.vehicoule.engine.online.Finder
@@ -38,7 +43,8 @@ internal constructor(
     now: () -> Long,
     scope: CoroutineScope,
 ) : Engine {
-    override val settings: Settings = LocalSettings(database, scope, device.backups, now)
+    private val localSettings = LocalSettings(database, scope, device.backups, now)
+    override val settings: Settings = localSettings
     private val chosenLocale = {
         val chosen = settings.values.value
         val system = locale()
@@ -56,6 +62,9 @@ internal constructor(
             scope,
             OnlineLibrary(database, localPlugins, runner, finder, scope),
             Sharer(database, localPlugins, runner),
+            Covers(device.covers, device.files, device.http) {
+                database.read { localPlugins.enabled(this) }.flatMap { it.hosts }
+            },
             now,
         )
     override val library: Library = localLibrary
@@ -67,6 +76,13 @@ internal constructor(
             finder,
             Pages(database, localPlugins, runner, chosenLocale, now),
             SongLyrics(database, localPlugins, runner, now),
+            device.network.connection
+                .map { it != Connection.NONE }
+                .stateIn(
+                    scope,
+                    SharingStarted.Eagerly,
+                    device.network.connection.value != Connection.NONE,
+                ),
         )
     override val online: Online = localOnline
     override val plugins: Plugins = localPlugins
@@ -87,6 +103,9 @@ internal constructor(
             database,
             SourceOpener(FileOpener(database, device.files, transfers::missing), opener),
             { id, next -> localOnline.radio(inQueue(id), next) },
+            { group, onPage ->
+                readContents(group, localOnline, library::details, onPage = onPage)
+            },
             device.sound,
             device.network.connection,
             scope,
@@ -100,6 +119,13 @@ internal constructor(
 
     private fun inQueue(id: ItemId) =
         queue.queue.value.entries.firstOrNull { it.item.id == id }?.item
+
+    override suspend fun ready() {
+        localSettings.ready()
+        localPlugins.ready()
+        localLibrary.ready()
+        restored()
+    }
 
     /** Returns once the queue of the last time is back, or once it is known that there is none. */
     suspend fun restored() = queue.restored()

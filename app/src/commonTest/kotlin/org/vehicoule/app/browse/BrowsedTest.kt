@@ -43,7 +43,7 @@ class BrowsedTest {
     @Test
     fun `a row that goes on is one row`() {
         val first = Page(listOf(row("A", items[0]), row("B", items[1])), next = Next("1"))
-        val whole = first.with(Page(listOf(row("B", items[1], items[2]), row("C", items[3]))))
+        val whole = first + Page(listOf(row("B", items[1], items[2]), row("C", items[3])))
         assertEquals(listOf("A", "B", "C"), whole.rows.map { it.title })
         assertEquals(listOf(items[1], items[2]), whole.rows[1].items)
         assertNull(whole.next)
@@ -53,8 +53,8 @@ class BrowsedTest {
     fun `two rows without a title are one when they hold the same kind`() {
         val tracks = DemoItems.tracks
         val first = Page(listOf(row("", tracks[0])), next = Next("1"))
-        assertEquals(2, first.with(Page(listOf(row("", items[0])))).rows.size)
-        assertEquals(1, first.with(Page(listOf(row("", tracks[1])))).rows.size)
+        assertEquals(2, (first + Page(listOf(row("", items[0])))).rows.size)
+        assertEquals(1, (first + Page(listOf(row("", tracks[1])))).rows.size)
     }
 
     @Test

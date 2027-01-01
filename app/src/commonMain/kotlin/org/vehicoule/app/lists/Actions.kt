@@ -10,7 +10,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
@@ -73,7 +72,6 @@ internal class Actions(
     private val player = engine.player
     private val downloads = engine.downloads
     private val pages = LinkedHashMap<Place, Browsed>()
-    private var starting: Job? = null
 
     fun nameOf(plugin: String) =
         plugins.installed.value.find { it.info.id == plugin }?.info?.name ?: plugin
@@ -104,23 +102,22 @@ internal class Actions(
 
     /** Without a place to start [at], any of them and in no order. */
     fun play(items: List<Item>, at: Int?) {
-        starting?.cancel()
         if (items.isNotEmpty())
             player.play(items, at ?: items.indices.random(), shuffled = at == null)
     }
 
     /** Plays [items], or goes on with the one of them that was playing. */
     fun toggle(items: List<Item>, on: Boolean) {
-        starting?.cancel()
         if (!on) player.pause()
         else if (items.any { it.id == now?.item }) player.resume() else play(items, 0)
     }
 
-    /** Plays all of an album once it is known, unless something else was asked for meanwhile. */
-    fun start(item: Item) {
-        starting?.cancel()
-        starting = load(item) { toggle(it, true) }
+    /** All of [inside], also what is not among the [known] ones yet. */
+    fun toggle(inside: Item, known: List<Item>, on: Boolean) {
+        if (!on || known.any { it.id == now?.item }) toggle(known, on) else player.playAll(inside)
     }
+
+    fun shuffle(inside: Item) = player.playAll(inside, shuffled = true)
 
     fun next(items: List<Item>) {
         player.addNext(items)
@@ -133,7 +130,6 @@ internal class Actions(
     }
 
     fun radio(item: Item) {
-        starting?.cancel()
         player.playRadio(item)
     }
 
@@ -210,7 +206,10 @@ internal class Actions(
         library.moveInList(entry, before).also { onWritten(it is Answer.Ok) }
     }
 
-    fun clearHistory() = ask { library.clearHistory() }
+    fun clearHistory() {
+        val universe = places.universe
+        ask { library.clearHistory(universe) }
+    }
 
     /** What a list holds, for what is done with all of it at once. */
     fun with(list: UserList, what: (List<Item>) -> Unit) {
@@ -221,12 +220,10 @@ internal class Actions(
 
     /** What a whole album holds, once it is known. */
     fun with(item: Item, what: (List<Item>) -> Unit) {
-        val _ = load(item, what)
-    }
-
-    private fun load(item: Item, what: (List<Item>) -> Unit) = scope.launch {
-        val details = library.details(item).firstOrNull { !it.loading }
-        some(details?.content?.items.orEmpty(), what)
+        scope.launch {
+            val details = library.details(item).firstOrNull { !it.loading }
+            some(details?.content?.items.orEmpty(), what)
+        }
     }
 
     /** Nothing was found, or nothing answered: no word says that it was done. */

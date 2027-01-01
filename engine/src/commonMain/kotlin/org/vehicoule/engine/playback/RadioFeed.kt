@@ -69,29 +69,28 @@ internal class RadioFeed(
         }
     }
 
-    /** Returns newly deduplicated items to append, or null when nothing should be added. */
-    fun onDone(callToken: Long, answer: Answer<ItemList>, queue: PlayQueue): List<Item>? {
+    /**
+     * What is new, to append. A failure only when the first answer brings nothing: a later one is
+     * silent, as null is.
+     */
+    fun onDone(
+        callToken: Long,
+        answer: Answer<ItemList>,
+        queue: PlayQueue,
+    ): Answer<List<Item>>? {
         if (callToken != token || !active) return null
         inFlight = false
-        return when (answer) {
-            is Answer.Failed -> {
-                active = false
-                null
-            }
-            is Answer.Ok -> {
-                val list = answer.value
-                if (list.items.isEmpty()) {
-                    active = false
-                    null
-                } else {
-                    val seen = queue.entries.mapTo(HashSet()) { it.item.id }
-                    val fresh = list.items.filter { seen.add(it.id) }
-                    next = list.next
-                    // Nothing new counts as empty, or a radio that repeats itself is asked forever.
-                    if (list.next == null || fresh.isEmpty()) active = false
-                    fresh
-                }
-            }
+        val first = next == null
+        val list = (answer as? Answer.Ok)?.value
+        val seen = queue.entries.mapTo(HashSet()) { it.item.id }
+        val fresh = list?.items.orEmpty().filter { seen.add(it.id) }
+        next = list?.next
+        // Nothing new counts as empty, or a radio that repeats itself is asked forever.
+        if (next == null || fresh.isEmpty()) active = false
+        return when {
+            fresh.isNotEmpty() -> Answer.Ok(fresh)
+            !first -> null
+            else -> answer as? Answer.Failed ?: Answer.Failed(Problem.NOT_FOUND)
         }
     }
 }

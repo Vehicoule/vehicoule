@@ -124,10 +124,7 @@ internal fun ItemPage(page: String, asked: Item) {
         page,
         headline,
         playing(tracks),
-        { on ->
-            if (on && (details.loading || tracks.isEmpty())) actions.start(item)
-            else actions.toggle(tracks, on)
-        },
+        { on -> actions.toggle(item, tracks, on) },
         { ItemActions(item, all) },
         { open, onOpen -> ItemMenu(item, open, onOpen) },
     ) {
@@ -229,7 +226,7 @@ private fun ItemActions(item: Item, all: ((List<Item>) -> Unit) -> Unit) {
         ActionGroup(
             listOfNotNull(
                 Action(Design.drawable.shuffle, stringResource(Res.string.shuffle)) {
-                    all { actions.play(it, null) }
+                    actions.shuffle(item)
                 },
                 Action(
                     if (liked) Design.drawable.heart_on else Design.drawable.heart,

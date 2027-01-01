@@ -78,7 +78,17 @@ internal class Phone {
 
     private fun missing(what: BySelector): AssertionError {
         val texts = device.findObjects(By.text(Pattern.compile("(?s).+"))).mapNotNull { it.text }
-        return AssertionError("$what is not on the screen, which says $texts")
+        // Why Android stopped the app, if it did: the log does not always say it. From Android 11.
+        val stops =
+            shell("dumpsys activity exit-info $APP")
+                .lines()
+                .map { it.trim() }
+                .filter {
+                    "reason=" in it || "description=" in it
+                }
+        return AssertionError(
+            "$what is not on the screen, which says $texts; the app was stopped: ${stops.take(6)}",
+        )
     }
 
     /** What the player line says, once it says what is expected. */

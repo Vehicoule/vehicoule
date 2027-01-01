@@ -73,7 +73,7 @@ class LocalPluginsLifecycleTest {
             )
 
             db.withPlugins(http, ours) { plugins, _ ->
-                val avail = assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value
+                val avail = plugins.available().plugins
                 val alpha = avail.first { it.info.id == "alpha" }
                 val beta = avail.first { it.info.id == "beta" }
                 assertEquals(Answer.Ok(Unit), plugins.install(alpha))

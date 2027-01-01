@@ -2,6 +2,7 @@ package org.vehicoule.engine.library
 
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.TimeSource
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.withContext
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Details
@@ -41,6 +43,7 @@ import org.vehicoule.engine.Database
 import org.vehicoule.engine.Folders
 import org.vehicoule.engine.clearPlays
 import org.vehicoule.engine.db.Tables
+import org.vehicoule.engine.fold
 import org.vehicoule.engine.keep
 import org.vehicoule.engine.online.Local
 import org.vehicoule.engine.online.OnlineLibrary
@@ -55,11 +58,21 @@ internal class LocalLibrary(
     private val scope: CoroutineScope,
     private val online: OnlineLibrary? = null,
     private val sharer: Sharer = Sharer(database, plugins = null, runner = null),
+    private val covers: Covers? = null,
     private val now: () -> Long,
 ) : Library {
     private val done = Answer.Ok(Unit)
+    private val noCover = Answer.Failed(Problem.NOT_FOUND)
     private val searchGate = SearchGate()
+    private val marksRead = CompletableDeferred<Unit>()
+    private val foldersRead = CompletableDeferred<Unit>()
     private val scanner = ScanCoordinator(database, device, scope, now)
+
+    /** Returns once [marks] and [folders] were read. */
+    suspend fun ready() {
+        marksRead.await()
+        foldersRead.await()
+    }
 
     override fun shelf(
         shelf: Shelf,
@@ -72,7 +85,17 @@ internal class LocalLibrary(
             when (shelf) {
                 Shelf.SAVED,
                 Shelf.LIKED -> arrayOf("item", "creator", "code", "mark")
-                Shelf.DOWNLOADED -> arrayOf("item", "creator", "code", "download")
+                Shelf.DOWNLOADED,
+                Shelf.DOWNLOADING ->
+                    arrayOf(
+                        "item",
+                        "creator",
+                        "code",
+                        "download",
+                        "download_group",
+                        "download_reason",
+                    )
+                Shelf.PEOPLE -> arrayOf("item", "creator", "code", "mark")
                 Shelf.RESUME -> arrayOf("item", "creator", "code", "progress", "mark")
                 Shelf.RECENT,
                 Shelf.MOST_PLAYED -> arrayOf("item", "creator", "code", "play")
@@ -119,9 +142,14 @@ internal class LocalLibrary(
             )
         }
 
-    override suspend fun search(text: String, universe: Universe, limit: Int): List<Item> {
+    override suspend fun search(
+        text: String,
+        universe: Universe,
+        kinds: Set<Kind>,
+        limit: Int,
+    ): List<Item> {
         if (text.isBlank() || limit <= 0) return emptyList()
-        return searchGate.run { database.read { searchLibrary(text, universe, limit) } }
+        return searchGate.run { database.read { searchLibrary(text, universe, kinds, limit) } }
     }
 
     override fun details(item: Item): Flow<Details> {
@@ -163,12 +191,17 @@ internal class LocalLibrary(
                             readMarks()
                                 .copy(
                                     unavailable = readUnavailable(online?.openers(this).orEmpty()),
+                                    onDevice = readOnDevice(),
                                 )
                         loaded = version
                         rest = TimeSource.Monotonic.markNow() + start.elapsedNow() * 4
                     }
                     previous.copy(progress = progress).also { previous = it }
                 }
+            }
+            .transform {
+                emit(it)
+                marksRead.complete(Unit)
             }
             .stateIn(scope, SharingStarted.Eagerly, Marks())
     }
@@ -188,9 +221,11 @@ internal class LocalLibrary(
     }
 
     override suspend fun like(item: Item, liked: Boolean): Answer<Unit> = edit {
-        val id = keep(item)
-        if (liked) libraryQueries.markLiked(id.value, now())
-        else libraryQueries.unmarkLiked(id.value)
+        val id = keep(item).value
+        if (liked) {
+            libraryQueries.markLiked(id, now())
+            if (item.kind != Kind.PERSON) libraryQueries.markSaved(id, now())
+        } else libraryQueries.unmarkLiked(id)
     }
 
     override suspend fun finish(items: List<Item>, finished: Boolean): Answer<Unit> {
@@ -214,6 +249,19 @@ internal class LocalLibrary(
 
     override fun entries(list: ItemId): Flow<List<Entry>> =
         database.watch("user_list_entry", "item", "creator", "code") { readEntries(list) }
+
+    override suspend fun searchLists(text: String, universe: Universe): List<UserList> {
+        val words = fold(text).split(' ').filter(String::isNotEmpty)
+        if (words.isEmpty()) return emptyList()
+        return database.read {
+            readLists(universe) { title -> fold(title).let { name -> words.all { it in name } } }
+        }
+    }
+
+    override fun listsWith(item: ItemId): Flow<Set<ItemId>> =
+        database.watch("user_list_entry", "merged") {
+            listsQueries.listsWith(item.value).executeAsList().mapTo(HashSet(), ::ItemId)
+        }
 
     override suspend fun createList(
         universe: Universe,
@@ -261,7 +309,18 @@ internal class LocalLibrary(
     override fun history(universe: Universe): Flow<List<Played>> =
         database.watch("play", "item", "creator", "code") { readHistory(universe) }
 
-    override suspend fun clearHistory(): Answer<Unit> = edit { clearPlays() }
+    override suspend fun clearHistory(universe: Universe): Answer<Unit> = edit {
+        clearPlays(universe)
+    }
+
+    override suspend fun cover(address: String): Answer<ByteArray> =
+        withContext(Dispatchers.Default) { covers?.read(address) ?: noCover }
+
+    override fun textOf(item: Item): String = org.vehicoule.engine.library.textOf(item)
+
+    override fun itemFrom(text: String): Item? = org.vehicoule.engine.library.itemFrom(text)
+
+    override fun letterOf(title: String): String = letter(title)
 
     override val folders: StateFlow<List<Folder>> =
         combine(database.changes("folder", "file"), scanner.scanning) { _, active -> active }
@@ -271,15 +330,21 @@ internal class LocalLibrary(
                     .map { row ->
                         val state =
                             when {
-                                row.location == active -> FolderState.SCANNING
+                                row.location == active?.folder -> FolderState.SCANNING
                                 row.problem == "access_lost" -> FolderState.ACCESS_LOST
                                 row.problem != null -> FolderState.FAILED
                                 else -> FolderState.READY
                             }
-                        Folder(row.location, row.name, state, row.present_files.toInt())
+                        val files = row.present_files.toInt()
+                        val found = active?.takeIf { it.folder == row.location }?.found
+                        Folder(row.location, row.name, state, files, found)
                     }
             }
             .distinctUntilChanged()
+            .transform {
+                emit(it)
+                foldersRead.complete(Unit)
+            }
             .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     override suspend fun addFolder(location: String, name: String) = written {

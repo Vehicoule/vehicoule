@@ -358,6 +358,7 @@ class DownloadJobTest {
 
     private open class FakeDownloads : Downloads {
         override val states = MutableStateFlow(emptyMap<ItemId, Download>())
+        override val asked = MutableStateFlow(emptyList<Item>())
         override val storage = MutableStateFlow(Storage())
         var pausedIds = emptySet<ItemId>()
 
@@ -367,9 +368,9 @@ class DownloadJobTest {
 
         override fun resume(ids: Set<ItemId>) = error("Unexpected resume")
 
-        override suspend fun start(item: Item) = error("Unexpected start")
+        override fun start(item: Item) = error("Unexpected start")
 
-        override suspend fun startList(list: ItemId) = error("Unexpected list")
+        override fun startList(list: ItemId) = error("Unexpected list")
 
         override suspend fun remove(ids: Set<ItemId>) = error("Unexpected removal")
     }
