@@ -61,9 +61,10 @@ internal class Phone {
             for (i in 1..5) {
                 welcomed()
                 device.findObject(By.desc("Settings"))?.click()
-                if (device.wait(Until.hasObject(By.text("Test page")), 5_000)) break
+                if (device.wait(Until.hasObject(By.text("Appearance")), 5_000)) break
             }
-            find(By.text("Test page")).click()
+            // The last row: under the edge of a small phone once something plays.
+            scrollTo(By.text("Test page")).click()
             waitGone(By.text("Test page"))
         }
     }
