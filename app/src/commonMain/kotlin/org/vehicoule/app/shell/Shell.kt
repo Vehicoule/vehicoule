@@ -64,6 +64,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -84,6 +88,9 @@ import org.vehicoule.api.Universe
 import org.vehicoule.app.lists.LibraryPage
 import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.lists.rememberActions
+import org.vehicoule.app.player.LargePlayerPlace
+import org.vehicoule.app.player.SmallPlayerPlace
+import org.vehicoule.app.player.rememberGrowth
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.back
 import org.vehicoule.app.res.explore
@@ -152,6 +159,7 @@ internal fun Shell(
         rememberActions(engine, places) { what, then ->
             saying.say(getString(what), then?.let { getString(it) })
         }
+    val growth = rememberGrowth(engine.player, saying)
     val image = places.overImage
     var folded by rememberSaveable { mutableStateOf(false) }
     BoxWithConstraints(
@@ -163,13 +171,15 @@ internal fun Shell(
         // A phone on its side is wide, but the sidebar would take a third of what it shows.
         val roomy = maxWidth >= 840.dp && maxHeight >= 480.dp
         // Elsewhere than on a phone, the page starts under the clock.
-        LaunchedEffect(image && !wide) { onImage(image && !wide) }
+        val dark = !wide && (image || growth.large)
+        LaunchedEffect(dark) { onImage(dark) }
         CompositionLocalProvider(
             LocalFrame provides Frame(wide, narrow, bar),
             LocalContentColor provides MaterialTheme.colorScheme.onSurface,
             LocalActions provides actions,
         ) {
-            Column {
+            // Under the large player, nothing is for a screen reader.
+            Column(Modifier.semantics { if (!wide && growth.large) hideFromAccessibility() }) {
                 Row(Modifier.weight(1f)) {
                     if (wide)
                         Sidebar(
@@ -186,16 +196,24 @@ internal fun Shell(
                             CompositionLocalProvider(LocalOverImage provides image) {
                                 AbovePages(places)
                             }
-                        SnackbarHost(saying.host, Modifier.align(Alignment.BottomCenter)) {
-                            Snackbar(it, shape = MaterialTheme.shapes.large)
-                        }
+                        if (wide || !growth.large)
+                            Said(saying, Modifier.align(Alignment.BottomCenter))
                     }
                 }
-                if (!wide) Bar(places)
+                if (!wide)
+                    Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
+                        SmallPlayerPlace(growth, engine.player)
+                        Bar(places)
+                    }
             }
+            if (!wide) LargePlayerPlace(growth, engine.player) { Said(saying, it) }
         }
     }
 }
+
+@Composable
+private fun Said(saying: Saying, modifier: Modifier) =
+    SnackbarHost(saying.host, modifier) { Snackbar(it, shape = MaterialTheme.shapes.large) }
 
 /** Where the pages are, inside the window. */
 @Composable
@@ -307,8 +325,8 @@ private fun TabPages(places: Places) {
 }
 
 /**
- * Two actions that go together are joined, as on the boards: [index] is the place of this one. Its
- * name comes under it.
+ * Actions that go together are joined, as on the boards: [index] is the place of this one among
+ * [count]. Its name comes under it. [on] when it is a state, like a heart.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -317,16 +335,20 @@ internal fun Tool(
     icon: DrawableResource,
     name: StringResource,
     enabled: Boolean = true,
+    count: Int = 2,
+    on: Boolean? = null,
     onClick: () -> Unit,
 ) =
     Named(stringResource(name), under = true) {
         FilledTonalIconButton(
             onClick,
-            Joined.icon(index, 2),
+            Joined.icon(index, count),
             // As wide as a finger needs: the room added around a narrower one would part them.
-            Modifier.minimumInteractiveComponentSize().size(48.dp, 40.dp),
+            Modifier.minimumInteractiveComponentSize().size(48.dp, 40.dp).semantics {
+                if (on != null) toggleableState = ToggleableState(on)
+            },
             enabled = enabled,
-            colors = aboveColors(),
+            colors = aboveColors(on == true),
         ) {
             Icon(painterResource(icon), it)
         }
@@ -340,10 +362,13 @@ internal val LocalOverImage = compositionLocalOf { false }
 
 /** Of the quiet buttons above a page. */
 @Composable
-internal fun aboveColors() =
+internal fun aboveColors(on: Boolean = false) =
     with(MaterialTheme.colorScheme) {
         if (LocalOverImage.current)
-            IconButtonDefaults.filledTonalIconButtonColors(Color.Black, Color.White)
+            IconButtonDefaults.filledTonalIconButtonColors(
+                if (on) Color.White else Color.Black,
+                if (on) Color.Black else Color.White,
+            )
         else IconButtonDefaults.filledTonalIconButtonColors(surface, onSurface)
     }
 

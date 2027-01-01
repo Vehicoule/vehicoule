@@ -1,0 +1,106 @@
+package org.vehicoule.app.player
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.NavigationEventTransitionState.InProgress
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
+import org.vehicoule.api.Player
+import org.vehicoule.api.PlayerState
+import org.vehicoule.api.Status
+import org.vehicoule.app.res.Res
+import org.vehicoule.app.res.resume
+import org.vehicoule.app.res.stopped
+import org.vehicoule.app.shell.Saying
+
+internal val PlayerState.playing
+    get() = status == Status.PLAYING || status == Status.LOADING
+
+/** 0 when its length is not known. */
+internal val PlayerState.part: Float
+    get() {
+        val length = durationMs?.takeIf { it > 0 } ?: return 0f
+        return (clock.now().toFloat() / length).coerceIn(0f, 1f)
+    }
+
+/** Pushed away, it stops, and what was heard can go on from the same second. */
+@Composable
+internal fun rememberGrowth(player: Player, saying: Saying): Growth {
+    val scope = rememberCoroutineScope()
+    return rememberGrowth {
+        val state = player.state.value
+        val entry = state.current ?: return@rememberGrowth
+        val position = state.clock.now()
+        player.stop()
+        scope.launch {
+            if (saying.say(getString(Res.string.stopped), getString(Res.string.resume))) {
+                player.jump(entry.id)
+                player.seek(position)
+            }
+        }
+    }
+}
+
+/** The place of the small player: none when nothing plays. */
+@Composable
+internal fun SmallPlayerPlace(growth: Growth, player: Player) {
+    val state by player.state.collectAsState()
+    val motion = MaterialTheme.motionScheme
+    AnimatedVisibility(
+        state.current != null,
+        enter = slideInVertically(motion.defaultSpatialSpec()) { it } + fadeIn(),
+        exit = ExitTransition.None,
+    ) {
+        val item = state.current?.item ?: return@AnimatedVisibility
+        SmallPlayer(growth, item, state.playing, { state.part }) {
+            if (it) player.resume() else player.pause()
+        }
+    }
+}
+
+/** Over everything else. [said] is what tells what was done, while the page's own is covered. */
+@Composable
+internal fun LargePlayerPlace(
+    growth: Growth,
+    player: Player,
+    said: @Composable (Modifier) -> Unit,
+) {
+    val state by player.state.collectAsState()
+    val item = state.current?.item
+    // Nothing plays any more: the next time, it starts small.
+    LaunchedEffect(item == null) { if (item == null) growth.close() }
+    if (item == null) return
+    LargePlayer(growth, item, state, player)
+    if (growth.large)
+        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+            said(Modifier.align(Alignment.BottomCenter))
+        }
+    val back = rememberNavigationEventState(NavigationEventInfo.None)
+    LaunchedEffect(back) {
+        snapshotFlow { (back.transitionState as? InProgress)?.latestEvent?.progress }
+            .collect { if (it != null) growth.peek(it) }
+    }
+    NavigationBackHandler(
+        back,
+        isBackEnabled = growth.large,
+        onBackCancelled = { growth.go(true) },
+        onBackCompleted = { growth.go(false) },
+    )
+}

@@ -170,6 +170,20 @@ What each place shows, from the boards. The same parts serve the three universes
   300 ms. When a source fails, what the device knows stays, and one line under it says why there is no more.
 - What an action did, when nothing on the screen shows it, is said in an official `Snackbar`.
 
+## Player
+
+- **Small, phone:** above the tabs. A grey bar with the cover, the title, the creator and the heart; beside it, play with its progress
+  around it. Touched or pushed up, it opens. Pushed down, it goes away: playback stops, the queue is kept, and the official `Snackbar`
+  offers to go on from the same second.
+- **Large, phone:** a sheet that leaves the top of the page visible, darkened. The cover fills its width, title and creator on its dark lower
+  part, play half on its edge. On the image: close, heart, add to a playlist. Under it: previous and next joined, the seek bar with both
+  times, then shuffle, repeat and sleep timer joined.
+- **Between them:** one number, from 0 to 1, led by the finger and only read when drawing. The bar becomes the sheet, the cover and play go
+  from their small place to their large one, the words of one leave for those of the other. Let go, it finishes at the speed of the finger.
+  Back closes it.
+- **Sleep timer:** 15, 30, 45 or 60 minutes, or the end of the track. A choice starts it at once.
+- The large player is ready before it is opened, but not placed: nothing of it is drawn, moves or can be touched.
+
 ## Screens
 
 The same list for the three universes, with the presentation adapted: square covers, posters and wide images, book covers.
