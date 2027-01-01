@@ -28,6 +28,10 @@ internal class Phone {
     init {
         // The tests start from an empty app: they would erase a real library.
         check(Build.HARDWARE in setOf("ranchu", "goldfish")) { "only on an emulator" }
+        // On a slow emulator the home screen stops responding, again and again, and the message
+        // about it hides everything. Without it, Android closes what does not respond. Older ones
+        // would not say when it was our app.
+        if (Build.VERSION.SDK_INT >= 30) shell("settings put global hide_error_dialogs 1")
         // Up to a second after an app is cleared, Android closes what was in its window. Started
         // again by then, the new one goes, as soon as another app covers it.
         kill()
@@ -45,14 +49,8 @@ internal class Phone {
         // An empty page does not scroll, and the picture of the start says nothing.
         val app = By.pkg(APP).text(Pattern.compile("(?s).+"))
         context.startActivity(start)
-        if (device.wait(Until.hasObject(app), WAIT_MS) != true) {
-            // The emulator itself can be too slow after its start: its home screen or its bars do
-            // not respond. When it is our app, the test has to fail.
-            val slow = By.text(Pattern.compile("(?!Vehicoule ).+ isn.t responding"))
-            if (device.hasObject(slow)) device.findObject(By.text("Wait"))?.click()
-            // A phone in the middle of its very first start can close what it just opened.
-            context.startActivity(start)
-        }
+        // A phone in the middle of its very first start can close what it just opened.
+        if (waitFor(app) == null) context.startActivity(start)
         find(app)
         // Nothing there when the app was only behind: it is still on the test page.
         if (device.wait(Until.hasObject(By.desc("Settings")), 2_000) || welcomed()) {
@@ -86,8 +84,39 @@ internal class Phone {
 
     fun press(key: Int) = device.pressKeyCode(key)
 
-    fun find(what: BySelector): UiObject2 =
-        device.wait(Until.findObject(what), WAIT_MS) ?: throw missing(what)
+    fun find(what: BySelector): UiObject2 = waitFor(what) ?: throw missing(what)
+
+    private fun waitFor(what: BySelector): UiObject2? {
+        val end = System.currentTimeMillis() + WAIT_MS
+        while (System.currentTimeMillis() < end) {
+            device.wait(Until.findObject(what), 3_000)?.let {
+                return it
+            }
+            // It may be there since before the tests, and again later. When it is about our app,
+            // the test has to fail.
+            val slow = By.text(Pattern.compile("(?!Vehicoule ).+ isn.t responding"))
+            try {
+                if (device.hasObject(slow)) device.findObject(By.text("Wait"))?.click()
+            } catch (_: StaleObjectException) {}
+        }
+        return null
+    }
+
+    /** Found again when its page was drawn again in between. */
+    private fun tap(what: BySelector) {
+        repeat(5) {
+            try {
+                return find(what).click()
+            } catch (_: StaleObjectException) {}
+        }
+        throw missing(what)
+    }
+
+    /** No message says it on the screen. From Android 11. */
+    fun checkAlwaysResponded() {
+        val stops = shell("dumpsys activity exit-info $APP")
+        assertTrue("(ANR)" !in stops, "the app did not respond: $stops")
+    }
 
     private fun missing(what: BySelector): AssertionError {
         val texts = device.findObjects(By.text(Pattern.compile("(?s).+"))).mapNotNull { it.text }
@@ -163,9 +192,9 @@ internal class Phone {
 
         find(By.text("Add a folder")).click()
         find(By.pkg(Pattern.compile(".*documentsui")))
-        val folder = find(By.text(FOLDER))
+        find(By.text(FOLDER))
         if (stopped) takeMemoryBack()
-        folder.click()
+        tap(By.text(FOLDER))
         // "Use this folder", then "Allow" where Android asks again.
         val confirm = By.res("android:id/button1").enabled(true)
         repeat(5) {
@@ -179,9 +208,10 @@ internal class Phone {
     fun saveBackupStopped() {
         scrollTo(By.text("Make backup")).click()
         find(By.pkg(Pattern.compile(".*documentsui")))
-        val save = find(By.res("android:id/button1").enabled(true))
+        val save = By.res("android:id/button1").enabled(true)
+        find(save)
         takeMemoryBack()
-        save.click()
+        tap(save)
         find(By.pkg(APP))
     }
 

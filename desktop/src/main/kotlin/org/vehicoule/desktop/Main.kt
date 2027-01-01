@@ -1,6 +1,7 @@
 package org.vehicoule.desktop
 
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import dev.nucleusframework.application.nucleusApplication
 import java.io.File
 import java.io.IOException
@@ -61,6 +62,12 @@ fun main(args: Array<String>) {
         DisposableEffect(incoming) {
             onDeepLink { uri -> classifyDesktopUri(uri)?.let(incoming::offer) }
             onDispose {}
+        }
+        // Not before: a second app that is opened has ended by now, and the keys have a thread.
+        LaunchedEffect(engine) {
+            val covers = File(temporary, "vehicoule-now-playing")
+            val card = NowPlaying(engine.player, engine.library::cover, covers, MacCard)
+            withContext(Dispatchers.Default) { card.run() }
         }
         val places = rememberPlaces(engine.library)
         val close = {

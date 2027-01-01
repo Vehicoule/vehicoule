@@ -191,6 +191,7 @@ class PicturesTest {
                 for (i in 0..3) it[29 + i] = (crc shr (24 - i * 8)).toByte()
             }
         assertTrue(tooLarge(answers.getValue(FILE)))
+        assertTrue(tooLarge("<html>".encodeToByteArray()))
         assertNull(pictures.read(Picture(FILE, IntSize(100, 100), round)))
     }
 
@@ -217,6 +218,17 @@ class PicturesTest {
         connected.value = true
         assertTrue(back.await())
         assertEquals(5_000, currentTime)
+    }
+
+    @Test
+    fun aNetworkThatGoesSoonAfterAFailureIsWaitedFor() = runTest {
+        val back = async { pictures().again(soon = true) }
+        testScheduler.advanceTimeBy(1_000)
+        connected.value = false
+        testScheduler.advanceTimeBy(60_000)
+        assertTrue(back.isActive)
+        connected.value = true
+        assertTrue(back.await())
     }
 
     @Test
