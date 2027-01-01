@@ -27,6 +27,24 @@ internal class PlayClock(private val elapsed: () -> Long) {
     }
 }
 
+/** How often the place is written while it plays. */
+internal class SavePace(private val elapsed: () -> Long) {
+    private var savedAtMs = elapsed()
+    private var progressAtMs = savedAtMs
+
+    fun isDue() = elapsed() - savedAtMs >= 1_000L
+
+    /** The library reads its marks again after each change of progress: less often. */
+    fun withProgress() =
+        (elapsed() - progressAtMs >= 5_000L).also {
+            if (it) progressAtMs = elapsed()
+        }
+
+    fun done() {
+        savedAtMs = elapsed()
+    }
+}
+
 /**
  * Hides spurious low positions (like 0 ms) emitted while resuming a track at [targetMs] until the
  * player reports within 1.5 s of [targetMs] or has been playing for 500 ms.
@@ -105,6 +123,12 @@ internal class PlayTracker(private val store: SessionStore) {
 
     fun onGap() {
         lastHeardPosMs = null
+    }
+
+    /** What was heard since the last sample, before a jump. */
+    fun heardTo(positionMs: Long) {
+        val sinceMs = positionMs - (lastHeardPosMs ?: return)
+        if (sinceMs in 1L..2_500L) listen = listen?.let { it.copy(heardMs = it.heardMs + sinceMs) }
     }
 
     fun onFailure() {

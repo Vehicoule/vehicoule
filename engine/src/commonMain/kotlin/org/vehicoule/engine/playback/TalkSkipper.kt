@@ -29,9 +29,11 @@ internal class TalkSkipper(
         get() {
             if (given.isEmpty()) return given
             val end = durationMs() ?: return given
-            val left = end - given.sumOf { (minOf(it.toMs, end) - it.fromMs).coerceAtLeast(0) }
-            return if (left < LEAST_MS) emptyList() else given
+            return if (end - given.sumOf(::lengthMs) < LEAST_MS) emptyList() else given
         }
+
+    private fun lengthMs(part: Talk): Long =
+        (minOf(part.toMs, durationMs() ?: part.toMs) - part.fromMs).coerceAtLeast(0)
 
     /** Where the song itself starts. */
     private val startMs
@@ -92,7 +94,7 @@ internal class TalkSkipper(
     }
 
     /** How much of what remains will not be heard. */
-    fun aheadMs(positionMs: Long): Long = ahead(positionMs).sumOf { it.toMs - it.fromMs }
+    fun aheadMs(positionMs: Long): Long = ahead(positionMs).sumOf(::lengthMs)
 
     /** How much of the song itself is before [positionMs]. */
     fun sinceStartMs(positionMs: Long): Long =

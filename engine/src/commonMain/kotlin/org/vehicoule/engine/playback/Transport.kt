@@ -30,7 +30,7 @@ internal class Transport(
     var durationMs: Long? = null
 
     val clock = PlayClock(elapsed)
-    private val talk = TalkSkipper(scope, host::post, { durationMs }, ::moveTo)
+    private val talk = TalkSkipper(scope, host::post, { durationMs }, ::jumpTo)
     private var nextLoadId = 0L
     var activeLoad = 0L
         private set
@@ -53,18 +53,13 @@ internal class Transport(
     private var openToken = 0L
     private var openJob: Job? = null
     private var retryJob: Job? = null
-    private var lastPosSaveNowMs = elapsed()
-    private var lastProgressSaveNowMs = elapsed()
+    val saves = SavePace(elapsed)
 
     val failures = FailurePolicy()
     val startGate = StartGate()
     val tracker = PlayTracker(store)
 
     fun nextLoadId(): Long = ++nextLoadId
-
-    fun markSavedNow() {
-        lastPosSaveNowMs = elapsed()
-    }
 
     fun currentPositionMs(): Long = clock.nowMs()
 
@@ -277,6 +272,13 @@ internal class Transport(
 
     fun restart() = moveTo(talk.restart())
 
+    /** Not a place that the user waits for: when the song ends before it, the song is over. */
+    private fun jumpTo(pos: Long) {
+        tracker.heardTo(currentPositionMs())
+        moveTo(pos)
+        pendingSeekMs = null
+    }
+
     private fun moveTo(pos: Long) {
         startGate.clear()
         tracker.onGap()
@@ -336,6 +338,7 @@ internal class Transport(
             is SoundEvent.Length -> {
                 if (event.load != activeLoad || event.durationMs <= 0L) return
                 durationMs = event.durationMs
+                if (clock.speed > 0f) talk.follow(currentPositionMs())
                 host.publish()
                 host.refreshPrep()
             }
@@ -350,7 +353,7 @@ internal class Transport(
             is SoundEvent.Ended -> {
                 if (event.load != activeLoad || status == Status.ENDED) return
                 // It ended before that seek reached it, and may have dropped it.
-                if (event.seek < expectedSeek)
+                if (event.seek < expectedSeek && pendingSeekMs != null)
                     return beginOpen(currentPositionMs(), wantPlay, resetTracker = false)
                 finish()
             }
@@ -410,12 +413,7 @@ internal class Transport(
             failures.resetRetries()
         }
         if (newStatus == Status.PLAYING) {
-            if (nowMs - lastPosSaveNowMs >= 1_000L) {
-                // The library reads its marks again after each change of progress: less often.
-                val withProgress = nowMs - lastProgressSaveNowMs >= 5_000L
-                if (withProgress) lastProgressSaveNowMs = nowMs
-                host.persistSession(withProgress, explicitPosMs = event.positionMs)
-            }
+            if (saves.isDue()) host.persistSession(saves.withProgress(), event.positionMs)
             host.refreshPrep(explicitPosMs = event.positionMs)
         } else if (prevStatus == Status.PLAYING && newStatus == Status.PAUSED) {
             host.persistSession(includeProgress = true, explicitPosMs = event.positionMs)

@@ -3,6 +3,7 @@ package org.vehicoule.engine.playback
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
@@ -16,6 +17,7 @@ import org.vehicoule.api.Sleep
 import org.vehicoule.api.Status
 import org.vehicoule.engine.Media
 import org.vehicoule.engine.Playable
+import org.vehicoule.engine.SoundEvent
 import org.vehicoule.engine.Talk
 
 /** What is not the song is jumped over, unless the user goes there. A song lasts 40 s here. */
@@ -39,12 +41,13 @@ class TalkTest {
         mpv: Boolean,
     ) {
         private val sound = LifelikeSound(test.backgroundScope, { test.currentTime }, mpv)
-        val player = harness.run {
-            val opener = FakeOpener { id, _ ->
-                Answer.Ok(Playable(Media(id.value), talk = talk[id.value].orEmpty()))
-            }
-            test.player(sound, opener)
+        private val opener = FakeOpener { id, _ ->
+            Answer.Ok(Playable(Media(id.value), talk = talk[id.value].orEmpty()))
         }
+        val opened
+            get() = opener.calls.value.map { it.item.value }
+
+        val player = harness.run { test.player(sound, opener) }
 
         /** What sounds during [ms], each stretch without a jump, to the half second. */
         fun listen(ms: Long): String {
@@ -160,4 +163,83 @@ class TalkTest {
         ) {
             assertEquals("a 4.0-36.0, b 0.0-2.0", listen(34_000))
         }
+
+    @Test
+    fun `the last talk ends the song when nobody knows how long it lasts`() {
+        for (mpv in listOf(false, true)) runTest {
+            val talk = mapOf("a" to listOf(Talk(37_000, 40_000)))
+            val room = Room(this, harness, talk, mpv)
+            room.player.play(listOf(track("a", durationMs = null), track("b", durationMs = null)))
+            assertEquals("a 0.0-37.0, b 0.0-3.0", room.listen(40_000))
+            assertEquals(listOf("a", "b"), room.opened)
+        }
+    }
+
+    private suspend fun TestScope.told(
+        durationMs: Long?,
+        talk: Talk,
+        positionMs: Long,
+        block: suspend (FakeSound, QueuePlayer, Long) -> Unit,
+    ) {
+        val sound = FakeSound()
+        val opener = FakeOpener { id, _ ->
+            Answer.Ok(
+                Playable(Media(id.value), talk = listOf(talk).takeIf { id.value == "a" }.orEmpty()),
+            )
+        }
+        val player = harness.run { player(sound, opener) }
+        player.play(listOf(track("a", durationMs = durationMs), track("b")))
+        val load = sound.awaitLoads(1).single().load
+        sound.emit(SoundEvent.Moved(load, 0, positionMs, true))
+        runCurrent()
+        block(sound, player, load)
+    }
+
+    @Test
+    fun `a song that ends before the last jump is done`() = runTest {
+        told(durationMs = 100_000, Talk(90_000, 100_000), positionMs = 89_900) { sound, _, load ->
+            advanceTimeBy(150)
+            runCurrent()
+            assertEquals(100_000, sound.seeks.single().positionMs)
+            sound.emit(SoundEvent.Ended(load, 0))
+            runCurrent()
+            assertEquals("b", sound.awaitLoads(2).last().media.location)
+        }
+    }
+
+    @Test
+    fun `the real length is believed at once`() = runTest {
+        told(durationMs = null, Talk(10_000, 35_000), positionMs = 9_600) { sound, _, load ->
+            sound.emit(SoundEvent.Length(load, 40_000))
+            advanceTimeBy(450)
+            runCurrent()
+            assertEquals(emptyList(), sound.seeks)
+        }
+        told(durationMs = 40_000, Talk(10_000, 35_000), positionMs = 9_600) { sound, _, load ->
+            sound.emit(SoundEvent.Length(load, 200_000))
+            advanceTimeBy(450)
+            runCurrent()
+            assertEquals(35_000, sound.seeks.single().positionMs)
+        }
+    }
+
+    @Test
+    fun `a song heard without its talk counts as played`() = runTest {
+        val starts = listOf(0L, 9_450L, 17_400L, 25_350L, 33_300L)
+        val talk = starts.map { Talk(it, if (it == 0L) 3_000 else it + 1_500) }
+        val room = Room(this, harness, mapOf("a" to talk), mpv = false)
+        room.player.play(listOf(track("a", durationMs = LifelikeSound.LENGTH)))
+        room.listen(40_000)
+        room.player.flush()
+        val played = harness.database.use { playQueries.plays().executeAsList() }.single().played_ms
+        assertTrue(played in 30_500..31_100, "$played")
+    }
+
+    @Test
+    fun `what remains does not count the talk, nor what is after the end`() = runTest {
+        val skipper = TalkSkipper(backgroundScope, {}, { 240_000 }, {})
+        skipper.reset(listOf(Talk(100_000, 110_000), Talk(230_000, 400_000)))
+        assertEquals(20_000, skipper.aheadMs(10_000))
+        assertEquals(10_000, skipper.aheadMs(120_000))
+    }
 }

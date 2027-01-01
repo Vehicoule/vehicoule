@@ -475,7 +475,7 @@ internal class QueuePlayer(
         val universe = universe ?: return
         if (!isRestored || unread) return
         val pos = (explicitPosMs ?: transport.currentPositionMs()).coerceAtLeast(0L)
-        transport.markSavedNow()
+        transport.saves.done()
         store.submitSession(sessionOf(transport, universe, pos))
         if (includeProgress && !transport.startGate.active) {
             transport.tracker.saveProgress(pos, transport.durationMs, now(), store::submitSide)
