@@ -2,6 +2,7 @@ package org.vehicoule.app.player
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -18,7 +19,8 @@ import kotlin.math.pow
 /**
  * Where the parts of the large player are, in the whole window: [sheet], [cover] and the middle of
  * [play] when nothing has scrolled. As its list scrolls, the sheet goes up to the top, then the
- * cover gets shorter, down to [strip]. Read when drawing, it only draws again what has moved.
+ * cover gets shorter, down to [strip]. So it is with the [lyrics], from 0 to 1. Read when drawing,
+ * it only draws again what has moved.
  */
 @Stable
 internal class Places(
@@ -27,14 +29,19 @@ internal class Places(
     val play: Offset,
     private val strip: Float,
     private val fold: Fold,
+    private val lyrics: State<Float>,
 ) {
+    /** Lyrics need the same room as a queue that has scrolled. */
+    private val by
+        get() = maxOf(fold.by, lyrics.value * (cover.bottom - strip))
+
     val top by derivedStateOf {
-        (sheet.top - fold.by).coerceAtLeast(sheet.top.coerceAtMost(0f))
+        (sheet.top - by).coerceAtLeast(sheet.top.coerceAtMost(0f))
     }
 
     /** Of the cover. The middle of the play button is always there. */
     val bottom by derivedStateOf {
-        (cover.bottom - fold.by).coerceAtLeast(strip.coerceAtMost(cover.bottom))
+        (cover.bottom - by).coerceAtLeast(strip.coerceAtMost(cover.bottom))
     }
 
     /** How much of the cover has gone: 1 when only the strip is left. */
@@ -76,10 +83,11 @@ internal fun rememberPlaces(
     image: Dp,
     strip: Dp,
     fold: Fold,
+    lyrics: State<Float>,
 ): Places {
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
-    return remember(window, height, width, top, image, strip, fold, density, direction) {
+    return remember(window, height, width, top, image, strip, fold, lyrics, density, direction) {
         with(density) {
             val start = ((window - width) / 2).toPx()
             val end = start + width.toPx()
@@ -94,6 +102,7 @@ internal fun rememberPlaces(
                 ),
                 strip.toPx(),
                 fold,
+                lyrics,
             )
         }
     }

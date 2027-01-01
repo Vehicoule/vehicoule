@@ -103,6 +103,10 @@
     <string name="radio">Start a radio</string>
     <string name="remove_saved">Remove from the library</string>
     <string name="rename">Rename</string>
+    <string name="lyrics">Lyrics</string>
+    <string name="lyrics_close">Close the lyrics</string>
+    <string name="lyrics_none">No lyrics for this track.</string>
+    <string name="instrumental">No words: it is instrumental.</string>
     <string name="up_next">Up next</string>
     <string name="queue_take_out">Remove from the queue</string>
     <string name="queue_empty">Nothing comes after.</string>

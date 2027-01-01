@@ -86,7 +86,13 @@ internal val FoldedWidth = 112.dp
  * two forms are ready all the time, each at its own width: folding it only moves and fades them.
  */
 @Composable
-internal fun PlayerPane(player: Player, folded: Boolean, onFold: () -> Unit, pane: Modifier) {
+internal fun PlayerPane(
+    player: Player,
+    sung: Sung?,
+    folded: Boolean,
+    onFold: () -> Unit,
+    pane: Modifier,
+) {
     val state by player.state.collectAsState()
     val motion = MaterialTheme.motionScheme
     val open = animateFloatAsState(if (folded) 0f else 1f, motion.defaultSpatialSpec())
@@ -105,7 +111,7 @@ internal fun PlayerPane(player: Player, folded: Boolean, onFold: () -> Unit, pan
             {
                 val opened by remember { derivedStateOf { open.value > 0f } }
                 Column(Modifier.graphicsLayer { alpha = open.value.coerceIn(0f, 1f) }) {
-                    LargePlayer(large, near, state, player, { opened }, onFold)
+                    LargePlayer(large, near, state, player, sung, { opened }, onFold)
                 }
                 Column(Modifier.graphicsLayer { alpha = 1f - open.value.coerceIn(0f, 1f) }) {
                     FoldedPlayer(item, state, player, folded, onFold)

@@ -3,6 +3,7 @@ package org.vehicoule.app.shell
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -51,9 +52,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
@@ -67,23 +70,29 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import org.vehicoule.api.Ability
 import org.vehicoule.api.Engine
+import org.vehicoule.api.Player
 import org.vehicoule.api.Universe
 import org.vehicoule.app.lists.LibraryPage
 import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.lists.rememberActions
 import org.vehicoule.app.player.FoldedWidth
 import org.vehicoule.app.player.LargePlayerPlace
+import org.vehicoule.app.player.LyricsPage
 import org.vehicoule.app.player.PaneWidth
 import org.vehicoule.app.player.PlayerPane
 import org.vehicoule.app.player.SmallPlayerPlace
+import org.vehicoule.app.player.Sung
 import org.vehicoule.app.player.rememberGrowth
+import org.vehicoule.app.player.rememberSung
 import org.vehicoule.app.player.shown
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.back
@@ -157,6 +166,8 @@ internal fun Shell(
     val plays by
         remember(engine) { engine.player.state.map { it.shown != null }.distinctUntilChanged() }
             .collectAsState(engine.player.state.value.shown != null)
+    var reads by rememberSaveable { mutableStateOf(false) }
+    val sung = sungHere(engine, reads && plays) { reads = it }
     BoxWithConstraints(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceDim),
     ) {
@@ -203,6 +214,7 @@ internal fun Shell(
                                 CompositionLocalProvider(LocalOverImage provides image) {
                                     AbovePages(places)
                                 }
+                            if (roomy) Reading(places, sung, engine.player)
                             if (!large) Said(saying, Modifier.align(Alignment.BottomCenter))
                         }
                         if (!roomy)
@@ -216,6 +228,7 @@ internal fun Shell(
                     if (roomy)
                         PlayerPane(
                             engine.player,
+                            sung,
                             playerFolded,
                             { playerFolded = !playerFolded },
                             Modifier.pane(bar, still),
@@ -223,8 +236,40 @@ internal fun Shell(
                 }
                 if (!wide) Bar(places)
             }
-            if (!roomy) LargePlayerPlace(growth, engine.player) { Said(saying, it) }
+            if (!roomy) LargePlayerPlace(growth, engine.player, sung) { Said(saying, it) }
         }
+    }
+}
+
+/** Null when nothing installed can find lyrics: their button is not there. */
+@Composable
+private fun sungHere(engine: Engine, on: Boolean, onChange: (Boolean) -> Unit): Sung? {
+    // Not the rest of the state: a pause does not concern the whole window.
+    val item by
+        remember(engine) { engine.player.state.map { it.shown?.item }.distinctUntilChanged() }
+            .collectAsState(engine.player.state.value.shown?.item)
+    val able by engine.plugins.abilities.collectAsState()
+    val sung = rememberSung(engine.online, item, on, onChange)
+    return sung.takeIf { Ability.LYRICS in able[item?.universe].orEmpty() }
+}
+
+/** The lyrics over the page, until it changes or back is asked for. */
+@Composable
+private fun Reading(places: Places, sung: Sung?, player: Player) {
+    val on = sung?.on == true
+    AnimatedVisibility(on, enter = fadeIn(), exit = fadeOut()) {
+        if (sung != null)
+            // Nothing under it is touched.
+            LyricsPage(sung, player, Modifier.fillMaxSize().pointerInput(Unit) {})
+    }
+    if (sung == null || !on) return
+    LaunchedEffect(places) {
+        snapshotFlow { Triple(places.universe, places.tab, places.pages.toList()) }
+            .drop(1)
+            .collect { sung.onChange(false) }
+    }
+    NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None)) {
+        sung.onChange(false)
     }
 }
 

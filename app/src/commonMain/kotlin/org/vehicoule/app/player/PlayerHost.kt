@@ -97,6 +97,7 @@ internal fun SmallPlayerPlace(growth: Growth, player: Player, modifier: Modifier
 internal fun LargePlayerPlace(
     growth: Growth,
     player: Player,
+    sung: Sung?,
     said: @Composable (Modifier) -> Unit,
 ) {
     val state by player.state.collectAsState()
@@ -105,7 +106,7 @@ internal fun LargePlayerPlace(
     LaunchedEffect(entry == null) { if (entry == null) growth.close() }
     if (entry == null) return
     val near = rememberNear(entry, player, state.repeat)
-    LargePlayer(growth, near, state, player)
+    LargePlayer(growth, near, state, player, sung)
     // A row of the queue may open the page of its album: it is seen.
     val places = LocalActions.current.places
     LaunchedEffect(places) {

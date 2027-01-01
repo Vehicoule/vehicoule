@@ -103,6 +103,10 @@
     <string name="radio">Lancer une radio</string>
     <string name="remove_saved">Retirer de la bibliothèque</string>
     <string name="rename">Renommer</string>
+    <string name="lyrics">Paroles</string>
+    <string name="lyrics_close">Fermer les paroles</string>
+    <string name="lyrics_none">Pas de paroles pour ce titre.</string>
+    <string name="instrumental">Pas de paroles : c’est instrumental.</string>
     <string name="up_next">À suivre</string>
     <string name="queue_take_out">Retirer de la file</string>
     <string name="queue_empty">Rien ne suit.</string>

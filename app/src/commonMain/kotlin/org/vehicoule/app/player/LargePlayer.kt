@@ -1,10 +1,12 @@
 package org.vehicoule.app.player
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -29,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -97,6 +100,7 @@ internal fun LargePlayer(
     near: Near,
     state: PlayerState,
     player: Player,
+    sung: Sung?,
     shown: () -> Boolean = growth::seen,
     onFold: (() -> Unit)? = null,
 ) =
@@ -132,11 +136,21 @@ internal fun LargePlayer(
         val strip = 84.dp + with(LocalDensity.current) { 28.sp.toDp() }
         val list = rememberLazyListState()
         val fold = remember(list) { Fold(list) }
-        val places = rememberPlaces(maxWidth, maxHeight, width, top, image, status + strip, fold)
+        // In a pane, they are beside it.
+        val reads = sung?.on == true && !pane
+        val lyrics =
+            animateFloatAsState(if (reads) 1f else 0f, MaterialTheme.motionScheme.slowEffectsSpec())
+        val lines = rememberLazyListState()
+        val places =
+            rememberPlaces(maxWidth, maxHeight, width, top, image, status + strip, fold, lyrics)
         SideEffect { growth.top = places.sheet.top }
         Settles(fold, places.sheet.top)
         // The next time, it opens as it was the first time.
-        LaunchedEffect(growth.seen) { if (!growth.seen) list.scrollToItem(0) }
+        LaunchedEffect(growth.seen) {
+            if (growth.seen) return@LaunchedEffect
+            list.scrollToItem(0)
+            if (reads) sung.onChange(false)
+        }
         val steps = with(LocalDensity.current) { StepsHeight.toPx() }
         val rows = rememberUpNext(player, list, above = 3) { places.bottom + steps }
         Box(
@@ -154,9 +168,10 @@ internal fun LargePlayer(
                     Modifier.fillMaxSize()
                         .graphicsLayer {
                             translationY = places.cover(growth).bottom - places.bottom
-                            alpha = late(growth.part)
+                            alpha = late(growth.part) * (1f - lyrics.value)
                             compositingStrategy = CompositingStrategy.ModulateAlpha
                         }
+                        .then(if (reads) Modifier.clearAndSetSemantics {} else Modifier)
                         // Nothing passes under the cover and its buttons.
                         .drawWithContent {
                             clipRect(top = places.bottom + steps) {
@@ -167,9 +182,36 @@ internal fun LargePlayer(
                     PaddingValues(bottom = inside.calculateBottomPadding() + 16.dp),
                 ) {
                     item("cover") { Spacer(Modifier.height(top + image + StepsHeight)) }
-                    item("progress") { Progress(shown, state, player) }
+                    item("progress") { Progress(shown, state, player, sung) }
                     upNext(rows, player)
                 }
+                val there by remember { derivedStateOf { lyrics.value > 0f } }
+                if (there && sung != null)
+                    Column(
+                        Modifier.fillMaxSize()
+                            .graphicsLayer {
+                                translationY = places.cover(growth).bottom - places.bottom
+                                alpha = late(growth.part) * lyrics.value
+                                compositingStrategy = CompositingStrategy.ModulateAlpha
+                            }
+                            .scrollable(lines, Orientation.Vertical, reverseDirection = true)
+                            .padding(
+                                top = status + strip + StepsHeight,
+                                bottom = inside.calculateBottomPadding() + 16.dp,
+                            ),
+                    ) {
+                        SungLines(
+                            sung.found,
+                            state.clock,
+                            player,
+                            lines,
+                            MaterialTheme.typography.headlineMediumEmphasized,
+                            edge = Edge,
+                            top = 8.dp,
+                            Modifier.weight(1f).fillMaxWidth(),
+                        )
+                        Progress(shown, state, player, sung)
+                    }
                 // Their own finger goes to the same list.
                 fun moved() = places.cover(growth).bottom - places.cover.bottom
                 Box(
@@ -177,7 +219,11 @@ internal fun LargePlayer(
                         .fillMaxWidth()
                         .height(image + StepsHeight)
                         .graphicsLayer { translationY = moved() }
-                        .scrollable(list, Orientation.Vertical, reverseDirection = true),
+                        .scrollable(
+                            if (reads) lines else list,
+                            Orientation.Vertical,
+                            reverseDirection = true,
+                        ),
                 ) {
                     Box(
                         Modifier.fillMaxWidth()
