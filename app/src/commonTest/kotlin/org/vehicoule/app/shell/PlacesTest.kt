@@ -94,8 +94,11 @@ class PlacesTest {
         places.seek()
         val first = open()
         assertTrue(places.seeking)
+        val before = places.moves
         places.seek()
         assertEquals(first, open())
+        // What lies over it goes away.
+        assertEquals(before + 1, places.moves)
         assertEquals(2, places.seeks)
         places.open("album")
         places.seek()

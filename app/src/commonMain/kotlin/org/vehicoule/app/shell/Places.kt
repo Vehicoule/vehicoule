@@ -151,7 +151,8 @@ class Places internal constructor(saved: List<String> = emptyList()) {
     internal fun seek() {
         seeking = true
         seeks++
-        if (pages.lastOrNull()?.page?.startsWith(SEARCH) != true) open(newSearch())
+        val there = pages.lastOrNull()?.page?.takeIf { it.startsWith(SEARCH) }
+        open(there ?: newSearch())
     }
 
     /** False when there is nothing left to go back to: the system then leaves the app. */

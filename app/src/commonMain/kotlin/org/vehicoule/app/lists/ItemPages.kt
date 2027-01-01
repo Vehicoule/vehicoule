@@ -209,7 +209,7 @@ private fun about(item: Item, tracks: List<Item>) =
 
 @Composable
 private fun wholeLength(tracks: List<Item>) =
-    remember(tracks) { tracks.sumOf { it.durationMs ?: 0 } }.takeIf { it > 0 }?.let { length(it) }
+    remember(tracks) { lasting(tracks) }?.let { length(it) }
 
 @Composable
 private fun ItemActions(item: Item, all: ((List<Item>) -> Unit) -> Unit) {
