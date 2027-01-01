@@ -128,7 +128,7 @@ internal fun LibraryPage() {
                     { orders = orders.with(chosen, it.ordinal) },
                     covers,
                     { looks = looks.with(chosen, if (it) 1 else 0) },
-                    kept?.items.orEmpty(),
+                    kept?.takeIf { it.filter == filter }?.items.orEmpty(),
                 )
             }
             val shown = kept ?: return@PageList loading()

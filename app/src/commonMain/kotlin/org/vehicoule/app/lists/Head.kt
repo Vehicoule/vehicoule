@@ -120,7 +120,9 @@ internal fun Head(
             else
                 Words(
                     headline,
-                    Modifier.padding(start = side, top = top + 8.dp, end = 136.dp, bottom = 24.dp),
+                    Modifier.padding(start = side, top = top + 8.dp, end = side, bottom = 24.dp),
+                    // The title is above the button: it has the whole width.
+                    beside = 120.dp,
                 )
             PlayButton(
                 playing,
@@ -139,7 +141,7 @@ internal fun Head(
 }
 
 @Composable
-private fun Words(headline: Headline, modifier: Modifier) =
+private fun Words(headline: Headline, modifier: Modifier, beside: Dp = 0.dp) =
     Column(modifier, Arrangement.spacedBy(4.dp)) {
         Text(
             headline.title,
@@ -152,9 +154,10 @@ private fun Words(headline: Headline, modifier: Modifier) =
         val onBy = headline.onBy
         // Both lines are touched as one: together they are as high as a finger needs.
         Column(
-            if (onBy == null) Modifier
+            if (onBy == null) Modifier.padding(end = beside)
             else
-                Modifier.clickable(role = Role.Button, onClick = onBy)
+                Modifier.padding(end = beside)
+                    .clickable(role = Role.Button, onClick = onBy)
                     .sizeIn(minWidth = 48.dp, minHeight = 48.dp),
         ) {
             if (headline.by != null)

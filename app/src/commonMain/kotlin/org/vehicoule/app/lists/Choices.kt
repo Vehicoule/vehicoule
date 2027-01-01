@@ -44,6 +44,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -238,25 +239,8 @@ private fun Name(verb: String, before: String, modifier: Modifier, onDone: (Stri
     val done = { if (name.text.isNotBlank()) onDone(name.text.trim()) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    val field: @Composable (Modifier) -> Unit = {
-        TextField(
-            name,
-            { new -> name = new },
-            it.focusRequester(focus),
-            placeholder = { Text(stringResource(Res.string.playlist_name)) },
-            keyboardOptions =
-                KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions { done() },
-            singleLine = true,
-            shape = Controls.shape,
-            colors =
-                TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
-        )
+    val field: @Composable (Modifier) -> Unit = { modifier ->
+        NameField(name, { name = it }, modifier.focusRequester(focus), done)
     }
     val button =
         @Composable {
@@ -284,4 +268,34 @@ private fun Name(verb: String, before: String, modifier: Modifier, onDone: (Stri
             field(Modifier.weight(1f))
             button()
         }
+}
+
+/** The name of a playlist, wherever it is written. */
+@Composable
+internal fun NameField(
+    name: TextFieldValue,
+    onName: (TextFieldValue) -> Unit,
+    modifier: Modifier,
+    onDone: () -> Unit,
+) {
+    val what = stringResource(Res.string.playlist_name)
+    TextField(
+        name,
+        onName,
+        // The official field only says what it is while it is empty.
+        modifier.semantics { contentDescription = what },
+        placeholder = { Text(what) },
+        keyboardOptions =
+            KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions { onDone() },
+        singleLine = true,
+        shape = Controls.shape,
+        colors =
+            TextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+            ),
+    )
 }

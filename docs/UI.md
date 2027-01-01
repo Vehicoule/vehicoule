@@ -156,6 +156,9 @@ What each place shows, from the boards. The same parts serve the three universes
 - **Album and playlist, phone:** the cover fills the width up to the top of the screen, title, creator and "2013, 12 tracks, 55 min" on its
   dark lower part, play half on its edge. Under it, joined: shuffle, heart, add to a playlist, download. A playlist shows its first four
   covers. **Computer:** the cover alone at the left, on itself blurred and darkened, the words beside it.
+- **Editing a playlist:** the pencil opens a page with its name in a field, then its tracks with a handle at the start and a button to take
+  them out at the end. Each change is written at once, so there is no "Done" as on the board, and leaving loses nothing. A track taken out
+  can be put back from the snackbar. Held near an edge, a row makes the list go on. A screen reader moves a row up or down.
 - **Person:** always round, on their own picture blurred, on the phone too. The heart follows. First tracks, then albums.
 - **When it scrolls:** the large image goes away. Once it has passed the controls, the grey band and its curve are back, with the title
   and a small play button on the phone. Nothing folds.

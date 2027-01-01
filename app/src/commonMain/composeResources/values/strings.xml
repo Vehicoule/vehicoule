@@ -91,6 +91,11 @@
     <string name="remove_saved">Remove from the library</string>
     <string name="rename">Rename</string>
     <string name="take_out">Remove from the playlist</string>
+    <string name="edit_list">Edit the playlist</string>
+    <string name="move_down">Move down</string>
+    <string name="move_up">Move up</string>
+    <string name="taken_out">Removed from the playlist</string>
+    <string name="undo">Undo</string>
     <string name="to_album">Go to the album</string>
     <string name="to_artist">Go to the artist</string>
     <string name="album_empty">This album has no track.</string>
