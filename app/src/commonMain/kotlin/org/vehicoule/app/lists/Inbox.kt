@@ -12,9 +12,13 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Answer
@@ -44,9 +48,11 @@ internal class Inbox(
     var received by mutableStateOf<Received?>(null)
         private set
 
-    suspend fun follow() =
+    /** One after the other: the next one waits until this one is closed. */
+    suspend fun follow() = coroutineScope {
         incoming.pending.collect { pending ->
             if (pending == null) return@collect
+            snapshotFlow { received }.first { it == null }
             val answer =
                 when (val sent = pending.value) {
                     is Incoming.Link -> library.receive(sent.url)
@@ -57,8 +63,9 @@ internal class Inbox(
             // Only now: an app stopped in the middle reads it again.
             incoming.acknowledge(pending.id)
             received = read
-            if (read == null) say(Res.string.not_a_link)
+            if (read == null) launch { say(Res.string.not_a_link) }
         }
+    }
 
     fun forget() {
         received = null

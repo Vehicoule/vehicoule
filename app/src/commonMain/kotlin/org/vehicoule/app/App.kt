@@ -1,9 +1,11 @@
 package org.vehicoule.app
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +51,12 @@ fun App(
     places: Places = rememberPlaces(engine.library),
     onDark: (clock: Boolean, page: Boolean) -> Unit = { _, _ -> },
 ) {
+    // Before that everything is empty, which would look like a first launch.
+    var ready by remember(engine) { mutableStateOf(false) }
+    LaunchedEffect(engine) {
+        engine.ready()
+        ready = true
+    }
     val settings by engine.settings.values.collectAsState()
     val dark =
         when (settings.theme) {
@@ -59,6 +67,10 @@ fun App(
     var image by remember { mutableStateOf(false) }
     LaunchedEffect(image, dark) { onDark(image || dark, dark) }
     VehicouleTheme(dark) {
+        if (!ready)
+            return@VehicouleTheme Box(
+                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceDim),
+            )
         InLanguage(settings.language) {
             Pages(engine, pictures, pick, checks, onDownload, speed, bar, places) { image = it }
         }

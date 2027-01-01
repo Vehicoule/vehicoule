@@ -215,7 +215,7 @@ internal fun ListMenu(list: UserList, open: Open?, onOpen: (Open?) -> Unit) {
         Open.MENU ->
             Choices(
                 listOf(
-                    listOf(
+                    listOfNotNull(
                         Choice(stringResource(Res.string.play_next), Design.drawable.play_next) {
                             actions.with(list, actions::next)
                         },
@@ -224,8 +224,9 @@ internal fun ListMenu(list: UserList, open: Open?, onOpen: (Open?) -> Unit) {
                         },
                         deviceChoice(list.id) { actions.download(list) },
                         Choice(stringResource(Res.string.share), Design.drawable.share) {
-                            actions.share(list)
-                        },
+                                actions.share(list)
+                            }
+                            .takeIf { list.count > 0 },
                     ),
                     listOf(
                         Choice(

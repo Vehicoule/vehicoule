@@ -149,11 +149,13 @@ internal class Sources(
         ask({ scanning = false }, { scanning = false }) { library.scan() }
     }
 
-    fun addFolder(pick: suspend () -> Pair<String, String>?, onDone: () -> Unit = {}) {
+    /** [onPicked] comes before the folder is read, which can take minutes. */
+    fun addFolder(pick: suspend () -> Pair<String, String>?, onPicked: () -> Unit = {}) {
         scope.launch {
             val (location, name) = pick() ?: return@launch
+            onPicked()
             val done = library.addFolder(location, name)
-            if (done is Answer.Failed) say(wordsOf(done.problem)) else onDone()
+            if (done is Answer.Failed) say(wordsOf(done.problem))
         }
     }
 

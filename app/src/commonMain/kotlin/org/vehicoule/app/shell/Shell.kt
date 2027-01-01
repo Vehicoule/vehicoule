@@ -178,13 +178,13 @@ internal fun Shell(
     val image = places.overImage
     val settings by engine.settings.values.collectAsState()
     val folded = settings.sidebarFolded
-    var welcomes by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(engine) {
-        engine.ready()
-        welcomes =
+    // Decided once: it is not over as soon as the first of several plugins is there.
+    var welcomes by rememberSaveable {
+        mutableStateOf(
             !engine.settings.values.value.welcomed &&
                 engine.plugins.installed.value.isEmpty() &&
-                engine.library.folders.value.isEmpty()
+                engine.library.folders.value.isEmpty(),
+        )
     }
     var playerFolded by rememberSaveable { mutableStateOf(false) }
     val plays by

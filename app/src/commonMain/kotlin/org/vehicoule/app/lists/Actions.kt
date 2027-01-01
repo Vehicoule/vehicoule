@@ -73,7 +73,7 @@ internal data class Now(val item: Item, val playing: Boolean) {
  */
 @Stable
 internal class Actions(
-    private val engine: Engine,
+    engine: Engine,
     val places: Places,
     private val scope: CoroutineScope,
     marks: State<Marks>,
@@ -110,13 +110,13 @@ internal class Actions(
 
     /** Other plugins, or in another order, give other pages: those that were kept are let go. */
     suspend fun followSources() {
-        engine.ready()
         plugins.installed
             .map { all -> all.filter { it.enabled }.map { it.info.id to it.info.version } }
             .distinctUntilChanged()
             .drop(1)
             .collect {
                 pages.clear()
+                searches.turn()
                 turn++
             }
     }
@@ -264,12 +264,8 @@ internal class Actions(
 
     /** Changes some of the settings, and keeps the others. */
     fun set(change: Preferences.() -> Preferences) = ask {
-        // One after the other, and never before what was chosen last time was read: each of them
-        // writes them all.
-        setting.withLock {
-            engine.ready()
-            settings.set(settings.values.value.change())
-        }
+        // One after the other: each of them writes them all.
+        setting.withLock { settings.set(settings.values.value.change()) }
     }
 
     /** The system shows its own sheet. Where it has none, the link was copied. */
@@ -306,7 +302,9 @@ internal class Actions(
         }
     }
 
-    fun answer(item: Item, choice: Item?) = ask { library.answer(item.id, choice) }
+    fun answer(item: Item, choice: Item?, onFailed: () -> Unit) = ask {
+        library.answer(item.id, choice).also { if (it is Answer.Failed) onFailed() }
+    }
 
     fun clearHistory() {
         val universe = places.universe

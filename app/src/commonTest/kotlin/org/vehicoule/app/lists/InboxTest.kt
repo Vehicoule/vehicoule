@@ -1,6 +1,7 @@
 package org.vehicoule.app.lists
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -77,11 +78,27 @@ class InboxTest {
     }
 
     @Test
-    fun `what cannot be read is said, and takes the place of what was there`() = runTest {
+    fun `the next one waits until the one that is shown is closed`() = runTest {
         val actions = actions()
         backgroundScope.launch { actions.inbox.follow() }
         incoming.offer(Incoming.Link("album"))
         runCurrent()
+        incoming.offer(Incoming.Link("list"))
+        runCurrent()
+        assertEquals(DemoItems.albums[1], actions.inbox.received?.items?.single())
+        assertNotNull(incoming.pending.first())
+        actions.inbox.forget()
+        // A running app does it at each frame.
+        Snapshot.sendApplyNotifications()
+        runCurrent()
+        assertEquals(12, actions.inbox.received?.items?.size)
+        assertNull(incoming.pending.first())
+    }
+
+    @Test
+    fun `what cannot be read is said`() = runTest {
+        val actions = actions()
+        backgroundScope.launch { actions.inbox.follow() }
         incoming.offer(Incoming.Failed("too long"))
         runCurrent()
         assertNull(actions.inbox.received)

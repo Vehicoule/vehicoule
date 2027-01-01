@@ -99,11 +99,18 @@ import org.vehicoule.design.res.pause
 import org.vehicoule.design.res.settings
 
 /** What is asked for as a whole: a song, an album or a playlist. */
-private class Whole(val id: ItemId, val title: String, val by: String?, val covers: List<Cover>)
+private class Whole(
+    val id: ItemId,
+    val title: String,
+    val by: String?,
+    val covers: List<Cover>,
+    /** A backup may give a playlist the identifier of an item. */
+    val key: String,
+)
 
-private fun Item.whole() = Whole(id, title, by, listOfNotNull(cover))
+private fun Item.whole() = Whole(id, title, by, listOfNotNull(cover), "item ${id.value}")
 
-private fun UserList.whole() = Whole(id, title, null, covers)
+private fun UserList.whole() = Whole(id, title, null, covers, "list ${id.value}")
 
 /** What is on the device or on its way there, and the room it takes. */
 @Composable
@@ -136,7 +143,7 @@ internal fun OfflinePage() {
         item("room") { Room() }
         if (under.isNotEmpty()) {
             heading("coming", { stringResource(Res.string.coming) }) { ForAll(under, whole) }
-            items(under.size, { "coming ${under[it].id.value}" }, { "coming" }) { i ->
+            items(under.size, { "coming ${under[it].key}" }, { "coming" }) { i ->
                 ComingRow(under[i])
             }
         }
@@ -176,17 +183,25 @@ private fun LazyListScope.ready(shown: Int, all: List<Item>, lists: List<UserLis
         1 -> {
             val albums = all.filter { it.kind == Kind.ALBUM }
             if (albums.isEmpty()) return empty()
-            items(albums.size, { "ready ${albums[it].id.value}" }, { "row" }) { i ->
-                val places = LocalActions.current.places
-                ItemRow(albums[i], { places.open(albums[i]) })
-            }
+            wholes(albums)
         }
         else -> {
-            if (lists.isEmpty()) return empty()
-            items(lists.size, { "ready ${lists[it].id.value}" }, { "row" }) { ListRow(lists[it]) }
+            // Those of the user, then those of the sources.
+            val others = all.filter { it.kind == Kind.PLAYLIST }
+            if (lists.isEmpty() && others.isEmpty()) return empty()
+            items(lists.size, { "ready list ${lists[it].id.value}" }, { "row" }) {
+                ListRow(lists[it])
+            }
+            wholes(others)
         }
     }
 }
+
+private fun LazyListScope.wholes(items: List<Item>) =
+    items(items.size, { "ready ${items[it].id.value}" }, { "row" }) { i ->
+        val places = LocalActions.current.places
+        ItemRow(items[i], { places.open(items[i]) })
+    }
 
 /** How much the downloads take, of what they may take. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

@@ -21,6 +21,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.app.lists.Ask
 import org.vehicoule.app.lists.LocalActions
@@ -46,7 +48,11 @@ import org.vehicoule.app.shell.blockColors
 internal fun DownloadsPage() {
     val actions = LocalActions.current
     val values by actions.settings.values.collectAsState()
-    val states by actions.downloads.states.collectAsState()
+    val some by
+        remember(actions) {
+                actions.downloads.states.map { it.isNotEmpty() }.distinctUntilChanged()
+            }
+            .collectAsState(actions.downloads.states.value.isNotEmpty())
     var asking by remember { mutableStateOf(false) }
     // A computer does not know mobile data.
     val phone = LocalFrame.current.bar == 0.dp
@@ -68,7 +74,7 @@ internal fun DownloadsPage() {
         item("limit") {
             Limit(values.downloadLimitBytes) { actions.set { copy(downloadLimitBytes = it) } }
         }
-        if (states.isNotEmpty())
+        if (some)
             item("remove") {
                 SettingRow(
                     At(1, 2),

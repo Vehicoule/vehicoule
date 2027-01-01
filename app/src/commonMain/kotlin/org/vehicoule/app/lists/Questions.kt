@@ -60,7 +60,12 @@ internal fun QuestionsPage() {
             return@OpenedPage nothing(Design.drawable.check) {
                 stringResource(Res.string.questions_done)
             }
-        val answer = { choice: Item? -> if (ready) actions.answer(question.item, choice) }
+        val answer = { choice: Item? ->
+            if (ready) {
+                ready = false
+                actions.answer(question.item, choice) { ready = true }
+            }
+        }
         val count = question.choices.size
         group(
             "yours",
