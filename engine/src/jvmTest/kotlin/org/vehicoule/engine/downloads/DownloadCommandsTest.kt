@@ -12,12 +12,14 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.vehicoule.api.DownloadStatus
+import org.vehicoule.api.Kind
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Storage
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.Connection
 import org.vehicoule.engine.db.Tables
 import org.vehicoule.engine.makeList
+import org.vehicoule.engine.plugins.FakeReply
 
 class DownloadCommandsTest {
     @Test
@@ -62,6 +64,33 @@ class DownloadCommandsTest {
             gone(setOf(list, song.id))
             storage(0)
         }
+
+    @Test
+    fun `an album that did not fit then paused by the user waits for the user`() = downloadsTest {
+        val album = item("tide", Kind.ALBUM)
+        val gate = Gate()
+        var attempts = 0
+        server.http.route("$SITE/page/tide/0") {
+            if (++attempts > 1) gate.stop()
+            FakeReply.text("""["reed"]""")
+        }
+        refuse("INSERT ON download_group")
+        downloads.start(album)
+        status(album.id, DownloadStatus.PAUSED)
+        assertEquals(Problem.NO_SPACE, states[album.id]?.problem)
+        allow()
+        limit(1_000_000)
+        drainCommands()
+        downloads.resume(setOf(album.id))
+        gate.reached.await()
+        downloads.pause(setOf(album.id))
+        status(album.id, DownloadStatus.PAUSED)
+        gate.release()
+        limit(null)
+        drainCommands()
+        assertEquals(2, attempts)
+        assertEquals(DownloadStatus.PAUSED, states[album.id]?.status)
+    }
 
     @Test
     fun `a refused status write cannot start a phantom transfer or kill the command loop`() =

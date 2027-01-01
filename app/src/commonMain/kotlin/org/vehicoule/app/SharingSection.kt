@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.vehicoule.api.Answer
 import org.vehicoule.api.BackupSummary
 import org.vehicoule.api.Engine
@@ -152,8 +154,13 @@ internal class SharingState(private val engine: Engine, private val pick: Picker
 
     suspend fun makeBackup() {
         val bytes = engine.settings.backup()
-        val saved = pick.saveFile("vehicoule-backup.json.gz", bytes)
-        if (saved) engine.settings.backupSaved()
+        // The file is written even when the user leaves the page meanwhile.
+        val saved =
+            withContext(NonCancellable) {
+                pick.saveFile("vehicoule-backup.json.gz", bytes).also {
+                    if (it) engine.settings.backupSaved()
+                }
+            }
         val status =
             if (saved) "Backup saved (${bytes.size} bytes)"
             else "Backup not saved (${bytes.size} bytes)"

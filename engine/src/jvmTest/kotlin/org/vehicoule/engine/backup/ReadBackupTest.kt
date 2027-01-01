@@ -209,6 +209,32 @@ class ReadBackupTest {
     }
 
     @Test
+    fun `an ID that says something else here is refused`() = runBlocking {
+        fun list(id: String) =
+            """"lists":[{"id":"$id","title":"List","universe":"m","createdAtMs":1,"updatedAtMs":1,"entries":[]}]"""
+        fun file(item: String, more: String) =
+            gzip(
+                """{"format":1,"madeAtMs":1,"items":[{"id":"$item","u":"m","k":"t","t":"$item"}],$more}""",
+            )
+        other.run {
+            val first = file("a", """"merged":[{"old":"b","new":"a"}],${list("l")}""")
+            assertEquals(Answer.Ok(Unit), settings.restore(first))
+            val before = other.dump()
+            for (bad in
+                listOf(
+                    file("c", list("a")),
+                    file("c", list("b")),
+                    file("l", list("m")),
+                    file("c", """"merged":[{"old":"l","new":"c"}]"""),
+                )) {
+                assertIs<Answer.Failed>(settings.restore(bad))
+                assertSameContent(before, other.dump(), gunzip(bad))
+            }
+            assertEquals(Answer.Ok(Unit), settings.restore(first))
+        }
+    }
+
+    @Test
     fun `a real description with a nested unknown field is bounded`() = runBlocking {
         val nested = "[".repeat(5000) + "0" + "]".repeat(5000)
         val file =

@@ -187,8 +187,10 @@ CREATE TABLE download_skip (
 CREATE TABLE download_reason (
     item_id  TEXT NOT NULL REFERENCES download(item_id) ON DELETE CASCADE,
     owner_id TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0,           -- in an album, a playlist or a series. A list has its own order
     PRIMARY KEY (item_id, owner_id)
 ) WITHOUT ROWID;
+CREATE INDEX download_reason_owner ON download_reason(owner_id, position);
 
 -- THIS DEVICE ------------------------------------------------------------------------------------
 

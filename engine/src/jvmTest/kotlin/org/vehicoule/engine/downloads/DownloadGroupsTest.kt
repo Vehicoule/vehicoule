@@ -175,16 +175,28 @@ class DownloadGroupsTest {
             val group = item("shores", kind)
             if (kind == Kind.SERIES) server.assets = { listOf(Asset(it, "media", "video/mp4")) }
             server.members = listOf("wave", "reed", "float")
+            // Here before the others, and still the last one of the group.
+            val single = item("float", if (kind == Kind.SERIES) Kind.EPISODE else Kind.TRACK)
+            downloads.start(single)
+            done(single.id)
             downloads.start(group)
             done(group.id)
-            server.http.route("$SITE/page/shores/0") {
+            for (page in listOf("shores", "float")) server.http.route("$SITE/page/$page/0") {
                 throw HttpFailed(HttpFailed.Reason.OFFLINE)
             }
             restart()
             val details = library.details(group).first { !it.loading }
             assertEquals(server.members, details.content.items.map { it.title })
-            downloads.remove(setOf(group.id))
-            library.details(group).first { !it.loading && it.content.items.isEmpty() }
+            assertTrue(library.details(single).first { !it.loading }.content.items.isEmpty())
+            // The page that is open sees it go.
+            var isRemoved = false
+            library.details(group).first {
+                if (!it.loading && !isRemoved) {
+                    isRemoved = true
+                    downloads.remove(setOf(group.id))
+                }
+                !it.loading && it.content.items.isEmpty()
+            }
         }
     }
 

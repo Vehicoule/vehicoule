@@ -138,10 +138,10 @@ internal fun Tables.want(group: Item?, items: List<Item>, now: Long) {
         if (owner in downloadsQueries.groups().executeAsList()) return
         downloadsQueries.addGroup(owner)
     }
-    for (item in items) {
+    for ((position, item) in items.withIndex()) {
         val id = keep(item).value
         downloadsQueries.add(id, now)
-        downloadsQueries.addReason(id, owner ?: id)
+        downloadsQueries.addReason(id, owner ?: id, position.toLong())
     }
 }
 
@@ -362,6 +362,12 @@ internal fun roomLeft(
     }
     return minOf(limit, left)
 }
+
+/** Between two asks of a plugin or a server that wants fewer. */
+internal const val BUSY_MS = 30_000L
+
+/** After each try but the fifth. */
+internal val waits = listOf(2_000L, 8_000L, 30_000L, 120_000L)
 
 /** What it holds is being read, or a pause stopped that. */
 internal fun opening(isRead: Boolean) =

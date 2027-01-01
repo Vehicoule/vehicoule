@@ -452,20 +452,20 @@ LIMIT 1000;
 albumTracks:
 SELECT i.id
 FROM item i
-LEFT JOIN download d ON d.item_id = i.id
+LEFT JOIN download_reason w ON w.item_id = i.id AND w.owner_id = :albumId
 WHERE i.kind = 'track' AND (
     i.parent_id = :albumId
     OR i.id IN (SELECT r.item_id FROM download_reason r WHERE r.owner_id = :albumId)
   )
-ORDER BY coalesce(i.group_number, 0), coalesce(i.number, 999999999), d.rowid, i.sort_title, i.id;
+ORDER BY coalesce(i.group_number, 0), coalesce(i.number, 999999999),
+    coalesce(w.position, 999999999), i.sort_title, i.id;
 
--- All that is known of a playlist or a series without its plugin.
+-- All that is known of a playlist or a series without its plugin. What was asked for alone is its own reason.
 downloadedWith:
-SELECT r.item_id
-FROM download_reason r
-JOIN download d ON d.item_id = r.item_id
-WHERE r.owner_id = :group
-ORDER BY d.rowid;
+SELECT item_id
+FROM download_reason
+WHERE owner_id = :group AND item_id != owner_id
+ORDER BY position;
 
 personTracks:
 SELECT i.id

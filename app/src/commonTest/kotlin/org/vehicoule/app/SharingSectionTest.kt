@@ -6,8 +6,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.vehicoule.api.Answer
 import org.vehicoule.api.BackupPlugin
 import org.vehicoule.api.BackupSummary
@@ -184,6 +187,20 @@ class SharingSectionTest {
 
         state.playReceived(1)
         assertEquals(sampleTrack2, engine.player.state.value.current?.item)
+    }
+
+    @Test
+    fun backupIsDatedEvenWhenTheUserLeavesWhileItIsWritten() = runTest {
+        val engine = FakeEngine()
+        val written = CompletableDeferred<Boolean>()
+        val pick =
+            Pickers(folder = { null }, file = { null }, saveFile = { _, _ -> written.await() })
+        val page = launch { SharingState(engine, pick).makeBackup() }
+        yield()
+        page.cancel()
+        written.complete(true)
+        page.join()
+        assertEquals(1, engine.backupsSaved)
     }
 
     @Test

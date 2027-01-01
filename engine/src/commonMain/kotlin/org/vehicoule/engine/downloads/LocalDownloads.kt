@@ -119,8 +119,11 @@ internal class LocalDownloads(
     }
 
     private suspend fun openGroup(item: Item) {
-        if (database.use { known(item) } in groups || opening[item.id]?.second?.isActive == true)
-            return
+        if (opening[item.id]?.second?.isActive == true) return
+        // Asked again: how it went before says nothing any more.
+        opening -= item.id
+        unopened -= item.id
+        if (database.use { known(item) } in groups) return publish()
         opening[item.id] =
             item to
                 children.launch {
@@ -491,9 +494,5 @@ internal class LocalDownloads(
     private companion object {
         const val AT_ONCE = 2
         const val KEPT_FREE = 200_000_000L
-        /** Between two asks of a plugin or a server that wants fewer. */
-        const val BUSY_MS = 30_000L
-        /** After each try but the fifth. */
-        val waits = listOf(2_000L, 8_000L, 30_000L, 120_000L)
     }
 }

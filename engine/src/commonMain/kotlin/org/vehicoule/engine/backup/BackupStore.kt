@@ -282,6 +282,10 @@ private fun Tables.applyRestore(snapshot: BackupSnapshot, preparedItems: List<Pr
         snapshot.items.asSequence().flatMap { it.sources }.groupingBy { it.key }.eachCount()
     val localEntries = backupQueries.allEntryIds().executeAsList().associateBy { it.id }
     val localLists = backupQueries.allLists().executeAsList().associateBy { it.id }
+    // One ID never says two things, here either.
+    require(snapshot.lists.none { it.id in localItems || it.id in localMerged })
+    require(snapshot.items.none { it.item.id.value in localLists })
+    require(snapshot.merged.none { it.oldId in localLists })
     val listMaxPos = HashMap<String, Long>()
     for (row in backupQueries.listMaxPositions().executeAsList()) {
         listMaxPos[row.list_id] = row.max_pos
