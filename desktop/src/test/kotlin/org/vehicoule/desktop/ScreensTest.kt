@@ -12,6 +12,7 @@ import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
@@ -44,6 +45,7 @@ import org.jaudiotagger.tag.FieldKey
 import org.jaudiotagger.tag.id3.ID3v24Tag
 import org.jaudiotagger.tag.images.StandardArtwork
 import org.jetbrains.skia.EncodedImageFormat
+import org.vehicoule.api.Answer
 import org.vehicoule.api.Theme
 import org.vehicoule.api.Universe
 import org.vehicoule.app.App
@@ -168,6 +170,7 @@ class ScreensTest {
                 DiskFolders(covers),
                 DiskFiles(File(base, "downloads")),
                 Silence,
+                DiskFiles(File(base, "backups")),
                 covers = DiskFiles(covers),
             )
         localEngine(File(base, "data"), device, scope)
@@ -194,11 +197,17 @@ class ScreensTest {
         base.deleteRecursively()
     }
 
-    private fun on(width: Float, height: Float, bar: Dp, test: SkikoComposeUiTest.() -> Unit) {
+    private fun on(
+        width: Float,
+        height: Float,
+        bar: Dp,
+        pick: Pickers = Pickers({ null }, { null }),
+        test: SkikoComposeUiTest.() -> Unit,
+    ) {
         runSkikoComposeUiTest(Size(width, height), Density(2f), testTimeout = 1.minutes) {
             mainClock.autoAdvance = false
             val pictures = picturesOf(engine, File(base, "pictures"))
-            setContent { App(engine, pictures, Pickers({ null }, { null }), emptyMap(), bar = bar) }
+            setContent { App(engine, pictures, pick, emptyMap(), bar = bar) }
             test()
         }
     }
@@ -261,6 +270,41 @@ class ScreensTest {
             touch("Remove this folder")
             until("no folder") { engine.library.folders.value.isEmpty() }
         }
+
+    @Test
+    fun `a backup is made, shown before it is restored, and brings a playlist back`() {
+        var kept: ByteArray? = null
+        val pick =
+            Pickers(
+                { null },
+                { null },
+                saveFile = { _, bytes ->
+                    kept = bytes
+                    true
+                },
+                backupFile = { kept },
+            )
+        val list = runBlocking {
+            engine.library.createList(Universe.MUSIC, "Sunday", emptyList()) as Answer.Ok
+        }
+        on(824f, 1830f, 0.dp, pick) {
+            press("Settings")
+            touch("Backup")
+            see("Never")
+            touch("Back up now")
+            until("the file") { kept != null }
+            see("Today")
+            val _ = runBlocking { engine.library.deleteList(list.value) }
+            touch("From a file")
+            see("1 playlist")
+            // The row of the page has the same word, under the sheet.
+            onAllNodes(hasText("Restore")).onLast().performClick()
+            until("the playlist") {
+                runBlocking { engine.library.lists(Universe.MUSIC).first() }
+                    .any { it.title == "Sunday" }
+            }
+        }
+    }
 
     private companion object {
         val COLORS = listOf(Color(0xFF8E24AA), Color(0xFF00897B))

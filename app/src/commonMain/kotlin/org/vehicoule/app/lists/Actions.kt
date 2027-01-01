@@ -47,6 +47,7 @@ import org.vehicoule.app.res.queued_last
 import org.vehicoule.app.res.queued_next
 import org.vehicoule.app.res.taken_out
 import org.vehicoule.app.res.undo
+import org.vehicoule.app.settings.Backups
 import org.vehicoule.app.settings.Sources
 import org.vehicoule.app.settings.wordsOf
 import org.vehicoule.app.shell.Places
@@ -83,13 +84,14 @@ internal class Actions(
     private val online = engine.online
     val plugins = engine.plugins
     val settings = engine.settings
+    val backups = Backups(settings, pick, scope, ::tell)
     val sources = Sources(plugins, library, scope, ::tell)
     val abilities = plugins.abilities
     val marks by marks
     val now by now
     val onDevice by onDevice
     private val player = engine.player
-    private val downloads = engine.downloads
+    val downloads = engine.downloads
     private val pages = LinkedHashMap<Place, Browsed>()
     private val setting = Mutex()
 
@@ -175,6 +177,11 @@ internal class Actions(
         onDownload()
         scope.launch { download() }
         said(Res.string.download_started)
+    }
+
+    /** From the device alone: they stay where they are in the library. */
+    fun removeDownloads(ids: Set<ItemId>) {
+        scope.launch { downloads.remove(ids) }
     }
 
     fun like(item: Item, liked: Boolean) = ask {

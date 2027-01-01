@@ -14,6 +14,9 @@ internal expect fun dayOf(ms: Long): Long
 /** As people say it, in the language of the app: Saturday, then December 12, 2026. */
 internal expect fun nameOf(day: Long, near: Boolean): String
 
+/** 21:04, as the device writes it. */
+internal expect fun timeOf(ms: Long): String
+
 private fun today() = dayOf(Clock.System.now().toEpochMilliseconds())
 
 /** Newest first, as they come. */

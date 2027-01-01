@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Details
+import org.vehicoule.api.Download
+import org.vehicoule.api.DownloadStatus
 import org.vehicoule.api.Entry
 import org.vehicoule.api.EntryId
 import org.vehicoule.api.Folder
@@ -33,7 +35,10 @@ import org.vehicoule.api.Universe
 import org.vehicoule.api.UserList
 
 /** Likes and lists work and are forgotten when the app closes. */
-internal class DemoLibrary(samples: Boolean) : Library {
+internal class DemoLibrary(
+    samples: Boolean,
+    private val downloads: Flow<Map<ItemId, Download>>,
+) : Library {
     private class MadeList(
         val id: ItemId,
         val universe: Universe,
@@ -79,26 +84,30 @@ internal class DemoLibrary(samples: Boolean) : Library {
         universe: Universe,
         kinds: Set<Kind>,
         sort: Sort,
-    ): Flow<List<Item>> = marks.map { marks ->
-        val shown =
-            DemoItems.all.filter {
-                it.universe == universe &&
-                    (kinds.isEmpty() || it.kind in kinds) &&
-                    when (shelf) {
-                        Shelf.SAVED -> it.id in marks.saved
-                        Shelf.LIKED -> it.id in marks.liked
-                        Shelf.DOWNLOADED,
-                        Shelf.DOWNLOADING -> false
-                        Shelf.PEOPLE -> it.kind == Kind.PERSON
-                        else -> true
-                    }
+    ): Flow<List<Item>> =
+        combine(marks, downloads) { marks, downloads ->
+            val shown =
+                DemoItems.all.filter {
+                    it.universe == universe &&
+                        (kinds.isEmpty() || it.kind in kinds) &&
+                        when (shelf) {
+                            Shelf.SAVED -> it.id in marks.saved
+                            Shelf.LIKED -> it.id in marks.liked
+                            Shelf.DOWNLOADED -> downloads[it.id]?.status == DownloadStatus.DONE
+                            Shelf.DOWNLOADING ->
+                                downloads[it.id].let {
+                                    it != null && it.status != DownloadStatus.DONE
+                                }
+                            Shelf.PEOPLE -> it.kind == Kind.PERSON
+                            else -> true
+                        }
+                }
+            when (sort) {
+                Sort.ADDED -> shown
+                Sort.TITLE -> shown.sortedBy { it.title }
+                Sort.CREATOR -> shown.sortedBy { it.creators.firstOrNull()?.name }
             }
-        when (sort) {
-            Sort.ADDED -> shown
-            Sort.TITLE -> shown.sortedBy { it.title }
-            Sort.CREATOR -> shown.sortedBy { it.creators.firstOrNull()?.name }
         }
-    }
 
     override suspend fun search(text: String, universe: Universe, kinds: Set<Kind>, limit: Int) =
         DemoItems.all
