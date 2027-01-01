@@ -91,8 +91,14 @@ internal fun Steps(player: Player, modifier: Modifier) =
 
 /** The time, then how the queue goes on. [shown] is false while nobody sees it. */
 @Composable
-internal fun Progress(shown: () -> Boolean, state: PlayerState, player: Player, sung: Sung?) =
-    Column(Modifier.padding(horizontal = Edge)) {
+internal fun Progress(
+    shown: () -> Boolean,
+    state: PlayerState,
+    player: Player,
+    sung: Sung?,
+    modifier: Modifier = Modifier.padding(horizontal = Edge),
+) =
+    Column(modifier) {
         val length = state.durationMs?.takeIf { it > 0 }
         // Nothing moves for nobody.
         val playing = state.playing && shown()

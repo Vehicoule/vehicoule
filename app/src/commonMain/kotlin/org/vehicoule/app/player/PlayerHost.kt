@@ -33,6 +33,7 @@ import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.resume
 import org.vehicoule.app.res.stopped
+import org.vehicoule.app.shell.Over
 import org.vehicoule.app.shell.Saying
 
 internal val PlayerState.playing
@@ -110,10 +111,9 @@ internal fun LargePlayerPlace(
     // A row of the queue may open the page of its album: it is seen.
     val places = LocalActions.current.places
     LaunchedEffect(places) {
-        snapshotFlow { places.pages.toList() }
-            .drop(1)
-            .collect { if (growth.large) growth.go(false) }
+        snapshotFlow { places.moves }.drop(1).collect { if (growth.large) growth.go(false) }
     }
+    if (growth.large) Over(places) { growth.go(false) }
     if (growth.large)
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
             said(Modifier.align(Alignment.BottomCenter))

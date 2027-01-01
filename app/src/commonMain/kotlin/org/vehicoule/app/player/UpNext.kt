@@ -59,15 +59,21 @@ internal fun rememberUpNext(
     var asked by remember { mutableStateOf<Queue?>(null) }
     val rows =
         rememberMoving<Entry>(list, above, { "next ${it.id.value}" }, hidden) { entry, before ->
-            asked = player.queue.value
+            val now = player.queue.value
+            val goes = now.place(entry, before)
+            asked = now.takeIf { goes != null }
             moves++
-            player.queue.value.place(entry, before)?.let { player.move(entry.id, it.before) }
+            if (goes != null) player.move(entry.id, goes.before)
         }
     LaunchedEffect(queue, moves) {
         // Nothing is taken from under the finger.
         snapshotFlow { rows.held }.first { it == null }
         // No answer: the move was refused, and the rows go back.
-        if (queue === asked) delay(500)
+        if (queue === asked) {
+            delay(500)
+            // Another row may have been taken meanwhile.
+            snapshotFlow { rows.held }.first { it == null }
+        }
         val next = queue.entries.drop(queue.current + 1)
         // The list follows its first row by its key, but not to where a shuffle puts it.
         val first = list.firstVisibleItemIndex
@@ -99,6 +105,10 @@ internal fun Queue.place(entry: Entry, before: Entry?): Goes? {
     if (entries.none { it.id == before.id }) return null
     return next.first().takeIf { it.id != entry.id }?.let { Goes(it.id) }
 }
+
+/** Null when one of them does not say how long it is: the sum would be wrong. */
+internal fun lasting(entries: List<Entry>): Long? =
+    entries.sumOf { it.item.durationMs ?: return null }.takeIf { it > 0 }
 
 /** Two lines at least: its title, then the rows or why there are none. */
 internal fun LazyListScope.upNext(rows: Moving<Entry>, player: Player) {
@@ -141,7 +151,7 @@ private fun Title(player: Player) {
     val (count, lasts) =
         remember(queue) {
             val next = queue.entries.drop(queue.current + 1)
-            next.size to next.sumOf { it.item.durationMs ?: 0L }
+            next.size to lasting(next)
         }
     Row(
         Modifier.fillMaxWidth().padding(start = Edge, top = 16.dp, end = Edge, bottom = 8.dp),
@@ -154,8 +164,7 @@ private fun Title(player: Player) {
         )
         if (count > 0)
             Text(
-                listOfNotNull(trackCount(count), if (lasts > 0) length(lasts) else null)
-                    .joinToString(", "),
+                listOfNotNull(trackCount(count), lasts?.let { length(it) }).joinToString(", "),
                 Modifier.alignByBaseline(),
                 MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelMedium,

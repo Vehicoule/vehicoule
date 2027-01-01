@@ -20,7 +20,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Velocity
-import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -39,19 +38,20 @@ internal class Fold(val list: LazyListState) {
             else list.firstVisibleItemScrollOffset.toFloat()
 }
 
-/** The sheet rests where it starts or at the top of the screen, never between: [top] pixels. */
+/**
+ * The sheet rests where it starts or at the top of the screen, [top] pixels higher. Between them
+ * only at the end of a queue too short to bring it there: its last row would be out of reach.
+ */
 @Composable
 internal fun Settles(fold: Fold, top: Float) =
     LaunchedEffect(fold, top) {
         // Also when nothing scrolls: a queue that gets shorter moves it.
         snapshotFlow { if (fold.list.isScrollInProgress) 0f else fold.by }
             .collect { by ->
-                if (by < 1f || by > top - 1f) return@collect
+                if (by < 1f || by > top - 1f || !fold.list.canScrollForward) return@collect
                 val way = if (by < top / 2) -by else top - by
                 try {
-                    // A queue too short to fill the screen goes back.
-                    if (abs(fold.list.animateScrollBy(way) - way) > 1f)
-                        fold.list.animateScrollBy(-fold.by)
+                    fold.list.animateScrollBy(way)
                 } catch (_: CancellationException) {
                     // A finger took it: it settles again after that.
                     currentCoroutineContext().ensureActive()

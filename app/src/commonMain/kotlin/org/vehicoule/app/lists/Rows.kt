@@ -213,16 +213,18 @@ private fun LineRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 trailing()
                 Box {
-                    if (handle != null) handle()
-                    else
+                    // A row that is off takes no long press: its menu still has to open.
+                    if (handle == null || !enabled)
                         IconButton({ open = Open.MENU }, Controls.icon) {
                             Icon(
                                 painterResource(Design.drawable.more),
                                 stringResource(Res.string.more),
                             )
                         }
+                    else handle()
                     menu(open) { open = it }
                 }
+                if (!enabled) handle?.invoke()
             }
         },
         supportingContent =

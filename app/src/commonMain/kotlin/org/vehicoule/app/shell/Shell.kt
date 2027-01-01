@@ -264,10 +264,9 @@ private fun Reading(places: Places, sung: Sung?, player: Player) {
     }
     if (sung == null || !on) return
     LaunchedEffect(places) {
-        snapshotFlow { Triple(places.universe, places.tab, places.pages.toList()) }
-            .drop(1)
-            .collect { sung.onChange(false) }
+        snapshotFlow { places.moves }.drop(1).collect { sung.onChange(false) }
     }
+    Over(places) { sung.onChange(false) }
     NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None)) {
         sung.onChange(false)
     }

@@ -44,6 +44,15 @@ class UpNextTest {
     }
 
     @Test
+    fun `a sum is not given when one length is unknown`() {
+        fun lasts(vararg ms: Long?) =
+            lasting(ms.map { entries[0].copy(item = entries[0].item.copy(durationMs = it)) })
+        assertEquals(5, lasts(2, 3))
+        assertNull(lasts(2, null))
+        assertNull(lasts())
+    }
+
+    @Test
     fun `a row that is gone moves nothing`() {
         val shorter = Queue(entries - entries[3], current = 1)
         assertNull(shorter.place(entries[3], entries[2]))

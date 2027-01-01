@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -97,7 +98,7 @@ internal fun rememberSung(
 
 /**
  * The lines, the one that is sung in full ink a little above the middle. Touching one goes there.
- * They stay where a finger put them for a while, then follow again.
+ * They stay where a finger put them for a while, then follow again. [head] goes away with them.
  */
 @Composable
 internal fun SungLines(
@@ -109,17 +110,18 @@ internal fun SungLines(
     edge: Dp,
     top: Dp,
     modifier: Modifier,
+    head: (@Composable () -> Unit)? = null,
 ) {
     val lyrics = (found as? Answer.Ok)?.value
     val lines = (lyrics as? Lyrics.Synced)?.lines.orEmpty()
     val now = rememberLine(lines, clock)
-    Follow(list, lines, now)
+    Follow(list, lines, now, above = if (head == null) 0 else 1)
     LazyColumn(
         modifier,
         list,
-        // The last line can come as high as the others.
-        PaddingValues(start = edge, top = top, end = edge, bottom = 160.dp),
+        PaddingValues(start = edge, top = top, end = edge, bottom = 16.dp),
     ) {
+        if (head != null) item("head") { head() }
         when {
             found == null -> loading()
             found is Answer.Failed ->
@@ -143,6 +145,8 @@ internal fun SungLines(
             val on by remember(now) { derivedStateOf { now.intValue == i } }
             Line(lines[i].text, on, style) { player.seek(lines[i].startMs) }
         }
+        // The last line can come as high as the others.
+        if (lines.isNotEmpty()) item("end") { Spacer(Modifier.fillParentMaxHeight(1f - SUNG)) }
     }
 }
 
@@ -196,7 +200,7 @@ private class Following {
 }
 
 @Composable
-private fun Follow(list: LazyListState, lines: List<Lyrics.Line>, now: IntState) {
+private fun Follow(list: LazyListState, lines: List<Lyrics.Line>, now: IntState, above: Int) {
     if (lines.isEmpty()) return
     val following = remember(lines) { Following() }
     LaunchedEffect(following) {
@@ -209,7 +213,7 @@ private fun Follow(list: LazyListState, lines: List<Lyrics.Line>, now: IntState)
                 }
             }
     }
-    LaunchedEffect(following) {
+    LaunchedEffect(following, above) {
         var first = true
         snapshotFlow {
             val height = list.layoutInfo.viewportSize.height
@@ -219,7 +223,7 @@ private fun Follow(list: LazyListState, lines: List<Lyrics.Line>, now: IntState)
                 if (left || height == 0) return@collectLatest
                 following.moves = true
                 try {
-                    list.show(line, height, atOnce = first)
+                    list.show(line, above, height, atOnce = first)
                 } finally {
                     following.moves = false
                 }
@@ -228,12 +232,17 @@ private fun Follow(list: LazyListState, lines: List<Lyrics.Line>, now: IntState)
     }
 }
 
-private suspend fun LazyListState.show(line: Int, height: Int, atOnce: Boolean) {
-    val wanted = height * 0.35f
-    val there = layoutInfo.visibleItemsInfo.find { it.index == line }
+/** How far down the line that is sung stays, as a part of the height. */
+private const val SUNG = 0.35f
+
+/** [above] items come before the lines. */
+private suspend fun LazyListState.show(line: Int, above: Int, height: Int, atOnce: Boolean) {
+    val wanted = height * SUNG
+    val at = line + above
+    val there = layoutInfo.visibleItemsInfo.find { it.index == at }
     when {
-        atOnce -> scrollToItem(line, -wanted.toInt())
-        there == null -> animateScrollToItem(line, -wanted.toInt())
+        atOnce -> scrollToItem(at, -wanted.toInt())
+        there == null -> animateScrollToItem(at, -wanted.toInt())
         else -> animateScrollBy(there.offset - wanted, spring(stiffness = 180f))
     }
 }

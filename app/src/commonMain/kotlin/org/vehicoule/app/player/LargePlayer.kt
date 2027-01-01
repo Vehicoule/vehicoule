@@ -155,6 +155,7 @@ internal fun LargePlayer(
         val lyrics =
             animateFloatAsState(if (reads) 1f else 0f, MaterialTheme.motionScheme.slowEffectsSpec())
         val lines = rememberLazyListState()
+        val queued by remember { derivedStateOf { lyrics.value < 1f } }
         val places = rememberPlaces(maxWidth, maxHeight, width, top, image, strip, fold, lyrics)
         SideEffect { growth.top = places.sheet.top }
         Settles(fold, places.sheet.top)
@@ -204,10 +205,14 @@ internal fun LargePlayer(
                         PaddingValues(bottom = inside.calculateBottomPadding() + 16.dp),
                     ) {
                         item("cover") { Spacer(Modifier.height(top + image + StepsHeight)) }
-                        item("progress") { Progress(shown, state, player, sung) }
+                        item("progress") { Progress({ shown() && queued }, state, player, sung) }
                         upNext(rows, player)
                     }
                     val there by remember { derivedStateOf { lyrics.value > 0f } }
+                    val foot = inside.calculateBottomPadding() + 16.dp
+                    // On a phone on its side, two lines would not fit over the seek bar.
+                    val two = 132.dp + 112.dp * LocalDensity.current.fontScale
+                    val tight = this@BoxWithConstraints.maxHeight - strip - StepsHeight - foot < two
                     if (there && sung != null)
                         Column(
                             Modifier.fillMaxSize()
@@ -219,7 +224,7 @@ internal fun LargePlayer(
                                 .scrollable(lines, Orientation.Vertical, reverseDirection = true)
                                 .padding(
                                     top = strip + StepsHeight,
-                                    bottom = inside.calculateBottomPadding() + 16.dp,
+                                    bottom = if (tight) 0.dp else foot,
                                 ),
                         ) {
                             SungLines(
@@ -231,8 +236,10 @@ internal fun LargePlayer(
                                 edge = Edge,
                                 top = 8.dp,
                                 Modifier.weight(1f).fillMaxWidth(),
+                                if (tight) ({ Progress(shown, state, player, sung, Modifier) })
+                                else null,
                             )
-                            Progress(shown, state, player, sung)
+                            if (!tight) Progress(shown, state, player, sung)
                         }
                     // Their own finger goes to the same list.
                     fun moved() = places.cover(growth).bottom - places.cover.bottom
@@ -263,7 +270,7 @@ internal fun LargePlayer(
                                 late(growth.part) * (1f - abs(swipe.by) * 2.5f).coerceAtLeast(0f)
                             Box(
                                 Modifier.graphicsLayer {
-                                    alpha = shows() * (1f - places.folded * 2.5f).coerceAtLeast(0f)
+                                    alpha = shows() * (1f - short(places.folded))
                                     // The words grow with the cover they are on.
                                     val scale = lerp(0.5f, 1f, growth.part)
                                     scaleX = scale
@@ -286,9 +293,7 @@ internal fun LargePlayer(
                                         bottom = 14.dp,
                                     )
                                     .graphicsLayer {
-                                        alpha =
-                                            shows() *
-                                                ((places.folded - 0.45f) / 0.25f).coerceIn(0f, 1f)
+                                        alpha = shows() * short(places.folded)
                                     }
                                     .clearAndSetSemantics {},
                                 Color.White,
@@ -421,6 +426,9 @@ private fun Modifier.at(place: () -> Rect) = layout { measurable, constraints ->
 
 /** What only belongs to the large player comes in the last part of the way. */
 private fun late(part: Float) = ((part - 0.45f) / 0.55f).coerceIn(0f, 1f)
+
+/** One title takes the place of the other as the cover folds: there is always one. */
+private fun short(folded: Float) = ((folded - 0.35f) / 0.15f).coerceIn(0f, 1f)
 
 /** Measured all the time, so that it is ready, but there only when it is [seen]. */
 private fun Modifier.placed(seen: () -> Boolean) = layout { measurable, constraints ->
