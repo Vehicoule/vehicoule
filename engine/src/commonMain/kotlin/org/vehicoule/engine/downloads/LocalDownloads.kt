@@ -165,6 +165,7 @@ internal class LocalDownloads(
         }
 
     override fun pause(ids: Set<ItemId>) = later {
+        for (id in ids) opening[id]?.second?.cancel()
         val paused =
             rowsOf(ids).filter {
                 it.status != DownloadStatus.DONE && it.status != DownloadStatus.FAILED
@@ -185,8 +186,9 @@ internal class LocalDownloads(
     }
 
     private suspend fun retryUnopened(ids: Set<ItemId>) {
-        for (id in ids) unopened[id]?.let { (item) ->
-            if (item != null) openGroup(item) else wantList(id)
+        for (id in ids) {
+            opening[id]?.let { (item) -> openGroup(item) }
+            unopened[id]?.let { (item) -> if (item != null) openGroup(item) else wantList(id) }
         }
     }
 
@@ -417,7 +419,7 @@ internal class LocalDownloads(
         current.value =
             buildMap(rows.size + groups.size + unopened.size) {
                 for ((id, request) in unopened) put(id, unopened(request.second))
-                for (id in opening.keys) put(id, Download(DownloadStatus.WAITING))
+                for ((id, request) in opening) put(id, opening(request.second.isActive))
                 for ((id, row) in rows) put(id, row.download(connection, allowed, before[id]))
                 for ((id, members) in groups) put(id, together(members, this))
             }

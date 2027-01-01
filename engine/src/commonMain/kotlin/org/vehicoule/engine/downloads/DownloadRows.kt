@@ -363,6 +363,10 @@ internal fun roomLeft(
     return minOf(limit, left)
 }
 
+/** What it holds is being read, or a pause stopped that. */
+internal fun opening(isRead: Boolean) =
+    Download(if (isRead) DownloadStatus.WAITING else DownloadStatus.PAUSED)
+
 /** Of what has no row: nothing of it came. */
 internal fun unopened(why: Problem) =
     Download(

@@ -345,6 +345,8 @@ private fun BackupSnapshot.validate(now: Long) {
         require(
             validId(list.id) && listsSeen.add(list.id) && universeFromCode(list.universe) != null,
         )
+        // A download or a page says only the ID.
+        require(list.id !in ids && list.id !in aliases)
         require(
             cleanText(list.title).isNotEmpty() &&
                 list.createdAtMs in 0..latest &&

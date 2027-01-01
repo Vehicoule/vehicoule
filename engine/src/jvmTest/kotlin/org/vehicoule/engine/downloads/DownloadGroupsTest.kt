@@ -10,6 +10,7 @@ import org.vehicoule.api.ItemId
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Shelf
 import org.vehicoule.api.Universe
+import org.vehicoule.engine.Connection
 import org.vehicoule.engine.HttpFailed
 import org.vehicoule.engine.makeList
 import org.vehicoule.engine.plugins.FakeReply
@@ -166,6 +167,53 @@ class DownloadGroupsTest {
         gate.release()
         done(album.id)
         asked(emptyList())
+    }
+
+    @Test
+    fun `what was downloaded opens without a network, whatever the plugin said of it`() {
+        for (kind in listOf(Kind.ALBUM, Kind.PLAYLIST, Kind.SERIES)) downloadsTest {
+            val group = item("shores", kind)
+            if (kind == Kind.SERIES) server.assets = { listOf(Asset(it, "media", "video/mp4")) }
+            server.members = listOf("wave", "reed", "float")
+            downloads.start(group)
+            done(group.id)
+            server.http.route("$SITE/page/shores/0") {
+                throw HttpFailed(HttpFailed.Reason.OFFLINE)
+            }
+            restart()
+            val details = library.details(group).first { !it.loading }
+            assertEquals(server.members, details.content.items.map { it.title })
+            downloads.remove(setOf(group.id))
+            library.details(group).first { !it.loading && it.content.items.isEmpty() }
+        }
+    }
+
+    @Test
+    fun `an album paused while its pages are loading waits for the user`() = downloadsTest {
+        val album = item("tide", Kind.ALBUM)
+        val gate = Gate()
+        var attempts = 0
+        server.http.route("$SITE/page/tide/0") {
+            attempts++
+            gate.stop()
+            FakeReply.text("""["reed"]""")
+        }
+        downloads.start(album)
+        gate.reached.await()
+        downloads.pause(setOf(album.id))
+        status(album.id, DownloadStatus.PAUSED)
+        assertEquals(listOf(album.id), downloads.asked.value.map { it.id })
+        gate.release()
+        network.connection.value = Connection.NONE
+        network.connection.value = Connection.FREE
+        drainCommands()
+        assertEquals(DownloadStatus.PAUSED, states[album.id]?.status)
+        assertEquals(1, attempts)
+        assertTrue(server.calls.isEmpty())
+        downloads.resume(setOf(album.id))
+        done(album.id)
+        assertEquals(2, attempts)
+        assertTrue(downloads.asked.value.isEmpty())
     }
 
     @Test
