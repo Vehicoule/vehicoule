@@ -53,8 +53,7 @@ import org.vehicoule.api.Shelf
 import org.vehicoule.api.Sort
 import org.vehicoule.api.Universe
 import org.vehicoule.api.UserList
-import org.vehicoule.app.demo.DemoCover
-import org.vehicoule.app.demo.DemoItems
+import org.vehicoule.app.pictures.Cover
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.albums
 import org.vehicoule.app.res.artists
@@ -151,12 +150,7 @@ private class Kept(
 private fun Library.kept(filter: Filter, sort: Sort): Flow<Kept> =
     when (filter) {
         Filter.PLAYLISTS -> lists(Universe.MUSIC).map { Kept(filter, lists = it) }
-        // Until the engine has its own shelf of people.
-        Filter.ARTISTS ->
-            shelf(Shelf.SAVED, Universe.MUSIC, setOf(Kind.ALBUM), sort).map { albums ->
-                val people = albums.flatMap { it.creators }.mapNotNull { it.person }.distinct()
-                Kept(filter, people.mapNotNull(DemoItems::find))
-            }
+        Filter.ARTISTS -> shelf(Shelf.PEOPLE, Universe.MUSIC, sort = sort).map { Kept(filter, it) }
         else ->
             shelf(Shelf.SAVED, Universe.MUSIC, setOfNotNull(filter.kind), sort).map {
                 Kept(filter, it)
@@ -172,7 +166,7 @@ private fun LazyListScope.kept(items: List<Item>, filter: Filter, covers: Boolea
         else ->
             items(items.size, { "row ${items[it].id.value}" }, { "row" }) { i ->
                 val places = LocalActions.current.places
-                ItemRow(items[i], { places.open(pageOf(items[i])) })
+                ItemRow(items[i], { places.open(items[i]) })
             }
     }
 }
@@ -283,7 +277,7 @@ private fun Doors() {
     val liked by remember {
         actions.library.shelf(Shelf.LIKED, actions.places.universe, setOf(Kind.TRACK))
     }
-        .collectAsState(emptyList())
+        .collectAsState(null)
     val toLiked = { actions.places.open(Door.LIKED.page) }
     val others =
         @Composable { modifier: Modifier ->
@@ -328,9 +322,9 @@ private fun DoorRow(door: Door, index: Int, count: Int, onClick: () -> Unit) =
     }
 
 @Composable
-private fun Liked(tracks: List<Item>, modifier: Modifier, onClick: () -> Unit) {
+private fun Liked(tracks: List<Item>?, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val image = tracks.firstOrNull()?.cover
+    val image = tracks?.firstOrNull()?.cover
     Surface(
         onClick,
         modifier,
@@ -340,7 +334,7 @@ private fun Liked(tracks: List<Item>, modifier: Modifier, onClick: () -> Unit) {
     ) {
         Box {
             if (image != null)
-                DemoCover(
+                Cover(
                     image,
                     MaterialTheme.shapes.large,
                     Modifier.matchParentSize().drawWithContent {
@@ -361,7 +355,10 @@ private fun Liked(tracks: List<Item>, modifier: Modifier, onClick: () -> Unit) {
                     stringResource(Door.LIKED.title),
                     style = MaterialTheme.typography.titleSmall,
                 )
-                Text(trackCount(tracks.size), style = MaterialTheme.typography.bodySmall)
+                Text(
+                    tracks?.let { trackCount(it.size) }.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
     }

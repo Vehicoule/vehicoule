@@ -65,7 +65,6 @@ import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.lists.SeeAll
 import org.vehicoule.app.lists.heading
 import org.vehicoule.app.lists.loading
-import org.vehicoule.app.lists.pageOf
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.albums
 import org.vehicoule.app.res.all
@@ -300,8 +299,7 @@ private fun LazyListScope.found(key: String, items: List<Item>, inPlace: Boolean
         ItemRow(
             it,
             {
-                if (it.kind == Kind.TRACK) actions.play(listOf(it), 0)
-                else actions.places.open(pageOf(it))
+                if (it.kind == Kind.TRACK) actions.play(listOf(it), 0) else actions.places.open(it)
             },
             named = true,
         )

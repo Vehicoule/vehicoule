@@ -201,26 +201,6 @@ class DiskFoldersCoverTest {
         return Base64.getEncoder().encodeToString(out.toByteArray())
     }
 
-    private fun makeImageBytes(
-        width: Int,
-        height: Int,
-        format: EncodedImageFormat,
-        color: Int = 0xFF3F51B5.toInt(),
-    ): ByteArray =
-        Surface.makeRasterN32Premul(width, height).use { surface ->
-            surface.canvas.clear(color)
-            Paint().use { paint ->
-                paint.color = 0xFFFFC107.toInt()
-                surface.canvas.drawRect(
-                    Rect.makeXYWH(width * 0.2f, height * 0.2f, width * 0.6f, height * 0.6f),
-                    paint,
-                )
-            }
-            surface.makeImageSnapshot().use { snapshot ->
-                snapshot.encodeToData(format, 90)!!.use { it.bytes }
-            }
-        }
-
     private fun imageDimensions(bytes: ByteArray): Pair<Int, Int> =
         Data.makeFromBytes(bytes).use { data ->
             Codec.makeFromData(data).use { codec -> codec.width to codec.height }
@@ -261,3 +241,23 @@ class DiskFoldersCoverTest {
         )
     }
 }
+
+internal fun makeImageBytes(
+    width: Int,
+    height: Int,
+    format: EncodedImageFormat,
+    color: Int = 0xFF3F51B5.toInt(),
+): ByteArray =
+    Surface.makeRasterN32Premul(width, height).use { surface ->
+        surface.canvas.clear(color)
+        Paint().use { paint ->
+            paint.color = 0xFFFFC107.toInt()
+            surface.canvas.drawRect(
+                Rect.makeXYWH(width * 0.2f, height * 0.2f, width * 0.6f, height * 0.6f),
+                paint,
+            )
+        }
+        surface.makeImageSnapshot().use { snapshot ->
+            snapshot.encodeToData(format, 90)!!.use { it.bytes }
+        }
+    }

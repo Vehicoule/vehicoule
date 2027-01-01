@@ -33,10 +33,10 @@ import androidx.compose.ui.unit.toSize
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Item
-import org.vehicoule.app.demo.DemoCover
 import org.vehicoule.app.lists.Heart
 import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.lists.by
+import org.vehicoule.app.pictures.Cover
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.play
 import org.vehicoule.app.res.player_open
@@ -101,7 +101,7 @@ internal fun SmallPlayer(
                 Arrangement.spacedBy(12.dp),
                 Alignment.CenterVertically,
             ) {
-                DemoCover(
+                Cover(
                     item.cover,
                     MaterialTheme.shapes.large,
                     Modifier.size(48.dp).onPlaced { growth.cover = it.place },

@@ -35,7 +35,7 @@ import org.vehicoule.api.Cover
 import org.vehicoule.api.Item
 import org.vehicoule.api.Kind
 import org.vehicoule.api.UserList
-import org.vehicoule.app.demo.DemoCover
+import org.vehicoule.app.pictures.Cover
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.more
 import org.vehicoule.app.shell.margin
@@ -48,7 +48,7 @@ import org.vehicoule.design.trim
  */
 @Composable
 internal fun Covers(covers: List<Cover>, shape: CornerBasedShape?, modifier: Modifier) {
-    if (covers.size < 4) return DemoCover(covers.firstOrNull(), shape ?: RectangleShape, modifier)
+    if (covers.size < 4) return Cover(covers.firstOrNull(), shape ?: RectangleShape, modifier)
     val none = CornerSize(0.dp)
     fun quarter(top: Boolean, start: Boolean) =
         shape?.let {
@@ -65,7 +65,7 @@ internal fun Covers(covers: List<Cover>, shape: CornerBasedShape?, modifier: Mod
         }
     Column(modifier) {
         for (row in 0..1) Row(Modifier.weight(1f)) {
-            for (i in row * 2..row * 2 + 1) DemoCover(
+            for (i in row * 2..row * 2 + 1) Cover(
                 covers[i],
                 corners[i],
                 Modifier.weight(1f).fillMaxSize(),
@@ -141,7 +141,7 @@ internal fun ItemCard(item: Item, modifier: Modifier = Modifier) {
         if (item.kind == Kind.PERSON) null else item.by,
         {
             if (item.kind == Kind.TRACK) actions.play(listOf(item), 0)
-            else actions.places.open(pageOf(item))
+            else actions.places.open(item)
         },
         modifier,
         item.kind,
