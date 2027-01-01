@@ -20,6 +20,7 @@ import org.vehicoule.app.IncomingInbox
 import org.vehicoule.app.Pickers
 import org.vehicoule.app.pictures.coverChecks
 import org.vehicoule.app.pictures.picturesOf
+import org.vehicoule.app.playerSpeed
 import org.vehicoule.app.runChecks
 import org.vehicoule.app.shell.onKey
 import org.vehicoule.app.shell.rememberPlaces
@@ -37,13 +38,8 @@ private const val MAX_FILE_BYTES = 5 shl 20
 /** `--check` runs the device checks without a window, and `--speed` the measures. */
 fun main(args: Array<String>) {
     val temporary = File(System.getProperty("java.io.tmpdir"))
-    val checks = deviceChecks(temporary) + desktopChecks(temporary) + coverChecks()
-    val speed = speedChecks(temporary)
-    val asked = if ("--check" in args) checks else speed.takeIf { "--speed" in args }
-    if (asked != null) {
-        val passed = runBlocking { runChecks(asked) { name, result -> println("$name: $result") } }
-        exitProcess(if (passed) 0 else 1)
-    }
+    if ("--check" in args)
+        answer(deviceChecks(temporary) + desktopChecks(temporary) + coverChecks())
     val home = File(System.getProperty("user.home"))
     val folder = File(home, "Library/Application Support/Vehicoule")
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -58,6 +54,8 @@ fun main(args: Array<String>) {
             DiskFiles(File(folder, "covers")),
         )
     val engine = localEngine(folder, device, scope)
+    if ("--speed" in args)
+        answer(mapOf("Player" to suspend { playerSpeed(engine) }) + speedChecks(temporary))
     val pictures = picturesOf(engine, File(home, "Library/Caches/Vehicoule/covers"))
     val incoming = IncomingInbox()
     nucleusApplication(args) {
@@ -94,8 +92,6 @@ fun main(args: Array<String>) {
                     saveFile = ::saveFile,
                     incoming = incoming,
                 ),
-                checks,
-                speed = speed,
                 bar = bar,
                 places = places,
             )
@@ -117,6 +113,11 @@ internal suspend fun readDesktopUri(uri: URI, maxBytes: Int = MAX_FILE_BYTES): I
             Incoming.Failed("Invalid file address")
         }
     }
+}
+
+private fun answer(asked: Map<String, suspend () -> String>): Nothing {
+    val passed = runBlocking { runChecks(asked) { name, result -> println("$name: $result") } }
+    exitProcess(if (passed) 0 else 1)
 }
 
 internal fun classifyDesktopUri(uri: URI, maxBytes: Int = MAX_DESKTOP_LINK_BYTES): Incoming? {

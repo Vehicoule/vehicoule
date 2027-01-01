@@ -165,7 +165,6 @@ internal fun Shell(
     actions: Actions,
     saying: Saying,
     bar: Dp,
-    onTests: () -> Unit,
     onImage: (Boolean) -> Unit,
 ) {
     val places = actions.places
@@ -251,7 +250,7 @@ internal fun Shell(
                                     .pane(last = roomy || !plays, end = !roomy || !plays)
                             else Modifier.weight(1f).consumeBars(),
                         ) {
-                            Pages(places, onTests)
+                            Pages(places)
                             if (wide)
                                 CompositionLocalProvider(LocalOverImage provides image) {
                                     AbovePages(places)
@@ -352,7 +351,7 @@ private fun Modifier.consumeBars() =
     consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
 
 @Composable
-private fun Pages(places: Places, onTests: () -> Unit) {
+private fun Pages(places: Places) {
     val motion = MaterialTheme.motionScheme
     val slides = !LocalFrame.current.wide
     // One list for the pages of every tab: a page forgets its state only once it is closed.
@@ -362,7 +361,7 @@ private fun Pages(places: Places, onTests: () -> Unit) {
             listOf(rememberSaveableStateHolderNavEntryDecorator()),
         ) { key ->
             NavEntry(key, "$key") {
-                if (key is Opened) OpenPage(places, key, onTests) else TabPages(places)
+                if (key is Opened) OpenPage(places, key) else TabPages(places)
             }
         }
     val here = places.pages.mapTo(mutableSetOf<Any>(Root.toString())) { "$it" }

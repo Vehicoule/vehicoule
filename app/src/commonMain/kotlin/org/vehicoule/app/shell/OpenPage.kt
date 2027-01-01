@@ -82,9 +82,9 @@ internal fun LaterPage(places: Places, universe: Universe, tab: Tab) = UnderBar 
 }
 
 @Composable
-internal fun OpenPage(places: Places, opened: Opened, onTests: () -> Unit) {
+internal fun OpenPage(places: Places, opened: Opened) {
     val page = opened.page
-    if (page.startsWith(SETTINGS)) return SettingsPages(page, onTests)
+    if (page.startsWith(SETTINGS)) return SettingsPages(page)
     when (page) {
         CATEGORIES -> CategoriesPage()
         QUESTIONS -> QuestionsPage()

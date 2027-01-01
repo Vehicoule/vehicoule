@@ -223,6 +223,10 @@ everything for about 15 ms, and would do it in the middle of a scroll.
 
 One script measures and its result goes in the pull request; the Mac gets the same table. `baseline-prof.txt` compiles the player at install.
 
+The release app keeps its own checks (database, plugins, covers) and its measures, because shrinking and native code can break what the
+tests pass. Nothing shows them. On the Mac they are `--check` and `--speed`. On Android a receiver starts them: only the computer
+a phone is plugged into can call it, as it asks for the `DUMP` permission, and the results go to the system log.
+
 ## Tests
 
 - Rules: plain unit tests, ported from the old versions with their known bugs.

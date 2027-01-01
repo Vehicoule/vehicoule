@@ -12,13 +12,14 @@ import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import java.io.File
 import java.util.regex.Pattern
-import kotlin.math.abs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 private const val APP = "org.vehicoule"
+private const val CHECKS = ".android.CheckReceiver"
 private const val FOLDER = "VehicouleCheck"
 private const val WAIT_MS = 30_000L
+private const val POSITION = "Position in the track"
 
 /** The release app as a person uses it: by what the screen says. */
 internal class Phone {
@@ -41,7 +42,7 @@ internal class Phone {
 
     fun shell(command: String): String = device.executeShellCommand(command)
 
-    /** Opens the app on its test page, which its settings lead to. */
+    /** Opens the app, or brings it back where it was. */
     fun open() {
         val context = instrumentation.context
         val start = assertNotNull(context.packageManager.getLaunchIntentForPackage(APP))
@@ -52,26 +53,20 @@ internal class Phone {
         // A phone in the middle of its very first start can close what it just opened.
         if (waitFor(app) == null) context.startActivity(start)
         find(app)
-        // Nothing there when the app was only behind: it is still on the test page.
-        if (device.wait(Until.hasObject(By.desc("Settings")), 2_000) || welcomed()) {
-            // Just after the start of the emulator, a tap can come before the app is shown, and be
-            // lost.
-            for (i in 1..5) {
-                welcomed()
-                device.findObject(By.desc("Settings"))?.click()
-                if (device.wait(Until.hasObject(By.text("Appearance")), 5_000)) break
-            }
-            // The last row: under the edge of a small phone once something plays.
-            scrollTo(By.text("Test page")).click()
-            waitGone(By.text("Test page"))
-        }
     }
 
-    /** The first launch is over everything else, a moment after the app is there. */
-    private fun welcomed(): Boolean {
-        val later = device.findObject(By.text("Later")) ?: return false
-        later.click()
-        return device.wait(Until.hasObject(By.desc("Settings")), 5_000)
+    /** Opens a page of the settings, without a folder nor a plugin. */
+    fun openSettings(page: String) {
+        find(By.text("Later"))
+        // Just after the start of the emulator, a tap can come before the app is shown, and be
+        // lost.
+        for (i in 1..5) {
+            device.findObject(By.text("Later"))?.click()
+            if (!device.wait(Until.hasObject(By.desc("Settings")), 5_000)) continue
+            device.findObject(By.desc("Settings"))?.click()
+            if (device.wait(Until.hasObject(By.text("Appearance")), 5_000)) break
+        }
+        scrollTo(By.text(page)).click()
     }
 
     fun home() {
@@ -103,7 +98,7 @@ internal class Phone {
     }
 
     /** Found again when its page was drawn again in between. */
-    private fun tap(what: BySelector) {
+    fun tap(what: BySelector) {
         repeat(5) {
             try {
                 return find(what).click()
@@ -133,53 +128,86 @@ internal class Phone {
         )
     }
 
-    /** What the player line says, once it says what is expected. */
-    fun player(pattern: String): MatchResult {
-        scrollTo(By.text("Player"), Direction.UP)
-        return checkNotNull(
-            Regex(pattern).matchEntire(find(By.text(Pattern.compile(pattern))).text),
-        )
+    /** What Android knows of our player, once it is what is expected. */
+    fun waitUntil(title: String, playing: Boolean) {
+        val end = System.currentTimeMillis() + WAIT_MS
+        while (true) {
+            val ours = shell("dumpsys media_session").substringAfter("package=$APP").take(2_000)
+            val plays = Regex("state=(PLAYING\\(3\\)|3),").find(ours) != null
+            if (plays == playing && "description=$title," in ours) return
+            check(System.currentTimeMillis() < end) { "not $title, playing $playing: $ours" }
+            Thread.sleep(500)
+        }
     }
 
-    fun all(what: BySelector): List<UiObject2> = device.findObjects(what)
+    /** Opens the large player. The small one is under everything else with the same title. */
+    fun openPlayer(title: String) {
+        find(By.text(title))
+        all(By.text(title)).maxBy { it.visibleCenter.y }.click()
+        find(By.desc(POSITION))
+    }
 
-    fun waitGone(what: BySelector) =
-        assertTrue(device.wait(Until.gone(what), 60_000), "still $what")
+    /** To the middle of the song, in the large player. */
+    fun seekToTheMiddle() = tap(By.desc(POSITION))
 
-    fun scrollTo(what: BySelector, direction: Direction = Direction.DOWN): UiObject2 {
+    /** What the large player says, in seconds: the songs last a minute. */
+    fun second(pattern: String = "0:\\d\\d") =
+        find(By.text(Pattern.compile(pattern))).text.substringAfter(':').toInt()
+
+    /** In the large player, which hides the same button of the small one. */
+    fun pressPlay() {
+        find(By.desc("Play"))
+        all(By.desc("Play")).maxBy { it.visibleBounds.height() }.click()
+    }
+
+    /** What the app says of itself, asked as the computer does. */
+    fun check(): List<String> {
+        val run = "${System.nanoTime()}"
+        shell("am broadcast -n $APP/$CHECKS -a check --es run $run")
+        val end = System.currentTimeMillis() + 60_000
+        while (true) {
+            val said = said(run)
+            if (said.any { it.startsWith("Done: ") }) return said
+            check(System.currentTimeMillis() < end) { "the checks did not end: $said" }
+            Thread.sleep(500)
+        }
+    }
+
+    /** The same from another app: what ours answered, once it had the time to. */
+    fun checkAsAnotherApp(): List<String> {
+        val run = "${System.nanoTime()}"
+        val asked = Intent("check").setClassName(APP, "$APP$CHECKS").putExtra("run", run)
+        instrumentation.context.sendBroadcast(asked)
+        // Asked after it, and done: the other one would have started by now.
+        check()
+        return said(run)
+    }
+
+    private fun said(run: String): List<String> =
+        shell("logcat -d -v raw -s VehicouleCheck:I")
+            .lines()
+            .filter { it.startsWith("$run ") }
+            .map { it.removePrefix("$run ") }
+
+    private fun all(what: BySelector): List<UiObject2> = device.findObjects(what)
+
+    private fun scrollTo(what: BySelector): UiObject2 {
         repeat(60) {
             device.findObject(what)?.let {
                 return it
             }
             // Found again each time: the page may have been drawn again.
             try {
-                device.findObject(By.scrollable(true))?.scroll(direction, 0.8f)
+                device.findObject(By.scrollable(true))?.scroll(Direction.DOWN, 0.8f)
             } catch (_: StaleObjectException) {}
         }
         throw missing(what)
     }
 
-    /** The button of a line, since every line has the same ones. */
-    fun press(button: String, line: String) {
-        repeat(60) {
-            // Found again each time, as in [scrollTo].
-            try {
-                // The same name can be in several lists, each with its own buttons.
-                val names = all(By.text(line)).map { it.visibleBounds.bottom }
-                val same =
-                    all(By.text(button)).find { found ->
-                        names.any { abs(found.visibleCenter.y - it) < 100 }
-                    }
-                if (same != null) return same.click()
-                find(By.scrollable(true)).scroll(Direction.DOWN, 0.3f)
-            } catch (_: StaleObjectException) {}
-        }
-        throw missing(By.text(button))
-    }
-
     /**
-     * Puts silent songs of a minute in a folder, and picks it as a person does. [stopped]: Android
-     * takes the memory of the app back while the picker is in front.
+     * Puts silent songs of a minute in a folder, and picks it at the first launch as a person does,
+     * up to their list. [stopped]: Android takes the memory of the app back while the picker is in
+     * front.
      */
     fun addSongs(vararg names: String, stopped: Boolean = false) {
         val shared = "/sdcard/Music/$FOLDER"
@@ -190,7 +218,7 @@ internal class Phone {
         val copied = shell("ls $shared")
         check(names.all { "$it.wav" in copied }) { "the emulator's storage was not ready: $copied" }
 
-        find(By.text("Add a folder")).click()
+        tap(By.text("Choose a folder"))
         find(By.pkg(Pattern.compile(".*documentsui")))
         find(By.text(FOLDER))
         if (stopped) takeMemoryBack()
@@ -198,15 +226,17 @@ internal class Phone {
         // "Use this folder", then "Allow" where Android asks again.
         val confirm = By.res("android:id/button1").enabled(true)
         repeat(5) {
-            if (device.wait(Until.hasObject(By.text("Add a folder")), 2_000)) return@repeat
+            if (device.wait(Until.hasObject(By.desc("Library")), 2_000)) return@repeat
             device.findObject(confirm)?.click()
         }
-        find(By.text(Pattern.compile("READY, ${names.size} files")))
+        tap(By.desc("Library"))
+        tap(By.text("Tracks"))
+        for (name in names) find(By.text(name))
     }
 
-    /** Presses "Make backup" and "Save", the app being stopped in between. */
+    /** Presses "Back up now" and "Save", the app being stopped in between. */
     fun saveBackupStopped() {
-        scrollTo(By.text("Make backup")).click()
+        tap(By.text("Back up now"))
         find(By.pkg(Pattern.compile(".*documentsui")))
         val save = By.res("android:id/button1").enabled(true)
         find(save)
