@@ -202,6 +202,8 @@ class ReadBackupTest {
                     """"plays":[{"item":"a","startedAtMs":9223372036854775807,"playedMs":12}]""",
                     """"marks":[{"item":"a","likedAtMs":9223372036854775807}]""",
                     """"lists":[{"id":"l","title":"List","universe":"v","createdAtMs":1,"updatedAtMs":1,"entries":[{"id":"e","item":"a","addedAtMs":1}]}]""",
+                    """"lists":[{"id":"a","title":"List","universe":"m","createdAtMs":1,"updatedAtMs":1,"entries":[]}]""",
+                    """"merged":[{"old":"c","new":"a"}],"lists":[{"id":"c","title":"List","universe":"m","createdAtMs":1,"updatedAtMs":1,"entries":[]}]""",
                 )) refuses(gzip("$head$bad}"), bad)
         }
     }

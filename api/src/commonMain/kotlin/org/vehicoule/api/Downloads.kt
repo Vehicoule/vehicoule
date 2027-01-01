@@ -27,7 +27,10 @@ interface Downloads {
 
     fun resume(ids: Set<ItemId>)
 
-    /** Items, albums or lists. A track also wanted by another album or list stays. */
+    /**
+     * Items, albums or lists. What an album or a list held stays when something else wants it. A
+     * track asked for by itself goes, and the albums and lists that hold it do without it.
+     */
     suspend fun remove(ids: Set<ItemId>)
 }
 
