@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -24,8 +25,8 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -46,6 +47,7 @@ import org.vehicoule.app.lists.Choice
 import org.vehicoule.app.lists.Choices
 import org.vehicoule.app.lists.time
 import org.vehicoule.app.res.Res
+import org.vehicoule.app.res.lyrics
 import org.vehicoule.app.res.minutes
 import org.vehicoule.app.res.next
 import org.vehicoule.app.res.position
@@ -62,6 +64,8 @@ import org.vehicoule.design.Joined
 import org.vehicoule.design.Quiet
 import org.vehicoule.design.SeekBar
 import org.vehicoule.design.res.Res as Design
+import org.vehicoule.design.res.lyrics
+import org.vehicoule.design.res.lyrics_on
 import org.vehicoule.design.res.next
 import org.vehicoule.design.res.previous
 import org.vehicoule.design.res.repeat
@@ -69,30 +73,36 @@ import org.vehicoule.design.res.repeat_one
 import org.vehicoule.design.res.shuffle
 import org.vehicoule.design.res.sleep
 
-/** Under the cover. [shown] is false while nobody sees it. */
+/** The height of the line of [Steps], which stays under the cover. */
+internal val StepsHeight = 56.dp
+
+/** Beside the play button. */
 @Composable
-internal fun Controls(
+internal fun Steps(player: Player, modifier: Modifier) =
+    Forwards(modifier.padding(start = Edge, end = Play + Edge * 2)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Joined.space)) {
+            val one = Modifier.weight(1f)
+            Step(0, Design.drawable.previous, stringResource(Res.string.previous), one) {
+                player.previous()
+            }
+            Step(1, Design.drawable.next, stringResource(Res.string.next), one) { player.next() }
+        }
+    }
+
+/** The time, then how the queue goes on. [shown] is false while nobody sees it. */
+@Composable
+internal fun Progress(
     shown: () -> Boolean,
     state: PlayerState,
     player: Player,
-    modifier: Modifier = Modifier,
+    sung: Sung?,
+    modifier: Modifier = Modifier.padding(horizontal = Edge),
 ) =
-    Column(modifier.padding(horizontal = Edge)) {
-        Forwards(Modifier.padding(end = Play + Edge)) {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Joined.space)) {
-                val one = Modifier.weight(1f)
-                Step(0, Design.drawable.previous, stringResource(Res.string.previous), one) {
-                    player.previous()
-                }
-                Step(1, Design.drawable.next, stringResource(Res.string.next), one) {
-                    player.next()
-                }
-            }
-        }
+    Column(modifier) {
         val length = state.durationMs?.takeIf { it > 0 }
         // Nothing moves for nobody.
         val playing = state.playing && shown()
-        Forwards(Modifier.padding(top = 16.dp)) {
+        Forwards(Modifier.padding(top = 12.dp)) {
             // Where the finger is on the bar, while it is there.
             var wanted by remember { mutableStateOf<Float?>(null) }
             SeekBar(
@@ -110,8 +120,10 @@ internal fun Controls(
         }
         Row(
             Modifier.fillMaxWidth().padding(top = 8.dp),
-            Arrangement.spacedBy(Joined.space, Alignment.End),
+            Arrangement.spacedBy(Joined.space),
         ) {
+            if (sung != null) LyricsButton(sung)
+            Spacer(Modifier.weight(1f))
             Toggle(0, Design.drawable.shuffle, stringResource(Res.string.shuffle), state.shuffled) {
                 player.shuffle(it)
             }
@@ -203,6 +215,28 @@ private fun Toggle(
             Icon(painterResource(icon), it, Modifier.size(24.dp))
         }
     }
+
+/** With its word, unless large text leaves no room for it. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun LyricsButton(sung: Sung) {
+    val name = stringResource(Res.string.lyrics)
+    val large = LocalDensity.current.fontScale > 1.3f
+    ToggleButton(
+        sung.on,
+        sung.onChange,
+        Modifier.minimumInteractiveComponentSize().height(40.dp),
+        shapes = Joined.toggle(0, 1),
+        contentPadding = PaddingValues(horizontal = 14.dp),
+    ) {
+        Icon(
+            painterResource(if (sung.on) Design.drawable.lyrics_on else Design.drawable.lyrics),
+            name.takeIf { large },
+            Modifier.size(20.dp),
+        )
+        if (!large) Text(name, Modifier.padding(start = 8.dp), maxLines = 1)
+    }
+}
 
 @Composable
 private fun SleepTimer(sleep: Sleep?, onSleep: (Sleep?) -> Unit) {

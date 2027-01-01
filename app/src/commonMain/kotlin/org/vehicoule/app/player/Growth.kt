@@ -37,9 +37,14 @@ import kotlinx.coroutines.launch
  * before.
  */
 @Stable
-internal class Growth(private val scope: CoroutineScope, private val onAway: () -> Unit) {
+internal class Growth(
+    private val scope: CoroutineScope,
+    /** That of a pane is never small. */
+    start: Boolean = false,
+    private val onAway: () -> Unit = {},
+) {
 
-    var part by mutableFloatStateOf(0f)
+    var part by mutableFloatStateOf(if (start) 1f else 0f)
         private set
 
     /** How far the small player is pushed down, before it goes away. */
@@ -47,7 +52,7 @@ internal class Growth(private val scope: CoroutineScope, private val onAway: () 
         private set
 
     /** It is large, or about to be. */
-    var large by mutableStateOf(false)
+    var large by mutableStateOf(start)
         private set
 
     private var opening by mutableStateOf(false)
@@ -180,21 +185,18 @@ internal fun rememberGrowth(onAway: () -> Unit): Growth {
     return remember { Growth(scope) { latest() } }
 }
 
-/** Up and down, on the small player as on the large one. */
+/** Up and down, on the small player. On the large one, its list does it. */
 @Composable
-internal fun Modifier.leads(growth: Growth, small: Boolean): Modifier {
+internal fun Modifier.leads(growth: Growth): Modifier {
     val density = LocalDensity.current
     val finger = remember { Any() }
     val cut = rememberCut { growth.cancel(finger) }
     return draggable(
-        rememberDraggableState { growth.drag(finger, it, small) },
+        rememberDraggableState { growth.drag(finger, it, small = true) },
         Orientation.Vertical,
         interactionSource = cut,
         onDragStarted = {
-            // Under a large one that has just left, the finger has nothing to lead.
-            if (small || growth.seen) {
-                val _ = growth.hold(finger)
-            }
+            val _ = growth.hold(finger)
         },
         onDragStopped = { growth.letGo(finger, it, density) },
     )

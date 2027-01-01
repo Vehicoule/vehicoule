@@ -1,8 +1,17 @@
 package org.vehicoule.app.player
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
@@ -15,39 +24,50 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import kotlin.math.abs
-import kotlin.math.pow
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -59,6 +79,8 @@ import org.vehicoule.app.lists.by
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.play
 import org.vehicoule.app.res.player_close
+import org.vehicoule.app.res.player_fold
+import org.vehicoule.app.shell.LocalNames
 import org.vehicoule.design.PlayButton
 import org.vehicoule.design.PlayProgress
 import org.vehicoule.design.PlaySize
@@ -67,6 +89,7 @@ import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.heart
 import org.vehicoule.design.res.heart_on
 import org.vehicoule.design.res.open
+import org.vehicoule.design.res.pane_close
 
 /** Of everything but the cover. */
 internal val Edge = 16.dp
@@ -75,23 +98,33 @@ internal val Edge = 16.dp
 internal val Play = 96.dp
 
 /**
- * The large player, over everything. It is always composed, at its final place, and each of its
- * parts is only moved and faded: opening it starts nothing new.
+ * The large player: over everything on a phone, in the pane of a wide window when there is an
+ * [onFold]. It is always composed, at its final place, and each of its parts is only moved and
+ * faded: opening it starts nothing new. What is above its list follows it, as [Places] says.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun LargePlayer(
     growth: Growth,
     near: Near,
     state: PlayerState,
     player: Player,
+    sung: Sung?,
+    shown: () -> Boolean = growth::seen,
+    onFold: (() -> Unit)? = null,
 ) =
     BoxWithConstraints(Modifier.fillMaxSize().placed { growth.seen }) {
+        val pane = onFold != null
         val item = near.current.item
         val swipe = rememberSwipe(player, near)
         val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
         // Not the keyboard: it opens on other pages.
-        val inside = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
-        val top = inside.calculateTopPadding() + 64.dp
+        val system = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
+        // A pane is already clear of them.
+        val inside = if (pane) PaddingValues() else system
+        val status = inside.calculateTopPadding()
+        // The round corners of a pane are its own: those of the cover are above it.
+        val top = if (pane) (-32).dp else status + 64.dp
         // In the middle, and clear of what is cut out of the screen on a side.
         val side =
             max(
@@ -99,90 +132,245 @@ internal fun LargePlayer(
                 inside.calculateRightPadding(LayoutDirection.Ltr),
             )
         val width = (maxWidth - side * 2).coerceAtMost(560.dp)
+        // Under the clock: the buttons, then the title.
+        val strip = status + 84.dp + with(LocalDensity.current) { 28.sp.toDp() }
+        // The same, and the line of the artist.
+        val least = 76.dp + with(LocalDensity.current) { 56.sp.toDp() }
         // Nearly a square, unless what is under it would not fit.
+        val room = maxHeight - top - inside.calculateBottomPadding()
         val image =
-            min(width * 0.94f, (maxHeight - top - inside.calculateBottomPadding()) * 0.5f)
-                .coerceAtLeast(Play)
+            if (pane) min(width, maxHeight * 0.55f) - top
+            else
+                min(width * 0.94f, room * 0.5f)
+                    .coerceAtLeast(max(strip, least))
+                    .coerceAtMost(room - Play / 2)
+                    .coerceAtLeast(Play)
         // Two large lines would go up to the buttons.
-        val small = image < 170.dp * LocalDensity.current.fontScale
+        val low = image < 170.dp * LocalDensity.current.fontScale
         val corner = rememberPlayCorner(state.playing, PlaySize.LARGE)
-        val places = places(maxWidth, maxHeight, width, top, image)
+        val list = rememberLazyListState()
+        val fold = remember(list) { Fold(list) }
+        // In a pane, they are beside it.
+        val reads = sung?.on == true && !pane
+        val lyrics =
+            animateFloatAsState(if (reads) 1f else 0f, MaterialTheme.motionScheme.slowEffectsSpec())
+        val lines = rememberLazyListState()
+        val queued by remember { derivedStateOf { lyrics.value < 1f } }
+        val places = rememberPlaces(maxWidth, maxHeight, width, top, image, strip, fold, lyrics)
         SideEffect { growth.top = places.sheet.top }
+        Settles(fold, places.sheet.top)
+        // The next time, it opens as it was the first time.
+        LaunchedEffect(growth.seen) {
+            if (growth.seen) return@LaunchedEffect
+            list.requestScrollToItem(0)
+            if (reads) sung.onChange(false)
+        }
+        val steps = with(LocalDensity.current) { StepsHeight.toPx() }
+        val rows = rememberUpNext(player, list, above = 3) { places.bottom + steps }
         Box(
             Modifier.fillMaxSize()
-                .leads(growth, small = false)
-                // Nothing under it is touched. Above it, a touch closes it.
+                .then(if (pane) Modifier else Modifier.closes(growth))
+                // Nothing under it is touched. Beside it, a touch closes it.
                 .pointerInput(growth, places) {
-                    detectTapGestures { if (it.y < places.sheet.top) growth.go(false) }
+                    detectTapGestures {
+                        if (!pane && it.x !in places.sheet.left..places.sheet.right)
+                            growth.go(false)
+                    }
                 }
-                .drawPlayer(growth, near, swipe, places, corner),
+                .drawPlayer(growth, near, swipe, places, corner, over = !pane),
         ) {
-            Leaving(growth, item, state, places)
-            Box(
-                Modifier.align(Alignment.TopCenter).padding(top = top).width(width).fillMaxSize(),
-            ) {
-                Above(
-                    item,
-                    { growth.go(false) },
-                    Modifier.graphicsLayer {
-                        translationY = places.cover(growth).top - places.cover.top
-                        alpha = late(growth.part)
-                    },
-                )
+            if (!pane) Leaving(growth, item, state, places)
+            Box(Modifier.align(Alignment.TopCenter).width(width).fillMaxSize()) {
+                val still by remember(growth) { derivedStateOf { growth.part == 1f } }
+                val clear = remember(places, steps) { Clear { places.bottom + steps } }
+                CompositionLocalProvider(
+                    LocalNames provides still,
+                    LocalBringIntoViewSpec provides clear,
+                ) {
+                    LazyColumn(
+                        Modifier.fillMaxSize()
+                            .graphicsLayer {
+                                translationY = places.cover(growth).bottom - places.bottom
+                                alpha = late(growth.part) * (1f - lyrics.value)
+                                compositingStrategy = CompositingStrategy.ModulateAlpha
+                            }
+                            .then(if (reads) Modifier.clearAndSetSemantics {} else Modifier)
+                            // Nothing passes under the cover and its buttons.
+                            .drawWithContent {
+                                clipRect(top = places.bottom + steps) {
+                                    this@drawWithContent.drawContent()
+                                }
+                            },
+                        list,
+                        PaddingValues(bottom = inside.calculateBottomPadding() + 16.dp),
+                    ) {
+                        item("cover") { Spacer(Modifier.height(top + image + StepsHeight)) }
+                        item("progress") { Progress({ shown() && queued }, state, player, sung) }
+                        upNext(rows, player)
+                    }
+                    val there by remember { derivedStateOf { lyrics.value > 0f } }
+                    val foot = inside.calculateBottomPadding() + 16.dp
+                    // On a phone on its side, two lines would not fit over the seek bar.
+                    val two = 132.dp + 112.dp * LocalDensity.current.fontScale
+                    val tight = this@BoxWithConstraints.maxHeight - strip - StepsHeight - foot < two
+                    if (there && sung != null)
+                        Column(
+                            Modifier.fillMaxSize()
+                                .graphicsLayer {
+                                    translationY = places.cover(growth).bottom - places.bottom
+                                    alpha = late(growth.part) * lyrics.value
+                                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                                }
+                                .scrollable(lines, Orientation.Vertical, reverseDirection = true)
+                                .padding(
+                                    top = strip + StepsHeight,
+                                    bottom = if (tight) 0.dp else foot,
+                                ),
+                        ) {
+                            SungLines(
+                                sung.found,
+                                state.clock,
+                                player,
+                                lines,
+                                MaterialTheme.typography.headlineMediumEmphasized,
+                                edge = Edge,
+                                top = 8.dp,
+                                Modifier.weight(1f).fillMaxWidth(),
+                                // The lines go on under the bar of the system, not the last one.
+                                if (tight) foot else 16.dp,
+                                if (tight) ({ Progress(shown, state, player, sung, Modifier) })
+                                else null,
+                            )
+                            if (!tight) Progress(shown, state, player, sung)
+                        }
+                    // Their own finger goes to the same list.
+                    fun moved() = places.cover(growth).bottom - places.cover.bottom
+                    Box(
+                        // Read before the list, although it is over it.
+                        Modifier.semantics {
+                                isTraversalGroup = true
+                                traversalIndex = -1f
+                            }
+                            .offset(y = top)
+                            .fillMaxWidth()
+                            .height(image + StepsHeight)
+                            .graphicsLayer { translationY = moved() }
+                            .scrollable(
+                                if (reads) lines else list,
+                                Orientation.Vertical,
+                                reverseDirection = true,
+                            ),
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth()
+                                .height(image)
+                                .changes(swipe, growth, places.cover.width),
+                            Alignment.BottomStart,
+                        ) {
+                            // Those of the next one come once its cover is there.
+                            fun shows() =
+                                late(growth.part) * (1f - abs(swipe.by) * 2.5f).coerceAtLeast(0f)
+                            Box(
+                                Modifier.graphicsLayer {
+                                    alpha = shows() * (1f - short(places.folded))
+                                    // The words grow with the cover they are on.
+                                    val scale = lerp(0.5f, 1f, growth.part)
+                                    scaleX = scale
+                                    scaleY = scale
+                                    transformOrigin = TransformOrigin(if (ltr) 0f else 1f, 1f)
+                                },
+                            ) {
+                                val type = MaterialTheme.typography
+                                Words(
+                                    item,
+                                    if (low || pane) type.headlineMedium else type.displaySmall,
+                                    if (low) 1 else 2,
+                                )
+                            }
+                            Text(
+                                item.title,
+                                Modifier.padding(
+                                        start = Edge,
+                                        end = Play + Edge * 2,
+                                        bottom = 14.dp,
+                                    )
+                                    .graphicsLayer {
+                                        alpha = shows() * short(places.folded)
+                                    }
+                                    .clearAndSetSemantics {},
+                                Color.White,
+                                overflow = TextOverflow.Ellipsis,
+                                maxLines = 1,
+                                style = MaterialTheme.typography.titleLargeEmphasized,
+                            )
+                        }
+                        Steps(
+                            player,
+                            Modifier.offset(y = image + 4.dp).graphicsLayer {
+                                alpha = late(growth.part)
+                            },
+                        )
+                        Above(
+                            item,
+                            onFold,
+                            { growth.go(false) },
+                            { (places.top / places.sheet.top).coerceIn(0f, 1f) },
+                            Modifier.semantics {
+                                    isTraversalGroup = true
+                                    traversalIndex = -1f
+                                }
+                                .graphicsLayer {
+                                    // Under the clock, even when the cover goes up behind it.
+                                    val here = places.cover(growth).top.coerceAtLeast(status.toPx())
+                                    translationY = here - places.cover.top - moved()
+                                    alpha = late(growth.part)
+                                },
+                        )
+                        PlayButton(
+                            state.playing,
+                            { if (it) player.resume() else player.pause() },
+                            stringResource(Res.string.play),
+                            corner,
+                            Modifier.align(Alignment.TopEnd)
+                                .padding(end = Edge)
+                                .offset(y = image - Play / 2)
+                                .graphicsLayer {
+                                    val now = places.play(growth)
+                                    translationX = now.x - places.play.x
+                                    translationY = now.y - places.play.y - moved()
+                                    val scale =
+                                        if (pane) 1f
+                                        else lerp(growth.play.width / Play.toPx(), 1f, growth.part)
+                                    scaleX = scale
+                                    scaleY = scale
+                                },
+                        )
+                    }
+                }
+            }
+            // Over the list, which is as high as the screen: above the sheet, a touch closes it.
+            if (!pane)
                 Box(
                     Modifier.fillMaxWidth()
-                        .height(image)
-                        .changes(swipe, growth, places.cover.width)
-                        .graphicsLayer {
-                            translationY = places.cover(growth).bottom - places.cover.bottom
-                            // Those of the next one come once its cover is there.
-                            alpha =
-                                late(growth.part) * (1f - abs(swipe.by) * 2.5f).coerceAtLeast(0f)
-                            // The words grow with the cover they are on.
-                            val scale = lerp(0.5f, 1f, growth.part)
-                            scaleX = scale
-                            scaleY = scale
-                            transformOrigin = TransformOrigin(if (ltr) 0f else 1f, 1f)
-                        },
-                    Alignment.BottomStart,
-                ) {
-                    Words(
-                        item,
-                        with(MaterialTheme.typography) {
-                            if (small) headlineMedium else displaySmall
-                        },
-                        if (small) 1 else 2,
-                    )
-                }
-                Controls(
-                    growth::seen,
-                    state,
-                    player,
-                    Modifier.offset(y = image + 4.dp).graphicsLayer {
-                        translationY = places.cover(growth).bottom - places.cover.bottom
-                        alpha = late(growth.part)
-                    },
+                        .height(top)
+                        .graphicsLayer { translationY = places.top - places.sheet.top }
+                        .pointerInput(growth) { detectTapGestures { growth.go(false) } },
                 )
-                PlayButton(
-                    state.playing,
-                    { if (it) player.resume() else player.pause() },
-                    stringResource(Res.string.play),
-                    corner,
-                    Modifier.align(Alignment.TopEnd)
-                        .padding(end = Edge)
-                        .offset(y = image - Play / 2)
-                        .graphicsLayer {
-                            val now = lerp(growth.play.center, places.play, growth.part)
-                            translationX = now.x - places.play.x
-                            translationY = now.y - places.play.y
-                            val scale = lerp(growth.play.width / Play.toPx(), 1f, growth.part)
-                            scaleX = scale
-                            scaleY = scale
-                        },
-                )
-            }
         }
     }
+
+/** What takes the focus comes out from under the cover, which hides the [top] of the list. */
+private class Clear(private val top: () -> Float) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val over = offset - top()
+        val under = offset + size - containerSize
+        return when {
+            over < 0f -> over
+            under > 0f -> minOf(under, over)
+            else -> 0f
+        }
+    }
+}
 
 /**
  * What only belongs to the small player, while it leaves: its words, and the ring around play. Only
@@ -220,7 +408,7 @@ private fun Leaving(
             // Drawn again while it moves: it is where it was when the large one closes.
             { if (gone() > 0f) state.part else 0f },
             Modifier.align(AbsoluteAlignment.TopLeft).graphicsLayer {
-                val now = lerp(growth.play.center, places.play, growth.part)
+                val now = places.play(growth)
                 translationX = now.x - size.width / 2
                 translationY = now.y - size.height / 2
                 alpha = gone()
@@ -241,63 +429,42 @@ private fun Modifier.at(place: () -> Rect) = layout { measurable, constraints ->
 /** What only belongs to the large player comes in the last part of the way. */
 private fun late(part: Float) = ((part - 0.45f) / 0.55f).coerceIn(0f, 1f)
 
+/** One title takes the place of the other as the cover folds: there is always one. */
+private fun short(folded: Float) = ((folded - 0.35f) / 0.15f).coerceIn(0f, 1f)
+
 /** Measured all the time, so that it is ready, but there only when it is [seen]. */
 private fun Modifier.placed(seen: () -> Boolean) = layout { measurable, constraints ->
     val it = measurable.measure(constraints)
     layout(it.width, it.height) { if (seen()) it.place(0, 0) }
 }
 
-/** Where the parts of the large player are, in the whole window. [play] is the middle of it. */
-internal data class Places(val sheet: Rect, val cover: Rect, val play: Offset) {
-    /** Its top follows the finger. It is large a little before, so that what is on it fits. */
-    fun cover(growth: Growth): Rect {
-        val grown = lerp(growth.cover, cover, early(growth.part, 2))
-        return grown.translate(0f, lerp(growth.cover.top, cover.top, growth.part) - grown.top)
-    }
-
-    /** As wide as the screen almost at once: nothing that moves with it sticks out. */
-    fun sheet(growth: Growth): Rect {
-        val grown = lerp(growth.bar, sheet, early(growth.part, 4))
-        return Rect(
-            grown.left,
-            lerp(growth.bar.top, sheet.top, growth.part),
-            grown.right,
-            grown.bottom,
-        )
-    }
-
-    private fun early(part: Float, by: Int) = 1f - (1f - part).pow(by)
-}
-
-@Composable
-private fun places(window: Dp, height: Dp, width: Dp, top: Dp, image: Dp): Places {
-    val density = LocalDensity.current
-    val direction = LocalLayoutDirection.current
-    return remember(window, height, width, top, image, density, direction) {
-        with(density) {
-            val start = ((window - width) / 2).toPx()
-            val end = start + width.toPx()
-            val away = (Edge + Play / 2).toPx()
-            val bottom = (top + image).toPx()
-            Places(
-                Rect(start, top.toPx(), end, height.toPx()),
-                Rect(start, top.toPx(), end, bottom),
-                Offset(
-                    if (direction == LayoutDirection.Ltr) end - away else start + away,
-                    bottom,
-                ),
-            )
-        }
-    }
-}
-
+/** On the top of the cover. [handle] is how much of the handle of a sheet is there. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Above(item: Item, onClose: () -> Unit, modifier: Modifier) =
+private fun Above(
+    item: Item,
+    onFold: (() -> Unit)?,
+    onClose: () -> Unit,
+    handle: () -> Float,
+    modifier: Modifier,
+) =
     Box(modifier.fillMaxWidth()) {
-        BottomSheetDefaults.DragHandle(
-            Modifier.align(Alignment.TopCenter).offset(y = (-14).dp),
-            color = Color.White,
-        )
-        OnCover(item, Design.drawable.open, Res.string.player_close, onClose)
+        if (onFold != null)
+            // On the line of the buttons above the page.
+            Box(Modifier.offset(y = (-4).dp)) {
+                OnCover(item, Design.drawable.pane_close, Res.string.player_fold, onFold)
+            }
+        else {
+            BottomSheetDefaults.DragHandle(
+                Modifier.align(Alignment.TopCenter)
+                    .offset(y = (-14).dp)
+                    .graphicsLayer {
+                        alpha = handle()
+                    }
+                    // It says what the button beside it says.
+                    .clearAndSetSemantics {},
+                color = Color.White,
+            )
+            OnCover(item, Design.drawable.open, Res.string.player_close, onClose)
+        }
     }

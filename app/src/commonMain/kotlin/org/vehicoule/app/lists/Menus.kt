@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
@@ -55,13 +56,17 @@ internal enum class Open {
     DELETE,
 }
 
-/** All that can be done with [item]. [onTakeOut] when it is shown inside a playlist of the user. */
+/**
+ * All that can be done with [item]. [onTakeOut] when it can leave where it is shown, as [takeOut]
+ * says.
+ */
 @Composable
 internal fun ItemMenu(
     item: Item,
     open: Open?,
     onOpen: (Open?) -> Unit,
     onTakeOut: (() -> Unit)? = null,
+    takeOut: StringResource = Res.string.take_out,
 ) {
     val actions = LocalActions.current
     fun all(what: (List<Item>) -> Unit) =
@@ -104,7 +109,7 @@ internal fun ItemMenu(
                         listOfNotNull(
                             onTakeOut?.let {
                                 Choice(
-                                    stringResource(Res.string.take_out),
+                                    stringResource(takeOut),
                                     Design.drawable.delete,
                                     onClick = it,
                                 )

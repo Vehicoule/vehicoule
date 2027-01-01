@@ -43,6 +43,15 @@ class PlacesTest {
     }
 
     @Test
+    fun everyMoveIsSeenEvenTowardsThePageAlreadyThere() {
+        places.open("album")
+        val before = places.moves
+        places.open("album")
+        assertEquals(listOf("album"), open())
+        assertEquals(before + 1, places.moves)
+    }
+
+    @Test
     fun backClosesThePageThenGoesHomeThenLeaves() {
         places.choose(Tab.EXPLORE)
         places.open("album")

@@ -66,7 +66,7 @@ internal fun SmallPlayer(
         Modifier.fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 2.dp)
             .offset { IntOffset(0, growth.away.roundToInt()) }
-            .leads(growth, small = true)
+            .leads(growth)
             .drawWithContent { if (!growth.seen) drawContent() },
         Arrangement.spacedBy(4.dp, Alignment.End),
         Alignment.CenterVertically,
