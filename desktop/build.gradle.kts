@@ -20,6 +20,7 @@ dependencies {
     implementation(projects.app)
     implementation(projects.engine)
     testImplementation(kotlin("test"))
+    testImplementation(libs.coroutines.test)
 }
 
 tasks.test {

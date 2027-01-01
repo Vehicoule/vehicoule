@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 /** From the start of a frame: what is left of the 8.3 ms of a fast screen stays free. */
 private const val ROOM = 6_000_000L
 
-/** A request that never finds enough room is done all the same after so many frames. */
+/** A request that is still not done after so many frames is finished at once, whatever it takes. */
 private const val PATIENCE = 8
 
 /**
@@ -29,7 +29,8 @@ internal class Ahead(
     private val soon = ArrayDeque<PlatformPrefetchRequest>()
     private val later = ArrayDeque<PlatformPrefetchRequest>()
     private var work: Job? = null
-    private var tries = 0
+    private var first: PlatformPrefetchRequest? = null
+    private var frames = 0
 
     override fun scheduleHighPriorityPrefetch(request: PlatformPrefetchRequest) = add(soon, request)
 
@@ -40,7 +41,7 @@ internal class Ahead(
         if (work?.isActive == true) return
         work = scope.launch {
             while (soon.isNotEmpty() || later.isNotEmpty()) {
-                val start = withFrameNanos { now() }
+                val start = withFrameNanos { it }
                 // The frame is not drawn yet: it goes first.
                 delay(1)
                 build(start + ROOM)
@@ -49,21 +50,27 @@ internal class Ahead(
     }
 
     private fun build(until: Long) {
+        // No room at all counts too, or a slow page would ask for frames for ever.
+        if (next() === first) frames++ else frames = 0
+        first = next()
         val time =
             object : PlatformPrefetchRequestScope {
                 override fun availableTimeNanos() =
-                    if (tries >= PATIENCE) Long.MAX_VALUE else (until - now()).coerceAtLeast(0)
+                    if (frames >= PATIENCE) Long.MAX_VALUE else (until - now()).coerceAtLeast(0)
             }
-        while (now() < until) {
+        while (frames >= PATIENCE || now() < until) {
+            val request = next() ?: return
             val from = if (soon.isNotEmpty()) soon else later
-            val request = from.firstOrNull() ?: return
+            // Taken out before it runs: one that fails must not come back.
+            from.removeFirst()
             if (with(request) { time.execute() }) {
-                // It has more to do than there is room for.
-                tries++
+                from.addFirst(request)
                 return
             }
-            tries = 0
-            from.remove(request)
+            frames = 0
+            first = null
         }
     }
+
+    private fun next() = soon.firstOrNull() ?: later.firstOrNull()
 }

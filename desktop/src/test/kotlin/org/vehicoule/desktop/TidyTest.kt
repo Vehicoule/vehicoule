@@ -2,57 +2,87 @@ package org.vehicoule.desktop
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.time.Duration.Companion.milliseconds
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class TidyTest {
     private var used = 20_000_000L
-    private var collected = 0
+    private val collected = mutableListOf<Long>()
 
-    private fun run(moves: suspend (Channel<Unit>) -> Unit) = runBlocking {
-        val moved = Channel<Unit>(Channel.CONFLATED)
-        val tidy = launch {
-            tidy(moved, 200.milliseconds, { used }) {
-                collected++
+    private fun TestScope.hand(): Hand {
+        val hand =
+            Hand({ currentTime }, { used }) {
+                collected += currentTime
                 used = 20_000_000
             }
-        }
-        delay(20)
-        moves(moved)
-        tidy.cancel()
+        backgroundScope.launch { hand.tidy() }
+        runCurrent()
+        return hand
     }
 
     @Test
-    fun `nothing is collected while the hand moves, once when it rests`() = run { moved ->
+    fun `nothing is collected while the hand moves, once when it rests`() = runTest {
+        val hand = hand()
         used += 10_000_000
         repeat(20) {
-            moved.send(Unit)
-            delay(20)
+            hand.moved(false)
+            advanceTimeBy(100)
         }
-        assertEquals(0, collected)
-        delay(600)
-        assertEquals(1, collected)
+        assertEquals(emptyList(), collected)
+        advanceTimeBy(5_000)
+        assertEquals(listOf(2_400L), collected)
     }
 
     @Test
-    fun `little garbage is left alone`() = run { moved ->
+    fun `a move at the very end of the rest is still seen`() = runTest {
+        val hand = hand()
+        used += 10_000_000
+        hand.moved(false)
+        // Ahead of the wait that ends at the same moment.
+        advanceTimeBy(500)
+        hand.moved(false)
+        advanceTimeBy(499)
+        assertEquals(emptyList(), collected)
+        advanceTimeBy(2)
+        assertEquals(listOf(1_000L), collected)
+    }
+
+    @Test
+    fun `a hand that holds something does not rest`() = runTest {
+        val hand = hand()
+        used += 10_000_000
+        hand.moved(true)
+        advanceTimeBy(10_000)
+        assertEquals(emptyList(), collected)
+        hand.moved(false)
+        advanceTimeBy(501)
+        assertEquals(1, collected.size)
+    }
+
+    @Test
+    fun `little garbage is left alone`() = runTest {
+        val hand = hand()
         used += 1_000_000
-        moved.send(Unit)
-        delay(500)
-        assertEquals(0, collected)
+        hand.moved(false)
+        advanceTimeBy(5_000)
+        assertEquals(emptyList(), collected)
     }
 
     @Test
-    fun `what the collector took by itself is not counted`() = run { moved ->
+    fun `after the collector came by itself, it counts from there`() = runTest {
+        val hand = hand()
         used = 12_000_000
-        moved.send(Unit)
-        delay(400)
+        hand.moved(false)
+        advanceTimeBy(1_000)
         used = 19_000_000
-        moved.send(Unit)
-        delay(500)
-        assertEquals(1, collected)
+        hand.moved(false)
+        advanceTimeBy(1_000)
+        assertEquals(1, collected.size)
     }
 }

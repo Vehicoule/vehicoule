@@ -6,13 +6,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.channels.ReceiveChannel
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.delay
 
-/** Less than half of what the app may create before the collector comes by itself. */
+private const val REST_MS = 500L
+
+/**
+ * More memory in use than after the last time: less than half of what the app may create before the
+ * collector comes by itself. Near enough: what is still needed counts too.
+ */
 private const val ENOUGH = 6_000_000L
 
 /**
@@ -21,35 +23,48 @@ private const val ENOUGH = 6_000_000L
  */
 @Composable
 internal fun Modifier.tidiedAtRest(): Modifier {
-    val moved = remember { Channel<Unit>(Channel.CONFLATED) }
-    LaunchedEffect(moved) { tidy(moved) }
-    return pointerInput(moved) {
+    val hand = remember { Hand() }
+    LaunchedEffect(hand) { hand.tidy() }
+    return pointerInput(hand) {
         awaitPointerEventScope {
             while (true) {
                 // Seen on its way, and left to those it is for.
-                awaitPointerEvent(PointerEventPass.Initial)
-                moved.trySend(Unit)
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                hand.moved(event.changes.any { it.pressed })
             }
         }
     }
 }
 
-internal suspend fun tidy(
-    moved: ReceiveChannel<Unit>,
-    rest: Duration = 500.milliseconds,
-    used: () -> Long = { Runtime.getRuntime().run { totalMemory() - freeMemory() } },
-    collect: () -> Unit = System::gc,
+internal class Hand(
+    private val now: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val used: () -> Long = { Runtime.getRuntime().run { totalMemory() - freeMemory() } },
+    private val collect: () -> Unit = System::gc,
 ) {
-    var kept = used()
-    while (true) {
-        moved.receive()
-        do {
-            val again = withTimeoutOrNull(rest) { moved.receive() }
-        } while (again != null)
-        // The collector came by itself in between.
-        kept = minOf(kept, used())
-        if (used() - kept < ENOUGH) continue
-        collect()
-        kept = used()
+    private val moves = Channel<Unit>(Channel.CONFLATED)
+    private var last = 0L
+    private var holds = false
+
+    /** A hand that [holds] something does not rest: near an edge, the list goes on by itself. */
+    fun moved(holds: Boolean) {
+        last = now()
+        this.holds = holds
+        moves.trySend(Unit)
+    }
+
+    suspend fun tidy() {
+        var kept = used()
+        while (true) {
+            moves.receive()
+            while (true) {
+                val left = last + REST_MS - now()
+                if (holds) moves.receive() else if (left > 0) delay(left) else break
+            }
+            // Less than before: the collector came by itself.
+            kept = minOf(kept, used())
+            if (used() - kept < ENOUGH) continue
+            collect()
+            kept = used()
+        }
     }
 }
