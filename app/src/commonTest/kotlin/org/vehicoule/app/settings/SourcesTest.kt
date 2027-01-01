@@ -149,4 +149,19 @@ class SourcesTest {
         assertFalse(sources.scanning)
         assertEquals(listOf(Res.string.problem_full), said)
     }
+
+    @Test
+    fun `a plugin only goes back to the version that was shown`() = runTest {
+        val sources = sources()
+        val before = plugins.installed.value.first { it.previous != null }
+        val id = before.info.id
+        fun version() = plugins.installed.value.first { it.info.id == id }.info.version
+        sources.goBack(id, before.previous!! + 1)
+        advanceUntilIdle()
+        assertEquals(before.info.version, version())
+        assertEquals(listOf(Res.string.not_done), said)
+        sources.goBack(id, before.previous!!)
+        advanceUntilIdle()
+        assertEquals(before.previous, version())
+    }
 }

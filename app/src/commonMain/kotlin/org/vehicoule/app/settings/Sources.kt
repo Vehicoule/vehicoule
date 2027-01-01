@@ -117,7 +117,11 @@ internal class Sources(
 
     fun enable(id: String, on: Boolean) = ask { plugins.enable(id, on) }
 
-    fun goBack(id: String) = ask { plugins.goBack(id) }
+    /** To the [version] that was shown. An update may have come meanwhile, and changed it. */
+    fun goBack(id: String, version: Int) = ask {
+        val there = plugins.installed.value.find { it.info.id == id }
+        if (there?.previous == version) plugins.goBack(id) else Answer.Failed(Problem.UNAVAILABLE)
+    }
 
     fun remove(id: String) = ask { plugins.remove(id) }
 

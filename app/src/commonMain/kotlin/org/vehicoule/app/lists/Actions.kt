@@ -1,6 +1,7 @@
 package org.vehicoule.app.lists
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
@@ -12,9 +13,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.jetbrains.compose.resources.StringResource
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Download
@@ -61,7 +65,7 @@ internal data class Now(val item: Item, val playing: Boolean) {
  */
 @Stable
 internal class Actions(
-    engine: Engine,
+    private val engine: Engine,
     val places: Places,
     private val scope: CoroutineScope,
     marks: State<Marks>,
@@ -87,6 +91,17 @@ internal class Actions(
     private val player = engine.player
     private val downloads = engine.downloads
     private val pages = LinkedHashMap<Place, Browsed>()
+    private val setting = Mutex()
+
+    /** Other plugins, or in another order, give other pages: those that were kept are let go. */
+    suspend fun followSources() {
+        engine.ready()
+        plugins.installed
+            .map { all -> all.filter { it.enabled }.map { it.info.id to it.info.version } }
+            .distinctUntilChanged()
+            .drop(1)
+            .collect { pages.clear() }
+    }
 
     fun nameOf(plugin: String) =
         plugins.installed.value.find { it.info.id == plugin }?.info?.name ?: plugin
@@ -226,7 +241,12 @@ internal class Actions(
 
     /** Changes some of the settings, and keeps the others. */
     fun set(change: Preferences.() -> Preferences) = ask {
-        settings.set(settings.values.value.change())
+        // One after the other, and never before what was chosen last time was read: each of them
+        // writes them all.
+        setting.withLock {
+            engine.ready()
+            settings.set(settings.values.value.change())
+        }
     }
 
     fun clearHistory() {
@@ -295,9 +315,23 @@ internal fun rememberActions(
             .collectAsState(doneOf(engine.downloads.states.value))
     val searches = rememberSearches()
     val download by rememberUpdatedState(onDownload)
-    return remember(engine, places) {
-        Actions(engine, places, scope, marks, now, onDevice, searches, { download() }, pick, say)
-    }
+    val actions =
+        remember(engine, places) {
+            Actions(
+                engine,
+                places,
+                scope,
+                marks,
+                now,
+                onDevice,
+                searches,
+                { download() },
+                pick,
+                say,
+            )
+        }
+    LaunchedEffect(actions) { actions.followSources() }
+    return actions
 }
 
 private fun doneOf(states: Map<ItemId, Download>) =

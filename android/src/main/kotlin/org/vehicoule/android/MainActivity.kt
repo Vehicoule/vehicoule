@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -13,6 +14,7 @@ import android.os.Environment
 import android.os.Looper
 import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
@@ -22,7 +24,6 @@ import androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTre
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
-import androidx.core.view.WindowCompat
 import androidx.core.view.doOnPreDraw
 import java.io.File
 import java.io.IOException
@@ -54,6 +55,8 @@ import org.vehicoule.engine.deviceChecks
 import org.vehicoule.engine.localEngine
 import org.vehicoule.engine.speedChecks
 
+private val LIGHT_VEIL = Color.argb(0xe6, 0xff, 0xff, 0xff)
+private val DARK_VEIL = Color.argb(0x80, 0x1b, 0x1b, 0x1b)
 private const val DOWNLOAD_PREFS = "download_notifications"
 private const val KEY_ASKED_NOTIFICATIONS = "asked_post_notifications"
 
@@ -242,10 +245,11 @@ class MainActivity : ComponentActivity() {
 
     /** The clock, the battery and the system's own buttons stay readable on what is under them. */
     private fun onDark(clock: Boolean, page: Boolean) =
-        with(WindowCompat.getInsetsController(window, window.decorView)) {
-            isAppearanceLightStatusBars = !clock
-            isAppearanceLightNavigationBars = !page
-        }
+        enableEdgeToEdge(
+            SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { clock },
+            // The same veils as by default, before Android 10 where the system draws its own.
+            SystemBarStyle.auto(LIGHT_VEIL, DARK_VEIL) { page },
+        )
 
     private fun onDownload() {
         if (Build.VERSION.SDK_INT < 33) return

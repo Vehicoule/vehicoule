@@ -133,6 +133,7 @@ private fun rememberPlugins(
 ): Moving<String> {
     val sources = LocalActions.current.sources
     var writing by remember { mutableIntStateOf(0) }
+    var written by remember { mutableIntStateOf(0) }
     lateinit var rows: Moving<String>
     rows =
         rememberMoving(
@@ -142,12 +143,16 @@ private fun rememberPlugins(
             { "plugin $it" },
         ) { _, _ ->
             writing++
-            sources.order(rows.items.toList()) { writing-- }
+            sources.order(rows.items.toList()) {
+                writing--
+                written++
+            }
         }
     val ids = installed.map { it.info.id }
     // There from the first frame: the page does not grow under the eye.
     remember(rows) { rows.items += ids }
-    LaunchedEffect(ids, writing) {
+    // Refused at once, nothing but the count of answers has changed.
+    LaunchedEffect(ids, writing, written) {
         snapshotFlow { rows.held == null }.first { it }
         if (writing == 0 && rows.items.toList() != ids) {
             rows.items.clear()

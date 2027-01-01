@@ -86,12 +86,15 @@ internal fun InstalledSheet(plugin: InstalledPlugin, onClose: () -> Unit) {
         update?.let { Act(stringResource(Res.string.plugin_update)) { sources.install(it) } },
         listOfNotNull(
             plugin.previous?.let {
-                Act(stringResource(Res.string.plugin_back, it)) { sources.goBack(id) }
+                Act(stringResource(Res.string.plugin_back, it)) { sources.goBack(id, it) }
             },
             Act(stringResource(Res.string.plugin_remove)) { sources.remove(id) },
         ),
     ) {
-        About(update?.info ?: plugin.info, plugin.catalogue, before = plugin.info.hosts.toSet())
+        val before = plugin.info.hosts
+        // Those of today stay in sight: the update may not be wanted.
+        val shown = update?.info?.let { it.copy(hosts = (before + it.hosts).distinct()) }
+        About(shown ?: plugin.info, plugin.catalogue, before.toSet())
     }
 }
 
@@ -182,7 +185,9 @@ private fun About(plugin: PluginInfo, catalogue: String?, before: Set<String>? =
             style = MaterialTheme.typography.bodyMedium,
         )
         plugin.description?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
-        Fact(Design.drawable.check, Res.string.plugin_abilities, listOf(abilitiesOf(plugin)))
+        val abilities = abilitiesOf(plugin)
+        if (abilities.isNotEmpty())
+            Fact(Design.drawable.check, Res.string.plugin_abilities, listOf(abilities))
         Fact(
             Design.drawable.globe,
             Res.string.plugin_hosts,

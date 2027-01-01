@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -60,7 +61,7 @@ internal fun MorePluginsPage() {
     val catalogues by actions.plugins.catalogues.collectAsState()
     val scope = rememberCoroutineScope()
     var offered by remember { mutableStateOf<AvailablePlugin?>(null) }
-    var adding by remember { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { sources.look() }
 
     OpenedPage(actions.places, stringResource(Res.string.add_plugin)) {
@@ -136,7 +137,11 @@ internal fun MorePluginsPage() {
                 stringResource(Res.string.plugin_of_file),
                 icon = Design.drawable.file,
             ) {
-                scope.launch { actions.pick.file()?.let { offered = sources.read(it) } }
+                scope.launch {
+                    val read = actions.pick.file()?.let { sources.read(it) }
+                    // Another one may have been opened meanwhile: it is not replaced under the eye.
+                    if (offered == null) offered = read
+                }
             }
         }
     }

@@ -1,5 +1,6 @@
 package org.vehicoule.app.settings
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -86,12 +87,12 @@ private fun SettingsPage(onTests: () -> Unit) {
             )
         }
         // Gone at the end of block 6.
-        group("tests", { stringResource(Res.string.test_page) })
         item("test") {
             SettingRow(
                 Alone,
                 stringResource(Res.string.test_page),
                 leads = true,
+                modifier = Modifier.padding(top = 24.dp),
                 onClick = onTests,
             )
         }
