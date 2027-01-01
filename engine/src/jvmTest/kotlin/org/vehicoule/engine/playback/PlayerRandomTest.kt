@@ -30,6 +30,7 @@ import org.vehicoule.api.Status
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.Media
 import org.vehicoule.engine.Playable
+import org.vehicoule.engine.Talk
 import org.vehicoule.engine.seeds
 
 /** Every command in random order, against what the player should do. */
@@ -48,6 +49,14 @@ class PlayerRandomTest {
         private lateinit var sound: LifelikeSound
         private lateinit var player: QueuePlayer
         private var opener = "ok"
+
+        private val talk =
+            listOf(Talk(0, 3_000), Talk(15_000, 18_000), Talk(37_000, 40_000)).filter {
+                seed % 3 == 0L
+            }
+
+        /** Where the user may have gone to hear it. */
+        private val sought = mutableSetOf<String?>()
         private var made = 0
         private var entries = listOf<String>()
         private var original: List<String>? = null
@@ -100,7 +109,7 @@ class PlayerRandomTest {
                     "gone" -> Answer.Failed(Problem.NOT_FOUND)
                     "throws" -> throw IllegalStateException("opener")
                     "late" -> withTimeout(20) { awaitCancellation() }
-                    else -> Answer.Ok(Playable(Media(id.value)))
+                    else -> Answer.Ok(Playable(Media(id.value), talk = talk))
                 }
             }
             player = harness.player(scope, sound, opens, now = { 1_000_000 + time })
@@ -242,7 +251,11 @@ class PlayerRandomTest {
                 "pause" -> player.pause().also { wants = false }
                 "stop" -> player.stop().also { wants = false }
                 "next" -> player.next().also { if (at >= 0) go(entries.getOrNull(at + 1) ?: first) }
-                "seek" -> player.seek(op.a.toLong()).also { if (finished) wants = null }
+                "seek" ->
+                    player
+                        .also { sought += current }
+                        .seek(op.a.toLong())
+                        .also { if (finished) wants = null }
                 "jump" -> chosen?.let { player.jump(it.id) }.also { go(id) }
                 "other" -> playOther(new(4, other()), op.a)
                 "back" -> resumeOther()
@@ -340,6 +353,11 @@ class PlayerRandomTest {
                 wants == false && (playing || state.status == Status.LOADING),
             )
             lasting("no sound", playing && !sound.audible, 700)
+            val said = talk.any { sound.positionMs in it.fromMs..<it.toMs }
+            lasting(
+                "talk is heard",
+                universe == Universe.MUSIC && same && sound.audible && said && current !in sought,
+            )
             lasting("another entry sounds", playing && !same)
             lasting(
                 "position",
@@ -404,36 +422,9 @@ class PlayerRandomTest {
     private fun sequence(seed: Long): List<Op> {
         val random = Random(seed)
         val all =
-            listOf(
-                "play",
-                "resume",
-                "pause",
-                "stop",
-                "next",
-                "seek",
-                "jump",
-                "add",
-                "remove",
-                "move",
-                "move first",
-                "shuffle",
-                "repeat",
-                "other",
-                "back",
-                "add other",
-            ) +
-                listOf(
-                    "ok",
-                    "slow",
-                    "offline",
-                    "gone",
-                    "throws",
-                    "late",
-                    "stall",
-                    "fail",
-                    "call",
-                    "kill",
-                )
+            ("play,resume,pause,stop,next,seek,jump,add,remove,move,move first,shuffle,repeat,other," +
+                    "back,add other,ok,slow,offline,gone,throws,late,stall,fail,call,kill")
+                .split(',')
         // A few kinds at a time reach deeper than all of them together.
         val some = List(random.nextInt(3, 9)) { all.random(random) }
         return listOf(Op("play", random.nextInt(4))) +

@@ -33,6 +33,7 @@ class ListsTest {
     private val now = mutableStateOf<Now?>(null)
     private val tracks = DemoItems.tracks.take(3)
     private var undo = false
+    private var asked = 0
     private val said = mutableListOf<StringResource>()
 
     private fun actions(scope: CoroutineScope) =
@@ -44,6 +45,7 @@ class ListsTest {
             now,
             mutableStateOf(emptySet()),
             Searches(),
+            { asked++ },
         ) { what, _ ->
             said += what
             undo
@@ -67,6 +69,12 @@ class ListsTest {
         // Two whole days touch three of them, unless the first one starts exactly at midnight.
         assertTrue(days.size in 2..3)
         assertEquals(days.keys.sortedDescending(), days.keys.toList())
+    }
+
+    @Test
+    fun thePhoneIsToldOfADownload() = test { actions ->
+        actions.download(tracks[0])
+        assertEquals(1, asked)
     }
 
     @Test

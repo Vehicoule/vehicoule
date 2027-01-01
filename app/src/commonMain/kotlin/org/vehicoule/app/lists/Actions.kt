@@ -8,6 +8,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -63,6 +64,8 @@ internal class Actions(
     now: State<Now?>,
     onDevice: State<Set<ItemId>>,
     private val searches: Searches,
+    /** The phone asks then whether it may show notifications. */
+    private val onDownload: () -> Unit,
     /** Says what was done, and whether what it offers then was touched. */
     private val say: suspend (what: StringResource, then: StringResource?) -> Boolean,
 ) {
@@ -146,12 +149,18 @@ internal class Actions(
     fun download(list: UserList) = start { downloads.startList(list.id) }
 
     private fun start(download: suspend () -> Unit) {
+        onDownload()
         scope.launch { download() }
         said(Res.string.download_started)
     }
 
     fun like(item: Item, liked: Boolean) = ask {
         library.like(item, liked)
+    }
+
+    /** Opened by its name alone, it would be kept without its cover. */
+    fun likeWhole(item: Item, liked: Boolean) = ask {
+        library.like(library.details(item).firstOrNull { !it.loading }?.item ?: item, liked)
     }
 
     fun remove(item: Item) = ask { library.save(listOf(item), false) }
@@ -262,6 +271,7 @@ internal val LocalActions = staticCompositionLocalOf<Actions> { error("Only insi
 internal fun rememberActions(
     engine: Engine,
     places: Places,
+    onDownload: () -> Unit,
     say: suspend (StringResource, StringResource?) -> Boolean,
 ): Actions {
     val scope = rememberCoroutineScope()
@@ -274,8 +284,9 @@ internal fun rememberActions(
         remember(engine) { engine.downloads.states.map(::doneOf).distinctUntilChanged() }
             .collectAsState(doneOf(engine.downloads.states.value))
     val searches = rememberSearches()
+    val download by rememberUpdatedState(onDownload)
     return remember(engine, places) {
-        Actions(engine, places, scope, marks, now, onDevice, searches, say)
+        Actions(engine, places, scope, marks, now, onDevice, searches, { download() }, say)
     }
 }
 

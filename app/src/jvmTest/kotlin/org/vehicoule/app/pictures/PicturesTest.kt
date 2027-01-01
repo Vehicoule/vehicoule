@@ -26,7 +26,13 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
+import okio.FileSystem
+import okio.FileSystem.Companion.SYSTEM
+import okio.ForwardingFileSystem
+import okio.IOException
+import okio.Path
 import okio.Path.Companion.toOkioPath
+import okio.Sink
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import org.vehicoule.api.Answer
@@ -44,8 +50,8 @@ class PicturesTest {
         return answers[address]?.let { Answer.Ok(it) } ?: Answer.Failed(Problem.OFFLINE)
     }
 
-    private fun pictures(): Pictures {
-        val disk = DiskCache.Builder().directory(folder.toOkioPath()).build()
+    private fun pictures(files: FileSystem = FileSystem.SYSTEM): Pictures {
+        val disk = DiskCache.Builder().fileSystem(files).directory(folder.toOkioPath()).build()
         return Pictures(PlatformContext.INSTANCE, ::cover, connected, disk).also { disks += disk }
     }
 
@@ -129,6 +135,36 @@ class PicturesTest {
         assertNotNull(pictures.read(Picture(URL, IntSize(200, 200), round)))
         assertNotNull(pictures.read(Picture(URL, IntSize(64, 64), Finish.Blurred)))
         assertEquals(listOf(URL), asked)
+    }
+
+    @Test
+    fun aFullDiskStillShowsTheCoverAndKeepsItOnceThereIsRoom() = runTest {
+        answers[URL] = twoColours(300, 300)
+        var full = true
+        val files =
+            object : ForwardingFileSystem(SYSTEM) {
+                override fun sink(file: Path, mustCreate: Boolean): Sink {
+                    // Its list of files is not what fills it.
+                    if (full && "journal" !in file.name) throw IOException("full")
+                    return super.sink(file, mustCreate)
+                }
+            }
+        val pictures = pictures(files)
+        assertNotNull(pictures.read(Picture(URL, IntSize(100, 100), round)))
+        full = false
+        assertNotNull(pictures.read(Picture(URL, IntSize(50, 50), round)))
+        assertNotNull(pictures.read(Picture(URL, IntSize(64, 64), round)))
+        assertEquals(listOf(URL, URL), asked)
+    }
+
+    @Test
+    fun aSmallPictureIsNotEnlargedInMemory() = runTest {
+        answers[URL] = twoColours(80, 80)
+        val image = pictures().read(Picture(URL, IntSize(1000, 1000), Finish.Whole))
+        assertEquals(80, assertNotNull(image).width)
+        // A cut one has the size of its place: that is where its corners are.
+        val cut = pictures().read(Picture(URL, IntSize(100, 100), round))
+        assertEquals(100, assertNotNull(cut).width)
     }
 
     @Test

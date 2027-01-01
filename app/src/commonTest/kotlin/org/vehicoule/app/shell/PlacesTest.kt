@@ -114,7 +114,7 @@ class PlacesTest {
         places.choose(Universe.VIDEO)
         places.choose(Tab.LIBRARY)
         places.section = 2
-        places.open("item a b")
+        places.open("search a b")
         places.choose(Universe.MUSIC)
         val saved = places.saved { it.title }
         val back = Places(saved)
@@ -123,7 +123,7 @@ class PlacesTest {
         assertEquals(0, back.section)
         back.choose(Universe.VIDEO)
         assertEquals(2, back.section)
-        assertEquals(listOf("item a b"), back.pages.map { it.page })
+        assertEquals(listOf("search a b"), back.pages.map { it.page })
     }
 
     @Test
@@ -143,11 +143,37 @@ class PlacesTest {
     }
 
     @Test
+    fun aPageKnowsItsItemOnceTheSourcesAnswered() {
+        val whole = DemoItems.albums.first()
+        val named = whole.copy(cover = null, creators = emptyList())
+        places.open(named)
+        places.know("${places.pages.last()}", whole)
+        assertEquals(whole, places.pages.last().item)
+        // The same page: nothing opens, and it keeps its place.
+        assertEquals(1, places.pages.size)
+        places.know("${places.pages.last()}", DemoItems.albums.last())
+        assertEquals(whole, places.pages.last().item)
+    }
+
+    @Test
+    fun thePageOfAnItemWithoutItIsNotOpened() {
+        places.open("first")
+        places.open("item lost")
+        places.open("${ALL}lost")
+        assertEquals(listOf("first"), Places(places.saved { "" }).pages.map { it.page })
+    }
+
+    @Test
     fun whatAnotherVersionSavedIsForgotten() {
-        for (odd in listOf("SPACE HOME", "MUSIC", "", "MUSIC HOME|VIDEO 9|MUSIC HOME x")) {
+        for (odd in listOf("SPACE HOME", "MUSIC", "", "MUSIC HOME|VIDEO 9|MUSIC HOME x", LINES)) {
             val back = Places(odd.split("|"))
             assertEquals(Tab.HOME, back.tab)
             assertEquals(emptyList(), back.pages)
         }
+    }
+
+    private companion object {
+        /** All of it can be read but the last line, which has no page. */
+        const val LINES = "MUSIC HOME|MUSIC 0|VIDEO 0|BOOKS 0|MUSIC HOME 0"
     }
 }

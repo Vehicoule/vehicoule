@@ -20,6 +20,7 @@ import org.vehicoule.api.Answer
 internal class CoverFetcher(
     private val address: String,
     private val read: suspend (String) -> Answer<ByteArray>,
+    /** Null for what is a file of the device already. */
     private val disk: DiskCache?,
     private val files: FileSystem,
 ) : Fetcher {
@@ -34,8 +35,7 @@ internal class CoverFetcher(
                 is Answer.Failed -> throw IOException("No cover: ${answer.problem}")
             }
         if (tooLarge(bytes)) throw IOException("Cover too large")
-        // The others are files of the device already.
-        if (address.startsWith("https:")) disk?.keep(bytes)
+        disk?.keep(bytes)
         return SourceFetchResult(
             ImageSource(Buffer().write(bytes), files),
             null,
@@ -45,19 +45,31 @@ internal class CoverFetcher(
 
     private fun DiskCache.keep(bytes: ByteArray) {
         val editor = openEditor(address) ?: return
+        var kept = false
         try {
             fileSystem.write(editor.data) { write(bytes) }
             editor.commit()
+            kept = true
         } catch (_: IOException) {
             // A full disk: it is shown all the same.
-            editor.abort()
+        } finally {
+            // Left open, nothing could be kept at this address any more. It may fail as well.
+            if (!kept)
+                try {
+                    editor.abort()
+                } catch (_: IOException) {}
         }
     }
 
     class Factory(private val read: suspend (String) -> Answer<ByteArray>) :
         Fetcher.Factory<Address> {
         override fun create(data: Address, options: Options, imageLoader: ImageLoader) =
-            CoverFetcher(data.value, read, imageLoader.diskCache, options.fileSystem)
+            CoverFetcher(
+                data.value,
+                read,
+                if (data.online) imageLoader.diskCache else null,
+                options.fileSystem,
+            )
     }
 }
 

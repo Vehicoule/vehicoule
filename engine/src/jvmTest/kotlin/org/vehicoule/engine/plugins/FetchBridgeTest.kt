@@ -3,7 +3,12 @@ package org.vehicoule.engine.plugins
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 class FetchBridgeTest {
     private val fake = FakeHttp {
@@ -18,6 +23,22 @@ class FetchBridgeTest {
         repeat(32) { assertTrue(bridge.handle(request).contains("\"ok\":true")) }
         assertTrue(bridge.handle(request).contains("blocked"))
         assertEquals(64, fake.requests.size)
+    }
+
+    @Test
+    fun `an answer that drips does not outlast what the plugin asked`() = runBlocking {
+        fake.route("https://up.example/drip") {
+            FakeReply(onRead = { delay(50).let { "a".encodeToByteArray() } })
+        }
+        val started = TimeSource.Monotonic.markNow()
+        val answer =
+            withTimeout(5_000) {
+                bridge.handle("""{"url":"https://up.example/drip","timeoutMs":300}""")
+            }
+        assertEquals("""{"ok":false,"code":"timeout"}""", answer)
+        assertEquals(setOf("timeout"), bridge.observedErrors)
+        assertTrue(started.elapsedNow() in 300.milliseconds..2.seconds)
+        assertTrue(fake.replies.single().closed)
     }
 
     @Test

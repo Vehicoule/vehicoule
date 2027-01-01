@@ -277,7 +277,7 @@ private fun Doors() {
     val liked by remember {
         actions.library.shelf(Shelf.LIKED, actions.places.universe, setOf(Kind.TRACK))
     }
-        .collectAsState(emptyList())
+        .collectAsState(null)
     val toLiked = { actions.places.open(Door.LIKED.page) }
     val others =
         @Composable { modifier: Modifier ->
@@ -322,9 +322,9 @@ private fun DoorRow(door: Door, index: Int, count: Int, onClick: () -> Unit) =
     }
 
 @Composable
-private fun Liked(tracks: List<Item>, modifier: Modifier, onClick: () -> Unit) {
+private fun Liked(tracks: List<Item>?, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val image = tracks.firstOrNull()?.cover
+    val image = tracks?.firstOrNull()?.cover
     Surface(
         onClick,
         modifier,
@@ -355,7 +355,10 @@ private fun Liked(tracks: List<Item>, modifier: Modifier, onClick: () -> Unit) {
                     stringResource(Door.LIKED.title),
                     style = MaterialTheme.typography.titleSmall,
                 )
-                Text(trackCount(tracks.size), style = MaterialTheme.typography.bodySmall)
+                Text(
+                    tracks?.let { trackCount(it.size) }.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
     }

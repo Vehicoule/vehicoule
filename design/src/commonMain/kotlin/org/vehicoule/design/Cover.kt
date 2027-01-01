@@ -61,6 +61,13 @@ fun Cover(image: ImageBitmap?, shape: Shape, modifier: Modifier = Modifier) {
     )
 }
 
+/** What is seen of a picture drawn at this [scale] in a place of this [size]: never nothing. */
+fun seen(size: Size, scale: Float) =
+    IntSize(
+        (size.width / scale).toInt().coerceAtLeast(1),
+        (size.height / scale).toInt().coerceAtLeast(1),
+    )
+
 /** The middle of this picture, in the [shape] and the exact size of its [place]. */
 fun ImageBitmap.cut(
     place: IntSize,
@@ -76,7 +83,7 @@ fun ImageBitmap.cut(
         }
     // The middle of the picture, in the proportions of the place.
     val scale = maxOf(size.width / width, size.height / height)
-    val seen = IntSize((size.width / scale).toInt(), (size.height / scale).toInt())
+    val seen = seen(size, scale)
     CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(cut), size) {
         clipPath(outline) {
             drawImage(

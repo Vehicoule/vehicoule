@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import org.vehicoule.api.Item
 import org.vehicoule.api.Library
 import org.vehicoule.api.Universe
+import org.vehicoule.app.lists.ALL
 import org.vehicoule.app.lists.ITEM
 import org.vehicoule.app.lists.hasImage
 import org.vehicoule.app.lists.pageOf
@@ -157,6 +158,12 @@ internal constructor(saved: List<String> = emptyList(), itemFrom: (String) -> It
         closed.removeAll(::here)
     }
 
+    /** What the sources said of an item opened by its name alone: pinned, it has its cover. */
+    internal fun know(page: String, item: Item) {
+        val at = all.indexOfLast { "$it" == page }
+        if (at >= 0 && all[at].item?.id == item.id) all[at] = all[at].copy(item = item)
+    }
+
     /** Opens a search, or goes back to the field of the one that is open. */
     internal fun seek() {
         seeking = true
@@ -204,14 +211,18 @@ internal constructor(saved: List<String> = emptyList(), itemFrom: (String) -> It
         val opened = mutableListOf<Opened>()
         for (line in saved.drop(1 + Universe.entries.size)) {
             if (line.startsWith(ITEM)) {
-                // Without what it shows, the page would stay empty.
                 val page = opened.removeLastOrNull() ?: return
-                itemFrom(line.removePrefix(ITEM))?.let { opened += page.copy(item = it) }
+                opened += page.copy(item = itemFrom(line.removePrefix(ITEM)))
                 continue
             }
             val (at, over) = place(line) ?: return
             val rest = line.split(' ', limit = 4)
-            opened += Opened(at, over, rest.getOrNull(2)?.toIntOrNull() ?: return, rest.last())
+            val depth = rest.getOrNull(2)?.toIntOrNull() ?: return
+            opened += Opened(at, over, depth, rest.getOrNull(3) ?: return)
+        }
+        // Without what it shows, the page would stay empty.
+        opened.removeAll {
+            it.item == null && (it.page.startsWith(ITEM) || it.page.startsWith(ALL))
         }
         Universe.entries.forEachIndexed { i, it ->
             sections[it] = saved[i + 1].substringAfter(' ').toIntOrNull() ?: 0

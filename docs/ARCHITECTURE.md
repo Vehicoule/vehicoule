@@ -107,7 +107,7 @@ is checked before use. A tap goes before background work. After "too many reques
 | --- | --- |
 | Memory, stack | 32 MB, 512 KB |
 | Computing without asking anything, whole call | 2 s, 30 s |
-| Requests, at once | 64, 8 |
+| Requests, at once, time for each to its last byte | 64, 8, 15 s or what the plugin asks |
 | One answer from the network, all of them with the requests | 4 MB, 16 MB |
 | What it returns | 2 MB, in as many items as that holds |
 | Calls at once, of one plugin | 3, 2 |
@@ -134,7 +134,7 @@ UI -> Engine.player -> rules (state + event -> new state + actions) -> Media3 or
 - One coroutine, one command at a time. Late events from a previous track are dropped.
 - The engine holds the queue, one for each universe; Media3 only gets the current item and its neighbours.
 - Addresses stay in memory only, until they expire or are refused: then another is asked for, a limited number of times.
-- One owner of sound for the three universes.
+- One owner of sound for the three universes. It jumps over the parts of a song that its plugin marks as `other`.
 - On Android the engine lives with the application, not with a screen, so sound survives closing the app.
 - A seek is never lost: if the track ends before the seek reached it, the track is opened again at that place.
 - The place is saved every second and at each pause. The headset button and the system's own card resume there, even after a restart
@@ -182,6 +182,7 @@ Larger shares use a `.vehicoule` file (root `"v":1`, 10,000 items, 5 MB). The pa
   No joining, so no extra native library.
 - A cover is a file named after its address: the image loader looks there first. Those only seen online stay in the cache folder of the
   system, 250 MB at most, and 64 MB of pictures in memory, as they are drawn. Lyrics go in the database.
+- A cover of the network that fails is asked for once more after five seconds while it is on screen, then when the network comes back.
 - **Android** (documentation read on 2026-12-30): from 14, a user-initiated data transfer job, scheduled while the app is visible,
   with its notification; the system starts it again when the network is back. Before 14, an ordinary job with the same code, which
   may be stopped after 10 minutes and then resumes. The engine does the work; the job only keeps the app alive.

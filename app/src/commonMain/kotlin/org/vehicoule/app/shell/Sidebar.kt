@@ -107,9 +107,9 @@ private val NameWidth = Open - Margin * 2 - Start * 2 - 24.dp - 8.dp
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun Sidebar(places: Places, library: Library, folded: Boolean, onFold: (() -> Unit)?) {
-    val pins by
-        remember(library, places.universe) { library.pins(places.universe) }
-            .collectAsState(emptyList())
+    val known by
+        remember(library, places.universe) { library.pins(places.universe) }.collectAsState(null)
+    val pins = known.orEmpty()
     val scope = rememberCoroutineScope()
     val opened = places.pages.lastOrNull()
     val page = opened?.page
@@ -144,7 +144,7 @@ internal fun Sidebar(places: Places, library: Library, folded: Boolean, onFold: 
                     }
                 }
                 val pin = pinnable(opened)
-                val missing = pin != null && pins.none { it.page == page }
+                val missing = pin != null && known != null && pins.none { it.page == page }
                 if (pins.isNotEmpty() || missing) PinnedTitle(open)
                 for (pinned in pins) key(pinned.page) {
                     Unpinnable({ scope.launch { library.unpin(pinned) } }) {

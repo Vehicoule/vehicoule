@@ -28,6 +28,9 @@ internal class Phone {
     init {
         // The tests start from an empty app: they would erase a real library.
         check(Build.HARDWARE in setOf("ranchu", "goldfish")) { "only on an emulator" }
+        // Up to a second after an app is cleared, Android closes what was in its window. Started
+        // again by then, the new one goes, as soon as another app covers it.
+        kill()
         shell("pm clear $APP")
         shell("rm -rf /sdcard/Music/$FOLDER")
     }
@@ -85,7 +88,7 @@ internal class Phone {
                 .lines()
                 .map { it.trim() }
                 .filter {
-                    "reason=" in it || "description=" in it
+                    "reason=" in it || "timestamp=" in it
                 }
         return AssertionError(
             "$what is not on the screen, which says $texts; the app was stopped: ${stops.take(6)}",

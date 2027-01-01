@@ -27,6 +27,7 @@ import org.vehicoule.design.CoverEdge
 import org.vehicoule.design.PlayCorner
 import org.vehicoule.design.box
 import org.vehicoule.design.growingCover
+import org.vehicoule.design.seen
 
 /**
  * What moves from the small player to the large one and is not a component: the shade over the page
@@ -86,11 +87,11 @@ internal fun Modifier.drawPlayer(
                 // The covers are side by side, a little apart.
                 val step = (box.width + 8.dp.toPx()) * if (layoutDirection == Ltr) 1f else -1f
                 val by = swipe.by
-                fill(image, full.translate(-by * step, 0f), none)
+                fill(image(), full.translate(-by * step, 0f), none)
                 if (by > 0f && near.after != null)
-                    fill(after, full.translate((1f - by) * step, 0f), none)
+                    fill(after(), full.translate((1f - by) * step, 0f), none)
                 if (by < 0f && near.before != null)
-                    fill(before, full.translate((-1f - by) * step, 0f), none)
+                    fill(before(), full.translate((-1f - by) * step, 0f), none)
                 // The title comes on what was the clear part of the cover.
                 drawRect(Color.Black, alpha = 0.45f * places.folded * part)
                 translate(box.left, box.bottom - places.cover.height) {
@@ -106,7 +107,7 @@ private fun DrawScope.fill(image: ImageBitmap?, box: Rect, none: Color) {
     if (box.width < 1f || box.height < 1f) return
     if (image == null) return drawRect(none, box.topLeft, box.size)
     val scale = maxOf(box.width / image.width, box.height / image.height)
-    val seen = IntSize((box.width / scale).toInt(), (box.height / scale).toInt())
+    val seen = seen(box.size, scale)
     drawImage(
         image,
         IntOffset((image.width - seen.width) / 2, (image.height - seen.height) / 2),

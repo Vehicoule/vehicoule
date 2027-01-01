@@ -34,7 +34,7 @@ internal fun TransportHost.stateOf(transport: Transport, sleep: Sleep?) =
     PlayerState(
         current = playQueue.currentEntry,
         status = transport.status,
-        clock = transport.clockValue,
+        clock = transport.clock.value,
         durationMs = transport.durationMs,
         shuffled = playQueue.shuffled,
         repeat = playQueue.repeat,

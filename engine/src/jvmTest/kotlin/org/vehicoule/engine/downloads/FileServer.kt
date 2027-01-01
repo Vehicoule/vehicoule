@@ -114,6 +114,8 @@ internal class FileServer(private val now: () -> Long) {
     var resolve: (String) -> Int = { 200 }
     var respond: suspend (Transfer) -> Response = { Response(original(it.key)) }
     var expiresAt: Long? = null
+    /** As the contract has it. */
+    var skip = "[]"
     var members = listOf("reed", "rope", "sail")
     val http = FakeHttp { request ->
         val path = request.url.removePrefix("$SITE/").substringBefore('?')
@@ -124,7 +126,7 @@ internal class FileServer(private val now: () -> Long) {
                 val number = ticket.incrementAndGet()
                 val files = assets(key).joinToString(",") { it.json(number) }
                 FakeReply.text(
-                    """{"files":[$files],"expiresAt":$expiresAt}""",
+                    """{"files":[$files],"expiresAt":$expiresAt,"skip":$skip}""",
                     status = resolve(key),
                 )
             }

@@ -70,7 +70,6 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
-import coil3.compose.LocalPlatformContext
 import kotlin.random.Random
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -159,20 +158,17 @@ internal fun Tab.icon(universe: Universe, on: Boolean): DrawableResource =
 @Composable
 internal fun Shell(
     engine: Engine,
+    pictures: Pictures,
     places: Places,
     bar: Dp,
     onTests: () -> Unit,
+    onDownload: () -> Unit,
     onImage: (Boolean) -> Unit,
 ) {
     val saying = remember { Saying() }
     val actions =
-        rememberActions(engine, places) { what, then ->
+        rememberActions(engine, places, onDownload) { what, then ->
             saying.say(getString(what), then?.let { getString(it) })
-        }
-    val context = LocalPlatformContext.current
-    val pictures =
-        remember(engine, context) {
-            Pictures(context, engine.library::cover, engine.online.connected)
         }
     val growth = rememberGrowth(engine.player, saying)
     val image = places.overImage
@@ -265,8 +261,9 @@ private fun sungHere(engine: Engine, on: Boolean, onChange: (Boolean) -> Unit): 
         remember(engine) { engine.player.state.map { it.shown?.item }.distinctUntilChanged() }
             .collectAsState(engine.player.state.value.shown?.item)
     val able by engine.plugins.abilities.collectAsState()
-    val sung = rememberSung(engine.online, item, on, onChange)
-    return sung.takeIf { Ability.LYRICS in able[item?.universe].orEmpty() }
+    val there = Ability.LYRICS in able[item?.universe].orEmpty()
+    val sung = rememberSung(engine.online, item, on && there, onChange)
+    return sung.takeIf { there }
 }
 
 /** The lyrics over the page, until it changes or back is asked for. */

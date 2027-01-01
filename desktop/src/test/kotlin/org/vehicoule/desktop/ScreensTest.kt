@@ -47,6 +47,7 @@ import org.jetbrains.skia.EncodedImageFormat
 import org.vehicoule.api.Universe
 import org.vehicoule.app.App
 import org.vehicoule.app.Pickers
+import org.vehicoule.app.pictures.picturesOf
 import org.vehicoule.engine.Connection
 import org.vehicoule.engine.Device
 import org.vehicoule.engine.DiskFiles
@@ -195,7 +196,8 @@ class ScreensTest {
     private fun on(width: Float, height: Float, bar: Dp, test: SkikoComposeUiTest.() -> Unit) {
         runSkikoComposeUiTest(Size(width, height), Density(2f), testTimeout = 1.minutes) {
             mainClock.autoAdvance = false
-            setContent { App(engine, Pickers({ null }, { null }), emptyMap(), bar = bar) }
+            val pictures = picturesOf(engine, File(base, "pictures"))
+            setContent { App(engine, pictures, Pickers({ null }, { null }), emptyMap(), bar = bar) }
             test()
         }
     }
