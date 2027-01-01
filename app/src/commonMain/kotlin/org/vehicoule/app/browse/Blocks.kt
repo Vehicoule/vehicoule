@@ -84,7 +84,6 @@ internal fun LazyListScope.endOf(coming: Coming) {
         item("more") { LaunchedEffect(coming.next) { coming.more() } }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Silent(coming: Coming) {
     val actions = LocalActions.current
@@ -92,27 +91,36 @@ private fun Silent(coming: Coming) {
     val problem =
         coming.stopped
             ?: Problem.OFFLINE.takeIf { off -> coming.problems.all { it.problem == off } }
+    Less(
+        if (problem != null) words(problem)
+        else
+            pluralStringResource(
+                Res.plurals.silent_sources,
+                plugins.size,
+                plugins.joinToString { actions.nameOf(it) },
+            ),
+        coming::again,
+    )
+}
+
+/** One line that says [why] there is no more, and asks again. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun Less(why: String, again: () -> Unit) =
     Row(
         Modifier.margin().fillMaxWidth().padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            if (problem != null) words(problem)
-            else
-                pluralStringResource(
-                    Res.plurals.silent_sources,
-                    plugins.size,
-                    plugins.joinToString { actions.nameOf(it) },
-                ),
+            why,
             Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
             MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium,
         )
-        TextButton({ coming.again() }, Controls.button()) {
+        TextButton(again, Controls.button()) {
             Text(stringResource(Res.string.ask_again), color = MaterialTheme.colorScheme.onSurface)
         }
     }
-}
 
 internal fun LazyListScope.categories(all: List<Category>, columns: Int) =
     cards(all.distinctBy { it.place.source }, columns, { "${it.place.source}" }, gap = 8.dp) {

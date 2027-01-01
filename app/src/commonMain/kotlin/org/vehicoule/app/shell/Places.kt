@@ -19,6 +19,7 @@ import org.vehicoule.app.lists.ALL
 import org.vehicoule.app.lists.ITEM
 import org.vehicoule.app.lists.hasImage
 import org.vehicoule.app.lists.pageOf
+import org.vehicoule.app.settings.SETTINGS
 
 enum class Tab {
     HOME,
@@ -162,6 +163,14 @@ internal constructor(saved: List<String> = emptyList(), itemFrom: (String) -> It
     internal fun know(page: String, item: Item) {
         val at = all.indexOfLast { "$it" == page }
         if (at >= 0 && all[at].item?.id == item.id) all[at] = all[at].copy(item = item)
+    }
+
+    /** Opens the settings, or goes back to them from one of their pages. */
+    internal fun settings() {
+        while (pages.any { it.page == SETTINGS } && pages.last().page.startsWith("$SETTINGS ")) {
+            close()
+        }
+        open(SETTINGS)
     }
 
     /** Opens a search, or goes back to the field of the one that is open. */

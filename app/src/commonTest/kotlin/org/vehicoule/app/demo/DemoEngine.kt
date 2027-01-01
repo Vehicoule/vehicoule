@@ -1,28 +1,21 @@
 package org.vehicoule.app.demo
 
 import kotlinx.coroutines.flow.MutableStateFlow
-import org.vehicoule.api.Ability
 import org.vehicoule.api.Answer
-import org.vehicoule.api.Available
-import org.vehicoule.api.AvailablePlugin
 import org.vehicoule.api.BackupSummary
-import org.vehicoule.api.Catalogue
 import org.vehicoule.api.Download
 import org.vehicoule.api.Downloads
 import org.vehicoule.api.Engine
-import org.vehicoule.api.InstalledPlugin
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Library
 import org.vehicoule.api.Online
 import org.vehicoule.api.Player
-import org.vehicoule.api.PluginProblem
 import org.vehicoule.api.Plugins
 import org.vehicoule.api.Preferences
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Settings
 import org.vehicoule.api.Storage
-import org.vehicoule.api.Universe
 
 /**
  * The same border as the real engine, with fixed data: screens are built and tested on it. Nothing
@@ -53,34 +46,7 @@ class DemoEngine(samples: Boolean = false) : Engine {
             override suspend fun remove(ids: Set<ItemId>) = Unit
         }
 
-    override val plugins =
-        object : Plugins {
-            private val none = Answer.Failed(Problem.UNAVAILABLE)
-            override val installed = MutableStateFlow(emptyList<InstalledPlugin>())
-            override val catalogues = MutableStateFlow(emptyList<Catalogue>())
-            override val abilities =
-                MutableStateFlow(Universe.entries.associateWith { Ability.entries.toSet() })
-
-            override suspend fun addCatalogue(url: String): Answer<Catalogue> = none
-
-            override suspend fun removeCatalogue(url: String) = Answer.Ok(Unit)
-
-            override suspend fun available() = Available(emptyList())
-
-            override suspend fun install(plugin: AvailablePlugin): Answer<Unit> = none
-
-            override suspend fun read(file: ByteArray): Answer<AvailablePlugin> = none
-
-            override suspend fun update() = emptyList<PluginProblem>()
-
-            override suspend fun goBack(id: String): Answer<Unit> = none
-
-            override suspend fun remove(id: String) = Answer.Ok(Unit)
-
-            override suspend fun enable(id: String, enabled: Boolean) = Answer.Ok(Unit)
-
-            override suspend fun order(ids: List<String>) = Answer.Ok(Unit)
-        }
+    override val plugins: Plugins = DemoPlugins(samples)
 
     override val settings =
         object : Settings {

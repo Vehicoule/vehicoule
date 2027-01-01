@@ -164,7 +164,8 @@ private fun ListName(list: UserList) {
         Alignment.CenterVertically,
     ) {
         Covers(list.covers, MaterialTheme.shapes.large, Modifier.size(80.dp))
-        NameField(
+        WordsField(
+            Asked.PLAYLIST_NAME,
             name,
             { name = it },
             Modifier.weight(1f).onFocusChanged {
