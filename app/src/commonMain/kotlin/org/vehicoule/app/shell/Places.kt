@@ -12,8 +12,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import org.vehicoule.api.Item
+import org.vehicoule.api.Library
 import org.vehicoule.api.Universe
+import org.vehicoule.app.lists.ITEM
 import org.vehicoule.app.lists.hasImage
+import org.vehicoule.app.lists.pageOf
 
 enum class Tab {
     HOME,
@@ -23,21 +27,25 @@ enum class Tab {
 
 /**
  * A [page] opened over a tab, at its [depth]: the same page twice is two of them. Its text is the
- * key under which its scroll position is kept.
+ * key under which its scroll position is kept. [item] is what it shows, when it is the page of one.
  */
 internal data class Opened(
     val universe: Universe,
     val tab: Tab,
     val depth: Int,
     val page: String,
-)
+    val item: Item? = null,
+) {
+    override fun toString() = "$universe $tab $depth $page"
+}
 
 /**
  * Where the user is. Each tab of each universe keeps the pages opened over it. Changing universe
  * stays on the same tab, so that the bar does not move.
  */
 @Stable
-class Places internal constructor(saved: List<String> = emptyList()) {
+class Places
+internal constructor(saved: List<String> = emptyList(), itemFrom: (String) -> Item? = { null }) {
     var universe by mutableStateOf(Universe.MUSIC)
         private set
 
@@ -116,7 +124,7 @@ class Places internal constructor(saved: List<String> = emptyList()) {
         get() = closed.any(::here)
 
     init {
-        restore(saved)
+        restore(saved, itemFrom)
     }
 
     fun choose(universe: Universe) {
@@ -138,12 +146,14 @@ class Places internal constructor(saved: List<String> = emptyList()) {
         closed.removeAll(::here)
     }
 
-    internal fun open(page: String) {
+    internal fun open(item: Item) = open(pageOf(item), item)
+
+    internal fun open(page: String, item: Item? = null) {
         val pages = pages
         move(slides = true)
         if (pages.lastOrNull()?.page == page) return
         // Not their number: one in the middle may have been forgotten.
-        all += Opened(universe, tab, (pages.lastOrNull()?.depth ?: -1) + 1, page)
+        all += Opened(universe, tab, (pages.lastOrNull()?.depth ?: -1) + 1, page, item)
         closed.removeAll(::here)
     }
 
@@ -181,21 +191,28 @@ class Places internal constructor(saved: List<String> = emptyList()) {
 
     private fun here(it: Opened) = it.universe == universe && it.tab == tab
 
-    internal fun saved(): List<String> =
+    /** An item follows its page. */
+    internal fun saved(textOf: (Item) -> String): List<String> =
         listOf("$universe $tab") +
             Universe.entries.map { "$it ${sections[it] ?: 0}" } +
-            all.map { "${it.universe} ${it.tab} ${it.depth} ${it.page}" }
+            all.flatMap { listOfNotNull("$it", it.item?.let { item -> ITEM + textOf(item) }) }
 
     /** What another version of the app wrote may not be readable: it starts at home. */
-    private fun restore(saved: List<String>) {
+    private fun restore(saved: List<String>, itemFrom: (String) -> Item?) {
         if (saved.size <= Universe.entries.size) return
         val (universe, tab) = place(saved.first()) ?: return
-        val opened =
-            saved.drop(1 + Universe.entries.size).map { line ->
-                val (at, over) = place(line) ?: return
-                val rest = line.split(' ', limit = 4)
-                Opened(at, over, rest.getOrNull(2)?.toIntOrNull() ?: return, rest.last())
+        val opened = mutableListOf<Opened>()
+        for (line in saved.drop(1 + Universe.entries.size)) {
+            if (line.startsWith(ITEM)) {
+                // Without what it shows, the page would stay empty.
+                val page = opened.removeLastOrNull() ?: return
+                itemFrom(line.removePrefix(ITEM))?.let { opened += page.copy(item = it) }
+                continue
             }
+            val (at, over) = place(line) ?: return
+            val rest = line.split(' ', limit = 4)
+            opened += Opened(at, over, rest.getOrNull(2)?.toIntOrNull() ?: return, rest.last())
+        }
         Universe.entries.forEachIndexed { i, it ->
             sections[it] = saved[i + 1].substringAfter(' ').toIntOrNull() ?: 0
         }
@@ -224,5 +241,9 @@ internal fun Over(places: Places, onClose: () -> Unit) {
 
 /** Kept when the screen turns and when Android stops the app. */
 @Composable
-fun rememberPlaces(): Places =
-    rememberSaveable(saver = listSaver({ it.saved() }, ::Places)) { Places() }
+fun rememberPlaces(library: Library): Places =
+    rememberSaveable(
+        saver = listSaver({ it.saved(library::textOf) }, { Places(it, library::itemFrom) }),
+    ) {
+        Places()
+    }

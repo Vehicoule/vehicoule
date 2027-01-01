@@ -1,0 +1,186 @@
+package org.vehicoule.app.pictures
+
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.registerSkikoComposeImplementation
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import coil3.PlatformContext
+import coil3.disk.DiskCache
+import java.nio.file.Files
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
+import okio.Path.Companion.toOkioPath
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
+import org.vehicoule.api.Answer
+import org.vehicoule.api.Cover
+import org.vehicoule.api.Engine
+import org.vehicoule.api.Library
+import org.vehicoule.api.Online
+import org.vehicoule.api.Problem
+import org.vehicoule.app.demo.DemoEngine
+
+class PicturesTest {
+    private val folder = Files.createTempDirectory("covers")
+    private val asked = mutableListOf<String>()
+    private val answers = mutableMapOf<String, ByteArray>()
+    private val connected = MutableStateFlow(true)
+    private val base = DemoEngine()
+    private val engine =
+        object : Engine by base {
+            override val library =
+                object : Library by base.library {
+                    override suspend fun cover(address: String): Answer<ByteArray> {
+                        asked += address
+                        return answers[address]?.let { Answer.Ok(it) }
+                            ?: Answer.Failed(Problem.OFFLINE)
+                    }
+                }
+            override val online =
+                object : Online by base.online {
+                    override val connected = this@PicturesTest.connected
+                }
+        }
+
+    private fun pictures(): Pictures {
+        val disk = DiskCache.Builder().directory(folder.toOkioPath()).build()
+        return Pictures(PlatformContext.INSTANCE, engine, disk).also { disks += disk }
+    }
+
+    private val disks = mutableListOf<DiskCache>()
+
+    /** What the window of the app does when it opens. */
+    @OptIn(InternalComposeUiApi::class)
+    @BeforeTest
+    fun draw() = registerSkikoComposeImplementation()
+
+    @AfterTest
+    fun clean() {
+        disks.forEach { it.shutdown() }
+        folder.toFile().deleteRecursively()
+    }
+
+    /** Red on the left, blue on the right. */
+    private fun twoColours(width: Int, height: Int): ByteArray {
+        val image = ImageBitmap(width, height)
+        val canvas = Canvas(image)
+        val paint = Paint().apply { color = Color.Red }
+        canvas.drawRect(0f, 0f, width / 2f, height.toFloat(), paint)
+        paint.color = Color.Blue
+        canvas.drawRect(width / 2f, 0f, width.toFloat(), height.toFloat(), paint)
+        val encoded = Image.makeFromBitmap(image.asSkiaBitmap())
+        return assertNotNull(encoded.encodeToData(EncodedImageFormat.PNG)).bytes
+    }
+
+    private val round = Finish.Cut(CircleShape, Density(2f), LayoutDirection.Ltr)
+
+    @Test
+    fun aCoverFillsItsPlaceWithItsCornersCut() = runTest {
+        answers[URL] = twoColours(800, 400)
+        val image = assertNotNull(pictures().read(Picture(URL, IntSize(100, 100), round)))
+        assertEquals(IntSize(100, 100), IntSize(image.width, image.height))
+        val seen = image.toPixelMap()
+        assertEquals(Color.Transparent, seen[0, 0])
+        assertEquals(Color.Red, seen[20, 50])
+        assertEquals(Color.Blue, seen[80, 50])
+    }
+
+    @Test
+    fun aWholeCoverIsDecodedAtTheSizeOfItsPlace() = runTest {
+        answers[URL] = twoColours(800, 400)
+        val picture = Picture(URL, IntSize(100, 100), Finish.Whole)
+        val image = assertNotNull(pictures().read(picture))
+        assertEquals(IntSize(200, 100), IntSize(image.width, image.height))
+    }
+
+    @Test
+    fun whatWasReadIsThereWithoutWaiting() = runTest {
+        answers[URL] = twoColours(300, 300)
+        val pictures = pictures()
+        val picture = Picture(URL, IntSize(100, 100), round)
+        assertNull(pictures.kept(picture))
+        assertNotNull(pictures.read(picture))
+        assertNotNull(pictures.kept(picture))
+        // Another size or another shape is another picture.
+        assertNull(pictures.kept(picture.copy(size = IntSize(50, 50))))
+        assertNull(pictures.kept(picture.copy(finish = Finish.Blurred)))
+    }
+
+    @Test
+    fun theNetworkIsAskedOnceEvenAfterARestart() = runTest {
+        answers[URL] = twoColours(300, 300)
+        assertNotNull(pictures().read(Picture(URL, IntSize(100, 100), round)))
+        disks.forEach { it.shutdown() }
+        val pictures = pictures()
+        assertNotNull(pictures.read(Picture(URL, IntSize(200, 200), round)))
+        assertNotNull(pictures.read(Picture(URL, IntSize(64, 64), Finish.Blurred)))
+        assertEquals(listOf(URL), asked)
+    }
+
+    @Test
+    fun aFileOfTheDeviceIsNotCopied() = runTest {
+        answers[FILE] = twoColours(300, 300)
+        assertNotNull(pictures().read(Picture(FILE, IntSize(100, 100), round)))
+        assertNotNull(pictures().read(Picture(FILE, IntSize(100, 100), round)))
+        assertEquals(listOf(FILE, FILE), asked)
+    }
+
+    @Test
+    fun whatIsNotAPictureShowsNothing() = runTest {
+        val pictures = pictures()
+        answers[FILE] = "<html>".encodeToByteArray()
+        assertNull(pictures.read(Picture(FILE, IntSize(100, 100), round)))
+        // Only its first bytes say so: 30,000 pixels on each side.
+        answers[FILE] =
+            twoColours(1, 1).also {
+                for (at in listOf(16, 20)) byteArrayOf(0, 0, 0x75, 0x30).copyInto(it, at)
+                val crc = java.util.zip.CRC32().apply { update(it, 12, 17) }.value
+                for (i in 0..3) it[29 + i] = (crc shr (24 - i * 8)).toByte()
+            }
+        assertTrue(tooLarge(answers.getValue(FILE)))
+        assertNull(pictures.read(Picture(FILE, IntSize(100, 100), round)))
+    }
+
+    @Test
+    fun aListAsksForTheSmallPicture() {
+        val cover = Cover("large", "small")
+        fun address(side: Int, of: Cover = cover) = Picture(of, IntSize(side, side), round).address
+        assertEquals("small", address(168))
+        assertEquals("large", address(600))
+        assertEquals("large", address(168, Cover("large")))
+    }
+
+    @Test
+    fun aFailureIsTriedAgainOnceTheNetworkIsBack() = runTest {
+        val back = async { pictures().reconnected() }
+        yield()
+        assertTrue(back.isActive)
+        connected.value = false
+        yield()
+        assertTrue(back.isActive)
+        connected.value = true
+        back.await()
+    }
+
+    private companion object {
+        const val URL = "https://pictures.example/a.png"
+        const val FILE = "cover:abc"
+    }
+}

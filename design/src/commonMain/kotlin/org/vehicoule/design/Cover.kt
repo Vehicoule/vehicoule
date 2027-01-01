@@ -61,7 +61,8 @@ fun Cover(image: ImageBitmap?, shape: Shape, modifier: Modifier = Modifier) {
     )
 }
 
-private fun ImageBitmap.cut(
+/** The middle of this picture, in the [shape] and the exact size of its [place]. */
+fun ImageBitmap.cut(
     place: IntSize,
     shape: Shape,
     density: Density,

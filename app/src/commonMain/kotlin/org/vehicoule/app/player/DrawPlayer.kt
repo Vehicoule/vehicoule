@@ -21,8 +21,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection.Ltr
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
-import org.vehicoule.api.Entry
-import org.vehicoule.app.catalog.picture
+import kotlin.math.roundToInt
+import org.vehicoule.app.pictures.rememberWholeCover
 import org.vehicoule.design.CoverEdge
 import org.vehicoule.design.PlayCorner
 import org.vehicoule.design.box
@@ -41,9 +41,10 @@ internal fun Modifier.drawPlayer(
     corner: PlayCorner,
     over: Boolean,
 ): Modifier {
-    val image = image(near.current)
-    val before = image(near.before)
-    val after = image(near.after)
+    val size = places.cover.size.let { IntSize(it.width.roundToInt(), it.height.roundToInt()) }
+    val image = rememberWholeCover(near.current.item.cover, size)
+    val before = rememberWholeCover(near.before?.item?.cover, size)
+    val after = rememberWholeCover(near.after?.item?.cover, size)
     val colors = MaterialTheme.colorScheme
     val small = smallGround()
     return drawWithCache {
@@ -99,8 +100,6 @@ internal fun Modifier.drawPlayer(
         }
     }
 }
-
-@Composable private fun image(entry: Entry?) = entry?.item?.cover?.let { picture(it.large) }
 
 /** The middle of the picture, in the proportions of its place. */
 private fun DrawScope.fill(image: ImageBitmap?, box: Rect, none: Color) {

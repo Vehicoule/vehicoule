@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Cover
 import org.vehicoule.api.Kind
-import org.vehicoule.app.demo.DemoBlur
+import org.vehicoule.app.pictures.BlurredCover
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.play
 import org.vehicoule.app.shell.LocalFrame
@@ -106,7 +106,7 @@ internal fun Head(
                     .indication(touch, ripple(color = Color.White))
                     .shade(if (aside) 0.1f else 0.35f)
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            if (aside) DemoBlur(headline.covers.firstOrNull(), image)
+            if (aside) BlurredCover(headline.covers.firstOrNull(), image)
             else Covers(headline.covers, null, image)
             val inside = Modifier.padding(start = side, top = top + 8.dp, end = side, bottom = side)
             val small =

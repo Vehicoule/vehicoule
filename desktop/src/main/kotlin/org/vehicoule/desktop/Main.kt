@@ -58,7 +58,7 @@ fun main(args: Array<String>) {
             onDeepLink { uri -> classifyDesktopUri(uri)?.let(incoming::offer) }
             onDispose {}
         }
-        val places = rememberPlaces()
+        val places = rememberPlaces(engine.library)
         val close = {
             runBlocking { engine.flush() }
             exitApplication()

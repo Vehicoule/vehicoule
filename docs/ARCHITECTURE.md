@@ -178,7 +178,8 @@ Larger shares use a `.vehicoule` file (root `"v":1`, 10,000 items, 5 MB). The pa
 - A group shows waiting or running work first, then paused, failed or done. Removing a song skips its list entries until they go.
 - Separate picture and sound stay two files: both players can play them together. Segmented streams keep their segments.
   No joining, so no extra native library.
-- A cover is a file named after its address: the image loader looks there first. Lyrics go in the database.
+- A cover is a file named after its address: the image loader looks there first. Those only seen online stay in the cache folder of the
+  system, 250 MB at most, and 64 MB of pictures in memory, as they are drawn. Lyrics go in the database.
 - **Android** (documentation read on 2026-12-30): from 14, a user-initiated data transfer job, scheduled while the app is visible,
   with its notification; the system starts it again when the network is back. Before 14, an ordinary job with the same code, which
   may be stopped after 10 minutes and then resumes. The engine does the work; the job only keeps the app alive.

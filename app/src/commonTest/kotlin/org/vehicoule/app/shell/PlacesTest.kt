@@ -4,7 +4,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.vehicoule.api.Item
 import org.vehicoule.api.Universe
+import org.vehicoule.app.demo.DemoItems
+import org.vehicoule.app.lists.ALL
 
 class PlacesTest {
     private val places = Places()
@@ -113,13 +116,30 @@ class PlacesTest {
         places.section = 2
         places.open("item a b")
         places.choose(Universe.MUSIC)
-        val back = Places(places.saved())
-        assertEquals(places.saved(), back.saved())
+        val saved = places.saved { it.title }
+        val back = Places(saved)
+        assertEquals(saved, back.saved { it.title })
         assertEquals(Tab.LIBRARY, back.tab)
         assertEquals(0, back.section)
         back.choose(Universe.VIDEO)
         assertEquals(2, back.section)
         assertEquals(listOf("item a b"), back.pages.map { it.page })
+    }
+
+    @Test
+    fun thePageOfAnItemComesBackWithIt() {
+        val (album, other) = DemoItems.albums
+        places.open("first")
+        places.open(album)
+        places.open("$ALL${other.id.value}", other)
+        fun textOf(item: Item) = "text of ${item.id.value}"
+        val saved = places.saved(::textOf)
+        val back = Places(saved) { text -> listOf(album, other).find { textOf(it) == text } }
+        assertEquals(places.pages, back.pages)
+        assertEquals(listOf(null, album, other), back.pages.map { it.item })
+        // Written by another version: that page alone is missing.
+        val less = Places(saved) { text -> other.takeIf { textOf(it) == text } }
+        assertEquals(listOf(null, other), less.pages.map { it.item })
     }
 
     @Test

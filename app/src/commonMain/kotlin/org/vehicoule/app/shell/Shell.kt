@@ -70,6 +70,7 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import coil3.compose.LocalPlatformContext
 import kotlin.random.Random
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -88,6 +89,8 @@ import org.vehicoule.app.browse.HomePage
 import org.vehicoule.app.lists.LibraryPage
 import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.lists.rememberActions
+import org.vehicoule.app.pictures.LocalPictures
+import org.vehicoule.app.pictures.Pictures
 import org.vehicoule.app.player.FoldedWidth
 import org.vehicoule.app.player.LargePlayerPlace
 import org.vehicoule.app.player.LyricsPage
@@ -166,6 +169,8 @@ internal fun Shell(
         rememberActions(engine, places) { what, then ->
             saying.say(getString(what), then?.let { getString(it) })
         }
+    val context = LocalPlatformContext.current
+    val pictures = remember(engine, context) { Pictures(context, engine) }
     val growth = rememberGrowth(engine.player, saying)
     val image = places.overImage
     var folded by rememberSaveable { mutableStateOf(false) }
@@ -196,6 +201,7 @@ internal fun Shell(
             LocalFrame provides Frame(wide, narrow, bar),
             LocalContentColor provides MaterialTheme.colorScheme.onSurface,
             LocalActions provides actions,
+            LocalPictures provides pictures,
         ) {
             // Under the large player, nothing is for a screen reader.
             Column(if (large) Modifier.clearAndSetSemantics {} else Modifier) {

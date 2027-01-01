@@ -39,7 +39,6 @@ import org.vehicoule.api.Kind
 import org.vehicoule.api.Place
 import org.vehicoule.api.Shelf
 import org.vehicoule.api.Universe
-import org.vehicoule.app.demo.DemoCover
 import org.vehicoule.app.lists.CoverRow
 import org.vehicoule.app.lists.Door
 import org.vehicoule.app.lists.Headline
@@ -50,8 +49,8 @@ import org.vehicoule.app.lists.Open
 import org.vehicoule.app.lists.SeeAll
 import org.vehicoule.app.lists.by
 import org.vehicoule.app.lists.heading
-import org.vehicoule.app.lists.pageOf
 import org.vehicoule.app.lists.playing
+import org.vehicoule.app.pictures.Cover
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.for_you
 import org.vehicoule.app.res.home
@@ -133,7 +132,7 @@ internal fun HomePage() {
             null,
             Kind.ALBUM,
             over = if (first == null) null else stringResource(Res.string.suggestion),
-            onOpen = first?.let { { places.open(pageOf(it)) } },
+            onOpen = first?.let { { places.open(it) } },
         ),
         playing(tracks, first),
         { on -> if (first != null) actions.toggle(first, tracks, on) },
@@ -186,7 +185,7 @@ private fun LastDoor(item: Item, shape: Shape, onClick: () -> Unit, modifier: Mo
         modifier.onRightClick { open = Open.MENU }.semantics { selected = current },
         enabled = item.id !in actions.marks.unavailable,
         leadingContent = {
-            DemoCover(item.cover, MaterialTheme.shapes.medium, Modifier.size(48.dp))
+            Cover(item.cover, MaterialTheme.shapes.medium, Modifier.size(48.dp))
         },
         onLongClick = { open = Open.MENU },
         onLongClickLabel = stringResource(Res.string.more),

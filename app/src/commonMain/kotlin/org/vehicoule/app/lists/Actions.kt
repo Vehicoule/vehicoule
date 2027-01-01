@@ -151,9 +151,7 @@ internal class Actions(
     }
 
     fun like(item: Item, liked: Boolean) = ask {
-        // A heart keeps it too. Taking the heart back does not take it out of the library.
-        val kept = if (liked) library.save(listOf(item), true) else Answer.Ok(Unit)
-        if (kept is Answer.Ok) library.like(item, liked) else kept
+        library.like(item, liked)
     }
 
     fun remove(item: Item) = ask { library.save(listOf(item), false) }

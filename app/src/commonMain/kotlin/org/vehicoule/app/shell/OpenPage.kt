@@ -18,7 +18,6 @@ import org.vehicoule.app.browse.INSIDE
 import org.vehicoule.app.browse.InsidePage
 import org.vehicoule.app.browse.SearchPage
 import org.vehicoule.app.browse.insideOf
-import org.vehicoule.app.demo.DemoItems
 import org.vehicoule.app.lists.ALL
 import org.vehicoule.app.lists.AllTracks
 import org.vehicoule.app.lists.Door
@@ -35,8 +34,6 @@ import org.vehicoule.app.res.books_later
 import org.vehicoule.app.res.settings
 import org.vehicoule.app.res.test_page
 import org.vehicoule.app.res.video_later
-
-// Made-up pages, to try how one moves between them. The real ones take their place from block 3 on.
 
 internal val Pin.page
     get() =
@@ -65,14 +62,14 @@ internal suspend fun Library.unpin(pin: Pin) =
         is Pin.OfList -> pinList(pin.list.id, false)
     }
 
-private fun itemOf(page: String?, by: String = ITEM) =
-    page?.takeIf { it.startsWith(by) }?.let { DemoItems.find(ItemId(it.removePrefix(by))) }
+internal fun Places.open(pin: Pin) = open(pin.page, (pin as? Pin.OfItem)?.item)
 
 /** What the sidebar offers to pin while its page is open. */
-internal fun pinnable(page: String?): (suspend Library.() -> Unit)? {
-    if (page?.startsWith(LIST) == true) return { pinList(ItemId(page.removePrefix(LIST)), true) }
-    val item = itemOf(page)?.takeIf { it.kind != Kind.TRACK } ?: return null
-    return { pin(item, true) }
+internal fun pinnable(opened: Opened?): (suspend Library.() -> Unit)? {
+    val page = opened?.page ?: return null
+    if (page.startsWith(LIST)) return { pinList(ItemId(page.removePrefix(LIST)), true) }
+    val item = opened.item?.takeIf { page.startsWith(ITEM) && it.kind != Kind.TRACK }
+    return item?.let { { pin(it, true) } }
 }
 
 /** Video and books have their places, and nothing in them yet. */
@@ -106,8 +103,8 @@ internal fun OpenPage(places: Places, opened: Opened, onTests: () -> Unit) {
                 page.startsWith(INSIDE) -> insideOf(page)?.let { InsidePage(it) }
                 page.startsWith(LIST) -> ListPage("$opened", ItemId(page.removePrefix(LIST)))
                 page.startsWith(EDIT) -> EditPage(ItemId(page.removePrefix(EDIT)))
-                page.startsWith(ALL) -> itemOf(page, ALL)?.let { AllTracks(places, it) }
-                else -> itemOf(page)?.let { ItemPage("$opened", it) }
+                page.startsWith(ALL) -> opened.item?.let { AllTracks(places, it) }
+                else -> opened.item?.let { ItemPage("$opened", it) }
             }
         }
     }

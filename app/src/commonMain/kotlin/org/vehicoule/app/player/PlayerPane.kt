@@ -52,11 +52,11 @@ import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Item
 import org.vehicoule.api.Player
 import org.vehicoule.api.PlayerState
-import org.vehicoule.app.demo.DemoBlur
-import org.vehicoule.app.demo.DemoCover
 import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.lists.by
 import org.vehicoule.app.lists.shade
+import org.vehicoule.app.pictures.BlurredCover
+import org.vehicoule.app.pictures.Cover
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.like
 import org.vehicoule.app.res.next
@@ -149,8 +149,8 @@ private fun ColumnScope.FoldedPlayer(
                     MaterialTheme.colorScheme.surface,
                 ),
         ) {
-            DemoBlur(item.cover, Modifier.fillMaxSize().shade(0.1f))
-            DemoCover(
+            BlurredCover(item.cover, Modifier.fillMaxSize().shade(0.1f))
+            Cover(
                 item.cover,
                 RectangleShape,
                 Modifier.fillMaxWidth().aspectRatio(1f).melting(),

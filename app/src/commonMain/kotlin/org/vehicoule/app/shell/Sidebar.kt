@@ -71,7 +71,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Library
-import org.vehicoule.app.demo.DemoCover
+import org.vehicoule.app.pictures.Cover
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.fold
 import org.vehicoule.app.res.pin_page
@@ -111,7 +111,8 @@ internal fun Sidebar(places: Places, library: Library, folded: Boolean, onFold: 
         remember(library, places.universe) { library.pins(places.universe) }
             .collectAsState(emptyList())
     val scope = rememberCoroutineScope()
-    val page = places.pages.lastOrNull()?.page
+    val opened = places.pages.lastOrNull()
+    val page = opened?.page
     // Read while measuring and drawing only: folding composes nothing again.
     val open =
         animateFloatAsState(
@@ -142,20 +143,20 @@ internal fun Sidebar(places: Places, library: Library, folded: Boolean, onFold: 
                         Icon(painterResource(tab.icon(places.universe, on)), null)
                     }
                 }
-                val pin = pinnable(page)
+                val pin = pinnable(opened)
                 val missing = pin != null && pins.none { it.page == page }
                 if (pins.isNotEmpty() || missing) PinnedTitle(open)
                 for (pinned in pins) key(pinned.page) {
                     Unpinnable({ scope.launch { library.unpin(pinned) } }) {
                         Line(
                             pinned.page == page,
-                            { places.open(pinned.page) },
+                            { places.open(pinned) },
                             pinned.title,
                             folded,
                             open,
                         ) {
                             // Larger than an icon, in the room of one: the names stay in line.
-                            DemoCover(
+                            Cover(
                                 pinned.cover,
                                 MaterialTheme.shapes.small,
                                 Modifier.requiredSize(28.dp),

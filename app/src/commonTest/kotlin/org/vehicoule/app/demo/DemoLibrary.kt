@@ -125,6 +125,8 @@ internal class DemoLibrary(samples: Boolean) : Library {
     }
 
     override suspend fun like(item: Item, liked: Boolean) = done {
+        // A heart keeps it too. Taking the heart back does not take it out of the library.
+        if (liked && item.kind != Kind.PERSON) save(listOf(item), true)
         marks.update { it.copy(liked = if (liked) it.liked + item.id else it.liked - item.id) }
     }
 

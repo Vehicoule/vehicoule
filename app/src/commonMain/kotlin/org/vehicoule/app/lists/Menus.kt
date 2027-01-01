@@ -15,7 +15,8 @@ import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Kind
 import org.vehicoule.api.UserList
-import org.vehicoule.app.demo.DemoItems
+import org.vehicoule.api.parentItem
+import org.vehicoule.api.personOf
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.add_to_playlist
 import org.vehicoule.app.res.cancel
@@ -135,13 +136,13 @@ internal fun ItemMenu(
 @Composable
 private fun places(item: Item): List<Choice> {
     val places = LocalActions.current.places
-    val album = item.parent?.id?.let(DemoItems::find)
+    val album = item.parentItem
     val artist = stringResource(Res.string.to_artist)
-    val people = item.creators.mapNotNull { it.person?.let(DemoItems::find) }
+    val people = item.creators.mapNotNull(item::personOf)
     return listOfNotNull(
         album?.let {
             Choice(stringResource(Res.string.to_album), Design.drawable.album) {
-                places.open(pageOf(it))
+                places.open(it)
             }
         },
     ) +
@@ -150,7 +151,7 @@ private fun places(item: Item): List<Choice> {
                 if (people.size == 1) artist else person.title,
                 Design.drawable.person,
             ) {
-                places.open(pageOf(person))
+                places.open(person)
             }
         }
 }

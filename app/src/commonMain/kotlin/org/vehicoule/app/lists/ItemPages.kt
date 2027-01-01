@@ -44,7 +44,7 @@ import org.vehicoule.api.Kind
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Row as ItemsRow
 import org.vehicoule.api.UserList
-import org.vehicoule.app.demo.DemoItems
+import org.vehicoule.api.personOf
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.add_to_playlist
 import org.vehicoule.app.res.album_empty
@@ -112,14 +112,9 @@ internal fun ItemPage(page: String, asked: Item) {
             if (person) stringResource(Res.string.artist) else item.by,
             if (person) null else about(item, tracks),
             item.kind,
-            item.creators
-                .firstNotNullOfOrNull { it.person }
-                ?.let(DemoItems::find)
-                ?.let {
-                    { places.open(pageOf(it)) }
-                },
+            item.creators.firstNotNullOfOrNull(item::personOf)?.let { { places.open(it) } },
         )
-    val toAll = { places.open("$ALL${item.id.value}") }
+    val toAll = { places.open("$ALL${item.id.value}", item) }
     DetailPage(
         page,
         headline,
