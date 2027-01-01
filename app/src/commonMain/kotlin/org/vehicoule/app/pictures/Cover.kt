@@ -101,7 +101,6 @@ private fun rememberShown(cover: Cover?, finish: Finish, size: IntSize = IntSize
 }
 
 private const val RESIZED = 100L
-private const val SOON = 5_000L
 
 /** One cover in one place. Never the picture of another one, even while it is read. */
 @Stable
@@ -146,16 +145,13 @@ private class Shown(
             if (picture == null) return@collectLatest
             // While a window is made larger, the one that is there is enough.
             if (image != null && of != picture) delay(RESIZED)
-            var soon = Address(picture.address).online
+            var soon = true
             while (of != picture) {
                 val image = pictures.read(picture)
-                when {
-                    image != null -> show(picture, image)
-                    // A network that has just come back may not answer yet.
-                    soon -> delay(SOON)
-                    else -> pictures.reconnected()
-                }
-                soon = !soon && Address(picture.address).online
+                if (image != null) show(picture, image)
+                // A file of the device does not get better.
+                else if (!Address(picture.address).online) return@collectLatest
+                else soon = pictures.again(soon)
             }
         }
 }

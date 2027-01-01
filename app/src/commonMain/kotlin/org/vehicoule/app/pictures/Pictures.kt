@@ -20,6 +20,7 @@ import coil3.size.Scale
 import coil3.size.Size
 import coil3.toBitmap
 import coil3.transform.Transformation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import org.vehicoule.api.Answer
@@ -73,10 +74,21 @@ internal constructor(
     private val Picture.key
         get() = MemoryCache.Key("$this")
 
-    /** After a failure, asking again makes sense once the network has come back. */
-    internal suspend fun reconnected() {
-        connected.first { !it }
+    /**
+     * Waits for the moment to ask again after a failure. Once soon after when there is a network,
+     * which may have just come back and not answer yet, then only when it has gone and come back.
+     * Returns whether [soon] is for the next time too.
+     */
+    internal suspend fun again(soon: Boolean): Boolean {
+        if (connected.value) {
+            if (soon) {
+                delay(SOON)
+                return false
+            }
+            connected.first { !it }
+        }
         connected.first { it }
+        return true
     }
 }
 
@@ -105,6 +117,8 @@ internal data class Picture(val address: String, val size: IntSize, val finish: 
 
 /** Some hundreds of rows, or some tens of large covers. */
 private const val MEMORY = 64L * 1024 * 1024
+
+private const val SOON = 5_000L
 
 /** The small picture of a cover has at least 200 pixels, most often 300. */
 private const val SMALL = 256

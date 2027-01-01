@@ -19,13 +19,16 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.yield
 import okio.FileSystem
 import okio.FileSystem.Companion.SYSTEM
 import okio.ForwardingFileSystem
@@ -39,6 +42,7 @@ import org.vehicoule.api.Answer
 import org.vehicoule.api.Cover
 import org.vehicoule.api.Problem
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class PicturesTest {
     private val folder = Files.createTempDirectory("covers")
     private val asked = mutableListOf<String>()
@@ -144,8 +148,7 @@ class PicturesTest {
         val files =
             object : ForwardingFileSystem(SYSTEM) {
                 override fun sink(file: Path, mustCreate: Boolean): Sink {
-                    // Its list of files is not what fills it.
-                    if (full && "journal" !in file.name) throw IOException("full")
+                    if (full) throw IOException("full")
                     return super.sink(file, mustCreate)
                 }
             }
@@ -201,15 +204,31 @@ class PicturesTest {
     }
 
     @Test
-    fun aFailureIsTriedAgainOnceTheNetworkIsBack() = runTest {
-        val back = async { pictures().reconnected() }
-        yield()
+    fun aFailureIsTriedOnceMoreThenWhenTheNetworkIsBack() = runTest {
+        val pictures = pictures()
+        assertFalse(pictures.again(soon = true))
+        assertEquals(5_000, currentTime)
+        val back = async { pictures.again(soon = false) }
+        runCurrent()
         assertTrue(back.isActive)
         connected.value = false
-        yield()
+        runCurrent()
         assertTrue(back.isActive)
         connected.value = true
-        back.await()
+        assertTrue(back.await())
+        assertEquals(5_000, currentTime)
+    }
+
+    @Test
+    fun withoutANetworkItWaitsForOneAndNoLonger() = runTest {
+        connected.value = false
+        val back = async { pictures().again(soon = true) }
+        testScheduler.advanceTimeBy(60_000)
+        assertTrue(back.isActive)
+        connected.value = true
+        // It may not answer yet: once more soon after.
+        assertTrue(back.await())
+        assertEquals(60_000, currentTime)
     }
 
     private companion object {
