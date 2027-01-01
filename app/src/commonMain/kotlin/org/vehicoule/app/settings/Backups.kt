@@ -5,7 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.StringResource
 import org.vehicoule.api.Answer
 import org.vehicoule.api.BackupSummary
@@ -34,7 +36,13 @@ internal class Backups(
         private set
 
     fun make() = work {
-        if (pick.saveFile(NAME, settings.backup())) Res.string.backup_made else null
+        val file = settings.backup()
+        // The page may close before the system answers: a file that was written is still counted.
+        val made =
+            withContext(NonCancellable) {
+                pick.saveFile(NAME, file).also { if (it) settings.backupSaved() }
+            }
+        if (made) Res.string.backup_made else null
     }
 
     fun read() = work {
