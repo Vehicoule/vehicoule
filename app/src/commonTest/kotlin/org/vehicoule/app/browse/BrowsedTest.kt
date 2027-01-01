@@ -121,6 +121,14 @@ class BrowsedTest {
         answers.emit(Page(loading = true))
         runCurrent()
         assertEquals(whole.categories, browsed.page.categories)
+        // As many, but of another source.
+        val other = Category(place.copy(source = Source("other", "1")))
+        answers.emit(Page(categories = listOf(other), loading = true))
+        runCurrent()
+        assertEquals(whole.categories, browsed.page.categories)
+        answers.emit(Page(categories = whole.categories + other, loading = true))
+        runCurrent()
+        assertEquals(2, browsed.page.categories.size)
     }
 
     @Test

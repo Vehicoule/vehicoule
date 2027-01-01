@@ -71,9 +71,7 @@ internal class Browsed(
             page = page.copy(loading = true, problems = emptyList())
             online.page(place).collect {
                 // Asked again, the sources answer one by one: what is there stays meanwhile.
-                val whole =
-                    it.rows.size >= page.rows.size && it.categories.size >= page.categories.size
-                if (!it.loading || whole) page = it
+                if (!it.loading || it.has(page)) page = it
             }
             page = page.copy(loading = false)
         }
@@ -95,17 +93,26 @@ internal class Browsed(
     }
 }
 
+/** Whether nothing of [before] would go away. */
+private fun Page.has(before: Page) =
+    rows.map { it.title }.containsAll(before.rows.map { it.title }) &&
+        categories.map { it.place.source }.containsAll(before.categories.map { it.place.source })
+
 /** Without a title, a row is named after what it holds: another kind is another row. */
 private fun Row.goesOnWith(next: Row) =
     title == next.title &&
         (title.isNotEmpty() || items.firstOrNull()?.kind == next.items.firstOrNull()?.kind)
 
-/** Nothing to show, though everything answered. Otherwise the page says what went wrong. */
+/**
+ * Nothing to show, and nothing more to come, though everything answered. Otherwise the page says
+ * what went wrong.
+ */
 internal val Browsed.nothingThere
     get() =
         !loading &&
             problems.isEmpty() &&
             stopped == null &&
+            next == null &&
             page.categories.isEmpty() &&
             page.rows.all { it.items.isEmpty() }
 

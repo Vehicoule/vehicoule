@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -125,32 +127,35 @@ private fun Tile(category: Category, modifier: Modifier) {
     val places = LocalActions.current.places
     val colors = MaterialTheme.colorScheme
     val cover = category.cover
-    Box(
-        // Not a Surface: it would cut each tile on a layer of its own.
-        modifier
-            .trim(MaterialTheme.shapes.large, colors.surface)
-            .background(if (cover == null) colors.primary else colors.surfaceContainerHighest)
-            .clickable(role = Role.Button) { places.open(pageOf(category.place)) }
-            .heightIn(min = 88.dp),
-        Alignment.BottomStart,
-    ) {
-        if (cover != null)
-            DemoCover(
-                cover,
-                RectangleShape,
-                Modifier.matchParentSize().drawWithContent {
-                    drawContent()
-                    drawRect(Shade)
-                },
+    val ink = if (cover == null) colors.onPrimary else Color.White
+    // The ripple takes the colour of what is around it.
+    CompositionLocalProvider(LocalContentColor provides ink) {
+        Box(
+            // Not a Surface: it would cut each tile on a layer of its own.
+            modifier
+                .trim(MaterialTheme.shapes.large, colors.surface)
+                .background(if (cover == null) colors.primary else colors.surfaceContainerHighest)
+                .clickable(role = Role.Button) { places.open(pageOf(category.place)) }
+                .heightIn(min = 88.dp),
+            Alignment.BottomStart,
+        ) {
+            if (cover != null)
+                DemoCover(
+                    cover,
+                    RectangleShape,
+                    Modifier.matchParentSize().drawWithContent {
+                        drawContent()
+                        drawRect(Shade)
+                    },
+                )
+            Text(
+                category.place.title,
+                Modifier.padding(12.dp),
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 2,
+                style = MaterialTheme.typography.titleMedium,
             )
-        Text(
-            category.place.title,
-            Modifier.padding(12.dp),
-            if (cover == null) colors.onPrimary else Color.White,
-            overflow = TextOverflow.Ellipsis,
-            maxLines = 2,
-            style = MaterialTheme.typography.titleMedium,
-        )
+        }
     }
 }
 

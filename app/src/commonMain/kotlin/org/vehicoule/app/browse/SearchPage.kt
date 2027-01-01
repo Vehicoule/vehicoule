@@ -280,7 +280,7 @@ private fun LazyListScope.answers(search: Search) {
         heading("theirs", { stringResource(Res.string.from_sources) }, top = 12.dp)
         found("theirs", theirs)
     }
-    val answered = search.upToDate && !search.loading
+    val answered = search.upToDate && !search.loading && search.next == null
     val well = search.problems.isEmpty() && search.stopped == null
     if (yours.isEmpty() && theirs.isEmpty() && answered && well) none(search)
     endOf(search)

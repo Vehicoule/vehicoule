@@ -220,7 +220,7 @@ What each place shows, from the boards. The same parts serve the three universes
   button on a computer, where ⌘K selects its words. Explore has no field of its own, whatever its board says. Empty: the last tracks played.
   - As one types, the library answers: the best four, a line that asks all the sources, then the rest. Enter or that line: "Yours", four
     and an arrow to all, then "From your sources", which goes on. Chips keep one kind and ask for it. A track touched plays alone.
-    Without a source to ask, Enter changes nothing.
+    Without a source to ask, Enter only closes the keyboard of a phone.
   - The boards make Enter open the best answer and give the Mac a window with a preview. `SCOPE.md` wins, and the Mac has this page.
 
 ## Screens

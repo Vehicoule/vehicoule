@@ -124,7 +124,10 @@ internal fun ItemPage(page: String, asked: Item) {
         page,
         headline,
         playing(tracks),
-        { on -> if (on) all { actions.toggle(it, true) } else actions.toggle(tracks, false) },
+        { on ->
+            if (on && (details.loading || tracks.isEmpty())) actions.start(item)
+            else actions.toggle(tracks, on)
+        },
         { ItemActions(item, all) },
         { open, onOpen -> ItemMenu(item, open, onOpen) },
     ) {

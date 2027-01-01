@@ -141,7 +141,7 @@ internal fun HomePage() {
                 // What is on the device comes first: the rest of the album is waited for.
                 !on || (tracks.isNotEmpty() && details?.loading == false) ->
                     actions.toggle(tracks, on)
-                first != null -> actions.with(first) { actions.toggle(it, true) }
+                first != null -> actions.start(first)
             }
         },
         content = blocks,
