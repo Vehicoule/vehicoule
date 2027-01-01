@@ -12,12 +12,14 @@ import org.vehicoule.api.Answer
 import org.vehicoule.api.Item
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Problem
+import org.vehicoule.api.Universe
 import org.vehicoule.engine.Http
 import org.vehicoule.engine.Media
 import org.vehicoule.engine.Opener
 import org.vehicoule.engine.Playable
 import org.vehicoule.engine.Reply
 import org.vehicoule.engine.Request
+import org.vehicoule.engine.Talk
 import org.vehicoule.engine.plugins.GuardedHttp
 import org.vehicoule.engine.plugins.LocalPlugins
 import org.vehicoule.engine.plugins.Opened
@@ -39,9 +41,8 @@ internal class SourceOpener(
             is Answer.Ok -> {
                 val (opened, http) = answer.value
                 val best = checkNotNull(bestAudio(opened))
-                Answer.Ok(
-                    Playable(Media(best.url, best.headers, best.mime, http), opened.expiresAtMs),
-                )
+                val media = Media(best.url, best.headers, best.mime, http)
+                Answer.Ok(Playable(media, opened.expiresAtMs, opened.talkIn(item)))
             }
         }
     }
@@ -150,6 +151,11 @@ internal suspend fun <T> PluginRunner.whileCurrent(plugin: Plugin, block: suspen
             watch.cancel()
         }
     }
+
+/** What the player jumps over by itself. Only music has it. */
+internal fun Opened.talkIn(item: Item): List<Talk> =
+    if (item.universe != Universe.MUSIC) emptyList()
+    else skip.filter { it.part == "other" }.map { Talk(it.fromMs, it.toMs) }
 
 /** Sound alone before sound with a picture, then the most bits. */
 internal fun bestAudio(opened: Opened): OpenedFile? =

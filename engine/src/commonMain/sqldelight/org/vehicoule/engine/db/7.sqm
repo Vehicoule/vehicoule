@@ -1,0 +1,7 @@
+-- What the player jumps over in a downloaded song: talk or noise around it.
+CREATE TABLE download_talk (
+    item_id TEXT    NOT NULL REFERENCES download(item_id) ON DELETE CASCADE,
+    from_ms INTEGER NOT NULL,
+    to_ms   INTEGER NOT NULL,
+    PRIMARY KEY (item_id, from_ms, to_ms)
+) WITHOUT ROWID;

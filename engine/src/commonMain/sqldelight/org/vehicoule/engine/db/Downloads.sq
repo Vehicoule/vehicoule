@@ -35,6 +35,15 @@ addFile:
 INSERT INTO download_file(item_id, position, name, role, mime, language, label, etag, bytes, sha256)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
+clearTalk:
+DELETE FROM download_talk WHERE item_id = :item;
+
+addTalk:
+INSERT OR IGNORE INTO download_talk(item_id, from_ms, to_ms) VALUES (?, ?, ?);
+
+talk:
+SELECT from_ms, to_ms FROM download_talk WHERE item_id = :item ORDER BY from_ms;
+
 describeFile:
 UPDATE download_file SET etag = :validator, bytes = :total, sha256 = :sha256
 WHERE item_id = :item AND position = :position;

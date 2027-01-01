@@ -244,7 +244,14 @@ sealed interface SoundEvent {
 }
 
 /** Where to play an item from, now. */
-class Playable(val media: Media, val expiresAtMs: Long? = null)
+class Playable(
+    val media: Media,
+    val expiresAtMs: Long? = null,
+    val talk: List<Talk> = emptyList(),
+)
+
+/** A part of a song that is not the song: talk or noise around it. */
+data class Talk(val fromMs: Long, val toMs: Long)
 
 /** Finds it: a download, a file, then the plugins. */
 internal fun interface Opener {

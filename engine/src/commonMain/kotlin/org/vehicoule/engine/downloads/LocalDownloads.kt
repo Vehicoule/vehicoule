@@ -29,6 +29,7 @@ import org.vehicoule.engine.Connection
 import org.vehicoule.engine.Database
 import org.vehicoule.engine.Network
 import org.vehicoule.engine.OwnFiles
+import org.vehicoule.engine.Talk
 import org.vehicoule.engine.backup.preferences
 import org.vehicoule.engine.db.Tables
 import org.vehicoule.engine.items
@@ -432,14 +433,18 @@ internal class LocalDownloads(
     }
 
     /** The files to have, with what is already there of each. */
-    suspend fun plan(row: Row, chosen: List<OpenedFile>): List<Part> = inTurn {
+    suspend fun plan(row: Row, chosen: List<OpenedFile>, talk: List<Talk>): List<Part> = inTurn {
         val before = row.parts
         val parts = row.partsFor(chosen)
-        if (parts != before) {
+        if (parts != before || talk != row.talk) {
             // First, so that the bytes of another file never go with the new row.
             for (part in before - parts.toSet()) files.erase(part)
-            database.use { writeParts(row, parts) }
+            database.use {
+                if (parts != before) writeParts(row, parts)
+                writeTalk(row, talk)
+            }
             row.parts = parts
+            row.talk = talk
         }
         parts
     }

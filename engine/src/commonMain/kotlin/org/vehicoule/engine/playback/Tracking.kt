@@ -1,8 +1,31 @@
 package org.vehicoule.engine.playback
 
+import kotlin.time.TimeSource
 import kotlinx.coroutines.Deferred
+import org.vehicoule.api.Clock
 import org.vehicoule.api.Item
 import org.vehicoule.api.Kind
+
+/** Where the sound is, between two things it says. */
+internal class PlayClock(private val elapsed: () -> Long) {
+    private var anchorMs = 0L
+    private var anchorAtMs = elapsed()
+    var speed = 0f
+        private set
+
+    var value = Clock()
+        private set
+
+    fun nowMs(): Long =
+        if (speed == 0f) anchorMs else (anchorMs + (elapsed() - anchorAtMs)).coerceAtLeast(0L)
+
+    fun set(positionMs: Long, speed: Float) {
+        anchorMs = positionMs.coerceAtLeast(0L)
+        anchorAtMs = elapsed()
+        this.speed = speed
+        value = Clock(anchorMs, TimeSource.Monotonic.markNow(), speed)
+    }
+}
 
 /**
  * Hides spurious low positions (like 0 ms) emitted while resuming a track at [targetMs] until the

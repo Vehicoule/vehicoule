@@ -406,7 +406,12 @@ class PluginAnswersTest {
                           ],
                           expiresAt: 1900000000000,
                           reading: "rtl",
-                          skip: [{ part: "intro", fromMs: 0, toMs: 15000 }],
+                          skip: [
+                            { part: "intro", fromMs: 0, toMs: 15000 },
+                            { part: "other", fromMs: 90000, toMs: 99000 },
+                            { part: "advert", fromMs: 100000, toMs: 101000 },
+                            { part: "other", fromMs: 9000, toMs: 9000 },
+                          ],
                         };
                       }
                       return {
@@ -440,7 +445,10 @@ class PluginAnswersTest {
             assertEquals(320, mixed.files.single().bitrate)
             assertEquals(1_900_000_000_000L, mixed.expiresAtMs)
             assertEquals("rtl", mixed.reading)
-            assertEquals(listOf(Skip("intro", 0, 15_000)), mixed.skip)
+            assertEquals(
+                listOf(Skip("intro", 0, 15_000), Skip("other", 90_000, 99_000)),
+                mixed.skip,
+            )
 
             assertEquals(Answer.Failed(Problem.UNAVAILABLE), r.open(p, "none", Kind.TRACK))
         }

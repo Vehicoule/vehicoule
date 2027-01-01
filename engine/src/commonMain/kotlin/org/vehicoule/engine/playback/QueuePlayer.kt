@@ -231,8 +231,8 @@ internal class QueuePlayer(
 
     override fun previous() = command {
         if (playQueue.currentEntry == null) return@command
-        val targetIdx = playQueue.previousIndex(transport.currentPositionMs())
-        if (targetIdx == null) transport.seek(0L) else switchTo(targetIdx)
+        val targetIdx = playQueue.previousIndex(transport.sinceStartMs())
+        if (targetIdx == null) transport.restart() else switchTo(targetIdx)
     }
 
     override fun seek(positionMs: Long) = command { transport.seek(positionMs) }

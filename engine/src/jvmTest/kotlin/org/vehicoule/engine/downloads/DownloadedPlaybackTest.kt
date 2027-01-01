@@ -49,6 +49,31 @@ class DownloadedPlaybackTest {
         }
     }
 
+    @Test
+    fun `talk before a song is jumped over, online, downloaded and without its plugin`() =
+        downloadsTest {
+            server.skip =
+                """[{"part":"intro","fromMs":0,"toMs":9000},{"part":"other","fromMs":0,"toMs":5000}]"""
+            val song = item()
+            suspend fun startsAt() =
+                sound.loads.size.let { before ->
+                    engine.player.play(listOf(song))
+                    sound.awaitLoads(before + 1).last().startMs
+                }
+            assertEquals(5_000, startsAt())
+            downloads.start(song)
+            done(song.id)
+            assertEquals(5_000, startsAt())
+            assertNull(sound.loads.last().media.http)
+            engine.plugins.remove("quay")
+            restart()
+            done(song.id)
+            assertEquals(5_000, startsAt())
+            downloads.remove(setOf(song.id))
+            storage(0)
+            reader().use { assertEquals("0", it.singleValue("SELECT count(*) FROM download_talk")) }
+        }
+
     private fun scanned(paused: Boolean) = downloadsTest {
         val local = folders.put("music", "reed.ogg", Tags("Reed", durationMs = 120000))
         library.addFolder("music", "Music")

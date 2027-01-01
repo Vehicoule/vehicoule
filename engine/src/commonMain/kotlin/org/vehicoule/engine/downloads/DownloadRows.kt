@@ -12,6 +12,7 @@ import org.vehicoule.api.Problem
 import org.vehicoule.engine.Connection
 import org.vehicoule.engine.Database
 import org.vehicoule.engine.OwnFiles
+import org.vehicoule.engine.Talk
 import org.vehicoule.engine.db.Tables
 import org.vehicoule.engine.keep
 import org.vehicoule.engine.plugins.OpenedFile
@@ -38,6 +39,8 @@ internal class Row(
     var booked: Pair<String, Long>? = null
     /** Its cover was settled since the app started. */
     var dressed = false
+    /** As written. Null when this was not read: only the player needs it. */
+    var talk: List<Talk>? = null
     /** What the UI knows, which follows [bytes] from afar. */
     var shown = 0L
 
@@ -179,6 +182,11 @@ internal fun Tables.writeParts(row: Row, parts: List<Part>) {
         part.total,
         part.sha256,
     )
+}
+
+internal fun Tables.writeTalk(row: Row, talk: List<Talk>) {
+    downloadsQueries.clearTalk(row.id.value)
+    for (part in talk) downloadsQueries.addTalk(row.id.value, part.fromMs, part.toMs)
 }
 
 /** Written first: when that fails, the memory still says what the row says. */
