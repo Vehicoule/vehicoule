@@ -3,7 +3,6 @@ package org.vehicoule.app.demo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Category
 import org.vehicoule.api.Found
@@ -21,20 +20,21 @@ import org.vehicoule.api.Row
 import org.vehicoule.api.Source
 import org.vehicoule.api.Universe
 
-/** Two made-up sources. The second one does not answer for Explore until it is asked again. */
+/** Two made-up sources. The second one does not answer at first, for Explore or a search. */
 internal class DemoOnline : Online {
     private var asked = 0
+    private var looked = 0
 
-    override fun search(text: String, universe: Universe, kinds: Set<Kind>): Flow<Found> =
-        flowOf(
-            Found(
-                ItemList(
-                    DemoItems.all.filter {
-                        it.universe == universe && (kinds.isEmpty() || it.kind in kinds)
-                    },
-                ),
-            ),
-        )
+    override fun search(text: String, universe: Universe, kinds: Set<Kind>): Flow<Found> = flow {
+        emit(Found(loading = true))
+        delay(WAIT)
+        val silent = PluginProblem("Demo Radio", Problem.PLUGIN_FAILED).takeIf { looked++ == 0 }
+        val items =
+            (DemoItems.all + DemoItems.persons).filter {
+                it.universe == universe && (kinds.isEmpty() || it.kind in kinds)
+            }
+        emit(Found(ItemList(items), problems = listOfNotNull(silent)))
+    }
 
     override fun page(place: Place): Flow<Page> =
         when (place) {

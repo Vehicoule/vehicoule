@@ -90,6 +90,20 @@ class PlacesTest {
     }
 
     @Test
+    fun searchOpensOnceThenGoesBackToItsField() {
+        places.seek()
+        val first = open()
+        assertTrue(places.seeking)
+        places.seek()
+        assertEquals(first, open())
+        assertEquals(2, places.seeks)
+        places.open("album")
+        places.seek()
+        // With its own words: the one before keeps what it found.
+        assertEquals(3, open().toSet().size)
+    }
+
+    @Test
     fun everythingComesBackAfterAndroidStoppedTheApp() {
         places.choose(Universe.VIDEO)
         places.choose(Tab.LIBRARY)

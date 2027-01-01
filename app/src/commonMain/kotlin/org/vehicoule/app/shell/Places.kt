@@ -69,6 +69,13 @@ class Places internal constructor(saved: List<String> = emptyList()) {
         moves++
     }
 
+    /** Counts how often search was asked for: its field is then ready to type. */
+    internal var seeks by mutableIntStateOf(0)
+        private set
+
+    /** Until the field has heard it. */
+    internal var seeking = false
+
     private val images = mutableStateMapOf<String, Boolean>()
 
     /** The open page shows a large image under the controls. */
@@ -138,6 +145,13 @@ class Places internal constructor(saved: List<String> = emptyList()) {
         // Not their number: one in the middle may have been forgotten.
         all += Opened(universe, tab, (pages.lastOrNull()?.depth ?: -1) + 1, page)
         closed.removeAll(::here)
+    }
+
+    /** Opens a search, or goes back to the field of the one that is open. */
+    internal fun seek() {
+        seeking = true
+        seeks++
+        if (pages.lastOrNull()?.page?.startsWith(SEARCH) != true) open(newSearch())
     }
 
     /** False when there is nothing left to go back to: the system then leaves the app. */

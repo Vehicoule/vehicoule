@@ -70,6 +70,7 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import kotlin.random.Random
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -123,7 +124,10 @@ import org.vehicoule.design.res.video_library_on
 import org.vehicoule.design.trim
 
 internal const val SETTINGS = "settings"
-internal const val SEARCH = "search"
+internal const val SEARCH = "search "
+
+/** Each one is a page of its own, with its words. */
+internal fun newSearch() = "$SEARCH${Random.nextInt(Int.MAX_VALUE)}"
 
 internal val Tab.title: StringResource
     get() =
@@ -398,7 +402,7 @@ private fun TabPages(places: Places) {
                             Arrangement.spacedBy(Joined.space),
                         ) {
                             Tool(0, Design.drawable.search, Res.string.search) {
-                                places.open(SEARCH)
+                                places.seek()
                             }
                             Tool(1, Design.drawable.settings, Res.string.settings) {
                                 places.open(SETTINGS)

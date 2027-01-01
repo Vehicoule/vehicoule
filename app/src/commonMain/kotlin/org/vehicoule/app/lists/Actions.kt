@@ -29,6 +29,9 @@ import org.vehicoule.api.PlayerState
 import org.vehicoule.api.Status
 import org.vehicoule.api.UserList
 import org.vehicoule.app.browse.Browsed
+import org.vehicoule.app.browse.Search
+import org.vehicoule.app.browse.Searches
+import org.vehicoule.app.browse.rememberSearches
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.added_to_list
 import org.vehicoule.app.res.download_started
@@ -38,6 +41,7 @@ import org.vehicoule.app.res.queued_next
 import org.vehicoule.app.res.taken_out
 import org.vehicoule.app.res.undo
 import org.vehicoule.app.shell.Places
+import org.vehicoule.app.shell.newSearch
 
 /** What plays, for the rows that show it. */
 internal data class Now(val item: ItemId, val playing: Boolean)
@@ -54,12 +58,14 @@ internal class Actions(
     marks: State<Marks>,
     now: State<Now?>,
     onDevice: State<Set<ItemId>>,
+    private val searches: Searches,
     /** Says what was done, and whether what it offers then was touched. */
     private val say: suspend (what: StringResource, then: StringResource?) -> Boolean,
 ) {
     val library = engine.library
     private val online = engine.online
     private val plugins = engine.plugins
+    val abilities = plugins.abilities
     val marks by marks
     val now by now
     val onDevice by onDevice
@@ -76,6 +82,22 @@ internal class Actions(
         pages[place] = page
         if (pages.size > KEPT) pages -= pages.keys.first()
         return page
+    }
+
+    /** The one of a [page], with what it found. */
+    fun search(page: String) =
+        searches.of(page) { words, asked ->
+            Search(library, online, places.universe, scope, words, asked)
+        }
+
+    /** The same words in the library alone, in a page of their own. */
+    fun search(same: Search) {
+        val page = newSearch()
+        val _ =
+            searches.of(page) { _, _ ->
+                Search(library, online, places.universe, scope, same.words)
+            }
+        places.open(page)
     }
 
     /** Without a place to start [at], any of them and in no order. */
@@ -233,7 +255,10 @@ internal fun rememberActions(
     val onDevice =
         remember(engine) { engine.downloads.states.map(::doneOf).distinctUntilChanged() }
             .collectAsState(doneOf(engine.downloads.states.value))
-    return remember(engine, places) { Actions(engine, places, scope, marks, now, onDevice, say) }
+    val searches = rememberSearches()
+    return remember(engine, places) {
+        Actions(engine, places, scope, marks, now, onDevice, searches, say)
+    }
 }
 
 private fun doneOf(states: Map<ItemId, Download>) =

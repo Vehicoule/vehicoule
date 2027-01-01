@@ -104,7 +104,7 @@ The page concerned is changed in the pull request of the block, before its code.
 - **Block 2** shows made-up pages, so that nothing made up enters a real library. The settings lead to the test page until block 6.
 - **Pinning** joins the engine in block 2: an item or a list, in the order they were added, in the backup too. The screens are connected to
   the real library in block 3.
-- **Video and books** are visible from block 2, each with an empty page that says so. Search says it too, until block 5.
+- **Video and books** are visible from block 2, each with an empty page that says so. Search says it too.
 - **First launch:** two doors, choose a folder or see the plugins. Plugins are ticked, with their hosts, one button to install and one
   to skip. No network before that page opens.
 - **Item received by link:** a sheet with cover, title, play and keep. A playlist can be added to the user's own.

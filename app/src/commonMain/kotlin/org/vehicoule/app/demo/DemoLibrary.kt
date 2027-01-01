@@ -89,8 +89,12 @@ internal class DemoLibrary(samples: Boolean) : Library {
 
     override suspend fun search(text: String, universe: Universe, limit: Int) =
         DemoItems.all
-            .filter { it.universe == universe && it.title.contains(text.trim(), ignoreCase = true) }
+            .filter { it.universe == universe && it.says(text.trim()) }
+            .sortedBy { !it.title.startsWith(text.trim(), ignoreCase = true) }
             .take(limit)
+
+    private fun Item.says(text: String) =
+        (creators.map { it.name } + title).any { it.contains(text, ignoreCase = true) }
 
     override fun details(item: Item): Flow<Details> {
         val byThem = { other: Item -> other.creators.any { it.person == item.id } }

@@ -16,6 +16,7 @@ import org.vehicoule.app.browse.CATEGORIES
 import org.vehicoule.app.browse.CategoriesPage
 import org.vehicoule.app.browse.INSIDE
 import org.vehicoule.app.browse.InsidePage
+import org.vehicoule.app.browse.SearchPage
 import org.vehicoule.app.browse.insideOf
 import org.vehicoule.app.demo.DemoItems
 import org.vehicoule.app.lists.ALL
@@ -31,13 +32,9 @@ import org.vehicoule.app.lists.ListPage
 import org.vehicoule.app.lists.pageOf
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.books_later
-import org.vehicoule.app.res.search
-import org.vehicoule.app.res.search_later
 import org.vehicoule.app.res.settings
 import org.vehicoule.app.res.test_page
 import org.vehicoule.app.res.video_later
-import org.vehicoule.design.res.Res as Design
-import org.vehicoule.design.res.search
 
 // Made-up pages, to try how one moves between them. The real ones take their place from block 3 on.
 
@@ -100,15 +97,12 @@ internal fun OpenPage(places: Places, opened: Opened, onTests: () -> Unit) {
                     Row(0, 1, onTests) { Text(stringResource(Res.string.test_page)) }
                 }
             }
-        SEARCH ->
-            OpenedPage(places, stringResource(Res.string.search)) {
-                nothing(Design.drawable.search) { stringResource(Res.string.search_later) }
-            }
         CATEGORIES -> CategoriesPage()
         else -> {
             val door = Door.entries.find { it.page == page }
             when {
                 door != null -> DoorPage(door)
+                page.startsWith(SEARCH) -> SearchPage(page, opened.universe)
                 page.startsWith(INSIDE) -> insideOf(page)?.let { InsidePage(it) }
                 page.startsWith(LIST) -> ListPage("$opened", ItemId(page.removePrefix(LIST)))
                 page.startsWith(EDIT) -> EditPage(ItemId(page.removePrefix(EDIT)))

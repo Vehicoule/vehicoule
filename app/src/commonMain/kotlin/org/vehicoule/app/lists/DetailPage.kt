@@ -62,7 +62,6 @@ import org.vehicoule.app.shell.BackToTop
 import org.vehicoule.app.shell.LocalFrame
 import org.vehicoule.app.shell.LocalOverImage
 import org.vehicoule.app.shell.Opened
-import org.vehicoule.app.shell.SEARCH
 import org.vehicoule.app.shell.Tool
 import org.vehicoule.design.Controls
 import org.vehicoule.design.Joined
@@ -219,7 +218,7 @@ private fun Bar(
                     Modifier.padding(start = 8.dp, end = 12.dp),
                     Arrangement.spacedBy(Joined.space),
                 ) {
-                    Tool(0, Design.drawable.search, Res.string.search) { places.open(SEARCH) }
+                    Tool(0, Design.drawable.search, Res.string.search) { places.seek() }
                     Box {
                         var open by remember { mutableStateOf<Open?>(null) }
                         Tool(1, Design.drawable.more, Res.string.more) { open = Open.MENU }

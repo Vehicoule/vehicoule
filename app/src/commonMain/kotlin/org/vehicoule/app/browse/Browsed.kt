@@ -8,10 +8,27 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.vehicoule.api.Answer
+import org.vehicoule.api.Next
 import org.vehicoule.api.Online
 import org.vehicoule.api.Page
 import org.vehicoule.api.Place
+import org.vehicoule.api.PluginProblem
 import org.vehicoule.api.Problem
+
+/** What comes little by little from the plugins, as the end of its page is reached. */
+internal interface Coming {
+    val loading: Boolean
+    val problems: List<PluginProblem>
+    val next: Next?
+
+    /** Why there is no more of it, until it is asked for again. */
+    val stopped: Problem?
+
+    /** Asks again for what is missing: what follows, or the sources that did not answer. */
+    fun again()
+
+    fun more()
+}
 
 /** What the plugins give for a [place]: its page, and those that follow as one scrolls. */
 @Stable
@@ -19,13 +36,21 @@ internal class Browsed(
     private val online: Online,
     private val place: Place,
     private val scope: CoroutineScope,
-) {
+) : Coming {
     var page by mutableStateOf(Page(loading = true))
         private set
 
-    /** Why there is no more of it, until it is asked for again. */
-    var stopped by mutableStateOf<Problem?>(null)
+    override var stopped by mutableStateOf<Problem?>(null)
         private set
+
+    override val loading
+        get() = page.loading
+
+    override val problems
+        get() = page.problems
+
+    override val next
+        get() = page.next
 
     private var job: Job? = null
 
@@ -33,8 +58,7 @@ internal class Browsed(
         ask()
     }
 
-    /** Asks again for what is missing: the page after, or the sources that did not answer. */
-    fun again() {
+    override fun again() {
         val after = stopped != null
         stopped = null
         if (after) more() else ask()
@@ -52,7 +76,7 @@ internal class Browsed(
         }
     }
 
-    fun more() {
+    override fun more() {
         val next = page.next ?: return
         if (page.loading || stopped != null) return
         page = page.copy(loading = true)

@@ -1,6 +1,7 @@
 package org.vehicoule.app.shell
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -35,6 +37,8 @@ import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import org.vehicoule.app.browse.SearchField
+import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.back
 import org.vehicoule.app.res.forward
@@ -112,7 +116,15 @@ internal fun AbovePages(places: Places) =
             }
         }
         Universes(places)
-        SearchButton({ places.open(SEARCH) }, Modifier.weight(1f))
+        val page = places.pages.lastOrNull()?.page
+        if (page?.startsWith(SEARCH) == true)
+            Box(Modifier.weight(1f), Alignment.CenterEnd) {
+                SearchField(
+                    LocalActions.current.search(page),
+                    Modifier.widthIn(max = 420.dp).fillMaxWidth(),
+                )
+            }
+        else SearchButton(places::seek, Modifier.weight(1f))
     }
 
 /** At the end of its place. The shortcut is said when there is room for it. */

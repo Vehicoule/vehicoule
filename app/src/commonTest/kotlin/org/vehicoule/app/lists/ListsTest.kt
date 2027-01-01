@@ -18,6 +18,7 @@ import org.vehicoule.api.Marks
 import org.vehicoule.api.Played
 import org.vehicoule.api.Status
 import org.vehicoule.api.Universe
+import org.vehicoule.app.browse.Searches
 import org.vehicoule.app.demo.DemoEngine
 import org.vehicoule.app.demo.DemoItems
 import org.vehicoule.app.res.Res
@@ -35,9 +36,15 @@ class ListsTest {
     private val said = mutableListOf<StringResource>()
 
     private fun actions(scope: CoroutineScope) =
-        Actions(engine, places, scope, mutableStateOf(Marks()), now, mutableStateOf(emptySet())) {
-            what,
-            _ ->
+        Actions(
+            engine,
+            places,
+            scope,
+            mutableStateOf(Marks()),
+            now,
+            mutableStateOf(emptySet()),
+            Searches(),
+        ) { what, _ ->
             said += what
             undo
         }

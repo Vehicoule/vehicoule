@@ -43,6 +43,8 @@ import org.vehicoule.api.Kind
 import org.vehicoule.api.UserList
 import org.vehicoule.app.demo.DemoCover
 import org.vehicoule.app.res.Res
+import org.vehicoule.app.res.album
+import org.vehicoule.app.res.artist
 import org.vehicoule.app.res.downloaded
 import org.vehicoule.app.res.like
 import org.vehicoule.app.res.more
@@ -81,7 +83,8 @@ internal fun LazyListScope.tracks(
 
 /**
  * One line for one item. A track has its duration and its heart, all have their menu. In ink when
- * it plays, unless not [current]. A row with a [handle] has it in place of the button of its menu.
+ * it plays, unless not [current]. Among other kinds, an album or a person says what it is: [named].
+ * A row with a [handle] has it in place of the button of its menu.
  */
 @Composable
 internal fun ItemRow(
@@ -91,6 +94,7 @@ internal fun ItemRow(
     onTakeOut: (() -> Unit)? = null,
     takeOut: StringResource = Res.string.take_out,
     current: Boolean = true,
+    named: Boolean = false,
     modifier: Modifier = Modifier.rowMargin(),
     handle: @Composable (() -> Unit)? = null,
 ) {
@@ -100,10 +104,16 @@ internal fun ItemRow(
     val state by remember(actions, item.id) { derivedStateOf { actions.stateOf(item.id) } }
     val large = LocalDensity.current.fontScale > 1.3f
     val length = item.durationMs?.takeIf { track }?.let(::time)
+    val kind =
+        when (item.kind.takeIf { named }) {
+            Kind.ALBUM -> stringResource(Res.string.album)
+            Kind.PERSON -> stringResource(Res.string.artist)
+            else -> null
+        }
     LineRow(
         item.title,
         // Beside large text there is no room for the length.
-        listOfNotNull(length.takeIf { large }, item.by.takeIf { item.kind != Kind.PERSON })
+        listOfNotNull(length.takeIf { large }, kind, item.by.takeIf { item.kind != Kind.PERSON })
             .takeIf { it.isNotEmpty() }
             ?.joinToString(" · "),
         onClick,

@@ -66,25 +66,23 @@ internal fun LazyListScope.rowsOf(browsed: Browsed) {
 }
 
 /** Under what is there: more of it comes, or why it does not. */
-internal fun LazyListScope.endOf(browsed: Browsed) {
-    val page = browsed.page
-    val stopped = browsed.stopped
+internal fun LazyListScope.endOf(coming: Coming) {
     when {
-        page.loading -> loading()
-        stopped != null || page.problems.isNotEmpty() ->
-            item("less") { Silent(browsed, page.problems.map { it.plugin }.distinct()) }
+        coming.loading -> loading()
+        coming.stopped != null || coming.problems.isNotEmpty() -> item("less") { Silent(coming) }
     }
-    if (page.next != null && !page.loading && stopped == null)
-        item("more") { LaunchedEffect(page.next) { browsed.more() } }
+    if (coming.next != null && !coming.loading && coming.stopped == null)
+        item("more") { LaunchedEffect(coming.next) { coming.more() } }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Silent(browsed: Browsed, plugins: List<String>) {
+private fun Silent(coming: Coming) {
     val actions = LocalActions.current
+    val plugins = coming.problems.map { it.plugin }.distinct()
     val problem =
-        browsed.stopped
-            ?: Problem.OFFLINE.takeIf { off -> browsed.page.problems.all { it.problem == off } }
+        coming.stopped
+            ?: Problem.OFFLINE.takeIf { off -> coming.problems.all { it.problem == off } }
     Row(
         Modifier.margin().fillMaxWidth().padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -101,7 +99,7 @@ private fun Silent(browsed: Browsed, plugins: List<String>) {
             MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium,
         )
-        TextButton({ browsed.again() }, Controls.button()) {
+        TextButton({ coming.again() }, Controls.button()) {
             Text(stringResource(Res.string.ask_again), color = MaterialTheme.colorScheme.onSurface)
         }
     }
