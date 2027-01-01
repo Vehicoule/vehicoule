@@ -236,6 +236,8 @@ internal fun LargePlayer(
                                 edge = Edge,
                                 top = 8.dp,
                                 Modifier.weight(1f).fillMaxWidth(),
+                                // The lines go on under the bar of the system, not the last one.
+                                if (tight) foot else 16.dp,
                                 if (tight) ({ Progress(shown, state, player, sung, Modifier) })
                                 else null,
                             )

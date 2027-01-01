@@ -45,10 +45,14 @@ internal class Fold(val list: LazyListState) {
 @Composable
 internal fun Settles(fold: Fold, top: Float) =
     LaunchedEffect(fold, top) {
-        // Also when nothing scrolls: a queue that gets shorter moves it.
-        snapshotFlow { if (fold.list.isScrollInProgress) 0f else fold.by }
+        // Also when nothing scrolls: a queue that gets shorter moves it, a longer one gives it
+        // room.
+        snapshotFlow {
+            val list = fold.list
+            if (list.isScrollInProgress || !list.canScrollForward) 0f else fold.by
+        }
             .collect { by ->
-                if (by < 1f || by > top - 1f || !fold.list.canScrollForward) return@collect
+                if (by < 1f || by > top - 1f) return@collect
                 val way = if (by < top / 2) -by else top - by
                 try {
                     fold.list.animateScrollBy(way)

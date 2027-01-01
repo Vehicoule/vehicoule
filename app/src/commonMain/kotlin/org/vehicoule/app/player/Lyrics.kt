@@ -110,6 +110,7 @@ internal fun SungLines(
     edge: Dp,
     top: Dp,
     modifier: Modifier,
+    foot: Dp = 16.dp,
     head: (@Composable () -> Unit)? = null,
 ) {
     val lyrics = (found as? Answer.Ok)?.value
@@ -119,7 +120,7 @@ internal fun SungLines(
     LazyColumn(
         modifier,
         list,
-        PaddingValues(start = edge, top = top, end = edge, bottom = 16.dp),
+        PaddingValues(start = edge, top = top, end = edge, bottom = foot),
     ) {
         if (head != null) item("head") { head() }
         when {
