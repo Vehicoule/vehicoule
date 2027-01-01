@@ -133,7 +133,7 @@ private fun One(it: Universe, on: Boolean, i: Int, onChoose: () -> Unit) {
                         checkedContainerColor = Color.White,
                         checkedContentColor = Color.Black,
                     )
-                else ToggleButtonDefaults.colors(containerColor = surface)
+                else ToggleButtonDefaults.colors(containerColor = quiet())
             },
         contentPadding = PaddingValues(horizontal = 14.dp),
     ) {

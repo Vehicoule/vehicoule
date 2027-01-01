@@ -125,8 +125,10 @@ internal fun PageList(
     BackToTop(places, list)
     val wide = LocalFrame.current.wide
     LazyColumn(
-        if (wide) Modifier.fillMaxSize().padding(top = Above).sheet()
-        else Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
+        Modifier.fillMaxSize()
+            // Under the controls, which are on the page too.
+            .padding(top = if (wide) Above else 0.dp)
+            .background(MaterialTheme.colorScheme.surface),
         list,
         inside,
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
@@ -150,7 +152,7 @@ internal fun PageList(
     }
 }
 
-/** The page itself, under its controls: white, with our curve at its top. */
+/** The page of a phone, under its controls: white, with our curve at its top. */
 @Composable
 internal fun Modifier.sheet() =
     trim(SheetShape, MaterialTheme.colorScheme.surfaceDim)

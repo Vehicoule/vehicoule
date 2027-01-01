@@ -97,7 +97,7 @@ internal fun DetailPage(
     )
 
 /**
- * A large image that scrolls away. Once it has passed the controls, the grey band of the other
+ * A large image that scrolls away. Once it has passed the controls, the plain band of the other
  * pages is back. [bar] is over the top of it on a phone.
  */
 @Composable
@@ -164,10 +164,11 @@ private fun rememberPassed(
         }
     }
 
-/** The grey behind the controls and our curve under it, as strong as [passed] says. */
+/** What is behind the controls and our curve under it, as strong as [passed] says. */
 @Composable
 private fun Band(height: Dp, passed: () -> Float) {
-    val grey = MaterialTheme.colorScheme.surfaceDim
+    val ground =
+        with(MaterialTheme.colorScheme) { if (LocalFrame.current.wide) surface else surfaceDim }
     Spacer(
         Modifier.fillMaxSize().drawWithCache {
             val top = height.toPx()
@@ -182,8 +183,8 @@ private fun Band(height: Dp, passed: () -> Float) {
             onDrawBehind {
                 val alpha = passed()
                 if (alpha > 0f) {
-                    drawRect(grey, size = Size(size.width, top), alpha = alpha)
-                    drawPath(corners, grey, alpha)
+                    drawRect(ground, size = Size(size.width, top), alpha = alpha)
+                    drawPath(corners, ground, alpha)
                 }
             }
         },

@@ -86,6 +86,13 @@ internal fun Tool(
  */
 internal val LocalOverImage = compositionLocalOf { false }
 
+/** The ground of a quiet button: on the grey of a phone, or on the white page of a computer. */
+@Composable
+internal fun quiet() =
+    with(MaterialTheme.colorScheme) {
+        if (LocalFrame.current.wide) surfaceContainer else surface
+    }
+
 /** Of the quiet buttons above a page. */
 @Composable
 internal fun aboveColors(on: Boolean = false) =
@@ -95,7 +102,7 @@ internal fun aboveColors(on: Boolean = false) =
                 if (on) Color.White else Color.Black,
                 if (on) Color.Black else Color.White,
             )
-        else IconButtonDefaults.filledTonalIconButtonColors(surface, onSurface)
+        else IconButtonDefaults.filledTonalIconButtonColors(quiet(), onSurface)
     }
 
 /** Above every page of a computer: where it goes, then what is shown, then search. */

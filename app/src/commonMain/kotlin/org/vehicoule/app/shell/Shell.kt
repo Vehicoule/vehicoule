@@ -307,6 +307,7 @@ private fun Modifier.pane(
     return windowInsetsPadding(insets.only(sides))
         .padding(top = 8.dp, end = 8.dp, bottom = 8.dp)
         .trim(PaneShape, MaterialTheme.colorScheme.surfaceDim)
+        .background(MaterialTheme.colorScheme.surface)
 }
 
 /** The bar under the page already leaves room for the system's. */

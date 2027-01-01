@@ -92,8 +92,8 @@ Dropped: hand-made buttons, tab bar, groups and rows; clipping of anything other
   sliding the mini player down ends playback and keeps the queue.
 - The play button is half on, half off the edge of the cover. It is the only thing allowed to straddle an edge.
 - Nothing scrolls under the mini player or the top controls, except a full-width cover. No shadow on the mini player.
-- One curve everywhere, the continuous (G2) one of the components. The page has it at the top, where it separates what scrolls from the
-  controls, on the phone and on the Mac. At the bottom, what scrolls is cut in a straight line until the effects.
+- One curve everywhere, the continuous (G2) one of the components. On a phone the page has it at the top, where it separates what
+  scrolls from the controls. At the bottom, and under the controls of a computer, what scrolls is cut in a straight line until the effects.
 - Above an image that goes up to the top, the buttons are black at rest and white when chosen, in both themes: the image is dark in both.
 - A row lies on the page with nothing behind it, except the one that plays, in ink. Grey blocks are for settings and for doors to other pages.
 - One heart everywhere. Episodes and chapters are ticked as seen; only works get a heart.
@@ -135,9 +135,9 @@ Same pages everywhere. Keyboard, right click and hover are added on the Mac.
 **On the phone**, the title is on grey and the page is a white sheet with round upper corners, as on the boards. The bar is official.
 
 **The Mac window** has no title bar. It is grey, with the navigation on it, and the page is a white sheet with round corners. The system's
-own three buttons lie on top, and an empty place of that band moves the window. Back, forward, the universes and search are on the
-grey, and the page starts under them with the same curve as on the phone; a large image goes up behind them instead. The page and the
-player have that curve at their four corners, 32 dp, and do not follow the smaller one macOS gives the window. The lines of the sidebar are 20 dp from its edges and 4 dp from each other. Folded, it has the
+own three buttons lie on top, and an empty place of that band moves the window. Back, forward, the universes and search are at
+the top of the white page, in grey; what scrolls stops under them, and only a large image goes up behind them. The page and the player
+have our curve at their four corners, 32 dp, and do not follow the smaller one macOS gives the window. The lines of the sidebar are 20 dp from its edges and 4 dp from each other. Folded, it has the
 official 96 dp: the system's buttons fit in it, in line with the icons.
 It is judged on the native app only: on the regular JVM, macOS draws the buttons of an older system.
 
@@ -160,7 +160,7 @@ What each place shows, from the boards. The same parts serve the three universes
   them out at the end. Each change is written at once, so there is no "Done" as on the board, and leaving loses nothing. A track taken out
   can be put back from the snackbar. Held near an edge, a row makes the list go on. A screen reader moves a row up or down.
 - **Person:** always round, on their own picture blurred, on the phone too. The heart follows. First tracks, then albums.
-- **When it scrolls:** the large image goes away. Once it has passed the controls, the grey band and its curve are back, with the title
+- **When it scrolls:** the large image goes away. Once it has passed the controls, the band behind them is back, with the title
   and a small play button on the phone. Nothing folds.
 - **Menu of a track:** play next, add to the queue, add to a playlist, download, start a radio, go to the album, go to the artist,
   remove from the library. A sheet on the phone, a menu on a computer. An album, a playlist and a person have the same one, less what
