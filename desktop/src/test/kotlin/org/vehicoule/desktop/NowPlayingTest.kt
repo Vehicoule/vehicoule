@@ -55,6 +55,8 @@ class NowPlayingTest {
         var pressed: (MediaControlEvent) -> Unit = {}
         var song: MediaMetadata? = null
         var at: MediaPlaybackState? = null
+        var cleared = 0
+        var moves = 0
 
         override fun listen(pressed: (MediaControlEvent) -> Unit) {
             this.pressed = pressed
@@ -66,10 +68,12 @@ class NowPlayingTest {
         }
 
         override fun move(to: MediaPlaybackState) {
+            moves++
             at = to
         }
 
         override fun clear() {
+            cleared++
             song = null
             at = null
         }
@@ -125,8 +129,18 @@ class NowPlayingTest {
         until { card.at?.positionMs == 50_000L }
         assertEquals(MediaPlaybackStatus.PAUSED, card.at?.status)
 
+        // Nothing was shown at the start: another app may be.
+        assertEquals(0, card.cleared)
         state.value = PlayerState()
         until { card.song == null }
+        assertEquals(1, card.cleared)
+    }
+
+    @Test
+    fun whileItLoadsTheSystemDoesNotCountAlone() = test {
+        state.value = PlayerState(song("A"), Status.LOADING, Clock(42_000))
+        until { card.moves >= 2 }
+        assertEquals(MediaPlaybackState(MediaPlaybackStatus.PLAYING, 42_000), card.at)
     }
 
     @Test
@@ -144,6 +158,7 @@ class NowPlayingTest {
         until { card.song?.coverUrl != null }
         assertEquals("B", card.song?.title)
         assertContentEquals(second, coverFile().readBytes())
+        assertEquals(1, folder.list()?.size, "files left behind")
         assertNotNull(card.at, "its place is forgotten")
 
         // Its real length: the picture stays.

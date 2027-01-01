@@ -30,9 +30,8 @@ internal fun desktopChecks(folder: File): Map<String, suspend () -> String> =
         "Now playing" to
             {
                 check(MediaControlService.isAvailable()) { "its library is missing" }
-                MacCard.listen {}
-                MacCard.clear()
-                "the Mac can show it"
+                // No more: on the test page, the app is using it.
+                "its library is there"
             },
         "Sound" to
             {

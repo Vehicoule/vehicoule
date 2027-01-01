@@ -11,9 +11,11 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,38 +63,54 @@ internal class NowPlaying(
     private val file = File(folder, "vehicoule-now-playing")
 
     /** The address of the picture that is in [file]. */
-    private var shown: String? = null
+    private val ready = MutableStateFlow<String?>(null)
+    private var shown: MediaMetadata? = null
 
     suspend fun run() = coroutineScope {
         card.listen(::obey)
         launch {
             player.state
-                .distinctUntilChangedBy { Triple(it.status, it.clock, it.current == null) }
-                .collect { move() }
-        }
-        player.state
-            .map { state -> state.song() to state.current?.item?.cover?.large }
-            .distinctUntilChanged()
-            .collectLatest { (song, address) ->
-                // The card never waits for a picture, nor keeps that of another song.
-                if (address != shown) {
-                    shown = null
-                    show(song)
-                    if (address != null && read(address)) shown = address
+                .map { it.current?.item?.cover?.large }
+                .distinctUntilChanged()
+                .collectLatest { address ->
+                    ready.value = null
+                    if (address != null && read(address)) ready.value = address
                 }
-                // The length is often known after the rest.
-                show(if (shown == null) song else song?.copy(coverUrl = "${file.toURI()}"))
+        }
+        // One after the other, or an old place could be said after a new one.
+        combine(player.state, ready, ::Pair).collectLatest { (state, ready) ->
+            show(state, ready)
+            // The system counts the seconds by itself, and nothing is heard yet.
+            while (state.status == Status.LOADING) {
+                delay(1_000)
+                move(state)
             }
+        }
     }
 
-    private fun show(song: MediaMetadata?) {
-        if (song == null) return card.clear()
-        card.show(song)
-        move()
+    private fun show(state: PlayerState, ready: String?) {
+        val item = state.current?.item
+        if (item == null) {
+            if (shown != null) card.clear()
+            shown = null
+            return
+        }
+        // The card never waits for a picture, nor keeps that of another song.
+        val picture = if (ready != null && ready == item.cover?.large) "${file.toURI()}" else null
+        val song =
+            MediaMetadata(
+                title = item.title,
+                artist = item.creators.joinToString(", ") { it.name }.ifEmpty { null },
+                album = item.parent?.title,
+                coverUrl = picture,
+                duration = state.durationMs ?: item.durationMs,
+            )
+        if (song != shown) card.show(song)
+        shown = song
+        move(state)
     }
 
-    private fun move() {
-        val state = player.state.value
+    private fun move(state: PlayerState) {
         if (state.current == null) return
         val status =
             when (state.status) {
@@ -129,24 +147,18 @@ internal class NowPlaying(
         return withContext(Dispatchers.IO) {
             if (tooLarge(bytes)) return@withContext false
             try {
-                // The system may still be reading the one before: it is replaced, not changed.
                 val part = File.createTempFile("vehicoule", ".part", folder)
-                part.writeBytes(bytes)
-                Files.move(part.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                try {
+                    part.writeBytes(bytes)
+                    // The system may still be reading the one before: it is replaced, not changed.
+                    Files.move(part.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                } finally {
+                    part.delete()
+                }
                 true
             } catch (_: IOException) {
                 false
             }
         }
     }
-}
-
-private fun PlayerState.song(): MediaMetadata? {
-    val item = current?.item ?: return null
-    return MediaMetadata(
-        title = item.title,
-        artist = item.creators.joinToString(", ") { it.name }.ifEmpty { null },
-        album = item.parent?.title,
-        duration = durationMs ?: item.durationMs,
-    )
 }
