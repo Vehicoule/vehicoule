@@ -17,7 +17,7 @@ interface Player {
 
     /**
      * The whole of an album, a playlist or a person, also what no screen has loaded yet. Starts as
-     * soon as it can.
+     * soon as it can. Given up if the user goes on meanwhile with what was paused before.
      */
     fun playAll(inside: Item, startAt: ItemId? = null, shuffled: Boolean = false)
 

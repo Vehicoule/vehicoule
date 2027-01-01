@@ -136,6 +136,8 @@ UI -> Engine.player -> rules (state + event -> new state + actions) -> Media3 or
 - Addresses stay in memory only, until they expire or are refused: then another is asked for, a limited number of times.
 - One owner of sound for the three universes. It jumps over the parts of a song that its plugin marks as `other`.
 - On Android the engine lives with the application, not with a screen, so sound survives closing the app.
+- The last gesture wins: when an album is slow to come and the user goes on with what was paused before, the album is given up. A pause
+  made while it loads is for the album, and so is the resume after it.
 - A seek is never lost: if the track ends before the seek reached it, the track is opened again at that place.
 - The place is saved every second and at each pause. The headset button and the system's own card resume there, even after a restart
   of the phone. Other apps can control what plays, never choose it.

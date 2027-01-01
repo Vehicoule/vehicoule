@@ -199,6 +199,63 @@ class GroupsTest {
     }
 
     @Test
+    fun `going on with what was paused before gives the album up`() = runTest {
+        start("old")
+        val ways = mapOf("x" to { player.resume() }, "y" to { player.resume(Universe.MUSIC) })
+        for ((name, resume) in ways) {
+            player.pause()
+            player.playAll(album(name))
+            runCurrent()
+            player.addLast(listOf(track("more")))
+            resume()
+            runCurrent()
+            assertEquals(Status.PLAYING, player.state.value.status)
+            page(name, "a", "b")
+            assertEquals("old", current)
+            assertEquals(Status.PLAYING, player.state.value.status)
+        }
+        assertEquals("old more more", shown)
+        assertEquals(listOf("x", "y"), inside.stopped)
+    }
+
+    @Test
+    fun `a pause and a resume while the album loads are for the album`() = runTest {
+        start("old")
+        for (pausedBefore in listOf(false, true)) {
+            if (pausedBefore) player.pause()
+            player.playAll(album("x$pausedBefore"))
+            player.pause()
+            player.resume()
+            page("x$pausedBefore", "a$pausedBefore")
+            assertEquals("a$pausedBefore", current)
+            assertEquals(Status.PLAYING, player.state.value.status)
+        }
+    }
+
+    @Test
+    fun `an album that plays is read to its end after a pause of the system`() = runTest {
+        start("old")
+        player.pause()
+        player.playAll(album("x"))
+        page("x", "a")
+        sound.emit(SoundEvent.Moved(sound.loads.last().load, 0L, 0L, playing = false))
+        runCurrent()
+        assertEquals(Status.PAUSED, player.state.value.status)
+        player.resume()
+        page("x", "b")
+        assertEquals("a b", shown)
+    }
+
+    @Test
+    fun `without anything to go on with, the album still comes`() = runTest {
+        start()
+        player.playAll(album("x"))
+        player.resume()
+        page("x", "a")
+        assertEquals("a", current)
+    }
+
+    @Test
     fun `what is added before the first page joins the album`() = runTest {
         start("old")
         player.playAll(album("x"))

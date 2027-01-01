@@ -42,20 +42,6 @@ class PlayerGroupsRandomTest {
         }
 }
 
-/** One command and what it is about. The numbers are read as each command needs. */
-private data class Op(val k: String, val a: Int = 0, val b: Int = 0, val c: Int = 0)
-
-private class Broken(message: String) : Exception(message)
-
-private val SONGS = listOf(Kind.TRACK, Kind.EPISODE, Kind.CHAPTER)
-private val GROUPS = listOf(Kind.ALBUM, Kind.SERIES, Kind.PLAYLIST)
-private val PROBLEMS = listOf(null, null, Problem.OFFLINE, Problem.PLUGIN_FAILED)
-private val KINDS =
-    ("play play playAll playAll radio page page page gend gend rrep add add add " +
-            "pause resume stop resU resU next prev jump move remove shuffle repeat " +
-            "end fail cold restart full unread dbok")
-        .split(' ')
-
 private class World(private val seed: Long) : AutoCloseable {
     private val scheduler = TestCoroutineScheduler()
     private val harness = PlaybackHarness()
@@ -76,6 +62,7 @@ private class World(private val seed: Long) : AutoCloseable {
     private var unread = false
     private var playAll: Group? = null
     private var playAllSounds = false
+    private var playAllOverPaused = false
 
     private fun start(waitRestored: Boolean) {
         scope = CoroutineScope(StandardTestDispatcher(scheduler) + SupervisorJob())
@@ -181,6 +168,17 @@ private class World(private val seed: Long) : AutoCloseable {
         if (!dropHeld) for ((hu, ids, hg) in list) expect(hu, ids, hg, dir = true)
     }
 
+    private fun isPaused(): Boolean {
+        val status = player.state.value.status
+        return shown() != null && status != Status.PLAYING && status != Status.LOADING
+    }
+
+    /** What was paused before the album was asked for goes on instead of it. */
+    private fun goesOn() {
+        if (playAllSounds && playAllOverPaused && isPaused()) settled(false)
+        playAllSounds = true
+    }
+
     private fun replaces(target: Universe) {
         settled(false, dropHeld = playAll?.u == target)
         expected[target] = Expected()
@@ -238,6 +236,7 @@ private class World(private val seed: Long) : AutoCloseable {
                 val g = newGroup(u(op.a), true, op.b % 2 == 1, op.c % 2 == 1)
                 playAll = g
                 playAllSounds = true
+                playAllOverPaused = isPaused()
                 player.playAll(album(g.u, g.id), g.at, g.sh)
             }
             "radio" -> replaces(u(op.a)).also { player.playRadio(song(u(op.a))) }
@@ -308,13 +307,13 @@ private class World(private val seed: Long) : AutoCloseable {
                 playAllSounds = false
             }
             "resume" -> {
+                goesOn()
                 player.resume()
-                playAllSounds = true
                 if (es.isNotEmpty()) silent = false
             }
             "resU" -> {
                 val tu = u(op.a)
-                playAllSounds = true
+                if (tu == u0) goesOn() else playAllSounds = true
                 player.resume(tu)
                 settle()
                 if (tu != u0) isBack(tu)
