@@ -300,6 +300,7 @@
     <string name="licences_why">Les logiciels libres utilisés</string>
     <string name="on_android">sur Android</string>
     <string name="on_mac">sur Mac</string>
+    <string name="public_domain">Domaine public</string>
     <string name="welcome">Ta musique, tes films, tes livres</string>
     <string name="welcome_why">Au même endroit, sans compte. Tout reste sur cet appareil.</string>
     <string name="welcome_folder">Choisir un dossier</string>

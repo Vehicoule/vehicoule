@@ -46,9 +46,12 @@ import org.jaudiotagger.tag.id3.ID3v24Tag
 import org.jaudiotagger.tag.images.StandardArtwork
 import org.jetbrains.skia.EncodedImageFormat
 import org.vehicoule.api.Answer
+import org.vehicoule.api.Shared
 import org.vehicoule.api.Theme
 import org.vehicoule.api.Universe
 import org.vehicoule.app.App
+import org.vehicoule.app.Incoming
+import org.vehicoule.app.IncomingInbox
 import org.vehicoule.app.Pickers
 import org.vehicoule.app.pictures.picturesOf
 import org.vehicoule.engine.Connection
@@ -317,6 +320,35 @@ class ScreensTest {
                 runBlocking { engine.library.lists(Universe.MUSIC).first() }
                     .any { it.title == "Sunday" }
             }
+        }
+    }
+
+    @Test
+    fun `of two links, each has its own sheet, and a button only does its own`() {
+        val incoming = IncomingInbox()
+        val links =
+            listOf("Sunday", "Monday").map { name ->
+                runBlocking {
+                    val song = engine.library.search("Song 1 by Ana", Universe.MUSIC).first()
+                    val list = engine.library.createList(Universe.MUSIC, name, listOf(song))
+                    val shared = engine.library.shareList((list as Answer.Ok).value)
+                    ((shared as Answer.Ok).value as Shared.Link).url
+                }
+            }
+        on(824f, 1830f, 0.dp, Pickers({ null }, { null }, incoming = incoming)) {
+            incoming.offer(Incoming.Link(links[0]))
+            see("Sunday")
+            incoming.offer(Incoming.Link(links[1]))
+            settle()
+            touch("Add to my playlists")
+            see("Monday")
+            settle()
+            // The page under the sheet has one too.
+            onAllNodes(hasText("Play")).onLast().performClick()
+            until("playing") { engine.player.state.value.current != null }
+            settle()
+            val names = runBlocking { engine.library.lists(Universe.MUSIC).first() }
+            assertEquals(listOf("Monday", "Sunday", "Sunday"), names.map { it.title }.sorted())
         }
     }
 

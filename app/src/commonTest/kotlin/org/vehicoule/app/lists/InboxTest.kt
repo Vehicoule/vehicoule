@@ -70,11 +70,32 @@ class InboxTest {
         incoming.offer(Incoming.Link("album"))
         runCurrent()
         assertEquals(DemoItems.albums[1], assertNotNull(actions.inbox.received).items.single())
-        assertNull(incoming.pending.first())
         assertEquals(saved, engine.library.marks.value)
         assertNull(engine.player.state.value.current)
         actions.inbox.forget()
         assertNull(actions.inbox.received)
+        assertNull(incoming.pending.first())
+    }
+
+    @Test
+    fun `a screen that is made again shows it again, until it is closed`() = runTest {
+        val before = actions()
+        val following = backgroundScope.launch { before.inbox.follow() }
+        incoming.offer(Incoming.Link("album"))
+        runCurrent()
+        following.cancel()
+        val after = actions()
+        val again = backgroundScope.launch { after.inbox.follow() }
+        runCurrent()
+        assertNotNull(after.inbox.received)
+        // The same screen, in another language: it is there once.
+        again.cancel()
+        backgroundScope.launch { after.inbox.follow() }
+        runCurrent()
+        after.inbox.forget()
+        Snapshot.sendApplyNotifications()
+        runCurrent()
+        assertNull(after.inbox.received)
     }
 
     @Test
@@ -92,6 +113,7 @@ class InboxTest {
         Snapshot.sendApplyNotifications()
         runCurrent()
         assertEquals(12, actions.inbox.received?.items?.size)
+        actions.inbox.forget()
         assertNull(incoming.pending.first())
     }
 

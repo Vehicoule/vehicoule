@@ -96,10 +96,11 @@ internal class Sources(
     /** All of them, then [onDone] unless none could be. */
     fun install(chosen: List<AvailablePlugin>, onDone: () -> Unit) {
         if (chosen.isEmpty() || installing.isNotEmpty()) return
-        installing = chosen.mapTo(HashSet()) { it.info.id }
+        val ids = chosen.mapTo(HashSet()) { it.info.id }
+        installing = ids
         scope.launch {
             val failed = chosen.mapNotNull { plugins.install(it) as? Answer.Failed }
-            installing = emptySet()
+            installing -= ids
             if (failed.size < chosen.size) onDone()
             if (failed.isNotEmpty()) say(wordsOf(failed.first().problem))
         }
@@ -149,11 +150,9 @@ internal class Sources(
         ask({ scanning = false }, { scanning = false }) { library.scan() }
     }
 
-    /** [onPicked] comes before the folder is read, which can take minutes. */
-    fun addFolder(pick: suspend () -> Pair<String, String>?, onPicked: () -> Unit = {}) {
+    fun addFolder(pick: suspend () -> Pair<String, String>?) {
         scope.launch {
             val (location, name) = pick() ?: return@launch
-            onPicked()
             val done = library.addFolder(location, name)
             if (done is Answer.Failed) say(wordsOf(done.problem))
         }

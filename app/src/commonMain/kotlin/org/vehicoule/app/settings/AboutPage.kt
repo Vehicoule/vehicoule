@@ -21,6 +21,7 @@ import org.vehicoule.app.res.licences
 import org.vehicoule.app.res.licences_why
 import org.vehicoule.app.res.on_android
 import org.vehicoule.app.res.on_mac
+import org.vehicoule.app.res.public_domain
 import org.vehicoule.app.res.source_code
 import org.vehicoule.app.shell.OpenedPage
 import org.vehicoule.design.res.Res as Design
@@ -82,14 +83,15 @@ internal fun AboutPage() {
     }
 }
 
-/** What a licence asks to keep with the app: its whole text. */
-internal enum class Licence(val title: String, val read: suspend () -> ByteArray) {
+/** What a licence asks to keep with the app: its whole text. Without a [title], there is none. */
+internal enum class Licence(val title: String?, val read: suspend () -> ByteArray) {
     Apache("Apache 2.0", { Res.readBytes("files/licenses/apache.txt") }),
     Lgpl("LGPL 2.1", { Res.readBytes("files/licenses/lgpl.txt") }),
     Nucleus("MIT", { Res.readBytes("files/licenses/nucleus.txt") }),
     QuickJs("MIT", { Res.readBytes("files/licenses/quickjs.txt") }),
     CVector("MIT", { Res.readBytes("files/licenses/c_vector.txt") }),
     Skia("BSD", { Res.readBytes("files/licenses/skia.txt") }),
+    Sqlite(null, { Res.readBytes("files/licenses/sqlite.txt") }),
     Bricolage("SIL OFL 1.1", { Design.readBytes("files/licenses/bricolage_grotesque.txt") }),
     GoogleSans("SIL OFL 1.1", { Design.readBytes("files/licenses/google_sans_flex.txt") }),
 }
@@ -99,6 +101,7 @@ private class Part(val name: String, val licence: Licence, val where: StringReso
 
 private val PARTS =
     listOf(
+        Part("AccessKit", Licence.Apache, Res.string.on_mac),
         Part("AndroidX", Licence.Apache),
         Part("Bricolage Grotesque", Licence.Bricolage),
         Part("c-vector", Licence.CVector),
@@ -116,7 +119,10 @@ private val PARTS =
         Part("QuickJS", Licence.QuickJs),
         Part("quickjs-kt", Licence.Apache),
         Part("Skia", Licence.Skia, Res.string.on_mac),
+        Part("Skiko", Licence.Apache, Res.string.on_mac),
         Part("SQLDelight", Licence.Apache),
+        Part("SQLite", Licence.Sqlite),
+        Part("tao", Licence.Apache, Res.string.on_mac),
         Part("VorbisJava", Licence.Apache, Res.string.on_mac),
     )
 
@@ -129,7 +135,10 @@ internal fun LicencesPage() {
             SettingRow(
                 At(i, PARTS.size),
                 part.name,
-                listOfNotNull(part.licence.title, part.where?.let { stringResource(it) })
+                listOfNotNull(
+                        part.licence.title ?: stringResource(Res.string.public_domain),
+                        part.where?.let { stringResource(it) },
+                    )
                     .joinToString(),
                 leads = true,
             ) {

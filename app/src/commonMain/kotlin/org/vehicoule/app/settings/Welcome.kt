@@ -49,14 +49,12 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.AvailablePlugin
-import org.vehicoule.app.browse.Less
 import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.loading
 import org.vehicoule.app.res.plugin_all_there
 import org.vehicoule.app.res.plugin_hosts_none
 import org.vehicoule.app.res.plugin_installing
-import org.vehicoule.app.res.silent_sources
 import org.vehicoule.app.res.welcome
 import org.vehicoule.app.res.welcome_folder
 import org.vehicoule.app.res.welcome_folder_why
@@ -99,7 +97,7 @@ internal fun WelcomePage(onDone: () -> Unit) {
             Design.drawable.folder,
             leads = true,
         ) {
-            sources.addFolder(actions.pick.folder, onDone)
+            sources.addFolder(actions.pick.folder)
         }
         SettingRow(
             At(1, 2),
@@ -171,15 +169,7 @@ private fun WelcomeSources(onBack: () -> Unit, onDone: () -> Unit) {
             return@Step LoadingIndicator(
                 Modifier.padding(72.dp).semantics { contentDescription = loading },
             )
-        if (available.problems.isNotEmpty())
-            Less(
-                pluralStringResource(
-                    Res.plurals.silent_sources,
-                    available.problems.size,
-                    available.problems.keys.joinToString(),
-                ),
-                sources::look,
-            )
+        if (available.problems.isNotEmpty()) Silent(available.problems, sources::look)
         else if (offered.isEmpty())
             Text(
                 stringResource(Res.string.plugin_all_there),

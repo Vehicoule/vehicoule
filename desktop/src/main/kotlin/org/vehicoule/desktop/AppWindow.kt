@@ -31,6 +31,7 @@ import dev.nucleusframework.window.TitleBarPlacement
 import dev.nucleusframework.window.WindowScaffold
 import dev.nucleusframework.window.macOSLargeCornerRadius
 import dev.nucleusframework.window.windowDragArea
+import java.io.IOException
 
 /** Room for the system's own buttons, which it centres in this height. */
 private val Bar = 52.dp
@@ -75,7 +76,12 @@ internal fun NucleusApplicationScope.AppWindow(
 /** That of Compose goes through AWT, which this app never starts. */
 private object SystemBrowser : UriHandler {
     override fun openUri(uri: String) {
-        ProcessBuilder("open", uri).start()
+        try {
+            ProcessBuilder("open", uri).start()
+        } catch (e: IOException) {
+            // What Compose says too when nothing can open it.
+            throw IllegalArgumentException("Cannot open $uri", e)
+        }
     }
 }
 

@@ -14,6 +14,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.firstOrNull
@@ -108,10 +109,14 @@ internal class Actions(
 
     private val setting = Mutex()
 
-    /** Other plugins, or in another order, give other pages: those that were kept are let go. */
+    /**
+     * Other plugins, or in another order, or another language, give other pages: those that were
+     * kept are let go.
+     */
     suspend fun followSources() {
         plugins.installed
             .map { all -> all.filter { it.enabled }.map { it.info.id to it.info.version } }
+            .combine(settings.values.map { it.language }, ::Pair)
             .distinctUntilChanged()
             .drop(1)
             .collect {

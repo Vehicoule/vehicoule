@@ -300,6 +300,7 @@
     <string name="licences_why">The free software this app is made with</string>
     <string name="on_android">on Android</string>
     <string name="on_mac">on Mac</string>
+    <string name="public_domain">Public domain</string>
     <string name="welcome">Your music, your films, your books</string>
     <string name="welcome_why">In one place, without an account. Everything stays on this device.</string>
     <string name="welcome_folder">Choose a folder</string>

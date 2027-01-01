@@ -122,6 +122,12 @@ class ListsTest {
         advanceUntilIdle()
         runCurrent()
         assertNotSame(home, actions.browse(Place.Home(Universe.MUSIC)))
+        // A source may answer in another language.
+        val later = actions.browse(Place.Home(Universe.MUSIC))
+        actions.set { copy(language = "fr") }
+        advanceUntilIdle()
+        runCurrent()
+        assertNotSame(later, actions.browse(Place.Home(Universe.MUSIC)))
         // The words stay, and the sources are asked again once the page is back.
         assertEquals("a", search.asked)
         assertTrue(search.theirs.isEmpty())

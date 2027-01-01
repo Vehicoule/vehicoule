@@ -91,7 +91,7 @@ internal fun Choices(groups: List<List<Choice>>, onClose: () -> Unit, title: Str
                     Modifier.padding(top = if (i == 0) 0.dp else 12.dp),
                     Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
                 ) {
-                    for (choice in group) ChoiceRow(choice, close)
+                    for (choice in group) ChoiceRow(choice) { close {} }
                 }
             }
         }
@@ -101,12 +101,20 @@ internal fun Choices(groups: List<List<Choice>>, onClose: () -> Unit, title: Str
 internal fun Sheet(
     onClose: () -> Unit,
     title: String?,
-    content: @Composable (close: () -> Unit) -> Unit,
+    content: @Composable (close: (then: () -> Unit) -> Unit) -> Unit,
 ) {
     val sheet = rememberBottomSheetState(SheetValue.Hidden)
     val scope = rememberCoroutineScope()
-    val close: () -> Unit = {
-        scope.launch { sheet.hide() }.invokeOnCompletion { if (!sheet.isVisible) onClose() }
+    // Nothing follows when the finger caught the sheet on its way down.
+    val close: (() -> Unit) -> Unit = { then ->
+        scope
+            .launch { sheet.hide() }
+            .invokeOnCompletion {
+                if (!sheet.isVisible) {
+                    onClose()
+                    then()
+                }
+            }
     }
     ModalBottomSheet(onClose, sheetState = sheet) {
         Column(
@@ -246,7 +254,7 @@ internal fun NameChoice(
         Sheet(onClose, title) { close ->
             Name(asked, verb, before, Modifier.padding(horizontal = 16.dp)) {
                 onDone(it)
-                close()
+                close {}
             }
         }
 

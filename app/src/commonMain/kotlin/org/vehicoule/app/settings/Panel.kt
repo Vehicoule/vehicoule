@@ -15,10 +15,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -67,16 +63,8 @@ internal fun Panel(
             text = { Column(Modifier.verticalScroll(rememberScrollState())) { content() } },
         )
     }
-    var chosen by remember { mutableStateOf<Act?>(null) }
-    val closed: () -> Unit = {
-        onClose()
-        chosen?.let { it.onClick() }
-    }
-    Sheet(closed, title) { close ->
-        fun button(act: Act) = {
-            chosen = act
-            close()
-        }
+    Sheet(onClose, title) { close ->
+        fun button(act: Act) = { close(act.onClick) }
         Column(
             Modifier.padding(horizontal = 16.dp),
             Arrangement.spacedBy(8.dp),

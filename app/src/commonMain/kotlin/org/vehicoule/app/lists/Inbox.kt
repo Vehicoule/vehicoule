@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -45,13 +46,18 @@ internal class Inbox(
     private val incoming: IncomingInbox,
     private val say: suspend (StringResource) -> Unit,
 ) {
-    var received by mutableStateOf<Received?>(null)
-        private set
+    /** What is shown, and the number it came with. */
+    private var shown by mutableStateOf<Pair<Long, Received>?>(null)
+    val received
+        get() = shown?.second
+
+    val number
+        get() = shown?.first
 
     /** One after the other: the next one waits until this one is closed. */
     suspend fun follow() = coroutineScope {
         incoming.pending.collect { pending ->
-            if (pending == null) return@collect
+            if (pending == null || pending.id == number) return@collect
             snapshotFlow { received }.first { it == null }
             val answer =
                 when (val sent = pending.value) {
@@ -60,15 +66,18 @@ internal class Inbox(
                     is Incoming.Failed -> null
                 }
             val read = (answer as? Answer.Ok)?.value?.takeIf { it.items.isNotEmpty() }
-            // Only now: an app stopped in the middle reads it again.
-            incoming.acknowledge(pending.id)
-            received = read
-            if (read == null) launch { say(Res.string.not_a_link) }
+            if (read != null) shown = pending.id to read
+            else {
+                incoming.acknowledge(pending.id)
+                launch { say(Res.string.not_a_link) }
+            }
         }
     }
 
+    /** Only now is it over: a screen that Android makes again shows it again. */
     fun forget() {
-        received = null
+        number?.let(incoming::acknowledge)
+        shown = null
     }
 }
 
@@ -82,6 +91,14 @@ internal fun Arrivals() {
     val inbox = actions.inbox
     LaunchedEffect(inbox) { inbox.follow() }
     val received = inbox.received ?: return
+    // The next one has a sheet of its own.
+    key(inbox.number) { Arrival(received) }
+}
+
+@Composable
+private fun Arrival(received: Received) {
+    val actions = LocalActions.current
+    val inbox = actions.inbox
     val item = received.items.first()
     val list = received.isList
     Panel(
