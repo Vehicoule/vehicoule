@@ -170,6 +170,7 @@ Read in Google's documentation on 2026-12-29.
 `https://vehicoule.github.io/#1` followed by the description format in compact JSON, deflated, in base64url. The `1` is the
 format version. Read up to 4,096 encoded characters, 1,000 items and 1 MB inflated. Send links up to 2,000 characters.
 Larger shares use a `.vehicoule` file (root `"v":1`, 10,000 items, 5 MB). The page opens `vehicoule://open#1...`. Direct https waits for signing.
+The phone and the Mac open that file with the app; the Mac app declares the type in its `Info.plist`.
 
 ## Downloads
 
