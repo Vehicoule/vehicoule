@@ -1,6 +1,9 @@
 package org.vehicoule.app.player
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollable
@@ -52,6 +55,9 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
@@ -96,6 +102,7 @@ internal val Play = 96.dp
  * [onFold]. It is always composed, at its final place, and each of its parts is only moved and
  * faded: opening it starts nothing new. What is above its list follows it, as [Places] says.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun LargePlayer(
     growth: Growth,
@@ -125,17 +132,22 @@ internal fun LargePlayer(
                 inside.calculateRightPadding(LayoutDirection.Ltr),
             )
         val width = (maxWidth - side * 2).coerceAtMost(560.dp)
+        // Under the clock: the buttons, then the title.
+        val strip = status + 84.dp + with(LocalDensity.current) { 28.sp.toDp() }
+        // The same, and the line of the artist.
+        val least = 76.dp + with(LocalDensity.current) { 56.sp.toDp() }
         // Nearly a square, unless what is under it would not fit.
+        val room = maxHeight - top - inside.calculateBottomPadding()
         val image =
             if (pane) min(width, maxHeight * 0.55f) - top
             else
-                min(width * 0.94f, (maxHeight - top - inside.calculateBottomPadding()) * 0.5f)
+                min(width * 0.94f, room * 0.5f)
+                    .coerceAtLeast(max(strip, least))
+                    .coerceAtMost(room - Play / 2)
                     .coerceAtLeast(Play)
         // Two large lines would go up to the buttons.
         val low = image < 170.dp * LocalDensity.current.fontScale
         val corner = rememberPlayCorner(state.playing, PlaySize.LARGE)
-        // Under the clock: the buttons, then the title.
-        val strip = 84.dp + with(LocalDensity.current) { 28.sp.toDp() }
         val list = rememberLazyListState()
         val fold = remember(list) { Fold(list) }
         // In a pane, they are beside it.
@@ -143,14 +155,13 @@ internal fun LargePlayer(
         val lyrics =
             animateFloatAsState(if (reads) 1f else 0f, MaterialTheme.motionScheme.slowEffectsSpec())
         val lines = rememberLazyListState()
-        val places =
-            rememberPlaces(maxWidth, maxHeight, width, top, image, status + strip, fold, lyrics)
+        val places = rememberPlaces(maxWidth, maxHeight, width, top, image, strip, fold, lyrics)
         SideEffect { growth.top = places.sheet.top }
         Settles(fold, places.sheet.top)
         // The next time, it opens as it was the first time.
         LaunchedEffect(growth.seen) {
             if (growth.seen) return@LaunchedEffect
-            list.scrollToItem(0)
+            list.requestScrollToItem(0)
             if (reads) sung.onChange(false)
         }
         val steps = with(LocalDensity.current) { StepsHeight.toPx() }
@@ -158,16 +169,23 @@ internal fun LargePlayer(
         Box(
             Modifier.fillMaxSize()
                 .then(if (pane) Modifier else Modifier.closes(growth))
-                // Nothing under it is touched. Above it, a touch closes it.
+                // Nothing under it is touched. Beside it, a touch closes it.
                 .pointerInput(growth, places) {
-                    detectTapGestures { if (it.y < places.top) growth.go(false) }
+                    detectTapGestures {
+                        if (!pane && it.x !in places.sheet.left..places.sheet.right)
+                            growth.go(false)
+                    }
                 }
                 .drawPlayer(growth, near, swipe, places, corner, over = !pane),
         ) {
             if (!pane) Leaving(growth, item, state, places)
             Box(Modifier.align(Alignment.TopCenter).width(width).fillMaxSize()) {
                 val still by remember(growth) { derivedStateOf { growth.part == 1f } }
-                CompositionLocalProvider(LocalNames provides still) {
+                val clear = remember(places, steps) { Clear { places.bottom + steps } }
+                CompositionLocalProvider(
+                    LocalNames provides still,
+                    LocalBringIntoViewSpec provides clear,
+                ) {
                     LazyColumn(
                         Modifier.fillMaxSize()
                             .graphicsLayer {
@@ -200,7 +218,7 @@ internal fun LargePlayer(
                                 }
                                 .scrollable(lines, Orientation.Vertical, reverseDirection = true)
                                 .padding(
-                                    top = status + strip + StepsHeight,
+                                    top = strip + StepsHeight,
                                     bottom = inside.calculateBottomPadding() + 16.dp,
                                 ),
                         ) {
@@ -219,7 +237,12 @@ internal fun LargePlayer(
                     // Their own finger goes to the same list.
                     fun moved() = places.cover(growth).bottom - places.cover.bottom
                     Box(
-                        Modifier.offset(y = top)
+                        // Read before the list, although it is over it.
+                        Modifier.semantics {
+                                isTraversalGroup = true
+                                traversalIndex = -1f
+                            }
+                            .offset(y = top)
                             .fillMaxWidth()
                             .height(image + StepsHeight)
                             .graphicsLayer { translationY = moved() }
@@ -285,12 +308,16 @@ internal fun LargePlayer(
                             onFold,
                             { growth.go(false) },
                             { (places.top / places.sheet.top).coerceIn(0f, 1f) },
-                            Modifier.graphicsLayer {
-                                // Under the clock, even when the cover goes up behind it.
-                                val here = places.cover(growth).top.coerceAtLeast(status.toPx())
-                                translationY = here - places.cover.top - moved()
-                                alpha = late(growth.part)
-                            },
+                            Modifier.semantics {
+                                    isTraversalGroup = true
+                                    traversalIndex = -1f
+                                }
+                                .graphicsLayer {
+                                    // Under the clock, even when the cover goes up behind it.
+                                    val here = places.cover(growth).top.coerceAtLeast(status.toPx())
+                                    translationY = here - places.cover.top - moved()
+                                    alpha = late(growth.part)
+                                },
                         )
                         PlayButton(
                             state.playing,
@@ -314,8 +341,29 @@ internal fun LargePlayer(
                     }
                 }
             }
+            // Over the list, which is as high as the screen: above the sheet, a touch closes it.
+            if (!pane)
+                Box(
+                    Modifier.fillMaxWidth()
+                        .height(top)
+                        .graphicsLayer { translationY = places.top - places.sheet.top }
+                        .pointerInput(growth) { detectTapGestures { growth.go(false) } },
+                )
         }
     }
+
+/** What takes the focus comes out from under the cover, which hides the [top] of the list. */
+private class Clear(private val top: () -> Float) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val over = offset - top()
+        val under = offset + size - containerSize
+        return when {
+            over < 0f -> over
+            under > 0f -> minOf(under, over)
+            else -> 0f
+        }
+    }
+}
 
 /**
  * What only belongs to the small player, while it leaves: its words, and the ring around play. Only
@@ -398,9 +446,13 @@ private fun Above(
             }
         else {
             BottomSheetDefaults.DragHandle(
-                Modifier.align(Alignment.TopCenter).offset(y = (-14).dp).graphicsLayer {
-                    alpha = handle()
-                },
+                Modifier.align(Alignment.TopCenter)
+                    .offset(y = (-14).dp)
+                    .graphicsLayer {
+                        alpha = handle()
+                    }
+                    // It says what the button beside it says.
+                    .clearAndSetSemantics {},
                 color = Color.White,
             )
             OnCover(item, Design.drawable.open, Res.string.player_close, onClose)

@@ -12,19 +12,24 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Entry
+import org.vehicoule.api.EntryId
 import org.vehicoule.api.Player
+import org.vehicoule.api.Queue
 import org.vehicoule.app.lists.Handle
 import org.vehicoule.app.lists.ItemRow
 import org.vehicoule.app.lists.Moving
@@ -49,15 +54,28 @@ internal fun rememberUpNext(
     hidden: () -> Float,
 ): Moving<Entry> {
     val queue by player.queue.collectAsState()
+    var moves by remember { mutableIntStateOf(0) }
+    // The queue a move was asked on: until another one comes, the screen is ahead of it.
+    var asked by remember { mutableStateOf<Queue?>(null) }
     val rows =
         rememberMoving<Entry>(list, above, { "next ${it.id.value}" }, hidden) { entry, before ->
-            player.move(entry.id, before?.id)
+            asked = player.queue.value
+            moves++
+            player.queue.value.place(entry, before)?.let { player.move(entry.id, it.before) }
         }
-    LaunchedEffect(queue) {
-        // Nothing is taken from under the finger. A move changes the queue, which starts this
-        // again.
+    LaunchedEffect(queue, moves) {
+        // Nothing is taken from under the finger.
         snapshotFlow { rows.held }.first { it == null }
+        // No answer: the move was refused, and the rows go back.
+        if (queue === asked) delay(500)
         val next = queue.entries.drop(queue.current + 1)
+        // The list follows its first row by its key, but not to where a shuffle puts it.
+        val first = list.firstVisibleItemIndex
+        val row = rows.items.getOrNull(first - above)?.id
+        val after = rows.items.getOrNull(first - above + 1)?.id
+        val now = next.indexOfFirst { it.id == row }
+        if (now >= 0 && next.getOrNull(now + 1)?.id != after)
+            list.requestScrollToItem(first, list.firstVisibleItemScrollOffset)
         Snapshot.withMutableSnapshot {
             rows.items.clear()
             rows.items += next
@@ -66,9 +84,25 @@ internal fun rememberUpNext(
     return rows
 }
 
+/** Where a row goes, null for the end. */
+internal class Goes(val before: EntryId?)
+
+/**
+ * Where [entry] goes when it is let go over [before]. The queue went on under the finger: what
+ * plays, and what has played, no longer moves, and nothing goes back there.
+ */
+internal fun Queue.place(entry: Entry, before: Entry?): Goes? {
+    val next = entries.drop(current + 1)
+    if (next.none { it.id == entry.id }) return null
+    if (before == null || next.any { it.id == before.id }) return Goes(before?.id)
+    // Taken out meanwhile. Otherwise it has played, or plays: the row comes first after it.
+    if (entries.none { it.id == before.id }) return null
+    return next.first().takeIf { it.id != entry.id }?.let { Goes(it.id) }
+}
+
 /** Two lines at least: its title, then the rows or why there are none. */
 internal fun LazyListScope.upNext(rows: Moving<Entry>, player: Player) {
-    item("up next") { Title(rows) }
+    item("up next") { Title(player) }
     if (rows.items.isEmpty())
         item("nothing") {
             Text(
@@ -101,9 +135,14 @@ internal fun LazyListScope.upNext(rows: Moving<Entry>, player: Player) {
 }
 
 @Composable
-private fun Title(rows: Moving<Entry>) {
-    val count by remember(rows) { derivedStateOf { rows.items.size } }
-    val lasts by remember(rows) { derivedStateOf { rows.items.sumOf { it.item.durationMs ?: 0L } } }
+private fun Title(player: Player) {
+    // Not from the rows: they change place under the finger, and there may be thousands of them.
+    val queue by player.queue.collectAsState()
+    val (count, lasts) =
+        remember(queue) {
+            val next = queue.entries.drop(queue.current + 1)
+            next.size to next.sumOf { it.item.durationMs ?: 0L }
+        }
     Row(
         Modifier.fillMaxWidth().padding(start = Edge, top = 16.dp, end = Edge, bottom = 8.dp),
         Arrangement.SpaceBetween,

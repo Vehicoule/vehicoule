@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import org.vehicoule.api.Entry
 import org.vehicoule.app.catalog.picture
+import org.vehicoule.design.CoverEdge
 import org.vehicoule.design.PlayCorner
 import org.vehicoule.design.box
 import org.vehicoule.design.growingCover
@@ -48,6 +49,7 @@ internal fun Modifier.drawPlayer(
     return drawWithCache {
         val ground = Path()
         val cover = Path()
+        val edge = CoverEdge()
         val shade =
             Brush.verticalGradient(
                 0.35f to Color.Transparent,
@@ -72,6 +74,7 @@ internal fun Modifier.drawPlayer(
                 corner,
                 end = Edge.toPx(),
                 part = ((part - 0.5f) / 0.5f).coerceIn(0f, 1f),
+                edge,
                 this,
                 layoutDirection,
             )

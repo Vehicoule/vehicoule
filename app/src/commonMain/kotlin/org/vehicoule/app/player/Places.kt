@@ -27,10 +27,13 @@ internal class Places(
     val sheet: Rect,
     val cover: Rect,
     val play: Offset,
-    private val strip: Float,
+    strip: Float,
     private val fold: Fold,
     private val lyrics: State<Float>,
 ) {
+    /** A cover that is not higher than that goes up without getting shorter. */
+    private val strip = strip.coerceAtMost(cover.bottom - sheet.top.coerceAtLeast(0f))
+
     /** Lyrics need the same room as a queue that has scrolled. */
     private val by
         get() = maxOf(fold.by, lyrics.value * (cover.bottom - strip))
@@ -41,14 +44,15 @@ internal class Places(
 
     /** Of the cover. The middle of the play button is always there. */
     val bottom by derivedStateOf {
-        (cover.bottom - by).coerceAtLeast(strip.coerceAtMost(cover.bottom))
+        (cover.bottom - by).coerceAtLeast(strip)
     }
 
-    /** How much of the cover has gone: 1 when only the strip is left. */
+    /** From 0, the whole cover, to 1, when only the strip is left. */
     val folded by derivedStateOf {
-        val whole = cover.bottom - sheet.top.coerceAtLeast(0f)
-        val least = strip.coerceAtMost(whole - 1f)
-        ((whole - (bottom - top.coerceAtLeast(0f))) / (whole - least)).coerceIn(0f, 1f)
+        val way = cover.bottom - strip
+        // Once the sheet is at the top, or before if the cover has little to lose.
+        val start = sheet.top.coerceIn(0f, way.coerceAtLeast(0f) / 2)
+        ((by - start) / (way - start).coerceAtLeast(1f)).coerceIn(0f, 1f)
     }
 
     /** Its top follows the finger. It is large a little before, so that what is on it fits. */

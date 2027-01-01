@@ -8,17 +8,24 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Velocity
 import kotlin.math.abs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 
 /** How far the [list] of the large player has scrolled: what is above it follows. */
 @Stable
@@ -36,14 +43,19 @@ internal class Fold(val list: LazyListState) {
 @Composable
 internal fun Settles(fold: Fold, top: Float) =
     LaunchedEffect(fold, top) {
-        snapshotFlow { fold.list.isScrollInProgress }
-            .collect { moves ->
-                val by = fold.by
-                if (moves || by < 1f || by > top - 1f) return@collect
+        // Also when nothing scrolls: a queue that gets shorter moves it.
+        snapshotFlow { if (fold.list.isScrollInProgress) 0f else fold.by }
+            .collect { by ->
+                if (by < 1f || by > top - 1f) return@collect
                 val way = if (by < top / 2) -by else top - by
-                // A queue too short to fill the screen goes back.
-                if (abs(fold.list.animateScrollBy(way) - way) > 1f)
-                    fold.list.animateScrollBy(-fold.by)
+                try {
+                    // A queue too short to fill the screen goes back.
+                    if (abs(fold.list.animateScrollBy(way) - way) > 1f)
+                        fold.list.animateScrollBy(-fold.by)
+                } catch (_: CancellationException) {
+                    // A finger took it: it settles again after that.
+                    currentCoroutineContext().ensureActive()
+                }
             }
     }
 
@@ -54,10 +66,15 @@ internal fun Modifier.closes(growth: Growth): Modifier {
     val closing = remember(growth, density) { Closing(growth, density) }
     DisposableEffect(closing) { onDispose { growth.cancel(closing) } }
     return nestedScroll(closing).pointerInput(closing) {
-        awaitPointerEventScope {
-            while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Initial)
-                closing.touched = event.changes.any { it.pressed }
+        coroutineScope {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val touched = event.changes.any { it.pressed }
+                    val left = closing.touched && !touched
+                    closing.touched = touched && event.type != PointerEventType.Scroll
+                    if (left) launch { closing.release() }
+                }
             }
         }
     }
@@ -95,8 +112,18 @@ private class Closing(private val growth: Growth, private val density: Density) 
         return available
     }
 
+    /** No finger is left. The list says so itself, unless it was led by something else. */
+    suspend fun release() {
+        repeat(2) { withFrameNanos {} }
+        if (!holds || touched) return
+        holds = false
+        growth.cancel(this)
+    }
+
     override suspend fun onPreFling(available: Velocity): Velocity {
         if (!holds) return Velocity.Zero
+        // Another finger still leads it.
+        if (touched) return available
         holds = false
         growth.letGo(this, available.y, density)
         return available

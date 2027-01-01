@@ -14,16 +14,16 @@ class CoverCutTest {
     @Test
     fun `the curve starts on the button side and ends on the edge`() {
         for (radius in radii) {
-            val curve = notch(middle = 300f, half = 56f, radius, flow = 24f, bottom = 200f)
-            assertTrue(abs(curve.first().y - 144) < 0.01f, "starts at ${curve.first()}")
-            assertTrue(abs(curve.last().y - 200) < 0.01f, "ends at ${curve.last()}")
+            val curve = notch(middle = 300f, half = 56f, radius, flow = 24f)
+            assertTrue(abs(curve.first().y + 56) < 0.01f, "starts at ${curve.first()}")
+            assertTrue(abs(curve.last().y) < 0.01f, "ends at ${curve.last()}")
         }
     }
 
     @Test
     fun `its curvature never jumps`() {
         for (radius in radii) {
-            val curve = notch(middle = 300f, half = 56f, radius, flow = 24f, bottom = 200f)
+            val curve = notch(middle = 300f, half = 56f, radius, flow = 24f)
             val bends =
                 curve.windowed(3) { (a, b, c) -> turn(b - a, c - b) / (c - b).getDistance() }
             val jump = bends.zipWithNext { a, b -> abs(b - a) }.max()
