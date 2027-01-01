@@ -95,6 +95,18 @@ class PicturesTest {
         assertEquals(IntSize(200, 100), IntSize(image.width, image.height))
     }
 
+    /** Skia copies all the pixels of one that could still change, each time it is drawn. */
+    @Test
+    fun noCoverCanChangeOnceRead() = runTest {
+        answers[URL] = twoColours(300, 300)
+        val pictures = pictures()
+        for (finish in listOf(Finish.Whole, Finish.Blurred, round)) {
+            val picture = Picture(URL, IntSize(100, 100), finish)
+            assertTrue(assertNotNull(pictures.read(picture)).asSkiaBitmap().isImmutable, "$finish")
+            assertTrue(assertNotNull(pictures.kept(picture)).asSkiaBitmap().isImmutable, "$finish")
+        }
+    }
+
     @Test
     fun whatWasReadIsThereWithoutWaiting() = runTest {
         answers[URL] = twoColours(300, 300)

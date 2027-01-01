@@ -12,7 +12,8 @@ internal actual fun ImageLoader.Builder.emptiedInBackground() = this
 
 internal actual fun Bitmap.forCompose(): ImageBitmap = asComposeImageBitmap()
 
-internal actual fun ImageBitmap.forCoil(): Bitmap = asSkiaBitmap()
+// Or each drawing of it would copy all its pixels. Coil does it for what it decodes.
+internal actual fun ImageBitmap.forCoil(): Bitmap = asSkiaBitmap().apply { setImmutable() }
 
 internal actual fun tooLarge(bytes: ByteArray): Boolean =
     Data.makeFromBytes(bytes).use { data ->
