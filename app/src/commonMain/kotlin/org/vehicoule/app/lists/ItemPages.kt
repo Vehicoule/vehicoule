@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -37,6 +38,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Details
@@ -90,6 +93,9 @@ import org.vehicoule.design.res.shuffle
 /** How many of the first tracks of a person are shown before all of them. */
 private const val FIRST = 5
 
+/** How long a heart waits for the library. */
+private const val SAID = 3_000L
+
 /** An album, or a person. */
 @Composable
 internal fun ItemPage(page: String, asked: Item) {
@@ -117,13 +123,15 @@ internal fun ItemPage(page: String, asked: Item) {
             item.kind,
             item.creators.firstNotNullOfOrNull(item::personOf)?.let { { places.open(it) } },
         )
+    // Here, and not with its button: that one goes when the list is scrolled.
+    val heart = heartOf(item, partial = details.loading && item.cover == null)
     val toAll = { places.open("$ALL${item.id.value}", item) }
     DetailPage(
         page,
         headline,
         playing(tracks, item),
         { on -> actions.toggle(item, tracks, on) },
-        { ItemActions(item, details.loading && item.cover == null, all) },
+        { ItemActions(item, heart, all) },
         { open, onOpen -> ItemMenu(item, open, onOpen) },
     ) {
         when {
@@ -216,22 +224,42 @@ private fun about(item: Item, tracks: List<Item>) =
 private fun wholeLength(tracks: List<Item>) =
     remember(tracks) { lasting(tracks) }?.let { length(it) }
 
+private class Liking(val on: Boolean, val press: () -> Unit)
+
+/**
+ * Opened by its name alone, an item is liked at once and kept when its cover is known, or when the
+ * page is left.
+ */
 @Composable
-private fun ItemActions(item: Item, partial: Boolean, all: ((List<Item>) -> Unit) -> Unit) {
+private fun heartOf(item: Item, partial: Boolean): Liking {
     val actions = LocalActions.current
-    val person = item.kind == Kind.PERSON
-    // Opened by its name alone, it is liked at once and kept when its cover is known, or when the
-    // page is left.
     var wanted by remember { mutableStateOf(false) }
     val latest by rememberUpdatedState(item)
+    val kept = item.id in actions.marks.liked
+    val isKept by rememberUpdatedState(kept)
     if (wanted && partial)
-        DisposableEffect(actions) {
-            onDispose {
-                if (wanted) actions.like(latest, true)
-                wanted = false
-            }
+        DisposableEffect(actions) { onDispose { if (wanted) actions.like(latest, true) } }
+    else if (wanted)
+        LaunchedEffect(Unit) {
+            // The library takes a moment to say it, and never does when it could not be written.
+            val _ = withTimeoutOrNull(SAID) { snapshotFlow { isKept }.first { it } }
+            wanted = false
         }
-    val liked = wanted || item.id in actions.marks.liked
+    val on = wanted || kept
+    return Liking(on) {
+        if (partial && !kept) {
+            wanted = !wanted
+        } else {
+            wanted = false
+            actions.like(item, !on)
+        }
+    }
+}
+
+@Composable
+private fun ItemActions(item: Item, heart: Liking, all: ((List<Item>) -> Unit) -> Unit) {
+    val actions = LocalActions.current
+    val person = item.kind == Kind.PERSON
     var open by remember { mutableStateOf<Open?>(null) }
     Box {
         ActionGroup(
@@ -240,16 +268,11 @@ private fun ItemActions(item: Item, partial: Boolean, all: ((List<Item>) -> Unit
                     actions.shuffle(item)
                 },
                 Action(
-                    if (liked) Design.drawable.heart_on else Design.drawable.heart,
+                    if (heart.on) Design.drawable.heart_on else Design.drawable.heart,
                     stringResource(Res.string.like),
-                    liked,
-                ) {
-                    when {
-                        wanted -> wanted = false
-                        partial && !liked -> wanted = true
-                        else -> actions.like(item, !liked)
-                    }
-                },
+                    heart.on,
+                    heart.press,
+                ),
                 Action(Design.drawable.playlist_add, stringResource(Res.string.add_to_playlist)) {
                         open = Open.LISTS
                     }

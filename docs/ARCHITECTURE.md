@@ -142,6 +142,8 @@ UI -> Engine.player -> rules (state + event -> new state + actions) -> Media3 or
 - The place is saved every second and at each pause. The headset button and the system's own card resume there, even after a restart
   of the phone. Other apps can control what plays, never choose it.
 - Nothing plays on Android when the system refuses the media service: the player says it is paused.
+- On the Mac, Nucleus shows what plays in the Control Centre and sends back the media keys and those of the headphones. It gets a cover
+  as a file that the engine has read, never an address of the network: only our client goes there.
 
 ## Network
 
