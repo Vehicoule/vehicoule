@@ -18,12 +18,14 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -121,7 +123,7 @@ internal fun ItemPage(page: String, asked: Item) {
         headline,
         playing(tracks, item),
         { on -> actions.toggle(item, tracks, on) },
-        { ItemActions(item, details.loading, all) },
+        { ItemActions(item, details.loading && item.cover == null, all) },
         { open, onOpen -> ItemMenu(item, open, onOpen) },
     ) {
         when {
@@ -215,10 +217,21 @@ private fun wholeLength(tracks: List<Item>) =
     remember(tracks) { lasting(tracks) }?.let { length(it) }
 
 @Composable
-private fun ItemActions(item: Item, loading: Boolean, all: ((List<Item>) -> Unit) -> Unit) {
+private fun ItemActions(item: Item, partial: Boolean, all: ((List<Item>) -> Unit) -> Unit) {
     val actions = LocalActions.current
     val person = item.kind == Kind.PERSON
-    val liked = item.id in actions.marks.liked
+    // Opened by its name alone, it is liked at once and kept when its cover is known, or when the
+    // page is left.
+    var wanted by remember { mutableStateOf(false) }
+    val latest by rememberUpdatedState(item)
+    if (wanted && partial)
+        DisposableEffect(actions) {
+            onDispose {
+                if (wanted) actions.like(latest, true)
+                wanted = false
+            }
+        }
+    val liked = wanted || item.id in actions.marks.liked
     var open by remember { mutableStateOf<Open?>(null) }
     Box {
         ActionGroup(
@@ -231,7 +244,11 @@ private fun ItemActions(item: Item, loading: Boolean, all: ((List<Item>) -> Unit
                     stringResource(Res.string.like),
                     liked,
                 ) {
-                    if (loading) actions.likeWhole(item, !liked) else actions.like(item, !liked)
+                    when {
+                        wanted -> wanted = false
+                        partial && !liked -> wanted = true
+                        else -> actions.like(item, !liked)
+                    }
                 },
                 Action(Design.drawable.playlist_add, stringResource(Res.string.add_to_playlist)) {
                         open = Open.LISTS

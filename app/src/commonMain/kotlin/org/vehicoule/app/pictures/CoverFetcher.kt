@@ -25,10 +25,12 @@ internal class CoverFetcher(
     private val files: FileSystem,
 ) : Fetcher {
     override suspend fun fetch(): FetchResult {
-        disk?.openSnapshot(address)?.let {
-            val kept = ImageSource(it.data, disk.fileSystem, address, it)
-            return SourceFetchResult(kept, null, DataSource.DISK)
-        }
+        disk
+            ?.orNull { openSnapshot(address) }
+            ?.let {
+                val kept = ImageSource(it.data, disk.fileSystem, address, it)
+                return SourceFetchResult(kept, null, DataSource.DISK)
+            }
         val bytes =
             when (val answer = read(address)) {
                 is Answer.Ok -> answer.value
@@ -43,8 +45,16 @@ internal class CoverFetcher(
         )
     }
 
+    /** Both write the list of files first when it is missing, which a full disk refuses. */
+    private fun <T> DiskCache.orNull(open: DiskCache.() -> T?): T? =
+        try {
+            open()
+        } catch (_: IOException) {
+            null
+        }
+
     private fun DiskCache.keep(bytes: ByteArray) {
-        val editor = openEditor(address) ?: return
+        val editor = orNull { openEditor(address) } ?: return
         var kept = false
         try {
             fileSystem.write(editor.data) { write(bytes) }

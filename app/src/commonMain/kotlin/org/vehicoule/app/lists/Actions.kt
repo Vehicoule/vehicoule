@@ -158,11 +158,6 @@ internal class Actions(
         library.like(item, liked)
     }
 
-    /** Opened by its name alone, it would be kept without its cover. */
-    fun likeWhole(item: Item, liked: Boolean) = ask {
-        library.like(library.details(item).firstOrNull { !it.loading }?.item ?: item, liked)
-    }
-
     fun remove(item: Item) = ask { library.save(listOf(item), false) }
 
     fun add(list: UserList, items: List<Item>) =
