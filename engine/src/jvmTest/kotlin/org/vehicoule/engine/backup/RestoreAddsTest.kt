@@ -106,7 +106,7 @@ class RestoreAddsTest {
         phone.run { library.like(song, true) }
         phone.play(song.id, 2_000)
         phone.run {
-            library.clearHistory()
+            library.clearHistory(Universe.MUSIC)
             assertEquals(emptyList(), library.history(Universe.MUSIC).first())
             restore(backup)
             val history = library.history(Universe.MUSIC).first()

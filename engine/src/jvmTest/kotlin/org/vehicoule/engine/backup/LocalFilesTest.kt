@@ -142,7 +142,8 @@ class LocalFilesTest {
         val backup = backupOf(song)
         phone.run {
             restore(backup)
-            assertEquals(1, scan(Tags("Harbour Lights", "Ana Ferreira", durationMs = 188_000)).size)
+            val other = scan(Tags("Harbour Lights", "Ana Ferreira", durationMs = 188_000))
+            assertEquals(1, other.count { it.id != song.id })
             assertEquals(listOf(song.id), tracks(Shelf.LIKED).map { it.id })
             val file = scan(sure).single { it.title == "LUMIERE" }
             assertEquals(listOf(file.id), tracks(Shelf.LIKED).map { it.id })

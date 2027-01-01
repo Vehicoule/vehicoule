@@ -3,7 +3,10 @@ package org.vehicoule.engine.playback
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -179,6 +182,16 @@ class RadioAndSleepTest {
             player.state.first { it.current?.id == third.id && it.status == Status.PLAYING }
             assertEquals(a.id, third.item.id)
 
+            // Shuffled without a start, it begins anywhere.
+            val starts =
+                List(20) {
+                    player.playList(listId, shuffled = true)
+                    val before = player.queue.value
+                    player.queue.first { it !== before }.entries.first().item.id
+                }
+            assertEquals(setOf(a.id, b.id), starts.toSet())
+            player.state.first { it.status == Status.PLAYING }
+
             // Unknown list leaves current queue and playback untouched.
             val beforeEntries = player.queue.value.entries
             player.playList(ItemId("missing-list"))
@@ -198,8 +211,10 @@ class RadioAndSleepTest {
             player.play(listOf(a, b))
             player.state.first { it.status == Status.PLAYING }
 
-            player.sleep(Sleep.After(10.seconds))
-            player.state.first { it.sleep == Sleep.After(10.seconds) }
+            // Its age is told by the clock of this computer: a margin, not the exact moment.
+            val timer = Sleep.After(10.seconds)
+            player.sleep(timer)
+            player.state.first { it.sleep == timer }
 
             // Measured in real (elapsed) time even across pause/resume and track change.
             advanceTimeBy(4_000)
@@ -211,25 +226,40 @@ class RadioAndSleepTest {
             player.next()
             player.state.first { it.current?.item?.id == b.id && it.status == Status.PLAYING }
 
-            advanceTimeBy(2_999)
+            advanceTimeBy(2_500)
             runCurrent()
             assertEquals(Status.PLAYING, player.state.value.status)
-            assertEquals(Sleep.After(10.seconds), player.state.value.sleep)
+            assertEquals(timer, player.state.value.sleep)
 
-            advanceTimeBy(1)
+            advanceTimeBy(500)
             player.state.first { it.status == Status.PAUSED && it.sleep == null }
 
             // Cancelling with null stops the timer from firing.
             player.resume()
             player.state.first { it.status == Status.PLAYING }
-            player.sleep(Sleep.After(5.seconds))
-            player.state.first { it.sleep == Sleep.After(5.seconds) }
+            val cancelled = Sleep.After(5.seconds)
+            player.sleep(cancelled)
+            player.state.first { it.sleep == cancelled }
             player.sleep(null)
             player.state.first { it.sleep == null }
             advanceTimeBy(10_000)
             runCurrent()
             assertEquals(Status.PLAYING, player.state.value.status)
         }
+
+    @Test
+    fun `a sleep timer made earlier ends earlier`() = runTest {
+        val player = harness.run { player() }
+        player.play(listOf(track("a")))
+        player.state.first { it.status == Status.PLAYING }
+        player.sleep(Sleep.After(10.minutes, TimeSource.Monotonic.markNow() - 9.minutes))
+        advanceTimeBy(50.seconds)
+        runCurrent()
+        assertEquals(Status.PLAYING, player.state.value.status)
+        advanceTimeBy(10.seconds)
+        runCurrent()
+        assertEquals(Status.PAUSED, player.state.value.status)
+    }
 
     @Test
     fun `sleep EndOfItem pauses at 0 of next or ENDED, clears on fire, and survives manual next`() =
@@ -318,6 +348,7 @@ class RadioAndSleepTest {
                     database = brokenDb,
                     opener = FakeOpener(),
                     radio = FakeRadio(),
+                    inside = FakeInside(),
                     sound = FakeSound(autoStart = true),
                     connection = FakeNetwork().connection,
                     scope = brokenScope,
@@ -334,6 +365,43 @@ class RadioAndSleepTest {
                 brokenDb.close()
             }
         }
+
+    @Test
+    fun `a radio that finds nothing says why, and the song goes on`() = runTest {
+        val answers =
+            mapOf(
+                Answer.Failed(Problem.TOO_MANY_REQUESTS) to Problem.TOO_MANY_REQUESTS,
+                Answer.Ok(ItemList(emptyList(), Next("more"))) to Problem.NOT_FOUND,
+                Answer.Ok(ItemList(listOf(track("seed")))) to Problem.NOT_FOUND,
+            )
+        for ((answer, problem) in answers) {
+            val sound = FakeSound(autoStart = true)
+            val radio = FakeRadio { _, _ -> answer }
+            val player = harness.run { player(sound = sound, radio = radio) }
+            player.playRadio(track("seed"))
+            runCurrent()
+            sound.emit(SoundEvent.Moved(sound.loads.last().load, 0, 1_000, true))
+            runCurrent()
+            val state = player.state.value
+            assertEquals(Status.PLAYING, state.status)
+            assertEquals(problem, state.problem)
+            assertNull(state.failed)
+        }
+    }
+
+    @Test
+    fun `a radio that finds nothing more is silent`() = runTest {
+        val radio = FakeRadio { _, next ->
+            if (next == null) Answer.Ok(ItemList(listOf(track("r1")), Next("p2")))
+            else Answer.Failed(Problem.OFFLINE)
+        }
+        val player = harness.run { player(radio = radio) }
+        player.playRadio(track("seed"))
+        runCurrent()
+        assertEquals(2, radio.calls.value.size)
+        assertEquals(Status.PLAYING, player.state.value.status)
+        assertNull(player.state.value.problem)
+    }
 
     /** The first song of a radio cannot be opened while the rest is still asked for. */
     private suspend fun TestScope.radioWithoutItsFirstSong(

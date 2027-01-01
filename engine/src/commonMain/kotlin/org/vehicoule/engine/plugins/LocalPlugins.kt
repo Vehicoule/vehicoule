@@ -19,10 +19,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.vehicoule.api.Ability
 import org.vehicoule.api.Answer
+import org.vehicoule.api.Available
 import org.vehicoule.api.AvailablePlugin
 import org.vehicoule.api.Catalogue
 import org.vehicoule.api.InstalledPlugin
 import org.vehicoule.api.PluginInfo
+import org.vehicoule.api.PluginProblem
 import org.vehicoule.api.Plugins
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Universe
@@ -158,7 +160,7 @@ internal class LocalPlugins(
         publishInstalled()
     }
 
-    override suspend fun available(): Answer<List<AvailablePlugin>> =
+    override suspend fun available(): Available =
         withContext(Dispatchers.Default) {
             availablePlugins(database, http, signatures, knownCatalogues())
         }
@@ -194,7 +196,7 @@ internal class LocalPlugins(
         return Answer.Ok(available)
     }
 
-    override suspend fun update(): Answer<Unit> =
+    override suspend fun update(): List<PluginProblem> =
         withContext(Dispatchers.Default) {
             val current = database.use { loadStoredPlugins() }
             val known = knownCatalogues().associateBy { it.url }
@@ -209,15 +211,30 @@ internal class LocalPlugins(
                     .awaitAll()
                     .toMap()
             }
-            val results = current.mapNotNull { stored ->
+            current.mapNotNull { stored ->
                 val source = known[stored.catalogue] ?: return@mapNotNull null
-                val catalogue = fetched[source.url] as? Answer.Ok ?: return@mapNotNull null
-                updateOnePlugin(stored.info.id, source, catalogue.value)
+                val answer =
+                    when (val catalogue = fetched.getValue(source.url)) {
+                        is Answer.Failed -> catalogue
+                        is Answer.Ok -> updateOnePlugin(stored.info.id, source, catalogue.value)
+                    }
+                (answer as? Answer.Failed)?.let { PluginProblem(stored.info.id, it.problem) }
             }
-            results.firstOrNull { it is Answer.Failed }
-                ?: fetched.values.filterIsInstance<Answer.Failed>().firstOrNull()
-                ?: Answer.Ok(Unit)
         }
+
+    override suspend fun goBack(id: String): Answer<Unit> = written {
+        withPluginLock(id) {
+            database.use { if (writePreviousVersion(id)) runner.clearState(id) }
+            pendingUpdates.update { it - id }
+            refresh()
+        }
+    }
+
+    /** Returns once what is installed was read. */
+    suspend fun ready() {
+        refresh()
+        refreshCatalogues()
+    }
 
     override suspend fun remove(id: String): Answer<Unit> = written {
         withPluginLock(id) {
@@ -323,15 +340,18 @@ internal class LocalPlugins(
         source: CatalogueSource,
         catalogue: VerifiedCatalogue,
     ): Answer<Unit> {
-        val existing = catalogueMutex.withLock {
-            if (sources[source.url] !== source) return Answer.Ok(Unit)
-            database.use { pluginQueries.pluginRow(id).executeAsOneOrNull() }
-        }
+        // The user may have gone back from the newest one.
+        val (existing, newest) =
+            catalogueMutex.withLock {
+                if (sources[source.url] !== source) return Answer.Ok(Unit)
+                database.use {
+                    pluginQueries.pluginRow(id).executeAsOneOrNull() to
+                        pluginQueries.newestVersion(id).executeAsOne()
+                }
+            }
         if (existing?.catalogue != source.url) return Answer.Ok(Unit)
         val entry =
-            catalogue.entries.firstOrNull {
-                it.manifest.id == id && it.manifest.version > existing.version
-            }
+            catalogue.entries.firstOrNull { it.manifest.id == id && it.manifest.version > newest }
         val code =
             if (entry != null && coversHosts(decodeHosts(existing.hosts), entry.manifest.hosts)) {
                 downloadAndVerifyPlugin(http, runner, source.url, entry)
@@ -374,45 +394,12 @@ internal class LocalPlugins(
         currentCoroutineContext().ensureActive()
         return withContext(NonCancellable) {
             written {
-                write(manifest, catalogue, code, sha256)
+                database.use {
+                    writePlugin(manifest, catalogue, code, sha256)
+                    runner.clearState(manifest.id)
+                }
                 pendingUpdates.update { it - manifest.id }
                 refresh()
-            }
-        }
-    }
-
-    private suspend fun write(
-        manifest: ParsedManifest,
-        catalogue: String?,
-        code: VerifiedPluginCode,
-        sha256: String,
-    ) {
-        val id = manifest.id
-        val version = manifest.version
-        val hostsJson = encodeHosts(manifest.hosts)
-        database.use {
-            val existing = pluginQueries.pluginRow(id).executeAsOneOrNull()
-            if (existing == null) {
-                val nextPos = pluginQueries.maxPosition().executeAsOne() + 1L
-                pluginQueries.insertPlugin(id, version.toLong(), catalogue, hostsJson, 1L, nextPos)
-            } else {
-                pluginQueries.updatePlugin(version.toLong(), hostsJson, id)
-            }
-            pluginQueries.putVersion(id, version.toLong(), code.manifestJson, code.bytes, sha256)
-            onlineQueries.forgetNotFound(id)
-            onlineQueries.forgetPages(id)
-            if (Ability.LYRICS in manifest.abilities) onlineQueries.forgetNoLyrics()
-            runner.clearState(id)
-            val previous = existing?.version
-            if (previous != null && previous != version.toLong()) {
-                pluginQueries.pruneVersionsKeepTwo(id, version.toLong(), previous)
-            } else {
-                pluginQueries.pruneVersionsKeepLatestOther(
-                    id,
-                    version.toLong(),
-                    id,
-                    version.toLong(),
-                )
             }
         }
     }
@@ -427,16 +414,6 @@ internal class LocalPlugins(
         }
         return out
     }
-
-    private fun Tables.loadStoredPlugins(): List<StoredPlugin> =
-        pluginQueries.installedPlugins().executeAsList().mapNotNull { row ->
-            val manifest = parseManifest(row.manifest) ?: return@mapNotNull null
-            StoredPlugin(
-                info = manifest.toPluginInfo(),
-                catalogue = row.catalogue,
-                enabled = row.enabled != 0L,
-            )
-        }
 
     /** Reads and publishes under one lock, so that an older answer never replaces a newer one. */
     private suspend fun refresh() = stateMutex.withLock {
@@ -460,6 +437,8 @@ internal class LocalPlugins(
                     enabled = stored.enabled,
                     failing = stored.info.id in failingIds,
                     update = updates[stored.info.id],
+                    catalogue = stored.catalogue,
+                    previous = stored.previous,
                 )
             }
         _installed.value = list
@@ -477,12 +456,6 @@ internal class LocalPlugins(
         val lock = pluginLocksMutex.withLock { pluginLocks.getOrPut(id) { Mutex() } }
         return lock.withLock { block() }
     }
-
-    private data class StoredPlugin(
-        val info: PluginInfo,
-        val catalogue: String?,
-        val enabled: Boolean,
-    )
 
     private class StagedFile(
         val plugin: AvailablePlugin,

@@ -33,7 +33,6 @@ internal class Transport(
 ) {
     var status: Status = Status.STOPPED
     var durationMs: Long? = null
-    var problem: Problem? = null
 
     private var clockAnchorPosMs = 0L
     private var clockAnchorNowMs = elapsed()
@@ -67,13 +66,11 @@ internal class Transport(
     private var lastPosSaveNowMs = clockAnchorNowMs
     private var lastProgressSaveNowMs = clockAnchorNowMs
 
-    private val failures = FailurePolicy()
+    val failures = FailurePolicy()
     val startGate = StartGate()
     val tracker = PlayTracker(store)
 
     fun nextLoadId(): Long = ++nextLoadId
-
-    fun resetFailures() = failures.resetConsecutive()
 
     fun markSavedNow() {
         lastPosSaveNowMs = elapsed()
@@ -96,7 +93,9 @@ internal class Transport(
         clockValue = Clock(pos, TimeSource.Monotonic.markNow(), speed)
     }
 
-    fun finalizeTrack(naturalEnd: Boolean) {
+    /** Leaves the entry. [failed]: the next one plays because this one cannot. */
+    fun finalizeTrack(naturalEnd: Boolean, failed: Boolean = false) {
+        if (!failed) failures.report(null)
         tracker.onLeave(naturalEnd, durationMs, store::submitSide)
         if (!naturalEnd && !startGate.active) {
             tracker.saveProgress(currentPositionMs(), durationMs, now(), store::submitSide)
@@ -145,7 +144,6 @@ internal class Transport(
         startGate.clear()
         failures.resetRetries()
         failures.resetConsecutive()
-        problem = null
         status = if (wantPlay) Status.PLAYING else Status.PAUSED
         durationMs = item.durationMs
         setClock(0L, if (wantPlay) 1f else 0f)
@@ -228,7 +226,7 @@ internal class Transport(
         host.publish()
         if (!runSound { sound.load(load, playable.media, startMs, play) }) {
             resetLoad()
-            problem = Problem.UNAVAILABLE
+            failures.report(Problem.UNAVAILABLE, host.playQueue.currentEntry)
             status = Status.PAUSED
             wantPlay = false
             host.publish()
@@ -395,7 +393,7 @@ internal class Transport(
         val newSpeed = if (newStatus == Status.PLAYING) 1f else 0f
         wantPlay = event.playing
         if (event.playing) {
-            problem = null
+            if (failures.failed?.id == host.playQueue.currentEntry?.id) failures.report(null)
             failures.resetConsecutive()
         }
 
@@ -457,7 +455,7 @@ internal class Transport(
     private fun handleRealFailure(failProblem: Problem, posMs: Long) {
         cancelOpen()
         resetLoad()
-        problem = failProblem
+        failures.report(failProblem, host.playQueue.currentEntry)
         if (failProblem == Problem.OFFLINE && isBack && wantPlay)
             return beginOpen(posMs, wantPlay, fresh = true, false, false)
 
@@ -472,17 +470,22 @@ internal class Transport(
             host.publish()
             host.persistSession(includeProgress = true)
         } else {
-            finalizeTrack(naturalEnd = false)
+            finalizeTrack(naturalEnd = false, failed = true)
             host.advanceTo(nextIdx)
         }
     }
 
-    /** Songs came after the one that failed. */
+    /** Songs came after the one that failed, or after the last one. */
     fun goOn() {
-        val failed = problem.takeIf { stoppedAtMs != null && status == Status.PAUSED }
-        val next = failed?.let { failures.nextAfterFailure(it, host.playQueue) } ?: return
+        if (stoppedAtMs == null || status != Status.PAUSED || sound.isTaken) return
+        val queue = host.playQueue
+        val next =
+            when (val problem = failures.problemOf(queue.currentEntry)) {
+                null -> queue.current
+                else -> failures.nextAfterFailure(problem, queue) ?: return
+            }
         stoppedAtMs = null
-        finalizeTrack(naturalEnd = false)
+        if (next != queue.current) finalizeTrack(naturalEnd = false, failed = true)
         host.advanceTo(next)
     }
 
@@ -491,7 +494,7 @@ internal class Transport(
         // What was asked before the return may still answer that there is no network.
         isBack = status == Status.LOADING
         val since = stoppedAtMs ?: return
-        if (status != Status.PAUSED || problem != Problem.OFFLINE || sound.isTaken) return
+        if (status != Status.PAUSED || failures.problem != Problem.OFFLINE || sound.isTaken) return
         if (now() - since in 0..<600_000L) resume()
     }
 }

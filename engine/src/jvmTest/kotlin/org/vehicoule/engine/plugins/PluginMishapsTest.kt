@@ -28,6 +28,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.vehicoule.api.Answer
 import org.vehicoule.api.AvailablePlugin
 import org.vehicoule.api.ItemList
+import org.vehicoule.api.PluginProblem
 import org.vehicoule.api.Problem
 import org.vehicoule.engine.HttpFailed
 import org.vehicoule.engine.Limits
@@ -47,7 +48,7 @@ class PluginMishapsTest {
         serveCatalogue(http, url, "Ours", key, plugins.toList())
 
     private suspend fun LocalPlugins.installOnly(): Answer<Unit> =
-        install(assertIs<Answer.Ok<List<AvailablePlugin>>>(available()).value.single())
+        install(available().plugins.single())
 
     private suspend fun LocalPlugins.readFile(bytes: ByteArray) =
         assertIs<Answer.Ok<AvailablePlugin>>(read(bytes)).value
@@ -76,7 +77,7 @@ class PluginMishapsTest {
             val next = CataloguePluginSpec("alpha", version = 2)
             publish(next)
             http.routeFailure(resolveUrl(url, next.file), HttpFailed.Reason.OFFLINE)
-            assertEquals(Answer.Failed(Problem.OFFLINE), plugins.update())
+            assertEquals(listOf(PluginProblem("alpha", Problem.OFFLINE)), plugins.update())
             assertEquals(1, plugins.installed.value.single().info.version)
         }
     }
@@ -87,11 +88,11 @@ class PluginMishapsTest {
             publish(CataloguePluginSpec("alpha", hosts = listOf("*.a.example")))
             assertEquals(Answer.Ok(Unit), plugins.installOnly())
             publish(CataloguePluginSpec("alpha", version = 2, hosts = listOf("cdn.a.example")))
-            assertEquals(Answer.Ok(Unit), plugins.update())
+            assertEquals(emptyList(), plugins.update())
             assertEquals(listOf("cdn.a.example"), plugins.plugin("alpha")?.hosts)
             // All of its subdomains are more than one of them.
             publish(CataloguePluginSpec("alpha", version = 3, hosts = listOf("*.cdn.a.example")))
-            assertEquals(Answer.Ok(Unit), plugins.update())
+            assertEquals(emptyList(), plugins.update())
             assertEquals(3, plugins.installed.value.single().update?.version())
             assertEquals(2, plugins.installed.value.single().info.version)
         }
@@ -105,9 +106,34 @@ class PluginMishapsTest {
             publish(CataloguePluginSpec("alpha", hosts = listOf("a.example", "b.example")))
             assertEquals(Answer.Ok(Unit), plugins.installOnly())
             publish(CataloguePluginSpec("alpha", version = 2, hosts = listOf("a.example")))
-            assertEquals(Answer.Ok(Unit), plugins.update())
-            db.setActiveVersion("alpha", 1)
+            assertEquals(emptyList(), plugins.update())
+            assertEquals(1, plugins.installed.value.single().previous)
+            assertEquals(Answer.Ok(Unit), plugins.goBack("alpha"))
             assertEquals(listOf("a.example", "b.example"), plugins.plugin("alpha")?.hosts)
+        }
+    }
+
+    @Test
+    fun `the version left for the one before does not come back by itself`() = runBlocking {
+        db.withPlugins(http, ours) { plugins, _ ->
+            fun versions() = plugins.installed.value.single().let { it.info.version to it.previous }
+            publish(CataloguePluginSpec("alpha"))
+            assertEquals(Answer.Ok(Unit), plugins.installOnly())
+            assertEquals(Answer.Ok(Unit), plugins.goBack("alpha"))
+            assertEquals(1 to null, versions())
+            publish(CataloguePluginSpec("alpha", version = 2))
+            assertEquals(emptyList(), plugins.update())
+            assertEquals(2 to 1, versions())
+            assertEquals(Answer.Ok(Unit), plugins.goBack("alpha"))
+            assertEquals(emptyList(), plugins.update())
+            assertEquals(1 to null, versions())
+            // The next one is another chance, and so is what the user asks for.
+            assertEquals(Answer.Ok(Unit), plugins.installOnly())
+            assertEquals(2 to 1, versions())
+            assertEquals(Answer.Ok(Unit), plugins.goBack("alpha"))
+            publish(CataloguePluginSpec("alpha", version = 3))
+            assertEquals(emptyList(), plugins.update())
+            assertEquals(3 to 1, versions())
         }
     }
 
@@ -130,9 +156,9 @@ class PluginMishapsTest {
         db.withPlugins(http, ours) { plugins, _ ->
             publish(CataloguePluginSpec("alpha"))
             http.routeText("$url.sig", "", status = 503)
-            assertEquals(Answer.Failed(Problem.UNAVAILABLE), plugins.available())
+            assertEquals(mapOf(url to Problem.UNAVAILABLE), plugins.available().problems)
             http.routeText("$url.sig", "", status = 429)
-            assertEquals(Answer.Failed(Problem.TOO_MANY_REQUESTS), plugins.available())
+            assertEquals(mapOf(url to Problem.TOO_MANY_REQUESTS), plugins.available().problems)
         }
     }
 
@@ -212,7 +238,7 @@ class PluginMishapsTest {
             val code = makePluginJs("alpha", version = 2, body = "").encodeToByteArray()
             publish(CataloguePluginSpec("alpha", version = 2, code = code))
             val failure = Answer.Failed(Problem.PLUGIN_FAILED)
-            assertEquals(failure, plugins.update())
+            assertEquals(listOf(PluginProblem("alpha", failure.problem)), plugins.update())
             assertEquals(failure, plugins.installOnly())
             assertEquals(failure, plugins.read(code))
             val partial = makePluginJs("partial", methods = listOf("search", "open"))
@@ -247,7 +273,7 @@ class PluginMishapsTest {
                 plugins.removeCatalogue(url)
             }
             resume.complete(Unit)
-            assertEquals(Answer.Ok(Unit), update.await())
+            assertEquals(emptyList(), update.await())
             assertNull(plugins.installed.value.single().update)
             plugins.update()
             assertNull(plugins.installed.value.single().update)
@@ -255,34 +281,39 @@ class PluginMishapsTest {
     }
 
     @Test
-    fun `a failed catalogue is reported after other updates and plugin errors take priority`() =
-        runBlocking {
-            db.withPlugins(http, ours) { plugins, _ ->
-                val other = "https://other.example/index"
-                publish(CataloguePluginSpec("alpha"))
-                serveCatalogue(http, other, "Other", key, listOf(CataloguePluginSpec("beta")))
-                assertIs<Answer.Ok<*>>(plugins.addCatalogue(other))
-                val entries = assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value
-                for (entry in entries) assertEquals(Answer.Ok(Unit), plugins.install(entry))
-                http.routeFailure(url, HttpFailed.Reason.TIMEOUT)
-                serveCatalogue(
-                    http,
-                    other,
-                    "Other",
-                    key,
-                    listOf(CataloguePluginSpec("beta", version = 2)),
-                )
-                val answer = plugins.update()
-                assertEquals(
-                    2,
-                    plugins.installed.value.single { it.info.id == "beta" }.info.version,
-                )
-                assertEquals(Answer.Failed(Problem.UNAVAILABLE), answer)
-                val bad = CataloguePluginSpec("beta", version = 3, declaredSha256 = "0".repeat(64))
-                serveCatalogue(http, other, "Other", key, listOf(bad))
-                assertEquals(Answer.Failed(Problem.PLUGIN_FAILED), plugins.update())
-            }
+    fun `an update says the problem of each plugin and still updates the others`() = runBlocking {
+        db.withPlugins(http, ours) { plugins, _ ->
+            val other = "https://other.example/index"
+            publish(CataloguePluginSpec("alpha"))
+            serveCatalogue(http, other, "Other", key, listOf(CataloguePluginSpec("beta")))
+            assertIs<Answer.Ok<*>>(plugins.addCatalogue(other))
+            val entries = plugins.available().plugins
+            for (entry in entries) assertEquals(Answer.Ok(Unit), plugins.install(entry))
+            http.routeFailure(url, HttpFailed.Reason.TIMEOUT)
+            serveCatalogue(
+                http,
+                other,
+                "Other",
+                key,
+                listOf(CataloguePluginSpec("beta", version = 2)),
+            )
+            val answer = plugins.update()
+            assertEquals(
+                2,
+                plugins.installed.value.single { it.info.id == "beta" }.info.version,
+            )
+            assertEquals(listOf(PluginProblem("alpha", Problem.UNAVAILABLE)), answer)
+            val bad = CataloguePluginSpec("beta", version = 3, declaredSha256 = "0".repeat(64))
+            serveCatalogue(http, other, "Other", key, listOf(bad))
+            assertEquals(
+                listOf(
+                    PluginProblem("alpha", Problem.UNAVAILABLE),
+                    PluginProblem("beta", Problem.PLUGIN_FAILED),
+                ),
+                plugins.update(),
+            )
         }
+    }
 
     @Test
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -309,7 +340,7 @@ class PluginMishapsTest {
     fun `a plugin installed from elsewhere is not offered`() = runBlocking {
         db.withPlugins(http, ours) { plugins, _ ->
             suspend fun offered() =
-                assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value.map {
+                plugins.available().plugins.map {
                     it.info.id
                 }
             publish(CataloguePluginSpec("alpha"), CataloguePluginSpec("beta"))
@@ -334,12 +365,12 @@ class PluginMishapsTest {
                     plugins.removeCatalogue(url)
                     serveCatalogue(http, url, "Ours", signedBy, next)
                     assertIs<Answer.Ok<*>>(plugins.addCatalogue(url))
-                    assertEquals(Answer.Ok(Unit), plugins.update())
+                    assertEquals(emptyList(), plugins.update())
                     assertEquals(1, plugins.installed.value.single().info.version)
                     assertNotNull(plugins.plugin("alpha"))
                 }
                 // Only the user can choose this catalogue for it, by installing it again.
-                assertEquals(Answer.Ok(emptyList()), plugins.available())
+                assertEquals(emptyList(), plugins.available().plugins)
                 assertEquals(Answer.Ok(Unit), plugins.remove("alpha"))
                 assertEquals(Answer.Ok(Unit), plugins.installOnly())
                 assertEquals(2, plugins.installed.value.single().info.version)
@@ -364,7 +395,7 @@ class PluginMishapsTest {
                 withContext(asking) {
                     assertIs<Answer.Ok<*>>(plugins.addCatalogue(url))
                     assertEquals(Answer.Ok(Unit), plugins.installOnly())
-                    assertEquals(Answer.Ok(Unit), plugins.update())
+                    assertEquals(emptyList(), plugins.update())
                 }
             }
         scope.cancel()
@@ -425,7 +456,7 @@ class PluginMishapsTest {
                 assertIs<Answer.Ok<*>>(plugins.addCatalogue(url))
             }
             resume.complete(Unit)
-            assertEquals(Answer.Ok(Unit), update.await())
+            assertEquals(emptyList(), update.await())
             assertEquals(1, plugins.installed.value.single().info.version)
         }
     }

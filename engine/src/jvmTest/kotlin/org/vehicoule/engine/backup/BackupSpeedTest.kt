@@ -73,7 +73,7 @@ class BackupSpeedTest {
                         while (making.isActive) longest =
                             maxOf(
                                 longest,
-                                measureTime { library.search("song", Universe.MUSIC, 5) },
+                                measureTime { library.search("song", Universe.MUSIC, limit = 5) },
                             )
                         backup = making.await()
                     }

@@ -18,6 +18,9 @@ import org.vehicoule.engine.backup.joinRestoredAfterScan
 
 private const val BatchSize = 64
 
+/** The folder being looked at, and how many files it has once that is known. */
+internal data class Scanning(val folder: String, val found: Int? = null)
+
 internal class Scan(
     private val database: Database,
     private val device: Folders,
@@ -33,12 +36,12 @@ internal class Scan(
     private val albumCovers = mutableSetOf<String>()
     private val deferred = mutableListOf<ScannedSong>()
 
-    suspend fun run(targets: Set<String>, scanning: suspend (String) -> Unit) =
+    suspend fun run(targets: Set<String>, scanning: suspend (Scanning) -> Unit) =
         database.scanOrRestore.withLock { scan(targets, scanning) }
 
-    private suspend fun scan(targets: Set<String>, scanning: suspend (String) -> Unit) {
+    private suspend fun scan(targets: Set<String>, scanning: suspend (Scanning) -> Unit) {
         for (root in targets) {
-            scanning(root)
+            scanning(Scanning(root))
             listRoot(root)
         }
         if (listings.isEmpty()) return
@@ -69,7 +72,7 @@ internal class Scan(
         }
         for ((root, files) in changes) {
             if (files.isEmpty()) continue
-            scanning(root)
+            scanning(Scanning(root, listings.getValue(root).files.size))
             // A database error must stop the entire pass. Another folder may hold a move
             // from this one, and retrying needs both halves intact.
             try {

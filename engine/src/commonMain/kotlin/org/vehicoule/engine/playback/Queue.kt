@@ -8,6 +8,7 @@ import org.vehicoule.api.Item
 import org.vehicoule.api.Queue
 import org.vehicoule.api.Repeat
 import org.vehicoule.api.Sleep
+import org.vehicoule.api.Universe
 
 /**
  * Pure queue state and rules. [original] is non-null while shuffled and holds the unshuffled order;
@@ -25,13 +26,29 @@ internal data class PlayQueue(
     val shuffled: Boolean
         get() = original != null
 
+    /** After the current one. */
+    val remaining: Int
+        get() = if (current >= 0) entries.lastIndex - current else 0
+
     fun toApiQueue(): Queue = Queue(entries, current)
 
-    fun replace(items: List<Item>, startAt: Int, shuffled: Boolean, random: Random): PlayQueue {
+    /** Holds [before] in the same orders, and maybe more at the end. */
+    fun continues(before: PlayQueue): Boolean {
+        fun List<Entry>.startsWith(old: List<Entry>) =
+            this === old || (size >= old.size && old.indices.all { this[it].id == old[it].id })
+        return entries.startsWith(before.entries) &&
+            (original ?: entries).startsWith(before.original ?: before.entries)
+    }
+
+    fun replace(items: List<Item>, startAt: Int?, shuffled: Boolean, random: Random): PlayQueue {
         if (items.isEmpty()) return this
-        val created = items.map { Entry(newEntryId(), it) }
-        val clamped = startAt.coerceIn(0, created.lastIndex)
-        return PlayQueue(created, clamped, repeat = repeat).shuffle(shuffled, random)
+        val universe = items.universe(startAt)
+        val before = items.take(startAt?.coerceIn(0, items.lastIndex) ?: 0)
+        val created = items.filter { it.universe == universe }.map(::newEntry)
+        val first =
+            if (startAt == null && shuffled) random.nextInt(created.size)
+            else before.count { it.universe == universe }
+        return PlayQueue(created, first, repeat = repeat).shuffle(shuffled, random)
     }
 
     fun shuffle(on: Boolean, random: Random): PlayQueue {
@@ -51,28 +68,31 @@ internal data class PlayQueue(
         }
     }
 
-    fun addNext(items: List<Item>): PlayQueue {
-        if (items.isEmpty()) return this
-        val created = items.map { Entry(newEntryId(), it) }
-        if (entries.isEmpty()) {
-            return copy(entries = created, current = 0, original = if (shuffled) created else null)
+    /** After the current one, or at the end. */
+    fun place(next: Boolean): Place {
+        fun List<Entry>.before(): MutableSet<EntryId> {
+            val last = if (next) indexOfFirst { it.id == currentEntry?.id } else lastIndex
+            return take(last + 1).mapTo(HashSet()) { it.id }
         }
-        val anchorId = entries[current].id
-        val newEntries = entries.toMutableList().apply { addAll(current + 1, created) }
-        val newOriginal = original?.let { orig ->
-            val pos = orig.indexOfFirst { it.id == anchorId }
-            orig.toMutableList().apply { addAll(if (pos >= 0) pos + 1 else size, created) }
-        }
-        return copy(entries = newEntries, original = newOriginal)
+        return Place(entries.before(), (original ?: entries).before())
     }
 
-    fun addLast(items: List<Item>): PlayQueue {
-        if (items.isEmpty()) return this
-        val created = items.map { Entry(newEntryId(), it) }
-        if (entries.isEmpty()) {
-            return copy(entries = created, current = 0, original = if (shuffled) created else null)
+    /** Once the queue has [ended], what is added is what plays next. */
+    fun add(added: List<Entry>, place: Place, ended: Boolean): PlayQueue {
+        if (added.isEmpty()) return this
+        if (entries.isEmpty())
+            return copy(entries = added, current = 0, original = added.takeIf { shuffled })
+        fun List<Entry>.with(shuffled: Boolean, atLeast: Int): List<Entry> {
+            val at = maxOf(place.indexIn(this, shuffled), atLeast)
+            return take(at) + added + drop(at)
         }
-        return copy(entries = entries + created, original = original?.plus(created))
+        // Behind the one that plays, it would not be heard.
+        val shown = entries.with(shuffled, atLeast = current + 1)
+        return copy(
+            entries = shown,
+            current = if (ended) shown.indexOf(added.first()) else current,
+            original = original?.with(shuffled = false, atLeast = 0),
+        )
     }
 
     fun remove(entry: EntryId): RemoveOutcome {
@@ -110,24 +130,22 @@ internal data class PlayQueue(
         }
     }
 
+    /**
+     * The queue may have gone on since the user took [entry]: what plays stays there, and what was
+     * to come still is. Otherwise some of it would count as played without being heard.
+     */
     fun move(entry: EntryId, before: EntryId?): PlayQueue {
         val from = entries.indexOfFirst { it.id == entry }
-        if (from < 0) return this
-        if (before != null) {
-            if (before == entry) return this
-            if (entries.none { it.id == before }) return this
-        }
-        val anchorId = currentEntry?.id
+        if (from < 0 || from == current || before == entry) return this
+        val asked = if (before == null) entries.size else entries.indexOfFirst { it.id == before }
+        if (asked < 0) return this
+        val to = if (from > current) maxOf(asked, current + 1) else asked
         val moved = entries.toMutableList()
-        val item = moved.removeAt(from)
-        if (before == null) {
-            moved.add(item)
-        } else {
-            val to = moved.indexOfFirst { it.id == before }
-            moved.add(to, item)
-        }
-        val newCurrent = anchorId?.let { id -> moved.indexOfFirst { it.id == id } } ?: -1
-        return copy(entries = moved, current = newCurrent)
+        moved.add(if (from < to) to - 1 else to, moved.removeAt(from))
+        return copy(
+            entries = moved,
+            current = if (from < current && to > current) current - 1 else current,
+        )
     }
 
     fun jumpIndex(entry: EntryId): Int = entries.indexOfFirst { it.id == entry }
@@ -161,4 +179,32 @@ internal sealed interface RemoveOutcome {
     data class CurrentChanged(val queue: PlayQueue, val pauseAtZero: Boolean) : RemoveOutcome
 }
 
-private fun newEntryId(): EntryId = EntryId(Uuid.random().toString())
+/**
+ * Where something goes: after all of these, in the order [shown] and in the one without shuffle.
+ * Still right once the user changed the queue.
+ */
+internal class Place(
+    private val shown: MutableSet<EntryId>,
+    private val unshuffled: MutableSet<EntryId>,
+) {
+    /** What was put there: the rest follows it, wherever the user moves it. */
+    private val own = HashSet<EntryId>()
+
+    /** They were put before it, or there when they are its [own]. */
+    fun after(added: List<Entry>, own: Boolean) {
+        added.mapTo(if (own) this.own else shown) { it.id }
+        if (!own) added.mapTo(unshuffled) { it.id }
+    }
+
+    fun indexIn(entries: List<Entry>, isShuffled: Boolean): Int {
+        val last = entries.indexOfLast { it.id in own }
+        val before = if (isShuffled) shown else unshuffled
+        return (if (last >= 0) last else entries.indexOfLast { it.id in before }) + 1
+    }
+}
+
+/** A queue holds one universe: that of the item it starts with. */
+internal fun List<Item>.universe(startAt: Int?): Universe =
+    get((startAt ?: 0).coerceIn(0, lastIndex)).universe
+
+internal fun newEntry(item: Item) = Entry(EntryId(Uuid.random().toString()), item)

@@ -12,6 +12,12 @@ interface Engine {
     val downloads: Downloads
     val plugins: Plugins
     val settings: Settings
+
+    /**
+     * Returns once what was kept is read: settings, plugins, marks, folders and queue. Before that
+     * they are empty, which is not the same as having none. The first screen waits for it.
+     */
+    suspend fun ready()
 }
 
 /** The whole list. The UI writes the words. */

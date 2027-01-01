@@ -169,7 +169,8 @@ class FoldersTest {
                 it.size >= 64
             }
         assertEquals(64, midTracks.size)
-        assertEquals(FolderState.SCANNING, env.library.folders.value.single().state)
+        val scanning = env.library.folders.await { it.single().files == 64 }.single()
+        assertEquals(FolderState.SCANNING to 130, scanning.state to scanning.found)
 
         release.complete(Unit)
         withTimeout(10_000) { adding.await() }

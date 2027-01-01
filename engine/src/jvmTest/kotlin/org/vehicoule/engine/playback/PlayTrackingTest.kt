@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.runTest
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Repeat
 import org.vehicoule.api.Status
+import org.vehicoule.api.Universe
 import org.vehicoule.engine.SoundEvent
 import org.vehicoule.engine.clearPlays
 
@@ -81,7 +82,7 @@ class PlayTrackingTest {
             sound.emit(SoundEvent.Moved(loadB, 0, i * 2_000L, true))
             runCurrent()
         }
-        harness.database.use { clearPlays() }
+        harness.database.use { clearPlays(Universe.MUSIC) }
         for (i in 11..18) {
             advanceTimeBy(2_000)
             sound.emit(SoundEvent.Moved(loadB, 0, i * 2_000L, true))

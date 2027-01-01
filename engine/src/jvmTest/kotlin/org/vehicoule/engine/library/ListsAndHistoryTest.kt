@@ -276,13 +276,13 @@ class ListsAndHistoryTest {
             }
             assertEquals(1, env.library.history(Universe.MUSIC).first().size)
 
-            val before = env.database.use { historyGeneration() }
-            env.library.clearHistory()
+            val before = env.database.use { historyGeneration(Universe.MUSIC) }
+            env.library.clearHistory(Universe.MUSIC)
             assertEquals(emptyList(), env.library.history(Universe.MUSIC).first())
 
             // A late play that started before clearHistory must stay out.
             env.database.use {
-                recordPlay(song.id, 2_000L, 90_000L, before)
+                recordPlay(song.id, 2_000L, 90_000L, Universe.MUSIC, before)
                 recordPlay(song.id, 6_000L, 60_000L)
             }
             assertEquals(

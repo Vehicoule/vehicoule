@@ -9,8 +9,17 @@ interface Player {
     val state: StateFlow<PlayerState>
     val queue: StateFlow<Queue>
 
-    /** Replaces the queue. */
-    fun play(items: List<Item>, startAt: Int = 0, shuffled: Boolean = false)
+    /**
+     * Replaces the queue of their universe; that of another one is kept aside. Without a start, the
+     * first one plays, or any of them when [shuffled].
+     */
+    fun play(items: List<Item>, startAt: Int? = null, shuffled: Boolean = false)
+
+    /**
+     * The whole of an album, a playlist or a person, also what no screen has loaded yet. Starts as
+     * soon as it can.
+     */
+    fun playAll(inside: Item, startAt: ItemId? = null, shuffled: Boolean = false)
 
     fun playList(list: ItemId, startAt: EntryId? = null, shuffled: Boolean = false)
 
@@ -18,6 +27,9 @@ interface Player {
     fun playRadio(item: Item)
 
     fun resume()
+
+    /** Goes on with the queue of [universe], kept aside when another one played. */
+    fun resume(universe: Universe)
 
     fun pause()
 
@@ -33,13 +45,14 @@ interface Player {
 
     fun jump(entry: EntryId)
 
+    /** An album or a playlist among [items] brings all it holds. */
     fun addNext(items: List<Item>)
 
     fun addLast(items: List<Item>)
 
     fun remove(entry: EntryId)
 
-    /** Null puts it last. */
+    /** Null puts it last. What plays does not move, and what comes after it stays after it. */
     fun move(entry: EntryId, before: EntryId?)
 
     fun shuffle(on: Boolean)
@@ -59,6 +72,8 @@ data class PlayerState(
     val repeat: Repeat = Repeat.OFF,
     val sleep: Sleep? = null,
     val problem: Problem? = null,
+    /** What [problem] is about. Another one may be playing already. */
+    val failed: Entry? = null,
 )
 
 enum class Status {
@@ -90,7 +105,12 @@ data class Clock(
 data class Queue(val entries: List<Entry> = emptyList(), val current: Int = -1)
 
 sealed interface Sleep {
-    data class After(val duration: Duration) : Sleep
+    data class After(
+        val duration: Duration,
+        val since: TimeSource.Monotonic.ValueTimeMark = TimeSource.Monotonic.markNow(),
+    ) : Sleep {
+        fun left(): Duration = (duration - since.elapsedNow()).coerceAtLeast(Duration.ZERO)
+    }
 
     data object EndOfItem : Sleep
 }

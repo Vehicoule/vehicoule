@@ -11,16 +11,17 @@ import org.vehicoule.api.Shelf
 import org.vehicoule.api.Status
 import org.vehicoule.api.Universe
 
-/** Tap to sound, then the next track, heard for real with the first songs on this device. */
+/**
+ * Tap to sound, then the next track, heard for real with the first songs on this device, and a
+ * search in the real library. Downloads may run meanwhile, to see what they slow down.
+ */
 internal suspend fun playerSpeed(engine: Engine): String {
-    // Or a song could come from the network.
-    check(engine.plugins.installed.value.none { it.enabled }) { "turn the plugins off first" }
-    val away = engine.library.marks.value.unavailable
+    val here = engine.library.marks.value.onDevice
     val songs =
         engine.library
             .shelf(Shelf.SAVED, Universe.MUSIC, trackOnly)
             .first()
-            .filter { it.id !in away }
+            .filter { it.id in here }
             .take(6)
     check(songs.size > 1) { "add a folder with two songs first" }
     val player = engine.player
@@ -43,8 +44,16 @@ internal suspend fun playerSpeed(engine: Engine): String {
             delay(1.seconds)
             next += untilHeard { player.next() }
         }
+        val keys =
+            songs
+                .flatMap { song -> song.title.indices.map { song.title.take(it + 1) } }
+                .map { measureTime { engine.library.search(it, Universe.MUSIC, limit = 20) } }
+                .sorted()
+        val running = engine.downloads.states.value.values.count { it.status.isRunningOrWaiting() }
         return "tap to sound ${tap.inWholeMilliseconds} ms, " +
-            "next tracks ${next.map { it.inWholeMilliseconds }} ms"
+            "next tracks ${next.map { it.inWholeMilliseconds }} ms, " +
+            "a key ${keys[keys.size / 2].inWholeMilliseconds} ms, " +
+            "${keys.last().inWholeMilliseconds} at most, $running downloads left"
     } finally {
         player.stop()
     }

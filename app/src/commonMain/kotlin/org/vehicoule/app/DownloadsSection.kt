@@ -52,7 +52,7 @@ internal fun downloadsSection(
     val shown = remember(tracks, lists) { tracks.map { it.id }.toSet() + lists.map { it.id } }
 
     @Composable
-    fun DownloadRow(id: ItemId, title: String, start: (suspend () -> Unit)? = null) {
+    fun DownloadRow(id: ItemId, title: String, start: (() -> Unit)? = null) {
         val download = states[id]
         Line(title, formatDownloadDetail(download))
         Buttons {
@@ -62,7 +62,7 @@ internal fun downloadsSection(
                     if (start != null)
                         TextButton({
                             onDownload()
-                            scope.launch { start() }
+                            start()
                         }) {
                             Text("Download")
                         }

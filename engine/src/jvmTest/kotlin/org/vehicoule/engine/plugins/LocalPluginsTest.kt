@@ -60,7 +60,7 @@ class LocalPluginsTest {
             serveCatalogue(http, url, "Ours", key, listOf(northSpec, southSpec))
 
             db.withPlugins(http, ours) { plugins, _ ->
-                val avail = assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value
+                val avail = plugins.available().plugins
                 assertEquals(
                     Answer.Ok(Unit),
                     plugins.install(avail.first { it.info.id == "north" }),
@@ -129,7 +129,7 @@ class LocalPluginsTest {
             serveCatalogue(http, url, "Ours", key, specs)
 
             db.withPlugins(http, ours) { plugins, _ ->
-                val avail = assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value
+                val avail = plugins.available().plugins
                 for (entry in avail) {
                     assertEquals(
                         Answer.Failed(Problem.PLUGIN_FAILED),
@@ -159,8 +159,7 @@ class LocalPluginsTest {
             )
 
             db.withPlugins(http, ours) { plugins, _ ->
-                val accepted =
-                    assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value.single()
+                val accepted = plugins.available().plugins.single()
                 // Catalogue silently adds a new host before the user's install call runs.
                 serveCatalogue(
                     http,
@@ -188,7 +187,7 @@ class LocalPluginsTest {
         serveCatalogue(http, url, "Ours", key, listOf(CataloguePluginSpec("alpha", version = 2)))
 
         db.withPlugins(http, ours) { plugins, _ ->
-            val v2 = assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value.single()
+            val v2 = plugins.available().plugins.single()
             assertEquals(Answer.Ok(Unit), plugins.install(v2))
 
             serveCatalogue(
@@ -198,7 +197,7 @@ class LocalPluginsTest {
                 key,
                 listOf(CataloguePluginSpec("alpha", version = 1)),
             )
-            val v1 = assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value.single()
+            val v1 = plugins.available().plugins.single()
             assertIs<Answer.Failed>(plugins.install(v1))
             assertEquals(2, plugins.installed.await { it.size == 1 }.single().info.version)
         }
@@ -275,7 +274,7 @@ class LocalPluginsTest {
         serveCatalogue(http, otherUrl, "Other", SigningKey(), newer)
 
         db.withPlugins(http, ours) { plugins, _ ->
-            val v1 = assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value.single()
+            val v1 = plugins.available().plugins.single()
             assertEquals(Answer.Ok(Unit), plugins.install(v1))
             assertIs<Answer.Ok<Catalogue>>(plugins.addCatalogue(otherUrl))
 
@@ -303,7 +302,7 @@ class LocalPluginsTest {
         )
 
         db.withPlugins(http, ours) { plugins, _ ->
-            val avail = assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value
+            val avail = plugins.available().plugins
             assertEquals(Answer.Ok(Unit), plugins.install(avail.first { it.info.id == "alpha" }))
 
             // File v2 cannot replace catalogue v1.
@@ -357,8 +356,7 @@ class LocalPluginsTest {
             val allowV1Download = CompletableDeferred<Unit>()
 
             db.withPlugins(http, ours) { plugins, _ ->
-                val availV1 =
-                    assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available()).value.single()
+                val availV1 = plugins.available().plugins.single()
 
                 // Hold v1's file download until v2's install is launched concurrently.
                 http.route("https://ours.example/plugins/alpha-v1.js") {
@@ -373,10 +371,7 @@ class LocalPluginsTest {
 
                     // Publish v2 and start a concurrent install of the same plugin ID.
                     serveCatalogue(http, url, "Ours", key, listOf(v2Spec))
-                    val availV2 =
-                        assertIs<Answer.Ok<List<AvailablePlugin>>>(plugins.available())
-                            .value
-                            .single()
+                    val availV2 = plugins.available().plugins.single()
                     val secondInstall =
                         async(start = CoroutineStart.UNDISPATCHED) { plugins.install(availV2) }
 

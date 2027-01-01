@@ -1,9 +1,11 @@
 package org.vehicoule.engine
 
 import app.cash.sqldelight.db.QueryResult
+import app.cash.sqldelight.db.SqlCursor
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.db.SqlPreparedStatement
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -46,6 +48,7 @@ private class FullDriver(
     val inner: SqlDriver,
     private val what: String,
     private val refused: MutableList<String>,
+    private val times: Int,
 ) : SqlDriver by inner {
     override fun execute(
         identifier: Int?,
@@ -53,21 +56,26 @@ private class FullDriver(
         parameters: Int,
         binders: (SqlPreparedStatement.() -> Unit)?,
     ): QueryResult<Long> {
-        if (what !in sql) return inner.execute(identifier, sql, parameters, binders)
+        if (what !in sql || refused.size >= times)
+            return inner.execute(identifier, sql, parameters, binders)
         refused += sql
         throw RuntimeException(FULL)
     }
 }
 
 /** The writes that were refused while [block] ran. */
-private suspend fun Database.whileFull(
+internal suspend fun Database.whileFull(
     what: String = "",
+    times: Int = Int.MAX_VALUE,
     block: suspend () -> Unit,
 ): List<String> {
     val field = Database::class.java.getDeclaredField("driver").apply { isAccessible = true }
     val refused = CopyOnWriteArrayList<String>()
     use {
-        field.set(this@whileFull, FullDriver(field.get(this@whileFull) as SqlDriver, what, refused))
+        field.set(
+            this@whileFull,
+            FullDriver(field.get(this@whileFull) as SqlDriver, what, refused, times),
+        )
     }
     try {
         block()
@@ -75,6 +83,33 @@ private suspend fun Database.whileFull(
         use { field.set(this@whileFull, (field.get(this@whileFull) as FullDriver).inner) }
     }
     return refused
+}
+
+/** Nothing can be read while [block] runs, but by what also writes and by the first [reads]. */
+internal suspend fun Database.whileUnreadable(reads: Int = 0, block: suspend () -> Unit) {
+    read {}
+    val left = AtomicInteger(reads)
+    val field = Database::class.java.getDeclaredField("reader").apply { isAccessible = true }
+    val reader = field.get(this) as SqlDriver
+    val broken =
+        object : SqlDriver by reader {
+            override fun <R> executeQuery(
+                identifier: Int?,
+                sql: String,
+                mapper: (SqlCursor) -> QueryResult<R>,
+                parameters: Int,
+                binders: (SqlPreparedStatement.() -> Unit)?,
+            ): QueryResult<R> {
+                if (left.getAndDecrement() <= 0) throw RuntimeException("cannot read")
+                return reader.executeQuery(identifier, sql, mapper, parameters, binders)
+            }
+        }
+    field.set(this, broken)
+    try {
+        block()
+    } finally {
+        field.set(this, reader)
+    }
 }
 
 class FullDiskTest {
@@ -136,7 +171,7 @@ class FullDiskTest {
                     "pin" to { library.pin(song, true) },
                     "pinList" to { library.pinList(list, true) },
                     "deleteList" to { library.deleteList(list) },
-                    "clearHistory" to { library.clearHistory() },
+                    "clearHistory" to { library.clearHistory(Universe.MUSIC) },
                     "addFolder" to { library.addFolder("/m", "Music") },
                     "removeFolder" to { library.removeFolder("/m") },
                     "enable" to { plugins.enable("north", false) },

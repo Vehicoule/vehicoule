@@ -159,7 +159,10 @@ internal class Actions(
         library.moveInList(entry, before).also { onWritten(it is Answer.Ok) }
     }
 
-    fun clearHistory() = ask { library.clearHistory() }
+    fun clearHistory() {
+        val universe = places.universe
+        ask { library.clearHistory(universe) }
+    }
 
     /** What a list holds, for what is done with all of it at once. */
     fun with(list: UserList, what: (List<Item>) -> Unit) {

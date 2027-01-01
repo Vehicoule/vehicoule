@@ -185,9 +185,11 @@ CREATE TABLE download_reason (
 
 -- THIS DEVICE ------------------------------------------------------------------------------------
 
--- The position is saved often and the queue rarely: two tables, so that saving it writes one row.
+-- One queue for each universe. The position is saved often and the queue rarely: two tables, so that saving it
+-- writes one row.
 CREATE TABLE session (
-    one           INTEGER PRIMARY KEY CHECK (one = 1),
+    universe      TEXT    PRIMARY KEY NOT NULL,
+    present       INTEGER NOT NULL,                -- 1 for the one used last
     entry_id      TEXT,
     position_ms   INTEGER NOT NULL,
     ended         INTEGER NOT NULL,                -- starts again from zero
@@ -201,6 +203,7 @@ CREATE TABLE session (
 );
 CREATE TABLE queue_entry (
     id                TEXT    PRIMARY KEY NOT NULL,
+    universe          TEXT    NOT NULL,
     item_id           TEXT    NOT NULL REFERENCES item(id) ON DELETE CASCADE,
     position          INTEGER NOT NULL,
     original_position INTEGER NOT NULL             -- the order without shuffle

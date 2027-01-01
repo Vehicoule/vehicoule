@@ -15,7 +15,8 @@ interface Plugins {
 
     suspend fun removeCatalogue(url: String): Answer<Unit>
 
-    suspend fun available(): Answer<List<AvailablePlugin>>
+    /** What the catalogues offer, and those that did not answer. */
+    suspend fun available(): Available
 
     /** The user saw and accepted the hosts of [plugin]. */
     suspend fun install(plugin: AvailablePlugin): Answer<Unit>
@@ -23,8 +24,14 @@ interface Plugins {
     /** Reads a plugin from a file, to show it before [install]. */
     suspend fun read(file: ByteArray): Answer<AvailablePlugin>
 
-    /** Those that ask for no new host are updated; the others wait in [InstalledPlugin.update]. */
-    suspend fun update(): Answer<Unit>
+    /**
+     * Those that ask for no new host are updated; the others wait in [InstalledPlugin.update].
+     * Gives those that could not be.
+     */
+    suspend fun update(): List<PluginProblem>
+
+    /** Back to [InstalledPlugin.previous]. The version left is not installed again by [update]. */
+    suspend fun goBack(id: String): Answer<Unit>
 
     suspend fun remove(id: String): Answer<Unit>
 
@@ -61,6 +68,12 @@ data class AvailablePlugin(
     val recommended: Boolean = false,
 )
 
+/** [problems] by address of catalogue. */
+data class Available(
+    val plugins: List<AvailablePlugin>,
+    val problems: Map<String, Problem> = emptyMap(),
+)
+
 data class InstalledPlugin(
     val info: PluginInfo,
     val enabled: Boolean,
@@ -68,6 +81,10 @@ data class InstalledPlugin(
     val failing: Boolean = false,
     /** A newer one that asks for more hosts. */
     val update: AvailablePlugin? = null,
+    /** Null when it comes from a file, or when its catalogue was removed. */
+    val catalogue: String? = null,
+    /** The version before, still there. */
+    val previous: Int? = null,
 )
 
 data class Catalogue(val url: String, val name: String, val ours: Boolean)

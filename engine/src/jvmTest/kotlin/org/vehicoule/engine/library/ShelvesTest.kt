@@ -352,32 +352,32 @@ class ShelvesTest {
         }
 
     @Test
-    fun `a shelf emits only when its items change and liking never rebuilds saved`() = runBlocking {
-        val first = track("t1", "First")
-        val unSaved = track("t2", "Other")
-        val second = track("t3", "Second")
-        env.clock = 1_000L
-        env.library.save(listOf(first), true)
+    fun `a shelf emits only when its items change and liking a saved song never rebuilds saved`() =
+        runBlocking {
+            val first = track("t1", "First")
+            val unSaved = track("t2", "Other")
+            val second = track("t3", "Second")
+            env.clock = 1_000L
+            env.library.save(listOf(first), true)
 
-        val ready = CompletableDeferred<Unit>()
-        val seen = async {
-            env.library
-                .shelf(Shelf.SAVED, Universe.MUSIC)
-                .onEach { ready.complete(Unit) }
-                .take(2)
-                .toList()
+            val ready = CompletableDeferred<Unit>()
+            val seen = async {
+                env.library
+                    .shelf(Shelf.SAVED, Universe.MUSIC)
+                    .onEach { ready.complete(Unit) }
+                    .take(2)
+                    .toList()
+            }
+            withTimeout(5_000) {
+                ready.await()
+                env.library.like(first, true)
+                env.library.finish(listOf(first, unSaved), true)
+                env.clock = 2_000L
+                env.library.save(listOf(second), true)
+                assertEquals(
+                    listOf(listOf(first.id), listOf(second.id, first.id)),
+                    seen.await().map { list -> list.map { it.id } },
+                )
+            }
         }
-        withTimeout(5_000) {
-            ready.await()
-            env.library.like(first, true)
-            env.library.like(unSaved, true)
-            env.library.finish(listOf(first), true)
-            env.clock = 2_000L
-            env.library.save(listOf(second), true)
-            assertEquals(
-                listOf(listOf(first.id), listOf(second.id, first.id)),
-                seen.await().map { list -> list.map { it.id } },
-            )
-        }
-    }
 }
