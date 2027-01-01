@@ -63,6 +63,8 @@ internal class Moving<T : Any>(
     private val touch: HapticFeedback,
     /** As given to the list. */
     val key: (T) -> String,
+    /** What lies over the top of the list, in pixels. */
+    private val hidden: () -> Float,
     private val onMoved: (item: T, before: T?) -> Unit,
 ) {
     val items = mutableStateListOf<T>()
@@ -192,7 +194,7 @@ internal class Moving<T : Any>(
             val layout = list.layoutInfo
             val edge = row.size.toFloat()
             val over = top + 2 * edge - layout.viewportEndOffset
-            val under = layout.viewportStartOffset + edge - top
+            val under = layout.viewportStartOffset + hidden() + edge - top
             val speed =
                 when {
                     over > 0 && (left || top > start) -> (over / edge).coerceAtMost(1f)
@@ -212,13 +214,15 @@ internal fun <T : Any> rememberMoving(
     list: LazyListState,
     above: Int,
     key: (T) -> String,
+    hidden: () -> Float = { 0f },
     onMoved: (item: T, before: T?) -> Unit,
 ): Moving<T> {
     val scope = rememberCoroutineScope()
     val touch = LocalHapticFeedback.current
     val latest by rememberUpdatedState(onMoved)
+    val over by rememberUpdatedState(hidden)
     return remember(list, above) {
-        Moving(list, above, scope, touch, key) { item, before -> latest(item, before) }
+        Moving(list, above, scope, touch, key, { over() }) { item, before -> latest(item, before) }
     }
 }
 

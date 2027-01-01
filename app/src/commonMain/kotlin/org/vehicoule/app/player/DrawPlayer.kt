@@ -28,8 +28,8 @@ import org.vehicoule.design.box
 import org.vehicoule.design.growingCover
 
 /**
- * What moves from the small player to the large one and is not a component: the shade over the
- * page, the ground, and the cover. One drawing, with one cut.
+ * What moves from the small player to the large one and is not a component: the shade over the page
+ * when it is [over] one, the ground, and the cover. One drawing, with one cut.
  */
 @Composable
 internal fun Modifier.drawPlayer(
@@ -38,6 +38,7 @@ internal fun Modifier.drawPlayer(
     swipe: Swipe,
     places: Places,
     corner: PlayCorner,
+    over: Boolean,
 ): Modifier {
     val image = image(near.current)
     val before = image(near.before)
@@ -58,7 +59,7 @@ internal fun Modifier.drawPlayer(
         val (barCorner, coverCorner, large) = listOf(24.dp, 16.dp, 32.dp).map { it.toPx() }
         onDrawBehind {
             val part = growth.part
-            drawRect(Color.Black, alpha = 0.6f * part)
+            if (over) drawRect(Color.Black, alpha = 0.6f * part)
             val sheet = places.sheet(growth)
             // It goes on under the screen: no corner at its bottom once it is large.
             val below = Rect(sheet.left, sheet.top, sheet.right, sheet.bottom + large * part)
@@ -74,15 +75,20 @@ internal fun Modifier.drawPlayer(
                 this,
                 layoutDirection,
             )
+            // Shorter, it shows the middle of the same picture, which keeps its size.
+            val whole = box.height * places.cover.height / (places.bottom - places.top)
+            val full = Rect(box.left, box.center.y - whole / 2, box.right, box.center.y + whole / 2)
             clipPath(cover) {
                 // The covers are side by side, a little apart.
                 val step = (box.width + 8.dp.toPx()) * if (layoutDirection == Ltr) 1f else -1f
                 val by = swipe.by
-                fill(image, box.translate(-by * step, 0f), none)
+                fill(image, full.translate(-by * step, 0f), none)
                 if (by > 0f && near.after != null)
-                    fill(after, box.translate((1f - by) * step, 0f), none)
+                    fill(after, full.translate((1f - by) * step, 0f), none)
                 if (by < 0f && near.before != null)
-                    fill(before, box.translate((-1f - by) * step, 0f), none)
+                    fill(before, full.translate((-1f - by) * step, 0f), none)
+                // The title comes on what was the clear part of the cover.
+                drawRect(Color.Black, alpha = 0.45f * places.folded * part)
                 translate(box.left, box.bottom - places.cover.height) {
                     drawRect(shade, Offset.Zero, Size(box.width, places.cover.height), part)
                 }

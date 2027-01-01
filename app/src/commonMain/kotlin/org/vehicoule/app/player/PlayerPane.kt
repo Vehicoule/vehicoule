@@ -26,6 +26,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -60,7 +61,6 @@ import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.like
 import org.vehicoule.app.res.next
 import org.vehicoule.app.res.play
-import org.vehicoule.app.res.player_fold
 import org.vehicoule.app.res.player_unfold
 import org.vehicoule.app.res.previous
 import org.vehicoule.app.shell.LocalFrame
@@ -74,7 +74,6 @@ import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.heart
 import org.vehicoule.design.res.heart_on
 import org.vehicoule.design.res.next
-import org.vehicoule.design.res.pane_close
 import org.vehicoule.design.res.pane_open
 import org.vehicoule.design.res.previous
 import org.vehicoule.design.trim
@@ -97,21 +96,25 @@ internal fun PlayerPane(player: Player, folded: Boolean, onFold: () -> Unit, pan
         enter = expandHorizontally(motion.defaultSpatialSpec()) + fadeIn(),
         exit = ExitTransition.None,
     ) {
-        val item = state.shown?.item ?: return@AnimatedVisibility
+        val entry = state.shown ?: return@AnimatedVisibility
+        val item = entry.item
+        val near = rememberNear(entry, player, state.repeat)
+        val scope = rememberCoroutineScope()
+        val large = remember { Growth(scope, start = true) }
         Layout(
             {
                 val opened by remember { derivedStateOf { open.value > 0f } }
                 Column(Modifier.graphicsLayer { alpha = open.value.coerceIn(0f, 1f) }) {
-                    OpenPlayer(item, state, player, { opened }, onFold)
+                    LargePlayer(large, near, state, player, { opened }, onFold)
                 }
                 Column(Modifier.graphicsLayer { alpha = 1f - open.value.coerceIn(0f, 1f) }) {
                     FoldedPlayer(item, state, player, folded, onFold)
                 }
             },
             pane.background(MaterialTheme.colorScheme.surface).clipToBounds(),
-        ) { (large, small), constraints ->
+        ) { (opened, small), constraints ->
             val height = constraints.maxHeight
-            val wide = large.measure(Constraints.fixed(PaneWidth.roundToPx(), height))
+            val wide = opened.measure(Constraints.fixed(PaneWidth.roundToPx(), height))
             val narrow = small.measure(Constraints.fixed(FoldedWidth.roundToPx(), height))
             val part = open.value
             layout(lerp(narrow.width, wide.width, part).coerceAtLeast(0), height) {
@@ -120,39 +123,6 @@ internal fun PlayerPane(player: Player, folded: Boolean, onFold: () -> Unit, pan
             }
         }
     }
-}
-
-@Composable
-private fun OpenPlayer(
-    item: Item,
-    state: PlayerState,
-    player: Player,
-    seen: () -> Boolean,
-    onFold: () -> Unit,
-) {
-    val corner = rememberPlayCorner(state.playing, PlaySize.LARGE)
-    Box(Modifier.squareOver(200.dp), Alignment.BottomStart) {
-        DemoCover(
-            item.cover,
-            RectangleShape,
-            Modifier.matchParentSize()
-                .trim(rememberCoverCut(corner, Edge), MaterialTheme.colorScheme.surface)
-                .shade(0.35f),
-        )
-        // On the line of the buttons above the page.
-        Box(Modifier.align(Alignment.TopStart).offset(y = (-4).dp)) {
-            OnCover(item, Design.drawable.pane_close, Res.string.player_fold, onFold)
-        }
-        Words(item, MaterialTheme.typography.headlineMedium)
-        PlayButton(
-            state.playing,
-            { if (it) player.resume() else player.pause() },
-            stringResource(Res.string.play),
-            corner,
-            Modifier.align(Alignment.BottomEnd).padding(end = Edge).offset(y = Play / 2),
-        )
-    }
-    Controls(seen, state, player, Modifier.padding(top = 4.dp))
 }
 
 /** The whole cover, its own colours under it, and the title written along it. */
@@ -283,12 +253,4 @@ private fun Modifier.upwards() = layout { measurable, constraints ->
             rotationZ = -90f
         }
     }
-}
-
-/** As high as it is wide, unless what is under it would have less than this [rest]. */
-private fun Modifier.squareOver(rest: Dp) = layout { measurable, constraints ->
-    val width = constraints.maxWidth
-    val height = (constraints.maxHeight - rest.roundToPx()).coerceIn(width / 3, width)
-    val placed = measurable.measure(Constraints.fixed(width, height))
-    layout(width, height) { placed.place(0, 0) }
 }

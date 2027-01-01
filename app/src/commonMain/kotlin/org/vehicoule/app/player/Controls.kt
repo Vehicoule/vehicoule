@@ -69,30 +69,30 @@ import org.vehicoule.design.res.repeat_one
 import org.vehicoule.design.res.shuffle
 import org.vehicoule.design.res.sleep
 
-/** Under the cover. [shown] is false while nobody sees it. */
+/** The height of the line of [Steps], which stays under the cover. */
+internal val StepsHeight = 56.dp
+
+/** Beside the play button. */
 @Composable
-internal fun Controls(
-    shown: () -> Boolean,
-    state: PlayerState,
-    player: Player,
-    modifier: Modifier = Modifier,
-) =
-    Column(modifier.padding(horizontal = Edge)) {
-        Forwards(Modifier.padding(end = Play + Edge)) {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Joined.space)) {
-                val one = Modifier.weight(1f)
-                Step(0, Design.drawable.previous, stringResource(Res.string.previous), one) {
-                    player.previous()
-                }
-                Step(1, Design.drawable.next, stringResource(Res.string.next), one) {
-                    player.next()
-                }
+internal fun Steps(player: Player, modifier: Modifier) =
+    Forwards(modifier.padding(start = Edge, end = Play + Edge * 2)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Joined.space)) {
+            val one = Modifier.weight(1f)
+            Step(0, Design.drawable.previous, stringResource(Res.string.previous), one) {
+                player.previous()
             }
+            Step(1, Design.drawable.next, stringResource(Res.string.next), one) { player.next() }
         }
+    }
+
+/** The time, then how the queue goes on. [shown] is false while nobody sees it. */
+@Composable
+internal fun Progress(shown: () -> Boolean, state: PlayerState, player: Player) =
+    Column(Modifier.padding(horizontal = Edge)) {
         val length = state.durationMs?.takeIf { it > 0 }
         // Nothing moves for nobody.
         val playing = state.playing && shown()
-        Forwards(Modifier.padding(top = 16.dp)) {
+        Forwards(Modifier.padding(top = 12.dp)) {
             // Where the finger is on the bar, while it is there.
             var wanted by remember { mutableStateOf<Float?>(null) }
             SeekBar(

@@ -21,6 +21,7 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.NavigationEventTransitionState.InProgress
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
 import org.vehicoule.api.Entry
@@ -28,6 +29,7 @@ import org.vehicoule.api.Player
 import org.vehicoule.api.PlayerState
 import org.vehicoule.api.Repeat
 import org.vehicoule.api.Status
+import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.resume
 import org.vehicoule.app.res.stopped
@@ -98,25 +100,19 @@ internal fun LargePlayerPlace(
     said: @Composable (Modifier) -> Unit,
 ) {
     val state by player.state.collectAsState()
-    val queue by player.queue.collectAsState()
     val entry = state.shown
     // Nothing plays any more: the next time, it starts small.
     LaunchedEffect(entry == null) { if (entry == null) growth.close() }
     if (entry == null) return
-    val near =
-        remember(queue, entry, state.repeat) {
-            // For a moment, one of the two may be ahead of the other.
-            val at = queue.current.takeIf { queue.entries.getOrNull(it)?.id == entry.id }
-            fun next(by: Int): Entry? {
-                val to = (at ?: return null) + by
-                val all = queue.entries
-                // The queue starts again, as with the buttons.
-                val turns = state.repeat == Repeat.ALL && all.size > 1
-                return all.getOrNull(if (turns) to.mod(all.size) else to)
-            }
-            Near(entry, next(-1), next(1))
-        }
+    val near = rememberNear(entry, player, state.repeat)
     LargePlayer(growth, near, state, player)
+    // A row of the queue may open the page of its album: it is seen.
+    val places = LocalActions.current.places
+    LaunchedEffect(places) {
+        snapshotFlow { places.pages.toList() }
+            .drop(1)
+            .collect { if (growth.large) growth.go(false) }
+    }
     if (growth.large)
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
             said(Modifier.align(Alignment.BottomCenter))
@@ -131,4 +127,22 @@ internal fun LargePlayerPlace(
         isBackEnabled = growth.large,
         onBackCompleted = { growth.go(false) },
     )
+}
+
+/** What plays, and what comes before and after it. */
+@Composable
+internal fun rememberNear(entry: Entry, player: Player, repeat: Repeat): Near {
+    val queue by player.queue.collectAsState()
+    return remember(queue, entry, repeat) {
+        // For a moment, one of the two may be ahead of the other.
+        val at = queue.current.takeIf { queue.entries.getOrNull(it)?.id == entry.id }
+        fun next(by: Int): Entry? {
+            val to = (at ?: return null) + by
+            val all = queue.entries
+            // The queue starts again, as with the buttons.
+            val turns = repeat == Repeat.ALL && all.size > 1
+            return all.getOrNull(if (turns) to.mod(all.size) else to)
+        }
+        Near(entry, next(-1), next(1))
+    }
 }

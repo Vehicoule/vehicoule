@@ -1,0 +1,125 @@
+package org.vehicoule.app.player
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
+import org.jetbrains.compose.resources.stringResource
+import org.vehicoule.api.Entry
+import org.vehicoule.api.Player
+import org.vehicoule.app.lists.Handle
+import org.vehicoule.app.lists.ItemRow
+import org.vehicoule.app.lists.Moving
+import org.vehicoule.app.lists.length
+import org.vehicoule.app.lists.moved
+import org.vehicoule.app.lists.rememberMoving
+import org.vehicoule.app.lists.trackCount
+import org.vehicoule.app.res.Res
+import org.vehicoule.app.res.queue_empty
+import org.vehicoule.app.res.queue_take_out
+import org.vehicoule.app.res.up_next
+
+/**
+ * What comes after the track that plays. [above] lines of the [list] come first, and [hidden]
+ * pixels of its top are under the cover.
+ */
+@Composable
+internal fun rememberUpNext(
+    player: Player,
+    list: LazyListState,
+    above: Int,
+    hidden: () -> Float,
+): Moving<Entry> {
+    val queue by player.queue.collectAsState()
+    val rows =
+        rememberMoving<Entry>(list, above, { "next ${it.id.value}" }, hidden) { entry, before ->
+            player.move(entry.id, before?.id)
+        }
+    LaunchedEffect(queue) {
+        // Nothing is taken from under the finger. A move changes the queue, which starts this
+        // again.
+        snapshotFlow { rows.held }.first { it == null }
+        val next = queue.entries.drop(queue.current + 1)
+        Snapshot.withMutableSnapshot {
+            rows.items.clear()
+            rows.items += next
+        }
+    }
+    return rows
+}
+
+/** Two lines at least: its title, then the rows or why there are none. */
+internal fun LazyListScope.upNext(rows: Moving<Entry>, player: Player) {
+    item("up next") { Title(rows) }
+    if (rows.items.isEmpty())
+        item("nothing") {
+            Text(
+                stringResource(Res.string.queue_empty),
+                Modifier.padding(horizontal = Edge, vertical = 8.dp),
+                MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    items(rows.items.size, { rows.key(rows.items[it]) }, { "next" }) { i ->
+        val entry = rows.items[i]
+        val ground = MaterialTheme.colorScheme.surfaceContainer
+        ItemRow(
+            entry.item,
+            { player.jump(entry.id) },
+            onTakeOut = { player.remove(entry.id) },
+            takeOut = Res.string.queue_take_out,
+            // The same track may come again: only the one that plays is in ink.
+            current = false,
+            modifier =
+                moved(rows, entry)
+                    .padding(horizontal = Edge - 8.dp)
+                    .then(
+                        if (rows.held == rows.key(entry))
+                            Modifier.background(ground, MaterialTheme.shapes.large)
+                        else Modifier,
+                    ),
+            handle = { Handle(rows, entry, i) {} },
+        )
+    }
+}
+
+@Composable
+private fun Title(rows: Moving<Entry>) {
+    val count by remember(rows) { derivedStateOf { rows.items.size } }
+    val lasts by remember(rows) { derivedStateOf { rows.items.sumOf { it.item.durationMs ?: 0L } } }
+    Row(
+        Modifier.fillMaxWidth().padding(start = Edge, top = 16.dp, end = Edge, bottom = 8.dp),
+        Arrangement.SpaceBetween,
+    ) {
+        Text(
+            stringResource(Res.string.up_next),
+            Modifier.alignByBaseline().semantics { heading() },
+            style = MaterialTheme.typography.titleLargeEmphasized,
+        )
+        if (count > 0)
+            Text(
+                listOfNotNull(trackCount(count), if (lasts > 0) length(lasts) else null)
+                    .joinToString(", "),
+                Modifier.alignByBaseline(),
+                MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelMedium,
+            )
+    }
+}

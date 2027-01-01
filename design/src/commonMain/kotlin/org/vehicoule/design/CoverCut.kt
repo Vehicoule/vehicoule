@@ -91,16 +91,19 @@ internal fun cut(
     val top = size.height - half
     val room = size.minDimension / 2
     val edge = notch(middle, half, radius, flow, size.height).filter { !both || it.x <= middle }
-    if (edge.isEmpty() || top < upper + corner)
+    if (edge.isEmpty() || top < corner)
         // No room to go around the button: a plain cover, under it.
         return Path().apply { smoothRectangle(size.toRect(), upper, upper, corner, corner) }
+    // On a low cover, the two corners above the button share what there is.
+    val share = top / 2
+    val low = minOf(corner, share)
     return Path().apply {
         moveTo(size.width / 2, 0f)
-        smoothCorner(Offset(size.width, 0f), right, down, upper, room)
+        smoothCorner(Offset(size.width, 0f), right, down, minOf(upper, share), minOf(room, share))
         if (both) {
             smoothCorner(Offset(size.width, size.height), down, -right, corner, corner * 2)
             for (point in edge.asReversed()) lineTo(middle * 2 - point.x, point.y)
-        } else smoothCorner(Offset(size.width, top), down, -right, corner, corner * 2)
+        } else smoothCorner(Offset(size.width, top), down, -right, low, minOf(corner * 2, share))
         for (point in edge) lineTo(point.x, point.y)
         smoothCorner(Offset(0f, size.height), -right, -down, corner, room)
         smoothCorner(Offset.Zero, -down, right, upper, room)

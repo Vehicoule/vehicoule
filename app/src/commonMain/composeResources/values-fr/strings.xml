@@ -103,6 +103,9 @@
     <string name="radio">Lancer une radio</string>
     <string name="remove_saved">Retirer de la bibliothèque</string>
     <string name="rename">Renommer</string>
+    <string name="up_next">À suivre</string>
+    <string name="queue_take_out">Retirer de la file</string>
+    <string name="queue_empty">Rien ne suit.</string>
     <string name="take_out">Retirer de la playlist</string>
     <string name="edit_list">Modifier la playlist</string>
     <string name="move_down">Descendre</string>
