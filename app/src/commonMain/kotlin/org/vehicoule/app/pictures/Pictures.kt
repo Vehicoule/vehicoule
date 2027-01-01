@@ -15,6 +15,7 @@ import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.transformations
+import coil3.size.Precision
 import coil3.size.Scale
 import coil3.size.Size
 import coil3.toBitmap
@@ -29,9 +30,11 @@ import org.vehicoule.design.cut
 /**
  * The covers that the engine can [read], decoded at the size they are shown. The last ones stay in
  * memory as they are drawn, so that a row that comes back costs nothing. Those of the network stay
- * in the cache folder of the system too.
+ * in the cache folder of the system too. It outlives the screens: one that turns reads nothing
+ * again.
  */
-internal class Pictures(
+class Pictures
+internal constructor(
     private val context: PlatformContext,
     read: suspend (address: String) -> Answer<ByteArray>,
     private val connected: StateFlow<Boolean>,
@@ -47,15 +50,18 @@ internal class Pictures(
             .build()
 
     /** Without waiting: null when it has to be read. */
-    fun kept(picture: Picture): ImageBitmap? = memory[picture.key]?.image?.toBitmap()?.forCompose()
+    internal fun kept(picture: Picture): ImageBitmap? =
+        memory[picture.key]?.image?.toBitmap()?.forCompose()
 
     /** Null when there is none. */
-    suspend fun read(picture: Picture): ImageBitmap? {
+    internal suspend fun read(picture: Picture): ImageBitmap? {
         val request =
             ImageRequest.Builder(context)
                 .data(Address(picture.address))
                 .size(picture.size.width, picture.size.height)
                 .scale(Scale.FILL)
+                // A small one is enlarged while it is drawn: it would take ten times its memory.
+                .precision(Precision.INEXACT)
                 // Kept under our own name, or nobody could find it without waiting.
                 .memoryCachePolicy(CachePolicy.DISABLED)
         if (picture.finish != Finish.Whole) request.transformations(Finishing(picture))
@@ -68,7 +74,7 @@ internal class Pictures(
         get() = MemoryCache.Key("$this")
 
     /** After a failure, asking again makes sense once the network has come back. */
-    suspend fun reconnected() {
+    internal suspend fun reconnected() {
         connected.first { !it }
         connected.first { it }
     }
@@ -77,7 +83,12 @@ internal class Pictures(
 internal val LocalPictures = staticCompositionLocalOf<Pictures> { error("Only inside the shell") }
 
 /** Where a cover is, as the engine knows it. */
-@JvmInline internal value class Address(val value: String)
+@JvmInline
+internal value class Address(val value: String) {
+    /** The others are files of the device. */
+    val online
+        get() = value.startsWith("https:")
+}
 
 /** One cover as it is shown: [size] in pixels is that of its place. Its text is its name. */
 internal data class Picture(val address: String, val size: IntSize, val finish: Finish) {
@@ -102,7 +113,7 @@ private const val SMALL = 256
 internal sealed interface Finish {
     fun of(image: ImageBitmap, size: IntSize): ImageBitmap = image
 
-    /** At least as large as its place on both sides. */
+    /** At least as large as its place on both sides, unless there is no such picture. */
     data object Whole : Finish
 
     data object Blurred : Finish {

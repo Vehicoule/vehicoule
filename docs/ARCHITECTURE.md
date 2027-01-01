@@ -180,6 +180,7 @@ Larger shares use a `.vehicoule` file (root `"v":1`, 10,000 items, 5 MB). The pa
   No joining, so no extra native library.
 - A cover is a file named after its address: the image loader looks there first. Those only seen online stay in the cache folder of the
   system, 250 MB at most, and 64 MB of pictures in memory, as they are drawn. Lyrics go in the database.
+- A cover of the network that fails is asked for once more after five seconds while it is on screen, then when the network comes back.
 - **Android** (documentation read on 2026-12-30): from 14, a user-initiated data transfer job, scheduled while the app is visible,
   with its notification; the system starts it again when the network is back. Before 14, an ordinary job with the same code, which
   may be stopped after 10 minutes and then resumes. The engine does the work; the job only keeps the app alive.

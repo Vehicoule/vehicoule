@@ -16,6 +16,7 @@ import org.vehicoule.app.Incoming
 import org.vehicoule.app.IncomingInbox
 import org.vehicoule.app.Pickers
 import org.vehicoule.app.pictures.coverChecks
+import org.vehicoule.app.pictures.picturesOf
 import org.vehicoule.app.runChecks
 import org.vehicoule.app.shell.onKey
 import org.vehicoule.app.shell.rememberPlaces
@@ -39,7 +40,8 @@ fun main(args: Array<String>) {
         val passed = runBlocking { runChecks(asked) { name, result -> println("$name: $result") } }
         exitProcess(if (passed) 0 else 1)
     }
-    val folder = File(System.getProperty("user.home"), "Library/Application Support/Vehicoule")
+    val home = File(System.getProperty("user.home"))
+    val folder = File(home, "Library/Application Support/Vehicoule")
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val device =
         Device(
@@ -52,6 +54,7 @@ fun main(args: Array<String>) {
             DiskFiles(File(folder, "covers")),
         )
     val engine = localEngine(folder, device, scope)
+    val pictures = picturesOf(engine, File(home, "Library/Caches/Vehicoule/covers"))
     val incoming = IncomingInbox()
     nucleusApplication(args) {
         // Nucleus buffers cold-start macOS openURLs events in TaoDeepLinkBridge until setSink runs.
@@ -67,6 +70,7 @@ fun main(args: Array<String>) {
         AppWindow(close, onKey = places::onKey) { bar ->
             App(
                 engine,
+                pictures,
                 Pickers(
                     folder = ::pickFolder,
                     file = ::pickFile,

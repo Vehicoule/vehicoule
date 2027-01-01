@@ -24,8 +24,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import org.vehicoule.api.Cover
+import org.vehicoule.design.seen
 
 /**
  * A cover that fills its place. Its corners are cut once, in the picture: nothing is cut again on
@@ -63,7 +65,7 @@ internal fun BlurredCover(cover: Cover?, modifier: Modifier) {
         modifier.drawBehind {
             val image = shown.image ?: return@drawBehind
             val scale = maxOf(size.width / image.width, size.height / image.height)
-            val seen = IntSize((size.width / scale).toInt(), (size.height / scale).toInt())
+            val seen = seen(size, scale)
             drawImage(
                 image,
                 IntOffset((image.width - seen.width) / 2, (image.height - seen.height) / 2),
@@ -78,12 +80,14 @@ internal fun BlurredCover(cover: Cover?, modifier: Modifier) {
 /** Nothing of the details is left of it. */
 private val Blur = IntSize(64, 64)
 
-/** For who draws it by hand, in a place of this [size]. */
+/**
+ * For who draws it by hand, in a place of this [size]. Asked while drawing, it composes nothing.
+ */
 @Composable
-internal fun rememberWholeCover(cover: Cover?, size: IntSize): ImageBitmap? {
+internal fun rememberWholeCover(cover: Cover?, size: IntSize): () -> ImageBitmap? {
     val shown = rememberShown(cover, Finish.Whole, size)
     LaunchedEffect(shown, size) { shown.fits(size) }
-    return shown.image
+    return remember(shown) { { shown.image } }
 }
 
 @Composable
@@ -95,6 +99,9 @@ private fun rememberShown(cover: Cover?, finish: Finish, size: IntSize = IntSize
     if (cover != null) LaunchedEffect(shown) { shown.read() }
     return shown
 }
+
+private const val RESIZED = 100L
+private const val SOON = 5_000L
 
 /** One cover in one place. Never the picture of another one, even while it is read. */
 @Stable
@@ -137,9 +144,18 @@ private class Shown(
     suspend fun read() =
         snapshotFlow(::picture).collectLatest { picture ->
             if (picture == null) return@collectLatest
+            // While a window is made larger, the one that is there is enough.
+            if (image != null && of != picture) delay(RESIZED)
+            var soon = Address(picture.address).online
             while (of != picture) {
                 val image = pictures.read(picture)
-                if (image != null) show(picture, image) else pictures.reconnected()
+                when {
+                    image != null -> show(picture, image)
+                    // A network that has just come back may not answer yet.
+                    soon -> delay(SOON)
+                    else -> pictures.reconnected()
+                }
+                soon = !soon && Address(picture.address).online
             }
         }
 }

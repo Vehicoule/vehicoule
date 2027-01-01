@@ -17,6 +17,7 @@ import androidx.navigation3.ui.NavDisplay
 import org.vehicoule.api.Engine
 import org.vehicoule.app.catalog.Catalog
 import org.vehicoule.app.catalog.StillPage
+import org.vehicoule.app.pictures.Pictures
 import org.vehicoule.app.shell.Places
 import org.vehicoule.app.shell.Shell
 import org.vehicoule.app.shell.rememberPlaces
@@ -25,11 +26,12 @@ import org.vehicoule.design.VehicouleTheme
 /**
  * The app, on its [engine]. The test page is reached from the settings. [bar] is the height of the
  * window's own buttons on the Mac. [onImage] says when a large image is under the clock of the
- * phone.
+ * phone, and [onDownload] that one was asked for.
  */
 @Composable
 fun App(
     engine: Engine,
+    pictures: Pictures,
     pick: Pickers,
     checks: Map<String, suspend () -> String>,
     onDownload: () -> Unit = {},
@@ -47,7 +49,8 @@ fun App(
     NavDisplay(pages, onBack = { back() }) { page ->
         NavEntry(page) {
             when {
-                page == "app" -> Shell(engine, places, bar, { pages += "tests" }, onImage)
+                page == "app" ->
+                    Shell(engine, pictures, places, bar, { pages += "tests" }, onDownload, onImage)
                 page == "still" -> StillPage()
                 page.startsWith("catalog") ->
                     Catalog(

@@ -94,9 +94,10 @@ internal fun ItemPage(page: String, asked: Item) {
     val actions = LocalActions.current
     val places = actions.places
     val details by
-        remember(asked) { actions.library.details(asked) }
+        remember(asked.id) { actions.library.details(asked) }
             .collectAsState(Details(asked, loading = true))
     val item = details.item
+    LaunchedEffect(details) { if (!details.loading) places.know(page, item) }
     val tracks = details.content.items
     val person = item.kind == Kind.PERSON
     val shown = remember(tracks) { if (person) tracks.take(FIRST) else tracks }
@@ -120,7 +121,7 @@ internal fun ItemPage(page: String, asked: Item) {
         headline,
         playing(tracks, item),
         { on -> actions.toggle(item, tracks, on) },
-        { ItemActions(item, all) },
+        { ItemActions(item, details.loading, all) },
         { open, onOpen -> ItemMenu(item, open, onOpen) },
     ) {
         when {
@@ -135,8 +136,10 @@ internal fun ItemPage(page: String, asked: Item) {
             details.loading -> {}
             else -> {
                 val problem = details.problem
-                if (problem != null) nothing(Design.drawable.error) { words(problem) }
-                else if (details.rows.isEmpty())
+                if (details.rows.isNotEmpty()) {
+                    // They say enough, and why there is no more comes under them.
+                } else if (problem != null) nothing(Design.drawable.error) { words(problem) }
+                else
                     nothing(if (person) Design.drawable.person else Design.drawable.album) {
                         stringResource(
                             if (person) Res.string.artist_empty else Res.string.album_empty,
@@ -151,7 +154,7 @@ internal fun ItemPage(page: String, asked: Item) {
         }
         if (details.loading) loading()
         // What the device knows is above. This is why there is no more of it.
-        else if (shown.isNotEmpty()) details.problem?.let { less(it) }
+        else if (shown.isNotEmpty() || details.rows.isNotEmpty()) details.problem?.let { less(it) }
     }
 }
 
@@ -160,7 +163,7 @@ internal fun ItemPage(page: String, asked: Item) {
 internal fun AllTracks(places: Places, item: Item) {
     val library = LocalActions.current.library
     val details by
-        remember(item) { library.details(item) }.collectAsState(Details(item, loading = true))
+        remember(item.id) { library.details(item) }.collectAsState(Details(item, loading = true))
     OpenedPage(places, item.title) {
         val tracks = details.content.items
         val problem = details.problem
@@ -212,7 +215,7 @@ private fun wholeLength(tracks: List<Item>) =
     remember(tracks) { lasting(tracks) }?.let { length(it) }
 
 @Composable
-private fun ItemActions(item: Item, all: ((List<Item>) -> Unit) -> Unit) {
+private fun ItemActions(item: Item, loading: Boolean, all: ((List<Item>) -> Unit) -> Unit) {
     val actions = LocalActions.current
     val person = item.kind == Kind.PERSON
     val liked = item.id in actions.marks.liked
@@ -228,7 +231,7 @@ private fun ItemActions(item: Item, all: ((List<Item>) -> Unit) -> Unit) {
                     stringResource(Res.string.like),
                     liked,
                 ) {
-                    actions.like(item, !liked)
+                    if (loading) actions.likeWhole(item, !liked) else actions.like(item, !liked)
                 },
                 Action(Design.drawable.playlist_add, stringResource(Res.string.add_to_playlist)) {
                         open = Open.LISTS
