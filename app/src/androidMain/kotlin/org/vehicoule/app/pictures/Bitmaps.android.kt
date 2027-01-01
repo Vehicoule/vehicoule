@@ -15,7 +15,7 @@ internal actual fun Bitmap.forCompose(): ImageBitmap = asImageBitmap()
 
 internal actual fun ImageBitmap.forCoil(): Bitmap = asAndroidBitmap()
 
-internal actual fun tooLarge(bytes: ByteArray): Boolean {
+actual fun tooLarge(bytes: ByteArray): Boolean {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     return bounds.outWidth.toLong() * bounds.outHeight > MAX_PIXELS

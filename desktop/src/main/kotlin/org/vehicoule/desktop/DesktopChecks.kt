@@ -1,5 +1,6 @@
 package org.vehicoule.desktop
 
+import dev.nucleusframework.media.control.MediaControlService
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.time.TimeSource
@@ -25,6 +26,12 @@ internal fun desktopChecks(folder: File): Map<String, suspend () -> String> =
                     check(tags.title == TITLE && tags.artist == "Someone") { "read $tags" }
                     "title and artist read"
                 }
+            },
+        "Now playing" to
+            {
+                check(MediaControlService.isAvailable()) { "its library is missing" }
+                // No more: on the test page, the app is using it.
+                "its library is there"
             },
         "Sound" to
             {
