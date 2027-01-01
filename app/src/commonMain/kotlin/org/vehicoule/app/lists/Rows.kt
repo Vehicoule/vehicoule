@@ -247,7 +247,7 @@ private fun LineRow(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Heart(liked: Boolean, onChange: (Boolean) -> Unit) =
+internal fun Heart(liked: Boolean, onChange: (Boolean) -> Unit) =
     IconToggleButton(
         liked,
         onChange,

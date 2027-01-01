@@ -10,8 +10,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -20,6 +20,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 /**
  * The progress around a play button: the thickness, the gap and the round ends of the official
@@ -41,8 +42,13 @@ fun PlayProgress(
     val gap = WavyProgressIndicatorDefaults.CircularIndicatorTrackGapSize
     // A new drawing only when the progress has moved by a part of a pixel.
     var step by remember { mutableIntStateOf(0) }
+    val latest by rememberUpdatedState(progress)
     LaunchedEffect(playing) {
-        while (playing) withFrameNanos { step = (progress() * STEPS).toInt() }
+        // Not on each frame: a step of a song takes longer than that, and the screen can rest.
+        while (playing) {
+            step = (latest() * STEPS).toInt()
+            delay(33)
+        }
         // `playing` cannot change inside this effect: it restarts instead.
     }
     Box(

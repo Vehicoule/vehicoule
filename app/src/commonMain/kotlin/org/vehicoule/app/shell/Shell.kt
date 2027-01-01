@@ -16,42 +16,35 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,10 +53,9 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -74,6 +66,8 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
@@ -84,15 +78,20 @@ import org.vehicoule.api.Universe
 import org.vehicoule.app.lists.LibraryPage
 import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.lists.rememberActions
+import org.vehicoule.app.player.FoldedWidth
+import org.vehicoule.app.player.LargePlayerPlace
+import org.vehicoule.app.player.PaneWidth
+import org.vehicoule.app.player.PlayerPane
+import org.vehicoule.app.player.SmallPlayerPlace
+import org.vehicoule.app.player.rememberGrowth
+import org.vehicoule.app.player.shown
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.back
 import org.vehicoule.app.res.explore
-import org.vehicoule.app.res.forward
 import org.vehicoule.app.res.home
 import org.vehicoule.app.res.library
 import org.vehicoule.app.res.search
 import org.vehicoule.app.res.settings
-import org.vehicoule.design.Controls
 import org.vehicoule.design.Joined
 import org.vehicoule.design.PaneShape
 import org.vehicoule.design.res.Res as Design
@@ -101,7 +100,6 @@ import org.vehicoule.design.res.book_library
 import org.vehicoule.design.res.book_library_on
 import org.vehicoule.design.res.explore
 import org.vehicoule.design.res.explore_on
-import org.vehicoule.design.res.forward
 import org.vehicoule.design.res.home
 import org.vehicoule.design.res.home_on
 import org.vehicoule.design.res.music_library
@@ -152,8 +150,13 @@ internal fun Shell(
         rememberActions(engine, places) { what, then ->
             saying.say(getString(what), then?.let { getString(it) })
         }
+    val growth = rememberGrowth(engine.player, saying)
     val image = places.overImage
     var folded by rememberSaveable { mutableStateOf(false) }
+    var playerFolded by rememberSaveable { mutableStateOf(false) }
+    val plays by
+        remember(engine) { engine.player.state.map { it.shown != null }.distinctUntilChanged() }
+            .collectAsState(engine.player.state.value.shown != null)
     BoxWithConstraints(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceDim),
     ) {
@@ -163,47 +166,97 @@ internal fun Shell(
         // A phone on its side is wide, but the sidebar would take a third of what it shows.
         val roomy = maxWidth >= 840.dp && maxHeight >= 480.dp
         // Elsewhere than on a phone, the page starts under the clock.
-        LaunchedEffect(image && !wide) { onImage(image && !wide) }
+        val large = growth.large && !roomy
+        // The page keeps enough room between the two sides.
+        val pane =
+            if (!roomy || !plays) 0.dp else 8.dp + if (playerFolded) FoldedWidth else PaneWidth
+        val unfolds = roomy && maxWidth - pane - 8.dp >= 720.dp
+        LaunchedEffect(roomy) { if (roomy) growth.close() }
+        val dark = image && !wide || large
+        LaunchedEffect(dark) { onImage(dark) }
         CompositionLocalProvider(
             LocalFrame provides Frame(wide, narrow, bar),
             LocalContentColor provides MaterialTheme.colorScheme.onSurface,
             LocalActions provides actions,
         ) {
-            Column {
+            // Under the large player, nothing is for a screen reader.
+            Column(if (large) Modifier.clearAndSetSemantics {} else Modifier) {
                 Row(Modifier.weight(1f)) {
                     if (wide)
                         Sidebar(
                             places,
                             engine.library,
-                            folded || !roomy,
-                            if (roomy) ({ folded = !folded }) else null,
+                            folded || !unfolds,
+                            if (unfolds) ({ folded = !folded }) else null,
                         )
                     // The same place in the tree whatever the width: a window made narrower keeps
                     // its page as it is.
-                    Box(if (wide) Modifier.pane(bar) else Modifier.consumeBars()) {
-                        Pages(places, onTests)
-                        if (wide)
-                            CompositionLocalProvider(LocalOverImage provides image) {
-                                AbovePages(places)
-                            }
-                        SnackbarHost(saying.host, Modifier.align(Alignment.BottomCenter)) {
-                            Snackbar(it, shape = MaterialTheme.shapes.large)
+                    Column(Modifier.weight(1f)) {
+                        Box(
+                            if (wide)
+                                Modifier.weight(1f)
+                                    .pane(bar, last = roomy || !plays, end = !roomy || !plays)
+                            else Modifier.weight(1f).consumeBars(),
+                        ) {
+                            Pages(places, onTests)
+                            if (wide)
+                                CompositionLocalProvider(LocalOverImage provides image) {
+                                    AbovePages(places)
+                                }
+                            if (!large) Said(saying, Modifier.align(Alignment.BottomCenter))
                         }
+                        if (!roomy)
+                            SmallPlayerPlace(
+                                growth,
+                                engine.player,
+                                if (wide) Modifier.lowest()
+                                else Modifier.background(MaterialTheme.colorScheme.surface),
+                            )
                     }
+                    if (roomy)
+                        PlayerPane(
+                            engine.player,
+                            playerFolded,
+                            { playerFolded = !playerFolded },
+                            Modifier.pane(bar, still),
+                        )
                 }
                 if (!wide) Bar(places)
             }
+            if (!roomy) LargePlayerPlace(growth, engine.player) { Said(saying, it) }
         }
     }
 }
 
-/** Where the pages are, inside the window. */
 @Composable
-private fun Modifier.pane(bar: Dp): Modifier {
-    val sides = WindowInsetsSides.End + WindowInsetsSides.Vertical
+private fun Said(saying: Saying, modifier: Modifier) =
+    SnackbarHost(saying.host, modifier) { Snackbar(it, shape = MaterialTheme.shapes.large) }
+
+/** What the system keeps of the window, without the keyboard: the player stays under it. */
+private val still: WindowInsets
+    @Composable get() = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+
+/** Under the page, when it is not the page that ends the window. */
+@Composable
+private fun Modifier.lowest() =
+    windowInsetsPadding(
+            still.only(WindowInsetsSides.End + WindowInsetsSides.Bottom),
+        )
+        .padding(bottom = 8.dp)
+
+/** A sheet of the window. [last] when nothing is under it, [end] when nothing is after it. */
+@Composable
+private fun Modifier.pane(
+    bar: Dp,
+    insets: WindowInsets = WindowInsets.safeDrawing,
+    last: Boolean = true,
+    end: Boolean = true,
+): Modifier {
+    val height = if (last) WindowInsetsSides.Vertical else WindowInsetsSides.Top
+    val sides = if (end) height + WindowInsetsSides.End else height
     // The Mac window has small corners, the screen of a tablet or a phone has large ones.
     val shape = if (bar > 0.dp) PaneShape else MaterialTheme.shapes.extraLarge
-    return windowInsetsPadding(WindowInsets.safeDrawing.only(sides))
+    return windowInsetsPadding(insets.only(sides))
         .padding(top = 8.dp, end = 8.dp, bottom = 8.dp)
         .trim(shape, MaterialTheme.colorScheme.surfaceDim)
 }
@@ -305,94 +358,6 @@ private fun TabPages(places: Places) {
         }
     }
 }
-
-/**
- * Two actions that go together are joined, as on the boards: [index] is the place of this one. Its
- * name comes under it.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun Tool(
-    index: Int,
-    icon: DrawableResource,
-    name: StringResource,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) =
-    Named(stringResource(name), under = true) {
-        FilledTonalIconButton(
-            onClick,
-            Joined.icon(index, 2),
-            // As wide as a finger needs: the room added around a narrower one would part them.
-            Modifier.minimumInteractiveComponentSize().size(48.dp, 40.dp),
-            enabled = enabled,
-            colors = aboveColors(),
-        ) {
-            Icon(painterResource(icon), it)
-        }
-    }
-
-/**
- * The controls lie on a large image: they are black then, and what is chosen is white. In both
- * themes, because the image is dark in both.
- */
-internal val LocalOverImage = compositionLocalOf { false }
-
-/** Of the quiet buttons above a page. */
-@Composable
-internal fun aboveColors() =
-    with(MaterialTheme.colorScheme) {
-        if (LocalOverImage.current)
-            IconButtonDefaults.filledTonalIconButtonColors(Color.Black, Color.White)
-        else IconButtonDefaults.filledTonalIconButtonColors(surface, onSurface)
-    }
-
-/** Above every page of a computer: where it goes, then what is shown, then search. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun AbovePages(places: Places) =
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = Side).height(Above),
-        Arrangement.spacedBy(12.dp),
-        Alignment.CenterVertically,
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(Joined.space)) {
-            Tool(0, Design.drawable.back, Res.string.back, places.pages.isNotEmpty()) {
-                places.close()
-            }
-            Tool(1, Design.drawable.forward, Res.string.forward, places.canGoForward) {
-                places.forward()
-            }
-        }
-        Universes(places)
-        SearchButton({ places.open(SEARCH) }, Modifier.weight(1f))
-    }
-
-/** At the end of its place. The shortcut is said when there is room for it. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun SearchButton(onClick: () -> Unit, modifier: Modifier) =
-    BoxWithConstraints(modifier, Alignment.CenterEnd) {
-        val room = maxWidth >= 220.dp
-        FilledTonalButton(
-            onClick,
-            Controls.button(),
-            if (room) Modifier.width(220.dp) else Modifier,
-            colors =
-                with(aboveColors()) {
-                    ButtonDefaults.filledTonalButtonColors(containerColor, contentColor)
-                },
-            contentPadding = PaddingValues(horizontal = 14.dp),
-        ) {
-            Icon(painterResource(Design.drawable.search), null, Modifier.size(20.dp))
-            Text(
-                stringResource(Res.string.search),
-                Modifier.padding(start = 8.dp).then(if (room) Modifier.weight(1f) else Modifier),
-                maxLines = 1,
-            )
-            if (room) Text("⌘ K", Modifier.alpha(0.7f))
-        }
-    }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

@@ -170,6 +170,29 @@ What each place shows, from the boards. The same parts serve the three universes
   300 ms. When a source fails, what the device knows stays, and one line under it says why there is no more.
 - What an action did, when nothing on the screen shows it, is said in an official `Snackbar`.
 
+## Player
+
+- **Small, phone:** above the tabs. A grey bar with the cover, the title, the creator and the heart; beside it, play with its progress
+  around it. Touched or pushed up, it opens. Pushed down, it goes away: playback stops, the queue is kept, and the official `Snackbar`
+  offers to go on from the same second. A screen reader has the same action by name.
+- **Large, phone:** a sheet that leaves the top of the page visible, darkened. The cover fills its width, title and creator on its dark lower
+  part, play half on its edge. On the image: close, heart, add to a playlist. Under it: previous and next joined, the seek bar with both
+  times (the first says where the finger is, while it is there), then shuffle, repeat and sleep timer joined.
+- **Between them:** one number, from 0 to 1, led by the finger and only read when drawing: only its start and its end compose
+  something. One finger at a time; what it does, open or push away, is decided when it starts to move. The bar becomes the sheet, the cover and play go
+  from their small place to their large one, the words of one leave for those of the other. Let go, it finishes at the speed of the finger.
+  Back closes it.
+- **Another track:** the cover follows the finger sideways, the next or the previous one beside it. What plays changes when the finger leaves.
+  Repeating the whole queue, the first one is beside the last. Time and its buttons go to the right in every language.
+- **Sleep timer:** 15, 30, 45 or 60 minutes, or the end of the track. A choice starts it at once.
+- **Middle widths:** the same two, and the small one lies on the grey under the page.
+- **Its own pane:** 312 dp at the end of a window of at least 840 by 480 dp, there as long as something plays, open or folded. The cover goes up to the top with fold, heart and add to a playlist on it;
+  under it, the same controls. Without anything playing there is no pane, and the page has its place.
+- **Folded pane:** 112 dp. The whole cover, its own colours blurred under it, the title written along it as large as it fits, play on its
+  lower edge with the progress around the button, then previous, next, heart and unfold.
+- The sidebar only opens when the page keeps 480 dp beside it and the player, folded or not. The keyboard covers the player, it does not move it.
+- The large player is ready before it is opened, but not placed: nothing of it is drawn or can be touched.
+
 ## Screens
 
 The same list for the three universes, with the presentation adapted: square covers, posters and wide images, book covers.
