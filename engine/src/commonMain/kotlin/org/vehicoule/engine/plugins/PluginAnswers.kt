@@ -348,10 +348,11 @@ private fun parseOpenedFile(element: JsonElement, hosts: List<String>): OpenedFi
     )
 }
 
+private val skipParts = setOf("intro", "credits", "other")
+
 private fun parseSkip(element: JsonElement): Skip? {
     val obj = element as? JsonObject ?: return null
-    val part =
-        obj["part"].asJsonString()?.takeIf { it == "intro" || it == "credits" } ?: return null
+    val part = obj["part"].asJsonString()?.takeIf { it in skipParts } ?: return null
     val fromMs = obj["fromMs"].asJsonLong()?.takeIf { it in 0L..MAX_DURATION_MS } ?: return null
     val toMs =
         obj["toMs"].asJsonLong()?.takeIf { it in (fromMs + 1)..MAX_DURATION_MS } ?: return null

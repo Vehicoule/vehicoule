@@ -66,6 +66,8 @@ This page says what the app does and what it does not do. Anything missing here 
 - Local files and streams, in the background, with lock screen, headset and media keys.
 - Queue: reorder, remove, play next, shuffle, repeat. Resumes at the same second after the app is killed.
   Shuffling a list without choosing a song starts anywhere in it. The network back within 10 minutes, the music goes on by itself.
+- Talk or noise around a song is skipped by itself when its plugin says where it is, in a downloaded song too. No setting, no
+  button: seeking into it by hand plays it.
 - Next track prepared in advance. Radio from the plugin. Sleep timer.
 - Albums, artists, playlists, personal top. Synced and plain lyrics.
 

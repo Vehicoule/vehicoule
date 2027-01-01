@@ -157,10 +157,12 @@ internal class NextPreparer(
                         return
                     }
                 }
-                val prepLoad = nextLoadId()
-                preparedLoad = prepLoad
                 preparedEntryId = entryId
                 preparedPlayable = playable
+                // Taking over by itself, it would start with what is not the song.
+                if (playable.startsWithTalk) return
+                val prepLoad = nextLoadId()
+                preparedLoad = prepLoad
                 runSound { sound.prepare(prepLoad, playable.media) }
             }
         }

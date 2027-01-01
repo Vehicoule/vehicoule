@@ -36,22 +36,28 @@ internal constructor(
         file(name).takeIf { it.regular() }?.length()
     }
 
-    override suspend fun write(name: String, from: Long): Writing = io {
-        folder.mkdirs()
-        val path = file(name)
-        require(!Files.isSymbolicLink(path.toPath()))
-        val file = checkFull { RandomAccessFile(path, "rw") }
+    override suspend fun write(name: String, from: Long): Writing {
+        var opened: RandomAccessFile? = null
         try {
-            require(from in 0..file.length()) { "$name has ${file.length()} bytes, not $from" }
-            checkFull {
-                file.setLength(from)
-                file.seek(from)
+            io {
+                folder.mkdirs()
+                val path = file(name)
+                require(!Files.isSymbolicLink(path.toPath()))
+                val file = checkFull { RandomAccessFile(path, "rw") }
+                opened = file
+                require(from in 0..file.length()) { "$name has ${file.length()} bytes, not $from" }
+                checkFull {
+                    file.setLength(from)
+                    file.seek(from)
+                }
             }
         } catch (e: Throwable) {
-            file.close()
+            // Also when the caller was stopped meanwhile, which drops what [io] answers.
+            opened?.close()
             throw e
         }
-        object : Writing {
+        val file = checkNotNull(opened)
+        return object : Writing {
             override suspend fun write(bytes: ByteArray) = io {
                 checkFull(bytes.size.toLong()) { file.write(bytes) }
             }

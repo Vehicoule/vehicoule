@@ -19,6 +19,7 @@ import org.vehicoule.engine.Request
 import org.vehicoule.engine.isDiskFull
 import org.vehicoule.engine.online.OpenedBy
 import org.vehicoule.engine.online.bestAudio
+import org.vehicoule.engine.online.talkIn
 import org.vehicoule.engine.plugins.FetchTimeout
 import org.vehicoule.engine.plugins.Opened
 import org.vehicoule.engine.plugins.OpenedFile
@@ -79,7 +80,7 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
             if (renewed == 0 && row.tries == 0) owner.pace.awaitTurn()
             val (opened, http) = open(item, fresh = renewed > 0 || row.tries > 0)
             val chosen = checkNotNull(toDownload(item, opened))
-            val parts = owner.plan(row, chosen)
+            val parts = owner.plan(row, chosen, opened.talkIn(item))
             if (item.kind == Kind.TRACK) {
                 if (!row.dressed) row.dressed = cover(item, http)
                 quietly {

@@ -137,27 +137,30 @@ internal class FetchBridge(
                 }
         return semaphore.withPermit {
             try {
-                guarded.send(req, ::reserveSend).use { reply ->
-                    val bytes = readBounded(reply, MAX_FETCH_BYTES, ::take)
-                    val text = bytes?.decodeToString()
-                    // As JSON, a control character takes six.
-                    if (text == null || !take(5 * text.count { it < ' ' })) {
-                        mutex.withLock { observedErrors += "blocked" }
-                        return@withPermit errorJson("blocked")
+                // For all of it: an answer that drips never makes a single read late.
+                withTimeoutOrNull(req.timeoutMs) {
+                    guarded.send(req, ::reserveSend).use { reply ->
+                        val bytes = readBounded(reply, MAX_FETCH_BYTES, ::take)
+                        val text = bytes?.decodeToString()
+                        // As JSON, a control character takes six.
+                        if (text == null || !take(5 * text.count { it < ' ' })) {
+                            mutex.withLock { observedErrors += "blocked" }
+                            return@withTimeoutOrNull errorJson("blocked")
+                        }
+                        buildJsonObject {
+                            put("ok", true)
+                            put("status", reply.status)
+                            put(
+                                "headers",
+                                buildJsonObject {
+                                    reply.headers.forEach { (k, v) -> put(k.lowercase(), v) }
+                                },
+                            )
+                            put("body", text)
+                        }
+                            .toString()
                     }
-                    buildJsonObject {
-                        put("ok", true)
-                        put("status", reply.status)
-                        put(
-                            "headers",
-                            buildJsonObject {
-                                reply.headers.forEach { (k, v) -> put(k.lowercase(), v) }
-                            },
-                        )
-                        put("body", text)
-                    }
-                        .toString()
-                }
+                } ?: throw HttpFailed(HttpFailed.Reason.TIMEOUT)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: HttpFailed) {
