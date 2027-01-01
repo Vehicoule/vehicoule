@@ -265,9 +265,15 @@ class PlayerRandomTest {
                             if (next == null || finished) wants = false
                         }
                     }
-                "move" ->
-                    if (id != null)
-                        player.move(chosen.id, null).also { entries = entries - id + id }
+                "move",
+                "move first" ->
+                    if (id != null) {
+                        val last = op.what == "move"
+                        player.move(chosen.id, player.queue.value.entries[0].id.takeUnless { last })
+                        val to = if (last) entries.lastIndex else if (op.a > at) at + 1 else 0
+                        if (id != current)
+                            entries = (entries - id).toMutableList().apply { add(to, id) }
+                    }
                 "shuffle" -> {
                     player.shuffle(op.a == 0)
                     if (op.a != 0) entries = original ?: entries
@@ -409,6 +415,7 @@ class PlayerRandomTest {
                 "add",
                 "remove",
                 "move",
+                "move first",
                 "shuffle",
                 "repeat",
                 "other",

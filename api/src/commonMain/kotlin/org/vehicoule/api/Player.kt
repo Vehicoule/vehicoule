@@ -52,7 +52,7 @@ interface Player {
 
     fun remove(entry: EntryId)
 
-    /** Null puts it last. */
+    /** Null puts it last. What plays does not move, and what comes after it stays after it. */
     fun move(entry: EntryId, before: EntryId?)
 
     fun shuffle(on: Boolean)

@@ -26,6 +26,7 @@ import org.vehicoule.api.Status
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.Connection
 import org.vehicoule.engine.SoundEvent
+import org.vehicoule.engine.library.readProgress
 import org.vehicoule.engine.makeList
 import org.vehicoule.engine.plugins.FakeReply
 import org.vehicoule.engine.plugins.loadProvider
@@ -98,7 +99,9 @@ class ProviderSwitchTest {
                 player.pause()
                 player.state.awaitFirst { it.status == Status.PAUSED }
                 flush()
-                val initialMarks = library.marks.awaitFirst { film.id in it.progress }
+                // The seek and the pause both write it: the marks may still show the first.
+                val written = env.database.use { readProgress() }
+                val initialMarks = library.marks.awaitFirst { it.progress == written }
                 // The clock runs between the seek and the pause: up to a second more.
                 val reached = initialMarks.progress.getValue(film.id) * 6_420_000f
                 assertTrue(reached in 999_999f..1_001_000f, "$reached ms")

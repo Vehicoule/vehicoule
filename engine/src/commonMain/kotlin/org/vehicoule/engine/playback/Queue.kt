@@ -130,24 +130,22 @@ internal data class PlayQueue(
         }
     }
 
+    /**
+     * The queue may have gone on since the user took [entry]: what plays stays there, and what was
+     * to come still is. Otherwise some of it would count as played without being heard.
+     */
     fun move(entry: EntryId, before: EntryId?): PlayQueue {
         val from = entries.indexOfFirst { it.id == entry }
-        if (from < 0) return this
-        if (before != null) {
-            if (before == entry) return this
-            if (entries.none { it.id == before }) return this
-        }
-        val anchorId = currentEntry?.id
+        if (from < 0 || from == current || before == entry) return this
+        val asked = if (before == null) entries.size else entries.indexOfFirst { it.id == before }
+        if (asked < 0) return this
+        val to = if (from > current) maxOf(asked, current + 1) else asked
         val moved = entries.toMutableList()
-        val item = moved.removeAt(from)
-        if (before == null) {
-            moved.add(item)
-        } else {
-            val to = moved.indexOfFirst { it.id == before }
-            moved.add(to, item)
-        }
-        val newCurrent = anchorId?.let { id -> moved.indexOfFirst { it.id == id } } ?: -1
-        return copy(entries = moved, current = newCurrent)
+        moved.add(if (from < to) to - 1 else to, moved.removeAt(from))
+        return copy(
+            entries = moved,
+            current = if (from < current && to > current) current - 1 else current,
+        )
     }
 
     fun jumpIndex(entry: EntryId): Int = entries.indexOfFirst { it.id == entry }
