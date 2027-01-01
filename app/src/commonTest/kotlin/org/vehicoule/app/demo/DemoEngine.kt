@@ -43,6 +43,8 @@ class DemoEngine(samples: Boolean = false) : Engine {
             /** One byte is enough for [readBackup] to know it again. */
             override suspend fun backup() = byteArrayOf(1)
 
+            override suspend fun backupSaved() {}
+
             override suspend fun readBackup(file: ByteArray): Answer<BackupSummary> =
                 if (file.isEmpty()) Answer.Failed(Problem.NOT_FOUND)
                 else

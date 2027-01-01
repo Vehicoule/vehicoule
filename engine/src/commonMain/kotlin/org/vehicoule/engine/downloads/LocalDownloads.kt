@@ -113,14 +113,19 @@ internal class LocalDownloads(
         owner.start()
     }
 
-    override fun start(item: Item) = later {
+    override fun start(item: Item) = later { ask(item) }
+
+    private suspend fun ask(item: Item) =
         if (item.kind in groupKinds) openGroup(item)
         else rewrite(item.id, item) { want(null, listOf(item), now()) }
-    }
 
     private suspend fun openGroup(item: Item) {
-        if (database.use { known(item) } in groups || opening[item.id]?.second?.isActive == true)
-            return
+        if (opening[item.id]?.second?.isActive == true) return
+        val isHere = database.use { known(item) } in groups
+        // Asked again: how it went before says nothing any more.
+        opening -= item.id
+        unopened -= item.id
+        if (isHere) return publish()
         opening[item.id] =
             item to
                 children.launch {
@@ -165,6 +170,7 @@ internal class LocalDownloads(
         }
 
     override fun pause(ids: Set<ItemId>) = later {
+        for (id in ids) opening[id]?.second?.cancel()
         val paused =
             rowsOf(ids).filter {
                 it.status != DownloadStatus.DONE && it.status != DownloadStatus.FAILED
@@ -185,8 +191,9 @@ internal class LocalDownloads(
     }
 
     private suspend fun retryUnopened(ids: Set<ItemId>) {
-        for (id in ids) unopened[id]?.let { (item) ->
-            if (item != null) openGroup(item) else wantList(id)
+        for (id in ids) {
+            opening[id]?.let { (item) -> openGroup(item) }
+            unopened[id]?.let { (item) -> if (item != null) ask(item) else wantList(id) }
         }
     }
 
@@ -417,7 +424,7 @@ internal class LocalDownloads(
         current.value =
             buildMap(rows.size + groups.size + unopened.size) {
                 for ((id, request) in unopened) put(id, unopened(request.second))
-                for (id in opening.keys) put(id, Download(DownloadStatus.WAITING))
+                for ((id, request) in opening) put(id, opening(request.second.isActive))
                 for ((id, row) in rows) put(id, row.download(connection, allowed, before[id]))
                 for ((id, members) in groups) put(id, together(members, this))
             }
@@ -484,14 +491,5 @@ internal class LocalDownloads(
     suspend fun forget(row: Row, part: Part) = inTurn {
         database.describe(row, part, null, null, null)
         files.erase(part)
-    }
-
-    private companion object {
-        const val AT_ONCE = 2
-        const val KEPT_FREE = 200_000_000L
-        /** Between two asks of a plugin or a server that wants fewer. */
-        const val BUSY_MS = 30_000L
-        /** After each try but the fifth. */
-        val waits = listOf(2_000L, 8_000L, 30_000L, 120_000L)
     }
 }

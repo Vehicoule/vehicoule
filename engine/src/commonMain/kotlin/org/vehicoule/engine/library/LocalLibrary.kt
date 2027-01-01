@@ -166,7 +166,7 @@ internal class LocalLibrary(
     private fun localDetails(item: Item): Flow<Local> {
         val tables =
             if (item.kind == Kind.PERSON) arrayOf("item", "creator", "code", "play")
-            else arrayOf("item", "creator", "code")
+            else arrayOf("item", "creator", "code", "download_reason")
         return database.watch("source", "file", "folder", *tables) {
             readDetails(item).let { Local(it, hasPresentFiles(it)) }
         }

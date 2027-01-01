@@ -6,8 +6,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.vehicoule.api.Answer
 import org.vehicoule.api.BackupPlugin
 import org.vehicoule.api.BackupSummary
@@ -65,6 +68,7 @@ class SharingSectionTest {
         var restoreResult: Answer<Unit> = Answer.Ok(Unit),
     ) : Engine by base {
         var lastRestored: ByteArray? = null
+        var backupsSaved = 0
         var receivedLinks = mutableListOf<String>()
         var receivedFiles = mutableListOf<ByteArray>()
 
@@ -88,6 +92,10 @@ class SharingSectionTest {
         override val settings: Settings =
             object : Settings by base.settings {
                 override suspend fun backup() = backupBytes
+
+                override suspend fun backupSaved() {
+                    backupsSaved++
+                }
 
                 override suspend fun readBackup(file: ByteArray) = readBackupResult
 
@@ -185,6 +193,20 @@ class SharingSectionTest {
     }
 
     @Test
+    fun backupIsDatedEvenWhenTheUserLeavesWhileItIsWritten() = runTest {
+        val engine = FakeEngine()
+        val written = CompletableDeferred<Boolean>()
+        val pick =
+            Pickers(folder = { null }, file = { null }, saveFile = { _, _ -> written.await() })
+        val page = launch { SharingState(engine, pick).makeBackup() }
+        yield()
+        page.cancel()
+        written.complete(true)
+        page.join()
+        assertEquals(1, engine.backupsSaved)
+    }
+
+    @Test
     fun backupSaveReadAndRestoreFlow() = runTest {
         val payload = byteArrayOf(31, -117, 8, 0)
         val engine = FakeEngine(backupBytes = payload)
@@ -203,6 +225,7 @@ class SharingSectionTest {
         val state = SharingState(engine, pick)
 
         state.makeBackup()
+        assertEquals(1, engine.backupsSaved)
         assertEquals("vehicoule-backup.json.gz", savedName)
         assertContentEquals(payload, savedBytes)
 
@@ -217,6 +240,14 @@ class SharingSectionTest {
         state.restoreBackup()
         assertContentEquals(payload, engine.lastRestored)
         assertEquals("Backup restored", state.ui.value.backupStatus)
+    }
+
+    @Test
+    fun aBackupThatIsNotSavedDoesNotCount() = runTest {
+        val engine = FakeEngine()
+        val pick = Pickers(folder = { null }, file = { null }, saveFile = { _, _ -> false })
+        SharingState(engine, pick).makeBackup()
+        assertEquals(0, engine.backupsSaved)
     }
 
     @Test

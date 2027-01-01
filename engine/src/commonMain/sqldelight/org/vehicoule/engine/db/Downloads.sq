@@ -20,7 +20,7 @@ add:
 INSERT OR IGNORE INTO download(item_id, status, updated_at_ms) VALUES (:item, 'waiting', :now);
 
 addReason:
-INSERT OR IGNORE INTO download_reason(item_id, owner_id) VALUES (:item, :owner);
+INSERT OR IGNORE INTO download_reason(item_id, owner_id, position) VALUES (:item, :owner, :position);
 
 addGroup:
 INSERT OR IGNORE INTO download_group(owner_id) VALUES (:owner);

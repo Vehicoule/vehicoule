@@ -274,7 +274,10 @@ internal fun Tables.readDetails(item: Item): Details {
                 loading = false,
             )
         }
-        else -> Details(item = stored, loading = false)
+        else -> {
+            val ids = libraryQueries.downloadedWith(stored.id.value).executeAsList().map(::ItemId)
+            Details(item = stored, content = ItemList(items(ids)), loading = false)
+        }
     }
 }
 

@@ -52,8 +52,12 @@ UPDATE creator SET person_id = :new WHERE person_id = :old;
 groups:
 UPDATE OR REPLACE download_group SET owner_id = :new WHERE owner_id = :old;
 
+-- After what :new has. What both have keeps its place there, and the rest goes when downloads follow.
 reasons:
-UPDATE OR REPLACE download_reason SET owner_id = :new WHERE owner_id = :old;
+UPDATE OR IGNORE download_reason
+SET owner_id = :new,
+    position = position + (SELECT coalesce(max(n.position), -1) + 1 FROM download_reason n WHERE n.owner_id = :new)
+WHERE owner_id = :old;
 
 earlier:
 UPDATE merged SET item_id = :new WHERE item_id = :old;

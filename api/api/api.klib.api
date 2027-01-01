@@ -315,6 +315,7 @@ abstract interface org.vehicoule.api/Settings { // org.vehicoule.api/Settings|nu
         abstract fun <get-values>(): kotlinx.coroutines.flow/StateFlow<org.vehicoule.api/Preferences> // org.vehicoule.api/Settings.values.<get-values>|<get-values>(){}[0]
 
     abstract suspend fun backup(): kotlin/ByteArray // org.vehicoule.api/Settings.backup|backup(){}[0]
+    abstract suspend fun backupSaved() // org.vehicoule.api/Settings.backupSaved|backupSaved(){}[0]
     abstract suspend fun readBackup(kotlin/ByteArray): org.vehicoule.api/Answer<org.vehicoule.api/BackupSummary> // org.vehicoule.api/Settings.readBackup|readBackup(kotlin.ByteArray){}[0]
     abstract suspend fun restore(kotlin/ByteArray): org.vehicoule.api/Answer<kotlin/Unit> // org.vehicoule.api/Settings.restore|restore(kotlin.ByteArray){}[0]
     abstract suspend fun set(org.vehicoule.api/Preferences): org.vehicoule.api/Answer<kotlin/Unit> // org.vehicoule.api/Settings.set|set(org.vehicoule.api.Preferences){}[0]

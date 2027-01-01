@@ -171,8 +171,9 @@ internal class QueuePlayer(
         replaceAndPlay(items, startAt, shuffled)
     }
 
-    override fun playAll(inside: Item, startAt: ItemId?, shuffled: Boolean) = command {
-        wholeGroup.start(inside, startAt, shuffled)
+    override fun playAll(inside: Item, startAt: ItemId?, shuffled: Boolean) {
+        val isSeen = state.value.current != null
+        command { wholeGroup.start(inside, startAt, shuffled, isSeen && isPaused()) }
     }
 
     // In turn: what is asked afterwards waits for the list.
@@ -189,15 +190,11 @@ internal class QueuePlayer(
         radioFeed.start(item.id, playQueue.remaining)
     }
 
-    override fun resume() = command {
-        wholeGroup.sounds = true
-        playOn()
-    }
+    override fun resume() = command { playOn() }
 
     override fun resume(universe: Universe) = command {
-        wholeGroup.sounds = true
         if (universe != this.universe) {
-            if (queueOf(universe).entries.isEmpty()) return@command
+            if (queueOf(universe).entries.isEmpty()) return@command wholeGroup.goOn(false)
             // It may add to that queue.
             stopFeeding()
             val kept = store.load(universe) ?: return@command
@@ -211,7 +208,10 @@ internal class QueuePlayer(
         persistSession(includeProgress = false)
     }
 
-    private fun playOn() {
+    private fun isPaused() = playQueue.currentEntry != null && !transport.wantPlay
+
+    private suspend fun playOn() {
+        wholeGroup.goOn(isPaused())
         if (transport.status == Status.ENDED && playQueue.entries.isNotEmpty()) {
             playQueue = playQueue.copy(current = 0)
             transport.failures.resetConsecutive()

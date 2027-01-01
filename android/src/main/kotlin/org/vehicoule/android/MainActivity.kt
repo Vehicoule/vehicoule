@@ -150,7 +150,8 @@ class App : Application(), PlaybackHost {
     fun finishSave(uri: Uri, saved: CompletableDeferred<Boolean>?) =
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val done = saving.withLock { write(uri) }
-            saved?.complete(done)
+            // Nobody waits any more when the screen went in between.
+            if (saved?.complete(done) != true && done) engine.settings.backupSaved()
         }
 
     private suspend fun write(uri: Uri): Boolean {
@@ -243,6 +244,12 @@ class MainActivity : ComponentActivity() {
         (application as App).save()
     }
 
+    override fun onDestroy() {
+        // The page waits for it even once it is left. The next screen gets the answer.
+        saved?.complete(false)
+        super.onDestroy()
+    }
+
     /** The clock, the battery and the system's own buttons stay readable on what is under them. */
     private fun onDark(clock: Boolean, page: Boolean) =
         enableEdgeToEdge(
@@ -332,7 +339,9 @@ class MainActivity : ComponentActivity() {
         if (saved?.isActive == true) return false
         val answer = CompletableDeferred<Boolean>()
         saved = answer
-        if (!(application as App).prepareSave(bytes) || !askSave.opens(name)) answer.complete(false)
+        val isReady = (application as App).prepareSave(bytes)
+        // Answered already when the screen went meanwhile: it cannot ask any more.
+        if (answer.isActive && !(isReady && askSave.opens(name))) answer.complete(false)
         return answer.await()
     }
 
