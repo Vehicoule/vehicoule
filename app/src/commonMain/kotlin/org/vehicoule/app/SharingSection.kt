@@ -153,6 +153,7 @@ internal class SharingState(private val engine: Engine, private val pick: Picker
     suspend fun makeBackup() {
         val bytes = engine.settings.backup()
         val saved = pick.saveFile("vehicoule-backup.json.gz", bytes)
+        if (saved) engine.settings.backupSaved()
         val status =
             if (saved) "Backup saved (${bytes.size} bytes)"
             else "Backup not saved (${bytes.size} bytes)"

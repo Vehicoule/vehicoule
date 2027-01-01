@@ -148,7 +148,8 @@ class App : Application(), PlaybackHost {
     fun finishSave(uri: Uri, saved: CompletableDeferred<Boolean>?) =
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val done = saving.withLock { write(uri) }
-            saved?.complete(done)
+            // Nobody waits any more when Android stopped the app in between.
+            if (saved != null) saved.complete(done) else if (done) engine.settings.backupSaved()
         }
 
     private suspend fun write(uri: Uri): Boolean {

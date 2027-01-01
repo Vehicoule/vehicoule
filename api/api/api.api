@@ -971,6 +971,7 @@ public final class org/vehicoule/api/Section : java/lang/Enum {
 
 public abstract interface class org/vehicoule/api/Settings {
 	public abstract fun backup (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun backupSaved (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getLastBackupMs ()Lkotlinx/coroutines/flow/StateFlow;
 	public abstract fun getValues ()Lkotlinx/coroutines/flow/StateFlow;
 	public abstract fun readBackup ([BLkotlin/coroutines/Continuation;)Ljava/lang/Object;

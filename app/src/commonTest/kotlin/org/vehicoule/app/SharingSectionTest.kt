@@ -65,6 +65,7 @@ class SharingSectionTest {
         var restoreResult: Answer<Unit> = Answer.Ok(Unit),
     ) : Engine by base {
         var lastRestored: ByteArray? = null
+        var backupsSaved = 0
         var receivedLinks = mutableListOf<String>()
         var receivedFiles = mutableListOf<ByteArray>()
 
@@ -88,6 +89,10 @@ class SharingSectionTest {
         override val settings: Settings =
             object : Settings by base.settings {
                 override suspend fun backup() = backupBytes
+
+                override suspend fun backupSaved() {
+                    backupsSaved++
+                }
 
                 override suspend fun readBackup(file: ByteArray) = readBackupResult
 
@@ -200,6 +205,7 @@ class SharingSectionTest {
         val state = SharingState(engine, pick)
 
         state.makeBackup()
+        assertEquals(1, engine.backupsSaved)
         assertEquals("vehicoule-backup.json.gz", savedName)
         assertContentEquals(payload, savedBytes)
 
@@ -214,6 +220,14 @@ class SharingSectionTest {
         state.restoreBackup()
         assertContentEquals(payload, engine.lastRestored)
         assertEquals("Backup restored", state.ui.value.backupStatus)
+    }
+
+    @Test
+    fun aBackupThatIsNotSavedDoesNotCount() = runTest {
+        val engine = FakeEngine()
+        val pick = Pickers(folder = { null }, file = { null }, saveFile = { _, _ -> false })
+        SharingState(engine, pick).makeBackup()
+        assertEquals(0, engine.backupsSaved)
     }
 
     @Test

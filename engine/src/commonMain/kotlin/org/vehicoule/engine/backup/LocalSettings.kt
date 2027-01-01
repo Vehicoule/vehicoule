@@ -67,14 +67,13 @@ internal class LocalSettings(
         current.value = values
     }
 
-    override suspend fun backup(): ByteArray =
-        withContext(Dispatchers.Default) {
-            backups.backup().also {
-                val date = now().toString()
-                // Only the date is lost when the disk is full: the backup itself is in memory.
-                unlessFull { database.use { put("last_backup", date) } }
-            }
-        }
+    override suspend fun backup(): ByteArray = withContext(Dispatchers.Default) { backups.backup() }
+
+    override suspend fun backupSaved() {
+        val date = now().toString()
+        // Only the date is lost when the disk is full: the backup itself is elsewhere.
+        unlessFull { database.use { put("last_backup", date) } }
+    }
 
     override suspend fun readBackup(file: ByteArray): Answer<BackupSummary> =
         withContext(Dispatchers.Default) { backups.readBackup(file) }
