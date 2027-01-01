@@ -405,37 +405,6 @@ WHERE i.universe = :universe
 ORDER BY m.saved_at_ms ASC, i.id
 LIMIT :limit;
 
--- Search.
-
-searchFts:
-SELECT i.id
-FROM item_search s
-JOIN item i ON i.pk = s.rowid
-LEFT JOIN mark m ON m.item_id = i.id
-WHERE item_search MATCH :query
-  AND i.universe = :universe
-  AND (:kind IS NULL OR i.kind = :kind)
-ORDER BY
-    (m.liked_at_ms IS NOT NULL) DESC,
-    (SELECT count(*) FROM play p WHERE p.item_id = i.id) DESC,
-    i.sort_title,
-    i.id
-LIMIT :limit;
-
-searchContains:
-SELECT i.id
-FROM item i
-LEFT JOIN mark m ON m.item_id = i.id
-WHERE i.universe = :universe
-  AND (:kind IS NULL OR i.kind = :kind)
-  AND instr(i.sort_title, :folded) > 0
-ORDER BY
-    (m.liked_at_ms IS NOT NULL) DESC,
-    (SELECT count(*) FROM play p WHERE p.item_id = i.id) DESC,
-    i.sort_title,
-    i.id
-LIMIT :limit;
-
 -- History.
 
 historyOf:

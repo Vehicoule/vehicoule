@@ -73,10 +73,31 @@ internal fun Tables.searchLibrary(
     val ids = asked.flatMap { kind ->
         (if (tokens.isEmpty()) emptyList() else searchTokens(tokens, uni, kind, limit)).ifEmpty {
             if (folded.isEmpty()) emptyList()
-            else libraryQueries.searchContains(uni, kind, folded, limit.toLong()).executeAsList()
+            else
+                best(
+                    limit,
+                    { searchQueries.containsByTitle(uni, kind, folded, it).executeAsList() },
+                ) { knownOnly, most ->
+                    searchQueries.contains(uni, kind, folded, knownOnly, most).executeAsList()
+                }
         }
     }
     return items(ids.map(::ItemId))
+}
+
+/** The first [limit] in the order of [ranked], without ranking them all when there are many. */
+private fun best(
+    limit: Int,
+    byTitle: (limit: Long) -> List<String>,
+    ranked: (knownOnly: Long, limit: Long) -> List<String>,
+): List<String> {
+    // Fewer than [limit] known ones may be among these: enough others are left behind them.
+    val enough = limit * 2L
+    val titles = byTitle(enough)
+    if (titles.size < 2) return titles
+    if (titles.size < enough) return ranked(0, limit.toLong())
+    val known = ranked(1, limit.toLong())
+    return (known + titles).distinct().take(limit)
 }
 
 private fun Tables.searchTokens(
@@ -92,9 +113,12 @@ private fun Tables.searchTokens(
     fun tier(query: String) {
         if (out.size < limit)
             out +=
-                libraryQueries
-                    .searchFts(query, universe, kind, (limit - out.size).toLong())
-                    .executeAsList()
+                best(
+                    limit - out.size,
+                    { searchQueries.ftsByTitle(query, universe, kind, it).executeAsList() },
+                ) { knownOnly, most ->
+                    searchQueries.fts(query, universe, kind, knownOnly, most).executeAsList()
+                }
     }
     tier("title : $all")
     if (terms.size > 1) tier("($all AND title : $any) NOT title : $all")
