@@ -226,6 +226,11 @@ class GroupsTest {
             player.playAll(album("x$pausedBefore"))
             player.pause()
             player.resume()
+            runCurrent()
+            // The system takes the sound, and the user wants it back.
+            sound.emit(SoundEvent.Moved(sound.loads.last().load, 0L, 0L, playing = false))
+            runCurrent()
+            player.resume()
             page("x$pausedBefore", "a$pausedBefore")
             assertEquals("a$pausedBefore", current)
             assertEquals(Status.PLAYING, player.state.value.status)

@@ -88,7 +88,8 @@ internal class WholeGroup(
      * given up. After a pause made since, it is the group that is wanted.
      */
     suspend fun goOn(isPaused: Boolean) {
-        if (opens != null && sounds && isOverPaused && isPaused) cancel()
+        if (!sounds) isOverPaused = false
+        if (opens != null && isOverPaused && isPaused) cancel()
         sounds = true
     }
 

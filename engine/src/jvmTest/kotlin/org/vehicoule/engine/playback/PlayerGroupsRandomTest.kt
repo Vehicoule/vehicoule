@@ -175,7 +175,8 @@ private class World(private val seed: Long) : AutoCloseable {
 
     /** What was paused before the album was asked for goes on instead of it. */
     private fun goesOn() {
-        if (playAllSounds && playAllOverPaused && isPaused()) settled(false)
+        if (!playAllSounds) playAllOverPaused = false
+        if (playAllOverPaused && isPaused()) settled(false)
         playAllSounds = true
     }
 
