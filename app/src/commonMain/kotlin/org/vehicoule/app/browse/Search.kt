@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.listSaver
@@ -59,6 +60,7 @@ internal class Search(
     private var mine by mutableStateOf<Mine?>(null)
     private val answers = mutableStateMapOf<Kind?, Found>()
     private val jobs = mutableMapOf<Kind?, Job>()
+    private var turn by mutableIntStateOf(0)
 
     override var stopped by mutableStateOf<Problem?>(null)
         private set
@@ -95,9 +97,9 @@ internal class Search(
 
     /** Looks in the library each time the words change, for as long as the page is there. */
     suspend fun follow() = snapshotFlow {
-        words
+        words to turn
     }
-        .collectLatest {
+        .collectLatest { (it, _) ->
             // The one before took its time to stop: what is written is already something else.
             if (it != words) return@collectLatest
             if (it != asked) forget() else if (answers.isEmpty()) ask()
@@ -117,6 +119,14 @@ internal class Search(
         this.kind = kind
         stopped = null
         if (kind !in answers) ask()
+    }
+
+    /** The sources are not the same any more: they are asked again once the page is there. */
+    fun turn() {
+        close()
+        answers.clear()
+        stopped = null
+        turn++
     }
 
     /** No page shows it any more. */
@@ -198,6 +208,8 @@ internal class Searches(saved: List<String> = emptyList()) {
         if (all.size > KEPT) all.remove(all.keys.first())?.close()
         return search
     }
+
+    fun turn() = all.values.forEach { it.turn() }
 
     fun saved(): List<String> {
         val open = all.map { (page, it) -> listOf(page, "${it.field.text}", it.asked.orEmpty()) }

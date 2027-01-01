@@ -7,8 +7,14 @@ import org.vehicoule.api.Item
 import org.vehicoule.api.Problem
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.album_count
+import org.vehicoule.app.res.gigabytes
 import org.vehicoule.app.res.hours
+import org.vehicoule.app.res.item_count
+import org.vehicoule.app.res.kilobytes
+import org.vehicoule.app.res.list_count
+import org.vehicoule.app.res.megabytes
 import org.vehicoule.app.res.minutes
+import org.vehicoule.app.res.point
 import org.vehicoule.app.res.problem_full
 import org.vehicoule.app.res.problem_missing
 import org.vehicoule.app.res.problem_offline
@@ -45,6 +51,37 @@ internal fun trackCount(count: Int) =
 @Composable
 internal fun albumCount(count: Int) =
     pluralStringResource(Res.plurals.album_count, count, grouped(count))
+
+@Composable
+internal fun itemCount(count: Int) =
+    pluralStringResource(Res.plurals.item_count, count, grouped(count))
+
+@Composable
+internal fun listCount(count: Int) =
+    pluralStringResource(Res.plurals.list_count, count, grouped(count))
+
+/** 8.2 GB, or 48 MB. */
+@Composable
+internal fun size(bytes: Long): String {
+    val (unit, name) =
+        when {
+            bytes >= 1_000_000_000 -> 1_000_000_000L to Res.string.gigabytes
+            bytes >= 1_000_000 -> 1_000_000L to Res.string.megabytes
+            else -> 1_000L to Res.string.kilobytes
+        }
+    val (whole, tenth) = tenths(bytes, unit)
+    return stringResource(
+        name,
+        if (tenth == 0L || whole >= 100) "$whole"
+        else "$whole${stringResource(Res.string.point)}$tenth",
+    )
+}
+
+/** Cut and not rounded: 999.9 MB never becomes 1000. */
+internal fun tenths(bytes: Long, unit: Long): Pair<Long, Long> {
+    val all = bytes.coerceAtLeast(0) / (unit / 10)
+    return all / 10 to all % 10
+}
 
 /** 20,000 in English, 20 000 in French. */
 @Composable

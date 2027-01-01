@@ -37,7 +37,7 @@ import org.vehicoule.design.res.music
 internal fun ExplorePage() = UnderBar {
     val actions = LocalActions.current
     val places = actions.places
-    val browsed = remember(actions) { actions.browse(Place.Explore(Universe.MUSIC)) }
+    val browsed = remember(actions, actions.turn) { actions.browse(Place.Explore(Universe.MUSIC)) }
     BoxWithConstraints {
         val columns = tiles(maxWidth)
         PageList(places, stringResource(Res.string.explore)) {
@@ -60,7 +60,7 @@ internal fun ExplorePage() = UnderBar {
 @Composable
 internal fun CategoriesPage() {
     val actions = LocalActions.current
-    val browsed = remember(actions) { actions.browse(Place.Explore(Universe.MUSIC)) }
+    val browsed = remember(actions, actions.turn) { actions.browse(Place.Explore(Universe.MUSIC)) }
     BoxWithConstraints {
         val columns = tiles(maxWidth)
         OpenedPage(actions.places, stringResource(Res.string.categories)) {
@@ -74,7 +74,7 @@ internal fun CategoriesPage() {
 @Composable
 internal fun InsidePage(place: Place.Inside) {
     val actions = LocalActions.current
-    val browsed = remember(actions, place) { actions.browse(place) }
+    val browsed = remember(actions, place, actions.turn) { actions.browse(place) }
     BoxWithConstraints {
         val tiles = tiles(maxWidth)
         val covers = (maxWidth / 176.dp).toInt().coerceAtLeast(2)

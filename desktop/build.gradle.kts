@@ -1,3 +1,4 @@
+import dev.nucleusframework.desktop.application.dsl.MacOSDocumentRole
 import dev.nucleusframework.desktop.application.dsl.NativeImageOptimization
 
 plugins {
@@ -50,6 +51,14 @@ nucleus.application {
     nativeDistributions {
         packageName = "Vehicoule"
         protocol("org.vehicoule", "vehicoule")
+        macOS {
+            fileAssociation(
+                mimeType = "application/x-vehicoule",
+                extension = "vehicoule",
+                description = "Vehicoule",
+                role = MacOSDocumentRole.Viewer,
+            )
+        }
     }
 }
 

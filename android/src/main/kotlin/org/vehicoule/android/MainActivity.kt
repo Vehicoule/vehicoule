@@ -305,13 +305,14 @@ class MainActivity : ComponentActivity() {
         return (result as? Incoming.File)?.bytes
     }
 
-    private fun shareLink(url: String) {
+    private fun shareLink(url: String): Boolean {
         val send =
             Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, url)
             }
         startActivity(Intent.createChooser(send, null))
+        return false
     }
 
     private suspend fun shareFile(name: String, bytes: ByteArray) {

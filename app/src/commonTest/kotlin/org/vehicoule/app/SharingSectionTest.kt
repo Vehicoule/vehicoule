@@ -142,7 +142,10 @@ class SharingSectionTest {
             Pickers(
                 folder = { null },
                 file = { null },
-                shareLink = { sharedLink = it },
+                shareLink = {
+                    sharedLink = it
+                    false
+                },
                 shareFile = { name, bytes ->
                     sharedFileName = name
                     sharedFileBytes = bytes

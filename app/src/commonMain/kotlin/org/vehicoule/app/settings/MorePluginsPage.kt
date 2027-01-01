@@ -25,6 +25,7 @@ import org.vehicoule.api.Available
 import org.vehicoule.api.AvailablePlugin
 import org.vehicoule.api.Catalogue
 import org.vehicoule.api.InstalledPlugin
+import org.vehicoule.api.Problem
 import org.vehicoule.app.browse.Less
 import org.vehicoule.app.lists.Asked
 import org.vehicoule.app.lists.Choice
@@ -43,6 +44,7 @@ import org.vehicoule.app.res.plugin_all_there
 import org.vehicoule.app.res.plugin_installing
 import org.vehicoule.app.res.plugin_of_file
 import org.vehicoule.app.res.plugins_offered
+import org.vehicoule.app.res.problem_offline
 import org.vehicoule.app.res.silent_sources
 import org.vehicoule.app.shell.OpenedPage
 import org.vehicoule.app.shell.margin
@@ -84,18 +86,8 @@ internal fun MorePluginsPage() {
         }
         if (available == null || sources.looking && new.isEmpty()) loading()
         else {
-            val silent = available.problems.keys.map { url -> catalogues.nameOf(url) }
-            if (silent.isNotEmpty())
-                item("silent") {
-                    Less(
-                        pluralStringResource(
-                            Res.plurals.silent_sources,
-                            silent.size,
-                            silent.joinToString(),
-                        ),
-                        sources::look,
-                    )
-                }
+            if (available.problems.isNotEmpty())
+                item("silent") { Silent(available.problems, sources::look) }
             else if (new.isEmpty())
                 item("none") {
                     Said(
@@ -158,6 +150,23 @@ internal fun Available.newOnes(installed: List<InstalledPlugin>): List<Available
 }
 
 private fun List<Catalogue>.nameOf(url: String) = find { it.url == url }?.name ?: url
+
+/** The catalogues that did not answer, or that there is no network for any. */
+@Composable
+internal fun Silent(problems: Map<String, Problem>, onAgain: () -> Unit) {
+    val catalogues by LocalActions.current.plugins.catalogues.collectAsState()
+    Less(
+        if (problems.values.all { it == Problem.OFFLINE })
+            stringResource(Res.string.problem_offline)
+        else
+            pluralStringResource(
+                Res.plurals.silent_sources,
+                problems.size,
+                problems.keys.joinToString { catalogues.nameOf(it) },
+            ),
+        onAgain,
+    )
+}
 
 @Composable
 private fun Said(what: String) =
