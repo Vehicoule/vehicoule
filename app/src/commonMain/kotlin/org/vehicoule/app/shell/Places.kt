@@ -69,13 +69,27 @@ class Places internal constructor(saved: List<String> = emptyList()) {
         moves++
     }
 
+    /** Counts how often search was asked for: its field is then ready to type. */
+    internal var seeks by mutableIntStateOf(0)
+        private set
+
+    /** Until the field has heard it. */
+    internal var seeking = false
+
     private val images = mutableStateMapOf<String, Boolean>()
 
     /** The open page shows a large image under the controls. */
     internal val overImage
-        get() = pages.lastOrNull()?.let { images["$it"] ?: hasImage(it.page) } == true
+        get() =
+            pages.lastOrNull().let {
+                if (it == null) images[tabKey] == true else images["$it"] ?: hasImage(it.page)
+            }
 
-    /** [key] is the text of its [Opened]. */
+    /** Of the tab itself, for its image and its scroll position. */
+    internal val tabKey
+        get() = "$universe $tab"
+
+    /** [key] is the text of its [Opened], or the [tabKey] of a tab. */
     internal fun showImage(key: String, there: Boolean) {
         images[key] = there
     }
@@ -131,6 +145,14 @@ class Places internal constructor(saved: List<String> = emptyList()) {
         // Not their number: one in the middle may have been forgotten.
         all += Opened(universe, tab, (pages.lastOrNull()?.depth ?: -1) + 1, page)
         closed.removeAll(::here)
+    }
+
+    /** Opens a search, or goes back to the field of the one that is open. */
+    internal fun seek() {
+        seeking = true
+        seeks++
+        val there = pages.lastOrNull()?.page?.takeIf { it.startsWith(SEARCH) }
+        open(there ?: newSearch())
     }
 
     /** False when there is nothing left to go back to: the system then leaves the app. */

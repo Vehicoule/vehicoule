@@ -11,6 +11,7 @@ import org.vehicoule.api.ItemId
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Queue
 import org.vehicoule.api.Universe
+import org.vehicoule.app.lists.lasting
 
 /** A row that is let go after the queue went on under the finger. */
 class UpNextTest {
@@ -45,8 +46,7 @@ class UpNextTest {
 
     @Test
     fun `a sum is not given when one length is unknown`() {
-        fun lasts(vararg ms: Long?) =
-            lasting(ms.map { entries[0].copy(item = entries[0].item.copy(durationMs = it)) })
+        fun lasts(vararg ms: Long?) = lasting(ms.map { entries[0].item.copy(durationMs = it) })
         assertEquals(5, lasts(2, 3))
         assertNull(lasts(2, null))
         assertNull(lasts())

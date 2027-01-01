@@ -95,9 +95,13 @@ internal class DemoLibrary(samples: Boolean) : Library {
             .filter {
                 it.universe == universe &&
                     (kinds.isEmpty() || it.kind in kinds) &&
-                    it.title.contains(text.trim(), ignoreCase = true)
+                    it.says(text.trim())
             }
+            .sortedBy { !it.title.startsWith(text.trim(), ignoreCase = true) }
             .take(limit)
+
+    private fun Item.says(text: String) =
+        (creators.map { it.name } + title).any { it.contains(text, ignoreCase = true) }
 
     override suspend fun searchLists(text: String, universe: Universe) =
         lists(universe).first().filter { it.title.contains(text.trim(), ignoreCase = true) }

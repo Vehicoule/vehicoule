@@ -26,12 +26,16 @@ internal class DemoPlayer : Player {
     private var entries = 0
 
     override fun play(items: List<Item>, startAt: Int?, shuffled: Boolean) {
+        if (items.isEmpty()) return
         queue.value = Queue(items.map(::entry), startAt ?: 0)
         show(startAt ?: 0)
     }
 
     override fun playAll(inside: Item, startAt: ItemId?, shuffled: Boolean) {
-        val tracks = DemoItems.tracks.filter { it.parent?.id == inside.id }
+        val tracks =
+            DemoItems.tracks.filter { track ->
+                track.parent?.id == inside.id || track.creators.any { it.person == inside.id }
+            }
         play(tracks, tracks.indexOfFirst { it.id == startAt }.coerceAtLeast(0), shuffled)
     }
 

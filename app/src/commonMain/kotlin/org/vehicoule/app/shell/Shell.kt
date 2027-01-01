@@ -56,6 +56,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -69,6 +70,7 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import kotlin.random.Random
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -81,6 +83,8 @@ import org.vehicoule.api.Ability
 import org.vehicoule.api.Engine
 import org.vehicoule.api.Player
 import org.vehicoule.api.Universe
+import org.vehicoule.app.browse.ExplorePage
+import org.vehicoule.app.browse.HomePage
 import org.vehicoule.app.lists.LibraryPage
 import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.lists.rememberActions
@@ -120,7 +124,10 @@ import org.vehicoule.design.res.video_library_on
 import org.vehicoule.design.trim
 
 internal const val SETTINGS = "settings"
-internal const val SEARCH = "search"
+internal const val SEARCH = "search "
+
+/** Each one is a page of its own, with its words. */
+internal fun newSearch() = "$SEARCH${Random.nextInt(Int.MAX_VALUE)}"
 
 internal val Tab.title: StringResource
     get() =
@@ -206,7 +213,7 @@ internal fun Shell(
                         Box(
                             if (wide)
                                 Modifier.weight(1f)
-                                    .pane(bar, last = roomy || !plays, end = !roomy || !plays)
+                                    .pane(last = roomy || !plays, end = !roomy || !plays)
                             else Modifier.weight(1f).consumeBars(),
                         ) {
                             Pages(places, onTests)
@@ -231,7 +238,7 @@ internal fun Shell(
                             sung,
                             playerFolded,
                             { playerFolded = !playerFolded },
-                            Modifier.pane(bar, still),
+                            Modifier.pane(still),
                         )
                 }
                 if (!wide) Bar(places)
@@ -291,18 +298,16 @@ private fun Modifier.lowest() =
 /** A sheet of the window. [last] when nothing is under it, [end] when nothing is after it. */
 @Composable
 private fun Modifier.pane(
-    bar: Dp,
     insets: WindowInsets = WindowInsets.safeDrawing,
     last: Boolean = true,
     end: Boolean = true,
 ): Modifier {
     val height = if (last) WindowInsetsSides.Vertical else WindowInsetsSides.Top
     val sides = if (end) height + WindowInsetsSides.End else height
-    // The Mac window has small corners, the screen of a tablet or a phone has large ones.
-    val shape = if (bar > 0.dp) PaneShape else MaterialTheme.shapes.extraLarge
     return windowInsetsPadding(insets.only(sides))
         .padding(top = 8.dp, end = 8.dp, bottom = 8.dp)
-        .trim(shape, MaterialTheme.colorScheme.surfaceDim)
+        .trim(PaneShape, MaterialTheme.colorScheme.surfaceDim)
+        .background(MaterialTheme.colorScheme.surface)
 }
 
 /** The bar under the page already leaves room for the system's. */
@@ -366,40 +371,45 @@ private data object Root
 @Composable
 private fun TabPages(places: Places) {
     val frame = LocalFrame.current
-    val grey = MaterialTheme.colorScheme.surfaceDim
-    Column(Modifier.fillMaxSize().background(grey)) {
-        if (!frame.wide)
-            TopAppBar(
-                { Universes(places) },
-                Modifier.padding(top = frame.bar),
-                actions = {
-                    Row(
-                        Modifier.padding(end = 12.dp),
-                        Arrangement.spacedBy(Joined.space),
-                    ) {
-                        Tool(0, Design.drawable.search, Res.string.search) { places.open(SEARCH) }
-                        Tool(1, Design.drawable.settings, Res.string.settings) {
-                            places.open(SETTINGS)
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(grey),
-            )
-        val states = rememberSaveableStateHolder()
-        val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-        Box(if (frame.wide) Modifier else Modifier.sheet()) {
-            AnimatedContent(
-                places.universe to places.tab,
-                transitionSpec = {
-                    fadeIn(fade) togetherWith ExitTransition.KeepUntilTransitionsFinished
-                },
-            ) { (universe, tab) ->
-                states.SaveableStateProvider("$universe $tab") {
-                    if (universe == Universe.MUSIC && tab == Tab.LIBRARY) LibraryPage()
-                    else DemoTab(places, universe, tab)
+    val states = rememberSaveableStateHolder()
+    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    Box(Modifier.fillMaxSize()) {
+        AnimatedContent(
+            places.universe to places.tab,
+            transitionSpec = {
+                fadeIn(fade) togetherWith ExitTransition.KeepUntilTransitionsFinished
+            },
+        ) { (universe, tab) ->
+            states.SaveableStateProvider("$universe $tab") {
+                when {
+                    universe != Universe.MUSIC -> LaterPage(places, universe, tab)
+                    tab == Tab.HOME -> HomePage()
+                    tab == Tab.EXPLORE -> ExplorePage()
+                    else -> UnderBar { LibraryPage() }
                 }
             }
         }
+        if (!frame.wide)
+            CompositionLocalProvider(LocalOverImage provides places.overImage) {
+                TopAppBar(
+                    { Universes(places) },
+                    Modifier.padding(top = frame.bar),
+                    actions = {
+                        Row(
+                            Modifier.padding(end = 12.dp),
+                            Arrangement.spacedBy(Joined.space),
+                        ) {
+                            Tool(0, Design.drawable.search, Res.string.search) {
+                                places.seek()
+                            }
+                            Tool(1, Design.drawable.settings, Res.string.settings) {
+                                places.open(SETTINGS)
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(Color.Transparent),
+                )
+            }
     }
 }
 

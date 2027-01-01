@@ -18,6 +18,7 @@ import org.vehicoule.api.Marks
 import org.vehicoule.api.Played
 import org.vehicoule.api.Status
 import org.vehicoule.api.Universe
+import org.vehicoule.app.browse.Searches
 import org.vehicoule.app.demo.DemoEngine
 import org.vehicoule.app.demo.DemoItems
 import org.vehicoule.app.res.Res
@@ -35,9 +36,15 @@ class ListsTest {
     private val said = mutableListOf<StringResource>()
 
     private fun actions(scope: CoroutineScope) =
-        Actions(engine, places, scope, mutableStateOf(Marks()), now, mutableStateOf(emptySet())) {
-            what,
-            _ ->
+        Actions(
+            engine,
+            places,
+            scope,
+            mutableStateOf(Marks()),
+            now,
+            mutableStateOf(emptySet()),
+            Searches(),
+        ) { what, _ ->
             said += what
             undo
         }
@@ -79,7 +86,7 @@ class ListsTest {
         actions.play(tracks, 1)
         actions.toggle(tracks, false)
         assertEquals(Status.PAUSED, engine.player.state.value.status)
-        now.value = Now(tracks[1].id, false)
+        now.value = Now(tracks[1], false)
         actions.toggle(tracks, true)
         assertEquals(tracks[1], engine.player.state.value.current?.item)
         assertEquals(Status.PLAYING, engine.player.state.value.status)
@@ -152,5 +159,23 @@ class ListsTest {
         actions.with(list, actions::next)
         advanceUntilIdle()
         assertEquals(listOf(Res.string.not_done), said)
+    }
+
+    @Test
+    fun anAlbumGoesOnWithItsTrackOrPlaysWhole() = test { actions ->
+        val album = DemoItems.albums[0]
+        val inside = DemoItems.tracks.filter { it.parent?.id == album.id }
+        // Only its first tracks are known yet.
+        actions.toggle(album, inside.take(1), true)
+        assertEquals(inside, engine.player.queue.value.entries.map { it.item })
+        actions.play(tracks, 1)
+        now.value = Now(tracks[1], true)
+        actions.toggle(album, tracks, true)
+        assertEquals(tracks, engine.player.queue.value.entries.map { it.item })
+        // The album of the one that is paused is not read again from its start.
+        val played = tracks[1]
+        val its = DemoItems.albums.first { it.id == played.parent?.id }
+        actions.toggle(its, emptyList(), true)
+        assertEquals(tracks, engine.player.queue.value.entries.map { it.item })
     }
 }

@@ -27,8 +27,8 @@ When a board and this page disagree, this page wins. The boards also say what ea
   chips, search, text fields, sidebar lines, ends of joined buttons. Its corners are 38 % of the height, a little squarer than a
   pill, as on the boards. Only play is round, at rest. The switch and the marks of the navigation bars stay round: Material 3 does
   not let them change.
-- **Shapes one inside the other**, 8 dp apart or less, have parallel edges: the inner corner is the outer one less that space. A menu is
-  4 dp away from what opens it, over it as well as under it (`menuPlace`), as long as one side has room.
+- **Shapes one inside the other**, 8 dp apart or less, have parallel edges: the inner corner is the outer one less that space,
+  except the white pages of a window. A menu is 4 dp away from what opens it, over or under it (`menuPlace`), where there is room.
 - **Motion:** the official expressive scheme, unchanged. No hand-written duration or curve. Only a page closed by the finger goes at the
   speed of the finger.
 - **Icons:** Material Symbols Rounded, one official drawing per icon, filled when it is on. An icon stands alone only if everyone knows it, otherwise a word.
@@ -92,8 +92,8 @@ Dropped: hand-made buttons, tab bar, groups and rows; clipping of anything other
   sliding the mini player down ends playback and keeps the queue.
 - The play button is half on, half off the edge of the cover. It is the only thing allowed to straddle an edge.
 - Nothing scrolls under the mini player or the top controls, except a full-width cover. No shadow on the mini player.
-- One curve everywhere, the continuous (G2) one of the components. The page has it at the top, where it separates what scrolls from the
-  controls, on the phone and on the Mac. At the bottom, what scrolls is cut in a straight line until the effects.
+- One curve everywhere, the continuous (G2) one of the components. On a phone the page has it at the top, where it separates what
+  scrolls from the controls. At the bottom, and under the controls of a computer, what scrolls is cut in a straight line until the effects.
 - Above an image that goes up to the top, the buttons are black at rest and white when chosen, in both themes: the image is dark in both.
 - A row lies on the page with nothing behind it, except the one that plays, in ink. Grey blocks are for settings and for doors to other pages.
 - One heart everywhere. Episodes and chapters are ticked as seen; only works get a heart.
@@ -135,9 +135,9 @@ Same pages everywhere. Keyboard, right click and hover are added on the Mac.
 **On the phone**, the title is on grey and the page is a white sheet with round upper corners, as on the boards. The bar is official.
 
 **The Mac window** has no title bar. It is grey, with the navigation on it, and the page is a white sheet with round corners. The system's
-own three buttons lie on top, and an empty place of that band moves the window. Back, forward, the universes and search are on the
-grey, and the page starts under them with the same curve as on the phone; a large image goes up behind them instead. macOS rounds the
-window at 17 dp and the page is 8 dp inside it, so its other corners are 9 dp. The lines of the sidebar are 20 dp from its edges and 4 dp from each other. Folded, it has the
+own three buttons lie on top, and an empty place of that band moves the window. Back, forward, the universes and search are at
+the top of the white page, in grey; what scrolls stops under them, and only a large image goes up behind them. The page and the player
+have our curve at their four corners, 32 dp, and do not follow the smaller one macOS gives the window. The lines of the sidebar are 20 dp from its edges and 4 dp from each other. Folded, it has the
 official 96 dp: the system's buttons fit in it, in line with the icons.
 It is judged on the native app only: on the regular JVM, macOS draws the buttons of an older system.
 
@@ -160,7 +160,7 @@ What each place shows, from the boards. The same parts serve the three universes
   them out at the end. Each change is written at once, so there is no "Done" as on the board, and leaving loses nothing. A track taken out
   can be put back from the snackbar. Held near an edge, a row makes the list go on. A screen reader moves a row up or down.
 - **Person:** always round, on their own picture blurred, on the phone too. The heart follows. First tracks, then albums.
-- **When it scrolls:** the large image goes away. Once it has passed the controls, the grey band and its curve are back, with the title
+- **When it scrolls:** the large image goes away. Once it has passed the controls, the band behind them is back, with the title
   and a small play button on the phone. Nothing folds.
 - **Menu of a track:** play next, add to the queue, add to a playlist, download, start a radio, go to the album, go to the artist,
   remove from the library. A sheet on the phone, a menu on a computer. An album, a playlist and a person have the same one, less what
@@ -180,15 +180,14 @@ What each place shows, from the boards. The same parts serve the three universes
   times (the first says where the finger is, while it is there), then shuffle, repeat and sleep timer joined.
 - **Between them:** one number, from 0 to 1, led by the finger and only read when drawing: only its start and its end compose
   something. One finger at a time; what it does, open or push away, is decided when it starts to move. The bar becomes the sheet, the cover and play go
-  from their small place to their large one, the words of one leave for those of the other. Let go, it finishes at the speed of the finger.
-  Back closes it.
+  from their small place to their large one, the words change. Let go, it finishes at the speed of the finger. Back closes it.
 - **Another track:** the cover follows the finger sideways, the next or the previous one beside it. What plays changes when the finger leaves.
   Repeating the whole queue, the first one is beside the last. Time and its buttons go to the right in every language.
 - **Queue:** "Up next", under the controls, with how many tracks are left and how long they last. Scrolling, the sheet first goes up to the
   top of the screen, then the cover gets shorter, down to a strip of 112 dp under the clock: the buttons, the title, play on its edge. Previous
   and next stay under it, the seek bar and its options go away with the page. Pulled down from its start, the sheet closes. It never rests
-  half way up, unless the queue ends there. Touching a row jumps to it, its handle moves it, its menu (long press, right click, or a button on a row that cannot play) takes it out of
-  the queue.
+  half way up, unless the queue ends there. Touching a row jumps to it, its handle moves it, its menu takes it out: a long press, a right
+  click, or a button if it cannot play.
 - **Lyrics:** a button with its word beside the options, there when a plugin can find them. On a phone the cover folds to its strip and the
   lines take the place of the queue, over the seek bar and the options. Beside a pane they take the place of the page, white on black, and the
   player does not move; another page, back or the cross closes them. The line that is sung is in ink, the others in the grey of outlines.
@@ -198,12 +197,31 @@ What each place shows, from the boards. The same parts serve the three universes
 - **Sleep timer:** 15, 30, 45 or 60 minutes, or the end of the track. A choice starts it at once.
 - **Middle widths:** the same two, and the small one lies on the grey under the page.
 - **Its own pane:** 312 dp at the end of a window of at least 840 by 480 dp, there as long as something plays, open or folded. The cover goes up to the top with fold, heart and add to a playlist on it;
-  under it, the same controls and the queue, which folds it in the same way: it is the same player.
-  Without anything playing there is no pane, and the page has its place.
+  under it, the same controls and the queue, which folds it in the same way. When nothing plays, the page has its place.
 - **Folded pane:** 112 dp. The whole cover, its own colours blurred under it, the title written along it as large as it fits, play on its
   lower edge with the progress around the button, then previous, next, heart and unfold.
 - The sidebar only opens when the page keeps 480 dp beside it and the player, folded or not. The keyboard covers the player, it does not move it.
 - The large player is ready before it is opened, but not placed: nothing of it is drawn or can be touched.
+
+## Home, Explore, Search
+
+- **Home** answers "what do I play?". From the top: one album suggested from what the user has, as the large image of an album page, with
+  play on its edge; touching the image opens it. Then the last tracks played, four at most, as joined grey doors: one touch plays. Then the
+  other suggestions, then the rows of the plugins, and more of them at the end of the page as long as there are. With nothing to suggest,
+  the page starts with its title.
+- **Explore** answers "what is there?". The categories as full-image tiles, in ink without an image, eight at first and an arrow to all of
+  them. Then the rows of the plugins: charts, new releases.
+- **A row:** tracks are lines, four at most when the row goes on; anything else is covers that go on beyond the edge. An arrow opens the
+  whole of it. No carousel: nothing says what a source puts forward.
+- **A category, or the whole of a row:** its title, its own categories, then its rows. A single row shows all it holds, and goes on.
+- **A silent source:** what came stays, and one line says which one did not answer, with a button to ask again. A page is
+  said to be empty only when every source answered.
+- **Search** is a page with the official field in ink at its top, ready to type: beside the back arrow on a phone, in place of the search
+  button on a computer, where ⌘K selects its words. Explore has no field of its own, whatever its board says. Empty: the last tracks played.
+  - As one types, the library answers: the best four, a line that asks all the sources, then the rest. Enter or that line: "Yours", four
+    and an arrow to all, then "From your sources", which goes on. Chips keep one kind and ask for it. A track touched plays alone.
+    Without a source to ask, Enter only closes the keyboard of a phone.
+  - The boards make Enter open the best answer and give the Mac a window with a preview. `SCOPE.md` wins, and the Mac has this page.
 
 ## Screens
 
