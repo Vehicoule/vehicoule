@@ -261,6 +261,20 @@ class ScreensTest {
         }
 
     @Test
+    fun `the licence of each part is read in the app`() =
+        on(824f, 1830f, 0.dp) {
+            press("Settings")
+            touch("About")
+            see("Vehicoule 0.1")
+            touch("Licences")
+            touch("AndroidX")
+            see("Version 2.0, January 2004")
+            press("Back")
+            touch("Bricolage Grotesque")
+            see("SIL OPEN FONT LICENSE")
+        }
+
+    @Test
     fun `a folder is removed from the sources, and its songs go`() =
         on(824f, 1830f, 0.dp) {
             press("Settings")

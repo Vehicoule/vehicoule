@@ -15,6 +15,8 @@ import org.vehicoule.app.lists.Connected
 import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.lists.size
 import org.vehicoule.app.res.Res
+import org.vehicoule.app.res.about
+import org.vehicoule.app.res.about_version
 import org.vehicoule.app.res.appearance
 import org.vehicoule.app.res.as_device
 import org.vehicoule.app.res.backup
@@ -44,6 +46,7 @@ import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.appearance
 import org.vehicoule.design.res.backup
 import org.vehicoule.design.res.download
+import org.vehicoule.design.res.info
 import org.vehicoule.design.res.plugin
 
 internal const val SETTINGS = "settings"
@@ -52,6 +55,8 @@ internal const val SOURCES = "$SETTINGS sources"
 internal const val DOWNLOADS = "$SETTINGS downloads"
 internal const val BACKUP = "$SETTINGS backup"
 internal const val MORE_PLUGINS = "$SETTINGS plugins"
+internal const val ABOUT = "$SETTINGS about"
+internal const val LICENCES = "$SETTINGS licences"
 
 /** The settings and the pages they lead to: [page] starts with [SETTINGS]. */
 @Composable
@@ -62,7 +67,9 @@ internal fun SettingsPages(page: String, onTests: () -> Unit) =
         DOWNLOADS -> DownloadsPage()
         BACKUP -> BackupPage()
         MORE_PLUGINS -> MorePluginsPage()
-        else -> SettingsPage(onTests)
+        ABOUT -> AboutPage()
+        LICENCES -> LicencesPage()
+        else -> if (page.startsWith(LICENCES)) LicencePage(page) else SettingsPage(onTests)
     }
 
 @Composable
@@ -125,6 +132,16 @@ private fun SettingsPage(onTests: () -> Unit) {
                 BACKUP,
             )
         }
+        item("about") {
+            Leading(
+                Alone,
+                stringResource(Res.string.about),
+                stringResource(Res.string.about_version, version()),
+                Design.drawable.info,
+                ABOUT,
+                Modifier.padding(top = 24.dp),
+            )
+        }
         // Gone at the end of block 6.
         item("test") {
             SettingRow(
@@ -139,9 +156,16 @@ private fun SettingsPage(onTests: () -> Unit) {
 }
 
 @Composable
-private fun Leading(at: At, name: String, detail: String, icon: DrawableResource, page: String) {
+private fun Leading(
+    at: At,
+    name: String,
+    detail: String,
+    icon: DrawableResource,
+    page: String,
+    modifier: Modifier = Modifier,
+) {
     val places = LocalActions.current.places
-    SettingRow(at, name, detail, icon, leads = true) { places.open(page) }
+    SettingRow(at, name, detail, icon, leads = true, modifier = modifier) { places.open(page) }
 }
 
 private val Theme.phrase

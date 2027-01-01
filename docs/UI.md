@@ -255,6 +255,8 @@ names each group, and they are never wider than 720 dp. What a row opens is said
   by itself.
 - **Doubtful matches:** a line at the top of the library says how many. It opens one question at a time: the track, what was found, and
   "none of these". For a moment after each answer nothing is taken, so that a fast second touch does not answer the next one.
+- **About:** the version, one sentence, the source code in the browser, the licences. Each part others made has its row and opens the whole text
+  of its licence. The report to copy of the board is left out: nothing writes one.
 - **Left out** of the boards because the engine does not do it: a switch for the whole network or for the history, the playback page, the page
   shown first, less motion (the system says it), a weekly backup, the place of the files, a search among the settings.
 

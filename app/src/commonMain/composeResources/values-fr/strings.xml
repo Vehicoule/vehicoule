@@ -292,6 +292,14 @@
         <item quantity="one">%1$s playlist</item>
         <item quantity="other">%1$s playlists</item>
     </plurals>
+    <string name="about">À propos</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_why">Sans compte, sans publicité, sans mesure d’audience.</string>
+    <string name="source_code">Code source</string>
+    <string name="licences">Licences</string>
+    <string name="licences_why">Les logiciels libres utilisés</string>
+    <string name="on_android">sur Android</string>
+    <string name="on_mac">sur Mac</string>
     <string name="welcome">Ta musique, tes films, tes livres</string>
     <string name="welcome_why">Au même endroit, sans compte. Tout reste sur cet appareil.</string>
     <string name="welcome_folder">Choisir un dossier</string>

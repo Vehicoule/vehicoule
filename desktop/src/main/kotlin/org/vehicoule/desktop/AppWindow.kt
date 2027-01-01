@@ -17,7 +17,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.platform.LocalPlatformPrefetchScheduler
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -61,6 +63,7 @@ internal fun NucleusApplicationScope.AppWindow(
             val scope = rememberCoroutineScope()
             CompositionLocalProvider(
                 LocalPlatformPrefetchScheduler provides remember(scope) { Ahead(scope) },
+                LocalUriHandler provides SystemBrowser,
             ) {
                 Box(Modifier.redrawnAfterResize().tidiedAtRest()) {
                     content(inside.calculateTopPadding())
@@ -68,6 +71,13 @@ internal fun NucleusApplicationScope.AppWindow(
             }
         }
     }
+
+/** That of Compose goes through AWT, which this app never starts. */
+private object SystemBrowser : UriHandler {
+    override fun openUri(uri: String) {
+        ProcessBuilder("open", uri).start()
+    }
+}
 
 /**
  * Nucleus 3.0.10 never shows the frame that follows a resize (its issue 1135): what appeared in it,
