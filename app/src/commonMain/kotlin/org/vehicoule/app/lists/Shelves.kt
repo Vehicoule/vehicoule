@@ -10,11 +10,14 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.DrawableResource
@@ -26,7 +29,11 @@ import org.vehicoule.api.Kind
 import org.vehicoule.api.Played
 import org.vehicoule.api.Shelf
 import org.vehicoule.app.res.Res
+import org.vehicoule.app.res.clear
 import org.vehicoule.app.res.history
+import org.vehicoule.app.res.history_clear
+import org.vehicoule.app.res.history_clear_ask
+import org.vehicoule.app.res.history_clear_why
 import org.vehicoule.app.res.history_empty
 import org.vehicoule.app.res.liked_empty
 import org.vehicoule.app.res.liked_tracks
@@ -35,12 +42,15 @@ import org.vehicoule.app.res.offline
 import org.vehicoule.app.res.offline_empty
 import org.vehicoule.app.res.play
 import org.vehicoule.app.res.shuffle
+import org.vehicoule.app.settings.OfflinePage
+import org.vehicoule.app.shell.Named
 import org.vehicoule.app.shell.OpenedPage
 import org.vehicoule.app.shell.margin
 import org.vehicoule.app.shell.nothing
 import org.vehicoule.design.Controls
 import org.vehicoule.design.Quiet
 import org.vehicoule.design.res.Res as Design
+import org.vehicoule.design.res.delete
 import org.vehicoule.design.res.download
 import org.vehicoule.design.res.heart
 import org.vehicoule.design.res.history
@@ -67,12 +77,12 @@ internal enum class Door(
 internal fun DoorPage(door: Door) {
     val actions = LocalActions.current
     if (door == Door.HISTORY) return History()
+    if (door == Door.OFFLINE) return OfflinePage()
     val tracks by
         remember(door) {
                 actions.library.shelf(
                     when (door) {
                         Door.LIKED -> Shelf.LIKED
-                        Door.OFFLINE -> Shelf.DOWNLOADED
                         else -> Shelf.MOST_PLAYED
                     },
                     actions.places.universe,
@@ -93,7 +103,7 @@ private fun LazyListScope.nothing(door: Door) = nothing(door.icon) { stringResou
 /** Both ways to play a whole list, where there is no cover to put a play button on. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PlayAll(tracks: List<Item>) {
+internal fun PlayAll(tracks: List<Item>) {
     val actions = LocalActions.current
     Row(
         Modifier.margin().padding(bottom = 12.dp),
@@ -132,12 +142,25 @@ private fun History() {
         .collectAsState(null as List<Played>?)
     val days = remember(played) { played?.let(::byDay) }
     val tracks = remember(played) { played.orEmpty().map { it.item } }
+    var asking by remember { mutableStateOf(false) }
+    if (asking)
+        Ask(
+            stringResource(Res.string.history_clear_ask),
+            stringResource(Res.string.history_clear_why),
+            stringResource(Res.string.clear),
+            { asking = false },
+            actions::clearHistory,
+        )
     OpenedPage(actions.places, stringResource(Res.string.history)) {
         val all = days ?: return@OpenedPage loading()
         if (all.isEmpty()) return@OpenedPage nothing(Door.HISTORY)
         var from = 0
         for ((day, inside) in all) {
-            heading("$day", { dayName(day) })
+            val first = from == 0
+            heading("$day", { dayName(day) }) {
+                // Once, beside the last day.
+                if (first) Clear { asking = true }
+            }
             // A track may have been played twice on the same day.
             tracks(
                 tracks.subList(from, from + inside.size),
@@ -149,3 +172,10 @@ private fun History() {
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Clear(onClick: () -> Unit) =
+    Named(stringResource(Res.string.history_clear), under = true) {
+        IconButton(onClick, Controls.icon) { Icon(painterResource(Design.drawable.delete), it) }
+    }

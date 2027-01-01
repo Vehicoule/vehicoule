@@ -12,6 +12,7 @@ import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
@@ -44,9 +45,13 @@ import org.jaudiotagger.tag.FieldKey
 import org.jaudiotagger.tag.id3.ID3v24Tag
 import org.jaudiotagger.tag.images.StandardArtwork
 import org.jetbrains.skia.EncodedImageFormat
+import org.vehicoule.api.Answer
+import org.vehicoule.api.Shared
 import org.vehicoule.api.Theme
 import org.vehicoule.api.Universe
 import org.vehicoule.app.App
+import org.vehicoule.app.Incoming
+import org.vehicoule.app.IncomingInbox
 import org.vehicoule.app.Pickers
 import org.vehicoule.app.pictures.picturesOf
 import org.vehicoule.engine.Connection
@@ -168,6 +173,7 @@ class ScreensTest {
                 DiskFolders(covers),
                 DiskFiles(File(base, "downloads")),
                 Silence,
+                DiskFiles(File(base, "backups")),
                 covers = DiskFiles(covers),
             )
         localEngine(File(base, "data"), device, scope)
@@ -194,11 +200,17 @@ class ScreensTest {
         base.deleteRecursively()
     }
 
-    private fun on(width: Float, height: Float, bar: Dp, test: SkikoComposeUiTest.() -> Unit) {
+    private fun on(
+        width: Float,
+        height: Float,
+        bar: Dp,
+        pick: Pickers = Pickers({ null }, { null }),
+        test: SkikoComposeUiTest.() -> Unit,
+    ) {
         runSkikoComposeUiTest(Size(width, height), Density(2f), testTimeout = 1.minutes) {
             mainClock.autoAdvance = false
             val pictures = picturesOf(engine, File(base, "pictures"))
-            setContent { App(engine, pictures, Pickers({ null }, { null }), bar = bar) }
+            setContent { App(engine, pictures, pick, bar = bar) }
             test()
         }
     }
@@ -252,6 +264,20 @@ class ScreensTest {
         }
 
     @Test
+    fun `the licence of each part is read in the app`() =
+        on(824f, 1830f, 0.dp) {
+            press("Settings")
+            touch("About")
+            see("Vehicoule 0.1")
+            touch("Licences")
+            touch("AndroidX")
+            see("Version 2.0, January 2004")
+            press("Back")
+            touch("Bricolage Grotesque")
+            see("SIL OPEN FONT LICENSE")
+        }
+
+    @Test
     fun `a folder is removed from the sources, and its songs go`() =
         on(824f, 1830f, 0.dp) {
             press("Settings")
@@ -261,6 +287,87 @@ class ScreensTest {
             touch("Remove this folder")
             until("no folder") { engine.library.folders.value.isEmpty() }
         }
+
+    @Test
+    fun `a backup is made, shown before it is restored, and brings a playlist back`() {
+        var kept: ByteArray? = null
+        val pick =
+            Pickers(
+                { null },
+                { null },
+                saveFile = { _, bytes ->
+                    kept = bytes
+                    true
+                },
+                backupFile = { kept },
+            )
+        val list = runBlocking {
+            engine.library.createList(Universe.MUSIC, "Sunday", emptyList()) as Answer.Ok
+        }
+        on(824f, 1830f, 0.dp, pick) {
+            press("Settings")
+            touch("Backup")
+            see("Never")
+            touch("Back up now")
+            until("the file") { kept != null }
+            see("Today")
+            val _ = runBlocking { engine.library.deleteList(list.value) }
+            touch("From a file")
+            see("1 playlist")
+            // The row of the page has the same word, under the sheet.
+            onAllNodes(hasText("Restore")).onLast().performClick()
+            until("the playlist") {
+                runBlocking { engine.library.lists(Universe.MUSIC).first() }
+                    .any { it.title == "Sunday" }
+            }
+        }
+    }
+
+    @Test
+    fun `of two links, each has its own sheet, and a button only does its own`() {
+        val incoming = IncomingInbox()
+        val links =
+            listOf("Sunday", "Monday").map { name ->
+                runBlocking {
+                    val song = engine.library.search("Song 1 by Ana", Universe.MUSIC).first()
+                    val list = engine.library.createList(Universe.MUSIC, name, listOf(song))
+                    val shared = engine.library.shareList((list as Answer.Ok).value)
+                    ((shared as Answer.Ok).value as Shared.Link).url
+                }
+            }
+        on(824f, 1830f, 0.dp, Pickers({ null }, { null }, incoming = incoming)) {
+            incoming.offer(Incoming.Link(links[0]))
+            see("Sunday")
+            incoming.offer(Incoming.Link(links[1]))
+            settle()
+            touch("Add to my playlists")
+            see("Monday")
+            settle()
+            // The page under the sheet has one too.
+            onAllNodes(hasText("Play")).onLast().performClick()
+            until("playing") { engine.player.state.value.current != null }
+            settle()
+            val names = runBlocking { engine.library.lists(Universe.MUSIC).first() }
+            assertEquals(listOf("Monday", "Sunday", "Sunday"), names.map { it.title }.sorted())
+        }
+    }
+
+    @Test
+    fun `the first launch takes a folder, fills the app and does not come back`() {
+        val music = File(base, "music").path
+        runBlocking { engine.library.removeFolder(music) }
+        on(824f, 1830f, 0.dp, Pickers({ music to "Music" }, { null })) {
+            touch("Choose a folder")
+            until("the end of it") { engine.settings.values.value.welcomed }
+            press("Library")
+            see("Zero Hour")
+        }
+        runBlocking { engine.library.removeFolder(music) }
+        on(824f, 1830f, 0.dp) {
+            press("Library")
+            see("What you like and keep will be here.")
+        }
+    }
 
     private companion object {
         val COLORS = listOf(Color(0xFF8E24AA), Color(0xFF00897B))

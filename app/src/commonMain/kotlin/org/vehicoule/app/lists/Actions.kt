@@ -7,11 +7,14 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.firstOrNull
@@ -28,10 +31,13 @@ import org.vehicoule.api.Entry
 import org.vehicoule.api.EntryId
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
+import org.vehicoule.api.Kind
 import org.vehicoule.api.Marks
 import org.vehicoule.api.Place
 import org.vehicoule.api.PlayerState
 import org.vehicoule.api.Preferences
+import org.vehicoule.api.Received
+import org.vehicoule.api.Shared
 import org.vehicoule.api.Status
 import org.vehicoule.api.UserList
 import org.vehicoule.app.Pickers
@@ -42,11 +48,14 @@ import org.vehicoule.app.browse.rememberSearches
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.added_to_list
 import org.vehicoule.app.res.download_started
+import org.vehicoule.app.res.kept
+import org.vehicoule.app.res.link_copied
 import org.vehicoule.app.res.not_done
 import org.vehicoule.app.res.queued_last
 import org.vehicoule.app.res.queued_next
 import org.vehicoule.app.res.taken_out
 import org.vehicoule.app.res.undo
+import org.vehicoule.app.settings.Backups
 import org.vehicoule.app.settings.Sources
 import org.vehicoule.app.settings.wordsOf
 import org.vehicoule.app.shell.Places
@@ -65,7 +74,7 @@ internal data class Now(val item: Item, val playing: Boolean) {
  */
 @Stable
 internal class Actions(
-    private val engine: Engine,
+    engine: Engine,
     val places: Places,
     private val scope: CoroutineScope,
     marks: State<Marks>,
@@ -83,24 +92,38 @@ internal class Actions(
     private val online = engine.online
     val plugins = engine.plugins
     val settings = engine.settings
+    val backups = Backups(settings, pick, scope, ::tell)
+    val inbox = Inbox(library, pick.incoming, ::tell)
     val sources = Sources(plugins, library, scope, ::tell)
     val abilities = plugins.abilities
     val marks by marks
     val now by now
     val onDevice by onDevice
     private val player = engine.player
-    private val downloads = engine.downloads
+    val downloads = engine.downloads
     private val pages = LinkedHashMap<Place, Browsed>()
+
+    /** Changes with the plugins: what they gave has to be asked again. */
+    var turn by mutableIntStateOf(0)
+        private set
+
     private val setting = Mutex()
 
-    /** Other plugins, or in another order, give other pages: those that were kept are let go. */
+    /**
+     * Other plugins, or in another order, or another language, give other pages: those that were
+     * kept are let go.
+     */
     suspend fun followSources() {
-        engine.ready()
         plugins.installed
             .map { all -> all.filter { it.enabled }.map { it.info.id to it.info.version } }
+            .combine(settings.values.map { it.language }, ::Pair)
             .distinctUntilChanged()
             .drop(1)
-            .collect { pages.clear() }
+            .collect {
+                pages.clear()
+                searches.turn()
+                turn++
+            }
     }
 
     fun nameOf(plugin: String) =
@@ -177,6 +200,11 @@ internal class Actions(
         said(Res.string.download_started)
     }
 
+    /** From the device alone: they stay where they are in the library. */
+    fun removeDownloads(ids: Set<ItemId>) {
+        scope.launch { downloads.remove(ids) }
+    }
+
     fun like(item: Item, liked: Boolean) = ask {
         library.like(item, liked)
     }
@@ -241,12 +269,46 @@ internal class Actions(
 
     /** Changes some of the settings, and keeps the others. */
     fun set(change: Preferences.() -> Preferences) = ask {
-        // One after the other, and never before what was chosen last time was read: each of them
-        // writes them all.
-        setting.withLock {
-            engine.ready()
-            settings.set(settings.values.value.change())
+        // One after the other: each of them writes them all.
+        setting.withLock { settings.set(settings.values.value.change()) }
+    }
+
+    /** The system shows its own sheet. Where it has none, the link was copied. */
+    fun share(item: Item) = send { library.share(item) }
+
+    fun share(list: UserList) = send { library.shareList(list.id) }
+
+    private fun send(what: suspend () -> Answer<Shared>) = ask {
+        what().also {
+            when (val shared = (it as? Answer.Ok)?.value) {
+                null -> {}
+                is Shared.Link -> if (pick.shareLink(shared.url)) said(Res.string.link_copied)
+                is Shared.File -> pick.shareFile(shared.name, shared.bytes)
+            }
         }
+    }
+
+    fun play(received: Received) {
+        val item = received.items.first()
+        if (received.isList || item.kind == Kind.TRACK) play(received.items, 0)
+        else player.playAll(item)
+    }
+
+    /** A playlist becomes one of the user's. A person is followed, not kept. */
+    fun keep(received: Received) {
+        val item = received.items.first()
+        val name = received.title?.ifBlank { null } ?: item.title
+        ask(Res.string.kept) {
+            when {
+                received.isList -> library.createList(item.universe, name, received.items)
+                item.kind == Kind.PERSON -> library.like(item, true)
+                else -> library.save(listOf(item), true)
+            }
+        }
+    }
+
+    fun answer(item: Item, choice: Item?, onFailed: () -> Unit) = ask {
+        library.answer(item.id, choice).also { if (it is Answer.Failed) onFailed() }
     }
 
     fun clearHistory() {

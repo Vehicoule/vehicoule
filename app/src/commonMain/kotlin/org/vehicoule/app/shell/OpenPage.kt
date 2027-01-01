@@ -23,6 +23,8 @@ import org.vehicoule.app.lists.ITEM
 import org.vehicoule.app.lists.ItemPage
 import org.vehicoule.app.lists.LIST
 import org.vehicoule.app.lists.ListPage
+import org.vehicoule.app.lists.QUESTIONS
+import org.vehicoule.app.lists.QuestionsPage
 import org.vehicoule.app.lists.pageOf
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.books_later
@@ -85,6 +87,7 @@ internal fun OpenPage(places: Places, opened: Opened, onTests: () -> Unit) {
     if (page.startsWith(SETTINGS)) return SettingsPages(page, onTests)
     when (page) {
         CATEGORIES -> CategoriesPage()
+        QUESTIONS -> QuestionsPage()
         else -> {
             val door = Door.entries.find { it.page == page }
             when {

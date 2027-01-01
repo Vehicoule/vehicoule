@@ -13,14 +13,22 @@ import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Theme
 import org.vehicoule.app.lists.Connected
 import org.vehicoule.app.lists.LocalActions
+import org.vehicoule.app.lists.size
 import org.vehicoule.app.res.Res
+import org.vehicoule.app.res.about
+import org.vehicoule.app.res.about_version
 import org.vehicoule.app.res.appearance
 import org.vehicoule.app.res.as_device
+import org.vehicoule.app.res.backup
+import org.vehicoule.app.res.backup_never
 import org.vehicoule.app.res.content
 import org.vehicoule.app.res.folder_count
 import org.vehicoule.app.res.language
 import org.vehicoule.app.res.language_device
+import org.vehicoule.app.res.offline
 import org.vehicoule.app.res.plugin_count
+import org.vehicoule.app.res.room_limit
+import org.vehicoule.app.res.room_used
 import org.vehicoule.app.res.settings
 import org.vehicoule.app.res.sources
 import org.vehicoule.app.res.test_page
@@ -31,16 +39,24 @@ import org.vehicoule.app.res.theme_device
 import org.vehicoule.app.res.theme_device_short
 import org.vehicoule.app.res.theme_light
 import org.vehicoule.app.res.theme_light_short
+import org.vehicoule.app.res.your_data
 import org.vehicoule.app.shell.OpenedPage
 import org.vehicoule.app.shell.margin
 import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.appearance
+import org.vehicoule.design.res.backup
+import org.vehicoule.design.res.download
+import org.vehicoule.design.res.info
 import org.vehicoule.design.res.plugin
 
 internal const val SETTINGS = "settings"
 internal const val APPEARANCE = "$SETTINGS appearance"
 internal const val SOURCES = "$SETTINGS sources"
+internal const val DOWNLOADS = "$SETTINGS downloads"
+internal const val BACKUP = "$SETTINGS backup"
 internal const val MORE_PLUGINS = "$SETTINGS plugins"
+internal const val ABOUT = "$SETTINGS about"
+internal const val LICENCES = "$SETTINGS licences"
 
 /** The settings and the pages they lead to: [page] starts with [SETTINGS]. */
 @Composable
@@ -48,8 +64,12 @@ internal fun SettingsPages(page: String, onTests: () -> Unit) =
     when (page) {
         APPEARANCE -> AppearancePage()
         SOURCES -> SourcesPage()
+        DOWNLOADS -> DownloadsPage()
+        BACKUP -> BackupPage()
         MORE_PLUGINS -> MorePluginsPage()
-        else -> SettingsPage(onTests)
+        ABOUT -> AboutPage()
+        LICENCES -> LicencesPage()
+        else -> if (page.startsWith(LICENCES)) LicencePage(page) else SettingsPage(onTests)
     }
 
 @Composable
@@ -75,7 +95,7 @@ private fun SettingsPage(onTests: () -> Unit) {
         group("content", { stringResource(Res.string.content) })
         item("sources") {
             Leading(
-                Alone,
+                At(0, 2),
                 stringResource(Res.string.sources),
                 listOf(
                         pluralStringResource(Res.plurals.plugin_count, plugins.size, plugins.size),
@@ -84,6 +104,42 @@ private fun SettingsPage(onTests: () -> Unit) {
                     .joinToString(),
                 Design.drawable.plugin,
                 SOURCES,
+            )
+        }
+        item("downloads") {
+            val storage by actions.downloads.storage.collectAsState()
+            val limit = values.downloadLimitBytes
+            Leading(
+                At(1, 2),
+                stringResource(Res.string.offline),
+                listOfNotNull(
+                        stringResource(Res.string.room_used, size(storage.usedBytes)),
+                        limit?.let { stringResource(Res.string.room_limit, size(it)) },
+                    )
+                    .joinToString(),
+                Design.drawable.download,
+                DOWNLOADS,
+            )
+        }
+        group("data", { stringResource(Res.string.your_data) })
+        item("backup") {
+            val last by actions.settings.lastBackupMs.collectAsState()
+            Leading(
+                Alone,
+                stringResource(Res.string.backup),
+                last?.let { moment(it) } ?: stringResource(Res.string.backup_never),
+                Design.drawable.backup,
+                BACKUP,
+            )
+        }
+        item("about") {
+            Leading(
+                Alone,
+                stringResource(Res.string.about),
+                stringResource(Res.string.about_version, version()),
+                Design.drawable.info,
+                ABOUT,
+                Modifier.padding(top = 24.dp),
             )
         }
         // Gone at the end of block 6.
@@ -100,9 +156,16 @@ private fun SettingsPage(onTests: () -> Unit) {
 }
 
 @Composable
-private fun Leading(at: At, name: String, detail: String, icon: DrawableResource, page: String) {
+private fun Leading(
+    at: At,
+    name: String,
+    detail: String,
+    icon: DrawableResource,
+    page: String,
+    modifier: Modifier = Modifier,
+) {
     val places = LocalActions.current.places
-    SettingRow(at, name, detail, icon, leads = true) { places.open(page) }
+    SettingRow(at, name, detail, icon, leads = true, modifier = modifier) { places.open(page) }
 }
 
 private val Theme.phrase

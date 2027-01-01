@@ -1,9 +1,11 @@
 package org.vehicoule.app
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,13 +23,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
+import org.jetbrains.compose.resources.getString
 import org.vehicoule.api.Engine
 import org.vehicoule.api.Theme
 import org.vehicoule.app.catalog.Catalog
 import org.vehicoule.app.catalog.StillPage
+import org.vehicoule.app.lists.Actions
+import org.vehicoule.app.lists.rememberActions
 import org.vehicoule.app.pictures.Pictures
 import org.vehicoule.app.settings.InLanguage
 import org.vehicoule.app.shell.Places
+import org.vehicoule.app.shell.Saying
 import org.vehicoule.app.shell.Shell
 import org.vehicoule.app.shell.rememberPlaces
 import org.vehicoule.design.VehicouleTheme
@@ -47,6 +53,12 @@ fun App(
     places: Places = rememberPlaces(engine.library),
     onDark: (clock: Boolean, page: Boolean) -> Unit = { _, _ -> },
 ) {
+    // Before that everything is empty, which would look like a first launch.
+    var ready by remember(engine) { mutableStateOf(false) }
+    LaunchedEffect(engine) {
+        engine.ready()
+        ready = true
+    }
     val settings by engine.settings.values.collectAsState()
     val dark =
         when (settings.theme) {
@@ -57,8 +69,20 @@ fun App(
     var image by remember { mutableStateOf(false) }
     LaunchedEffect(image, dark) { onDark(image || dark, dark) }
     VehicouleTheme(dark) {
+        if (!ready)
+            return@VehicouleTheme Box(
+                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceDim),
+            )
+        // Above the language, which starts the screens again: what is under way goes on.
+        val saying = remember { Saying() }
+        val actions =
+            rememberActions(engine, places, pick, onDownload) { what, then ->
+                saying.say(getString(what), then?.let { getString(it) })
+            }
         InLanguage(settings.language) {
-            Pages(engine, pictures, pick, onDownload, bar, places) { image = it }
+            Pages(engine, pictures, pick, onDownload, bar, actions, saying) {
+                image = it
+            }
         }
     }
 }
@@ -70,7 +94,8 @@ private fun Pages(
     pick: Pickers,
     onDownload: () -> Unit,
     bar: Dp,
-    places: Places,
+    actions: Actions,
+    saying: Saying,
     onImage: (Boolean) -> Unit,
 ) {
     // Over the app, and gone with the test page in block 6.
@@ -86,11 +111,10 @@ private fun Pages(
                     Shell(
                         engine,
                         pictures,
-                        places,
+                        actions,
+                        saying,
                         bar,
-                        pick,
                         { pages += "tests" },
-                        onDownload,
                         onImage,
                     )
                 page == "still" -> StillPage()

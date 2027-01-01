@@ -54,16 +54,25 @@ internal class Phone {
         if (waitFor(app) == null) context.startActivity(start)
         find(app)
         // Nothing there when the app was only behind: it is still on the test page.
-        if (device.wait(Until.hasObject(By.desc("Settings")), 2_000)) {
+        if (device.wait(Until.hasObject(By.desc("Settings")), 2_000) || welcomed()) {
             // Just after the start of the emulator, a tap can come before the app is shown, and be
             // lost.
             for (i in 1..5) {
+                welcomed()
                 device.findObject(By.desc("Settings"))?.click()
-                if (device.wait(Until.hasObject(By.text("Test page")), 5_000)) break
+                if (device.wait(Until.hasObject(By.text("Appearance")), 5_000)) break
             }
-            find(By.text("Test page")).click()
+            // The last row: under the edge of a small phone once something plays.
+            scrollTo(By.text("Test page")).click()
             waitGone(By.text("Test page"))
         }
+    }
+
+    /** The first launch is over everything else, a moment after the app is there. */
+    private fun welcomed(): Boolean {
+        val later = device.findObject(By.text("Later")) ?: return false
+        later.click()
+        return device.wait(Until.hasObject(By.desc("Settings")), 5_000)
     }
 
     fun home() {

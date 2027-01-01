@@ -9,7 +9,9 @@ import java.net.URI
 import kotlin.system.exitProcess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.vehicoule.app.App
@@ -31,6 +33,7 @@ import org.vehicoule.engine.localEngine
 import org.vehicoule.engine.speedChecks
 
 private const val MAX_DESKTOP_LINK_BYTES = 4096 + "vehicoule://open#1".length
+private const val MAX_FILE_BYTES = 5 shl 20
 
 /** `--check` runs the device checks without a window, and `--speed` the measures. */
 fun main(args: Array<String>) {
@@ -58,7 +61,12 @@ fun main(args: Array<String>) {
     nucleusApplication(args) {
         // Nucleus buffers cold-start macOS openURLs events in TaoDeepLinkBridge until setSink runs.
         DisposableEffect(incoming) {
-            onDeepLink { uri -> classifyDesktopUri(uri)?.let(incoming::offer) }
+            var opening: Job? = null
+            onDeepLink { uri ->
+                // The last thing opened wins, even over a file that is slow to read.
+                opening?.cancel()
+                opening = scope.launch { readDesktopUri(uri)?.let(incoming::offer) }
+            }
             onDispose {}
         }
         // Not before: a second app that is opened has ended by now, and the keys have a thread.
@@ -96,6 +104,22 @@ private fun answer(asked: Map<String, suspend () -> String>): Nothing {
     exitProcess(if (passed) 0 else 1)
 }
 
+/** What the Mac asks the app to open: a link, or a `.vehicoule` file from the Finder. */
+internal suspend fun readDesktopUri(uri: URI, maxBytes: Int = MAX_FILE_BYTES): Incoming? {
+    if (!uri.scheme.equals("file", ignoreCase = true)) return classifyDesktopUri(uri)
+    if (!uri.path.orEmpty().endsWith(".vehicoule", ignoreCase = true)) return null
+    return withContext(Dispatchers.IO) {
+        try {
+            val bytes = File(uri).inputStream().use { it.readNBytes(maxBytes + 1) }
+            if (bytes.size > maxBytes) Incoming.Failed("File too large") else Incoming.File(bytes)
+        } catch (_: IOException) {
+            Incoming.Failed("Could not read file")
+        } catch (_: IllegalArgumentException) {
+            Incoming.Failed("Invalid file address")
+        }
+    }
+}
+
 internal fun classifyDesktopUri(uri: URI, maxBytes: Int = MAX_DESKTOP_LINK_BYTES): Incoming? {
     if (!uri.scheme.equals("vehicoule", ignoreCase = true)) return null
     if (!uri.host.equals("open", ignoreCase = true)) return null
@@ -129,17 +153,17 @@ private suspend fun pickFile(): ByteArray? {
     }
 }
 
-private suspend fun copyLink(url: String) {
+private suspend fun copyLink(url: String): Boolean =
     withContext(Dispatchers.IO) {
         try {
             val process = ProcessBuilder("pbcopy").start()
             process.outputStream.use { it.write(url.toByteArray(Charsets.UTF_8)) }
-            if (process.waitFor() != 0) return@withContext
+            process.waitFor() == 0
         } catch (_: IOException) {
             // Clipboard helper unavailable in headless environments.
+            false
         }
     }
-}
 
 private suspend fun shareFile(name: String, bytes: ByteArray) {
     if (!saveFile(name, bytes)) return

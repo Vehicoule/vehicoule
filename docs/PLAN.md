@@ -123,7 +123,8 @@ Nobody chooses these alone. Each is proposed to the owner before the block that 
   around the whole player.
 - Step 3: the boards show the volume in the player of the Mac. `Player` has no volume, and the sleep timer has its place for now.
 - Steps 4 and 5: which providers.
-- Before a first release: how the app is distributed and signed. The Mac app must also carry the licences of libmpv and its libraries.
+- Before a first release: how the app is distributed and signed. The Mac app must also carry the licences of libmpv and its libraries, and of those
+  inside Skia.
 - Before a first release: where users download our plugins, whose repository is private, who signs the catalogue and where the key is
   kept. Today the catalogue only has a SHA-256 per plugin.
 

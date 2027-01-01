@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Details
+import org.vehicoule.api.Download
+import org.vehicoule.api.DownloadStatus
 import org.vehicoule.api.Entry
 import org.vehicoule.api.EntryId
 import org.vehicoule.api.Folder
@@ -33,7 +35,10 @@ import org.vehicoule.api.Universe
 import org.vehicoule.api.UserList
 
 /** Likes and lists work and are forgotten when the app closes. */
-internal class DemoLibrary(samples: Boolean) : Library {
+internal class DemoLibrary(
+    samples: Boolean,
+    private val downloads: Flow<Map<ItemId, Download>>,
+) : Library {
     private class MadeList(
         val id: ItemId,
         val universe: Universe,
@@ -72,33 +77,41 @@ internal class DemoLibrary(samples: Boolean) : Library {
                     Folder("old", "Vieux disque", FolderState.ACCESS_LOST, 84),
                 ),
         )
-    override val questions = MutableStateFlow(emptyList<Question>())
+    override val questions =
+        MutableStateFlow(
+            if (!samples) emptyList()
+            else DemoItems.tracks.take(2).map { Question(it, DemoItems.tracks.drop(7).take(3)) },
+        )
 
     override fun shelf(
         shelf: Shelf,
         universe: Universe,
         kinds: Set<Kind>,
         sort: Sort,
-    ): Flow<List<Item>> = marks.map { marks ->
-        val shown =
-            DemoItems.all.filter {
-                it.universe == universe &&
-                    (kinds.isEmpty() || it.kind in kinds) &&
-                    when (shelf) {
-                        Shelf.SAVED -> it.id in marks.saved
-                        Shelf.LIKED -> it.id in marks.liked
-                        Shelf.DOWNLOADED,
-                        Shelf.DOWNLOADING -> false
-                        Shelf.PEOPLE -> it.kind == Kind.PERSON
-                        else -> true
-                    }
+    ): Flow<List<Item>> =
+        combine(marks, downloads) { marks, downloads ->
+            val shown =
+                DemoItems.all.filter {
+                    it.universe == universe &&
+                        (kinds.isEmpty() || it.kind in kinds) &&
+                        when (shelf) {
+                            Shelf.SAVED -> it.id in marks.saved
+                            Shelf.LIKED -> it.id in marks.liked
+                            Shelf.DOWNLOADED -> downloads[it.id]?.status == DownloadStatus.DONE
+                            Shelf.DOWNLOADING ->
+                                downloads[it.id].let {
+                                    it != null && it.status != DownloadStatus.DONE
+                                }
+                            Shelf.PEOPLE -> it.kind == Kind.PERSON
+                            else -> true
+                        }
+                }
+            when (sort) {
+                Sort.ADDED -> shown
+                Sort.TITLE -> shown.sortedBy { it.title }
+                Sort.CREATOR -> shown.sortedBy { it.creators.firstOrNull()?.name }
             }
-        when (sort) {
-            Sort.ADDED -> shown
-            Sort.TITLE -> shown.sortedBy { it.title }
-            Sort.CREATOR -> shown.sortedBy { it.creators.firstOrNull()?.name }
         }
-    }
 
     override suspend fun search(text: String, universe: Universe, kinds: Set<Kind>, limit: Int) =
         DemoItems.all
@@ -238,7 +251,9 @@ internal class DemoLibrary(samples: Boolean) : Library {
 
     override suspend fun scan() = done {}
 
-    override suspend fun answer(item: ItemId, choice: Item?) = done {}
+    override suspend fun answer(item: ItemId, choice: Item?) = done {
+        questions.update { all -> all.filter { it.item.id != item } }
+    }
 
     override suspend fun cover(address: String) = Answer.Failed(Problem.NOT_FOUND)
 
@@ -252,7 +267,12 @@ internal class DemoLibrary(samples: Boolean) : Library {
 
     override suspend fun shareList(list: ItemId) = Answer.Ok(link)
 
-    override suspend fun receive(link: String): Answer<Received> = Answer.Failed(Problem.NOT_FOUND)
+    override suspend fun receive(link: String): Answer<Received> =
+        when (link) {
+            "album" -> Answer.Ok(Received(null, listOf(DemoItems.albums[1])))
+            "list" -> Answer.Ok(Received("Dimanche soir", DemoItems.tracks.take(12)))
+            else -> Answer.Failed(Problem.NOT_FOUND)
+        }
 
     override suspend fun receive(file: ByteArray): Answer<Received> =
         Answer.Failed(Problem.NOT_FOUND)

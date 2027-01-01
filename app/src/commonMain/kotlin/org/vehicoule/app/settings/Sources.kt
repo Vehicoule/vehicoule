@@ -93,6 +93,19 @@ internal class Sources(
         }
     }
 
+    /** All of them, then [onDone] unless none could be. */
+    fun install(chosen: List<AvailablePlugin>, onDone: () -> Unit) {
+        if (chosen.isEmpty() || installing.isNotEmpty()) return
+        val ids = chosen.mapTo(HashSet()) { it.info.id }
+        installing = ids
+        scope.launch {
+            val failed = chosen.mapNotNull { plugins.install(it) as? Answer.Failed }
+            installing -= ids
+            if (failed.size < chosen.size) onDone()
+            if (failed.isNotEmpty()) say(wordsOf(failed.first().problem))
+        }
+    }
+
     /** A file is read before anything is asked: null when it is not a plugin. */
     suspend fun read(file: ByteArray): AvailablePlugin? =
         when (val read = plugins.read(file)) {

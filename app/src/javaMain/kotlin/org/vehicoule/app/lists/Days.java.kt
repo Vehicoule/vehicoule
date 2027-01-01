@@ -17,3 +17,8 @@ internal actual fun nameOf(day: Long, near: Boolean): String {
         else DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(language)
     return LocalDate.ofEpochDay(day).format(name).replaceFirstChar { it.titlecase(language) }
 }
+
+internal actual fun timeOf(ms: Long): String =
+    DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+        .withLocale(Locale.getDefault())
+        .format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))

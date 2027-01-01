@@ -24,6 +24,7 @@ import org.vehicoule.app.res.create
 import org.vehicoule.app.res.delete
 import org.vehicoule.app.res.delete_list
 import org.vehicoule.app.res.delete_list_why
+import org.vehicoule.app.res.device_remove
 import org.vehicoule.app.res.download
 import org.vehicoule.app.res.new_playlist
 import org.vehicoule.app.res.play_last
@@ -31,6 +32,7 @@ import org.vehicoule.app.res.play_next
 import org.vehicoule.app.res.radio
 import org.vehicoule.app.res.remove_saved
 import org.vehicoule.app.res.rename
+import org.vehicoule.app.res.share
 import org.vehicoule.app.res.take_out
 import org.vehicoule.app.res.to_album
 import org.vehicoule.app.res.to_artist
@@ -40,6 +42,7 @@ import org.vehicoule.design.res.add
 import org.vehicoule.design.res.album
 import org.vehicoule.design.res.delete
 import org.vehicoule.design.res.download
+import org.vehicoule.design.res.downloaded
 import org.vehicoule.design.res.edit
 import org.vehicoule.design.res.person
 import org.vehicoule.design.res.play_next
@@ -47,6 +50,7 @@ import org.vehicoule.design.res.playlist
 import org.vehicoule.design.res.playlist_add
 import org.vehicoule.design.res.queue_add
 import org.vehicoule.design.res.radio
+import org.vehicoule.design.res.share
 
 /** What is open over an item: its menu, then what the menu leads to. */
 internal enum class Open {
@@ -98,12 +102,13 @@ internal fun ItemMenu(
                                     onOpen(Open.LISTS)
                                 }
                                 .takeIf { item.kind != Kind.PERSON },
-                            Choice(stringResource(Res.string.download), Design.drawable.download) {
-                                    actions.download(item)
-                                }
+                            deviceChoice(item.id) { actions.download(item) }
                                 .takeIf { item.kind != Kind.PERSON },
                             Choice(stringResource(Res.string.radio), Design.drawable.radio) {
                                 actions.radio(item)
+                            },
+                            Choice(stringResource(Res.string.share), Design.drawable.share) {
+                                actions.share(item)
                             },
                         ),
                         places(item),
@@ -210,16 +215,18 @@ internal fun ListMenu(list: UserList, open: Open?, onOpen: (Open?) -> Unit) {
         Open.MENU ->
             Choices(
                 listOf(
-                    listOf(
+                    listOfNotNull(
                         Choice(stringResource(Res.string.play_next), Design.drawable.play_next) {
                             actions.with(list, actions::next)
                         },
                         Choice(stringResource(Res.string.play_last), Design.drawable.queue_add) {
                             actions.with(list, actions::last)
                         },
-                        Choice(stringResource(Res.string.download), Design.drawable.download) {
-                            actions.download(list)
-                        },
+                        deviceChoice(list.id) { actions.download(list) },
+                        Choice(stringResource(Res.string.share), Design.drawable.share) {
+                                actions.share(list)
+                            }
+                            .takeIf { list.count > 0 },
                     ),
                     listOf(
                         Choice(
@@ -250,30 +257,63 @@ internal fun ListMenu(list: UserList, open: Open?, onOpen: (Open?) -> Unit) {
     }
 }
 
-/** It cannot be undone: the only kind of thing that asks first. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Delete(list: UserList, onClose: () -> Unit) {
     val actions = LocalActions.current
+    Ask(
+        stringResource(Res.string.delete_list, list.title),
+        stringResource(Res.string.delete_list_why),
+        stringResource(Res.string.delete),
+        onClose,
+    ) {
+        actions.delete(list)
+    }
+}
+
+/** It cannot be undone: the only kind of thing that asks first. [verb] is what the button does. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun Ask(
+    title: String,
+    why: String,
+    verb: String,
+    onClose: () -> Unit,
+    onDone: () -> Unit,
+) =
     AlertDialog(
         onClose,
         {
             Button(
                 {
                     onClose()
-                    actions.delete(list)
+                    onDone()
                 },
                 Controls.button(),
             ) {
-                Text(stringResource(Res.string.delete))
+                Text(verb)
             }
         },
         dismissButton = {
             TextButton(onClose, Controls.button()) { Text(stringResource(Res.string.cancel)) }
         },
-        title = { Text(stringResource(Res.string.delete_list, list.title)) },
-        text = { Text(stringResource(Res.string.delete_list_why)) },
+        title = { Text(title) },
+        text = { Text(why) },
     )
+
+/** To the device, or off it when it is there. */
+@Composable
+internal fun deviceChoice(id: ItemId, onDownload: () -> Unit): Choice {
+    val actions = LocalActions.current
+    return if (id in actions.onDevice)
+        Choice(stringResource(Res.string.device_remove), Design.drawable.downloaded) {
+            actions.removeDownloads(setOf(id))
+        }
+    else
+        Choice(
+            stringResource(Res.string.download),
+            Design.drawable.download,
+            onClick = onDownload,
+        )
 }
 
 internal fun pageOf(item: Item) = "$ITEM${item.id.value}"

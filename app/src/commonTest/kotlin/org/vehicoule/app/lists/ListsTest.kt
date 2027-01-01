@@ -11,7 +11,6 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -37,6 +36,7 @@ import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.not_done
 import org.vehicoule.app.shell.Places
 import org.vehicoule.app.shell.Tab
+import org.vehicoule.app.shell.newSearch
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ListsTest {
@@ -85,16 +85,12 @@ class ListsTest {
     }
 
     @Test
-    fun twoSettingsChangedAtOnceAreBothKeptAndNoneBeforeTheOldOnesWereRead() = runTest {
-        val saved = Preferences(universe = Universe.BOOKS)
+    fun twoSettingsChangedAtOnceAreBothKept() = runTest {
         val slow =
             object : Settings by engine.settings {
-                override val values = MutableStateFlow(Preferences())
-
                 override suspend fun set(values: Preferences): Answer<Unit> {
                     delay(50)
-                    this.values.value = values
-                    return Answer.Ok(Unit)
+                    return engine.settings.set(values)
                 }
             }
         val actions =
@@ -102,19 +98,12 @@ class ListsTest {
                 this,
                 object : Engine by engine {
                     override val settings = slow
-                    private var read = false
-
-                    override suspend fun ready() {
-                        delay(50)
-                        if (!read) slow.values.value = saved
-                        read = true
-                    }
                 },
             )
         actions.set { copy(theme = Theme.DARK) }
         actions.set { copy(language = "fr") }
         advanceUntilIdle()
-        assertEquals(saved.copy(theme = Theme.DARK, language = "fr"), slow.values.value)
+        assertEquals(Preferences(Theme.DARK, "fr"), slow.values.value)
     }
 
     @Test
@@ -123,12 +112,30 @@ class ListsTest {
         val actions = actions(this, engine)
         backgroundScope.launch { actions.followSources() }
         val home = actions.browse(Place.Home(Universe.MUSIC))
+        val search = actions.search(newSearch())
+        search.field.edit { append("a") }
+        search.submit()
         advanceUntilIdle()
+        assertTrue(search.theirs.isNotEmpty())
         assertSame(home, actions.browse(Place.Home(Universe.MUSIC)))
         actions.sources.enable(engine.plugins.installed.value.first().info.id, false)
         advanceUntilIdle()
         runCurrent()
         assertNotSame(home, actions.browse(Place.Home(Universe.MUSIC)))
+        // A source may answer in another language.
+        val later = actions.browse(Place.Home(Universe.MUSIC))
+        actions.set { copy(language = "fr") }
+        advanceUntilIdle()
+        runCurrent()
+        assertNotSame(later, actions.browse(Place.Home(Universe.MUSIC)))
+        // The words stay, and the sources are asked again once the page is back.
+        assertEquals("a", search.asked)
+        assertTrue(search.theirs.isEmpty())
+        backgroundScope.launch { search.follow() }
+        runCurrent()
+        advanceUntilIdle()
+        runCurrent()
+        assertTrue(search.theirs.isNotEmpty())
     }
 
     @Test

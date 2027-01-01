@@ -73,22 +73,22 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlin.random.Random
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Ability
 import org.vehicoule.api.Engine
 import org.vehicoule.api.Player
 import org.vehicoule.api.Universe
-import org.vehicoule.app.Pickers
 import org.vehicoule.app.browse.ExplorePage
 import org.vehicoule.app.browse.HomePage
+import org.vehicoule.app.lists.Actions
+import org.vehicoule.app.lists.Arrivals
 import org.vehicoule.app.lists.LibraryPage
 import org.vehicoule.app.lists.LocalActions
-import org.vehicoule.app.lists.rememberActions
 import org.vehicoule.app.pictures.LocalPictures
 import org.vehicoule.app.pictures.Pictures
 import org.vehicoule.app.player.FoldedWidth
@@ -109,6 +109,7 @@ import org.vehicoule.app.res.library
 import org.vehicoule.app.res.search
 import org.vehicoule.app.res.settings
 import org.vehicoule.app.settings.SETTINGS
+import org.vehicoule.app.settings.WelcomePage
 import org.vehicoule.design.Joined
 import org.vehicoule.design.PaneShape
 import org.vehicoule.design.res.Res as Design
@@ -160,21 +161,25 @@ internal fun Tab.icon(universe: Universe, on: Boolean): DrawableResource =
 internal fun Shell(
     engine: Engine,
     pictures: Pictures,
-    places: Places,
+    actions: Actions,
+    saying: Saying,
     bar: Dp,
-    pick: Pickers,
     onTests: () -> Unit,
-    onDownload: () -> Unit,
     onImage: (Boolean) -> Unit,
 ) {
-    val saying = remember { Saying() }
-    val actions =
-        rememberActions(engine, places, pick, onDownload) { what, then ->
-            saying.say(getString(what), then?.let { getString(it) })
-        }
+    val places = actions.places
     val growth = rememberGrowth(engine.player, saying)
     val image = places.overImage
-    var folded by rememberSaveable { mutableStateOf(false) }
+    val settings by engine.settings.values.collectAsState()
+    val folded = settings.sidebarFolded
+    // Decided once: it is not over as soon as the first of several plugins is there.
+    var welcomes by rememberSaveable {
+        mutableStateOf(
+            !engine.settings.values.value.welcomed &&
+                engine.plugins.installed.value.isEmpty() &&
+                engine.library.folders.value.isEmpty(),
+        )
+    }
     var playerFolded by rememberSaveable { mutableStateOf(false) }
     val plays by
         remember(engine) { engine.player.state.map { it.shown != null }.distinctUntilChanged() }
@@ -204,6 +209,24 @@ internal fun Shell(
             LocalActions provides actions,
             LocalPictures provides pictures,
         ) {
+            Arrivals()
+            if (welcomes) {
+                val done = {
+                    actions.set { copy(welcomed = true) }
+                    welcomes = false
+                }
+                // It is there before it is read. Android may also add it by itself, when it
+                // stopped the app behind its picker.
+                LaunchedEffect(engine) {
+                    engine.library.folders.first { it.isNotEmpty() }
+                    done()
+                }
+                WelcomePage(done)
+                Box(Modifier.fillMaxSize()) {
+                    Said(saying, Modifier.align(Alignment.BottomCenter))
+                }
+                return@CompositionLocalProvider
+            }
             // Under the large player, nothing is for a screen reader.
             Column(if (large) Modifier.clearAndSetSemantics {} else Modifier) {
                 Row(Modifier.weight(1f)) {
@@ -212,7 +235,8 @@ internal fun Shell(
                             places,
                             engine.library,
                             folded || !unfolds,
-                            if (unfolds) ({ folded = !folded }) else null,
+                            if (unfolds) ({ actions.set { copy(sidebarFolded = !sidebarFolded) } })
+                            else null,
                         )
                     // The same place in the tree whatever the width: a window made narrower keeps
                     // its page as it is.

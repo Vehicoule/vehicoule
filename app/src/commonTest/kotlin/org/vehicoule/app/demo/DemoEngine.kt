@@ -2,12 +2,10 @@ package org.vehicoule.app.demo
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.vehicoule.api.Answer
+import org.vehicoule.api.BackupPlugin
 import org.vehicoule.api.BackupSummary
-import org.vehicoule.api.Download
 import org.vehicoule.api.Downloads
 import org.vehicoule.api.Engine
-import org.vehicoule.api.Item
-import org.vehicoule.api.ItemId
 import org.vehicoule.api.Library
 import org.vehicoule.api.Online
 import org.vehicoule.api.Player
@@ -15,36 +13,19 @@ import org.vehicoule.api.Plugins
 import org.vehicoule.api.Preferences
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Settings
-import org.vehicoule.api.Storage
 
 /**
  * The same border as the real engine, with fixed data: screens are built and tested on it. Nothing
  * is kept or sent. It starts without a playlist, unless it gets [samples].
  */
 class DemoEngine(samples: Boolean = false) : Engine {
-    override val library: Library = DemoLibrary(samples)
+    override val downloads: Downloads = DemoDownloads(samples)
+    override val library: Library = DemoLibrary(samples, downloads.states)
     override val player: Player = DemoPlayer()
 
     override val online: Online = DemoOnline()
 
     override suspend fun ready() = Unit
-
-    override val downloads =
-        object : Downloads {
-            override val states = MutableStateFlow(emptyMap<ItemId, Download>())
-            override val asked = MutableStateFlow(emptyList<Item>())
-            override val storage = MutableStateFlow(Storage())
-
-            override fun start(item: Item) = Unit
-
-            override fun startList(list: ItemId) = Unit
-
-            override fun pause(ids: Set<ItemId>) = Unit
-
-            override fun resume(ids: Set<ItemId>) = Unit
-
-            override suspend fun remove(ids: Set<ItemId>) = Unit
-        }
 
     override val plugins: Plugins = DemoPlugins(samples)
 
@@ -59,14 +40,25 @@ class DemoEngine(samples: Boolean = false) : Engine {
 
             override val lastBackupMs = MutableStateFlow<Long?>(null)
 
-            override suspend fun backup() = ByteArray(0)
+            /** One byte is enough for [readBackup] to know it again. */
+            override suspend fun backup() = byteArrayOf(1)
 
             override suspend fun backupSaved() {}
 
             override suspend fun readBackup(file: ByteArray): Answer<BackupSummary> =
-                Answer.Failed(Problem.NOT_FOUND)
+                if (file.isEmpty()) Answer.Failed(Problem.NOT_FOUND)
+                else
+                    Answer.Ok(
+                        BackupSummary(
+                            1_798_000_000_000,
+                            2_431,
+                            12,
+                            listOf(BackupPlugin("waves", "Waves", null)),
+                            listOf("https://plugins.example.org/catalogue.json"),
+                        ),
+                    )
 
             override suspend fun restore(file: ByteArray): Answer<Unit> =
-                Answer.Failed(Problem.NOT_FOUND)
+                if (file.isEmpty()) Answer.Failed(Problem.NOT_FOUND) else Answer.Ok(Unit)
         }
 }
