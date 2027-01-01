@@ -34,9 +34,12 @@ private const val MAX_DESKTOP_LINK_BYTES = 4096 + "vehicoule://open#1".length
 /** `--check` runs the device checks without a window, and `--speed` the measures. */
 fun main(args: Array<String>) {
     val temporary = File(System.getProperty("java.io.tmpdir"))
-    val checks = deviceChecks(temporary) + desktopChecks(temporary) + coverChecks()
-    val speed = speedChecks(temporary)
-    val asked = if ("--check" in args) checks else speed.takeIf { "--speed" in args }
+    val asked =
+        when {
+            "--check" in args -> deviceChecks(temporary) + desktopChecks(temporary) + coverChecks()
+            "--speed" in args -> speedChecks(temporary)
+            else -> null
+        }
     if (asked != null) {
         val passed = runBlocking { runChecks(asked) { name, result -> println("$name: $result") } }
         exitProcess(if (passed) 0 else 1)
@@ -86,8 +89,6 @@ fun main(args: Array<String>) {
                     saveFile = ::saveFile,
                     incoming = incoming,
                 ),
-                checks,
-                speed = speed,
                 bar = bar,
                 places = places,
             )

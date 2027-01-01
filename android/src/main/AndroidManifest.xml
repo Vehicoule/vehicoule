@@ -104,6 +104,12 @@
             </intent-filter>
         </receiver>
 
+        <!-- Only for the computer the phone is plugged into: no app can hold this permission by itself. -->
+        <receiver
+            android:name=".CheckReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+
         <!-- Notification action that pauses running and waiting downloads gracefully. -->
         <receiver
             android:name=".DownloadPauseReceiver"

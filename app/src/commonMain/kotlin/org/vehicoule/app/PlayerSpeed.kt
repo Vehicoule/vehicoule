@@ -15,7 +15,7 @@ import org.vehicoule.api.Universe
  * Tap to sound, then the next track, heard for real with the first songs on this device, and a
  * search in the real library. Downloads may run meanwhile, to see what they slow down.
  */
-internal suspend fun playerSpeed(engine: Engine): String {
+suspend fun playerSpeed(engine: Engine): String {
     val here = engine.library.marks.value.onDevice
     val songs =
         engine.library

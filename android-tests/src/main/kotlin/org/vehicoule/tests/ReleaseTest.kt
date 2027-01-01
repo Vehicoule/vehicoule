@@ -4,7 +4,6 @@ import android.os.Build
 import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
-import java.util.regex.Pattern
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.junit.After
@@ -34,12 +33,10 @@ class ReleaseTest {
                 Regex("primaryCpuAbi=(\\S+)").find(phone.shell("dumpsys package org.vehicoule"))
             assertEquals("armeabi-v7a", abi?.groupValues?.get(1), "the code of 32-bit phones")
         }
-        phone.scrollTo(By.text("Run the checks")).click()
-        phone.waitGone(By.text("Not run"))
-        val done = By.text(Pattern.compile("(OK|FAILED): .*", Pattern.DOTALL))
-        val results = phone.all(done).map { it.text }
-        assertEquals(3, results.size, "$results")
-        assertTrue(results.all { it.startsWith("OK") }, "$results")
+        val results = phone.check()
+        assertEquals(4, results.size, "$results")
+        assertTrue(results.dropLast(1).all { ": OK: " in it }, "$results")
+        assertEquals("Done: passed", results.last())
     }
 
     /** They are files added to the app: missing, the page closes the app. */

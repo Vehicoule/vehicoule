@@ -112,7 +112,8 @@ The page concerned is changed in the pull request of the block, before its code.
 - **Restoring** adds and never erases, whatever the board says.
 - **Drawn but not built,** because the engine does not do it: corrected typing mistakes, search in lyrics, filters by length or decade,
   sorting by length or plays, most played by month or year, translated or corrected lyrics, volume, fading out, weekly backup.
-- Until block 4a, pause is in the notification. The test page stays reachable until block 6: the phone tests use it.
+- Until block 4a, pause is in the notification. The test page stays reachable until block 6: the phone tests use it. The checks and the
+  measures of the app stay after it, without a page, as `ARCHITECTURE.md` says.
 
 ## Not decided
 

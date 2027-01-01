@@ -24,5 +24,5 @@ Needs macOS on Apple silicon, [Nix](https://nixos.org/download) and the Android 
 ```
 
 The Mac app started with `--check` only tests that our database and plugin engine work there. With `--speed`, it only measures the
-library. On a phone, "Measure the speed" on the test page does the same with the player too, and `sh scripts/measure.sh <serial>`
-measures the start, the smoothness and the memory.
+library. On a phone with the release app, `sh scripts/measure.sh <serial>` measures the start, the smoothness and the memory, then runs the
+same checks and measures inside the app, with the player too: it plays a few songs of the phone.

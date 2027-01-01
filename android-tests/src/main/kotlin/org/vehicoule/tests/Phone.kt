@@ -132,6 +132,21 @@ internal class Phone {
         )
     }
 
+    /** What the app says of itself, asked as the computer does. Another app asks for nothing. */
+    fun check(): List<String> {
+        val asked = Intent("check").setClassName(APP, "$APP.android.CheckReceiver")
+        instrumentation.context.sendBroadcast(asked)
+        shell("am broadcast -n $APP/.android.CheckReceiver -a check")
+        val end = System.currentTimeMillis() + 60_000
+        while (true) {
+            val lines = shell("logcat -d -v raw -s VehicouleCheck:I").lines()
+            val said = lines.filter { it.isNotBlank() && !it.startsWith("---") }
+            if (said.any { it.startsWith("Done: ") }) return said
+            check(System.currentTimeMillis() < end) { "the checks did not end: $said" }
+            Thread.sleep(500)
+        }
+    }
+
     fun all(what: BySelector): List<UiObject2> = device.findObjects(what)
 
     fun waitGone(what: BySelector) =

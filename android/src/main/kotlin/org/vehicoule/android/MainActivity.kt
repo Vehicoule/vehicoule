@@ -45,15 +45,12 @@ import org.vehicoule.app.App as Screens
 import org.vehicoule.app.Incoming
 import org.vehicoule.app.IncomingInbox
 import org.vehicoule.app.Pickers
-import org.vehicoule.app.pictures.coverChecks
 import org.vehicoule.app.pictures.picturesOf
 import org.vehicoule.engine.Connection
 import org.vehicoule.engine.Device
 import org.vehicoule.engine.DiskFiles
 import org.vehicoule.engine.OkHttp
-import org.vehicoule.engine.deviceChecks
 import org.vehicoule.engine.localEngine
-import org.vehicoule.engine.speedChecks
 
 private val LIGHT_VEIL = Color.argb(0xe6, 0xff, 0xff, 0xff)
 private val DARK_VEIL = Color.argb(0x80, 0x1b, 0x1b, 0x1b)
@@ -91,8 +88,6 @@ class App : Application(), PlaybackHost {
         get() = local
 
     val pictures by lazy { picturesOf(engine, this) }
-
-    val checks by lazy { deviceChecks(cacheDir) + coverChecks(this) }
 
     val incoming = IncomingInbox()
 
@@ -215,9 +210,7 @@ class MainActivity : ComponentActivity() {
                     saveFile = ::saveFile,
                     incoming = app.incoming,
                 ),
-                app.checks,
                 ::onDownload,
-                speedChecks(cacheDir),
                 onDark = ::onDark,
             )
         }

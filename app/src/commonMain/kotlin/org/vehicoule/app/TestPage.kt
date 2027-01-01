@@ -22,7 +22,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -61,9 +60,7 @@ class Pickers(
 internal fun Tests(
     engine: Engine,
     pick: Pickers,
-    checks: Map<String, suspend () -> String>,
     onDownload: () -> Unit,
-    speed: Map<String, suspend () -> String>,
     onPage: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -72,8 +69,6 @@ internal fun Tests(
     val marks by engine.library.marks.collectAsState()
     val folders by engine.library.folders.collectAsState()
     val plugins by engine.plugins.installed.collectAsState()
-    val results = remember { mutableStateMapOf<String, String>() }
-    val measured = remember { mutableStateMapOf<String, String>() }
     var text by remember { mutableStateOf("") }
     var here by remember { mutableStateOf(emptyList<Item>()) }
     var hereTime by remember { mutableStateOf("") }
@@ -182,33 +177,6 @@ internal fun Tests(
 
             downloads()
 
-            item { Title("This device") }
-            items(checks.keys.toList()) { name ->
-                Line(name, results[name] ?: "Not run")
-            }
-            item {
-                Buttons {
-                    TextButton({
-                        scope.launch {
-                            runChecks(checks) { name, result -> results[name] = result }
-                        }
-                    }) {
-                        Text("Run the checks")
-                    }
-                    TextButton({
-                        scope.launch {
-                            // First: downloads may still run.
-                            val all = mapOf("Player" to suspend { playerSpeed(engine) }) + speed
-                            for (name in all.keys) measured[name] = "Measuring"
-                            runChecks(all) { name, result -> measured[name] = result }
-                        }
-                    }) {
-                        Text("Measure the speed")
-                    }
-                }
-            }
-            items(measured.keys.toList()) { Line(it, measured[it].orEmpty()) }
-
             // Last: nobody scrolls past 20,000 songs.
             item { Title("Saved: ${saved.size}") }
             tracks("saved", saved, marks.liked, trial)
@@ -217,20 +185,6 @@ internal fun Tests(
 }
 
 internal val trackOnly = setOf(Kind.TRACK)
-
-/** Runs them one by one and says whether all of them passed. */
-suspend fun runChecks(
-    checks: Map<String, suspend () -> String>,
-    report: (name: String, result: String) -> Unit,
-): Boolean {
-    var passed = true
-    for ((name, check) in checks) {
-        val result = runCatching { check() }
-        if (result.isFailure) passed = false
-        report(name, result.fold({ "OK: $it" }, { "FAILED: $it" }))
-    }
-    return passed
-}
 
 internal fun LazyListScope.tracks(
     where: String,

@@ -42,9 +42,7 @@ fun App(
     engine: Engine,
     pictures: Pictures,
     pick: Pickers,
-    checks: Map<String, suspend () -> String>,
     onDownload: () -> Unit = {},
-    speed: Map<String, suspend () -> String> = emptyMap(),
     bar: Dp = 0.dp,
     places: Places = rememberPlaces(engine.library),
     onDark: (clock: Boolean, page: Boolean) -> Unit = { _, _ -> },
@@ -60,7 +58,7 @@ fun App(
     LaunchedEffect(image, dark) { onDark(image || dark, dark) }
     VehicouleTheme(dark) {
         InLanguage(settings.language) {
-            Pages(engine, pictures, pick, checks, onDownload, speed, bar, places) { image = it }
+            Pages(engine, pictures, pick, onDownload, bar, places) { image = it }
         }
     }
 }
@@ -70,9 +68,7 @@ private fun Pages(
     engine: Engine,
     pictures: Pictures,
     pick: Pickers,
-    checks: Map<String, suspend () -> String>,
     onDownload: () -> Unit,
-    speed: Map<String, suspend () -> String>,
     bar: Dp,
     places: Places,
     onImage: (Boolean) -> Unit,
@@ -108,7 +104,7 @@ private fun Pages(
                 else ->
                     Surface(Modifier.fillMaxSize()) {
                         Box(Modifier.padding(top = bar)) {
-                            Tests(engine, pick, checks, onDownload, speed) { pages += it }
+                            Tests(engine, pick, onDownload) { pages += it }
                         }
                     }
             }
