@@ -171,8 +171,9 @@ internal class QueuePlayer(
         replaceAndPlay(items, startAt, shuffled)
     }
 
-    override fun playAll(inside: Item, startAt: ItemId?, shuffled: Boolean) = command {
-        wholeGroup.start(inside, startAt, shuffled, isPaused)
+    override fun playAll(inside: Item, startAt: ItemId?, shuffled: Boolean) {
+        val isSeen = state.value.current != null
+        command { wholeGroup.start(inside, startAt, shuffled, isSeen && isPaused()) }
     }
 
     // In turn: what is asked afterwards waits for the list.
@@ -207,11 +208,10 @@ internal class QueuePlayer(
         persistSession(includeProgress = false)
     }
 
-    private val isPaused
-        get() = playQueue.currentEntry != null && !transport.wantPlay
+    private fun isPaused() = playQueue.currentEntry != null && !transport.wantPlay
 
     private suspend fun playOn() {
-        wholeGroup.goOn(isPaused)
+        wholeGroup.goOn(isPaused())
         if (transport.status == Status.ENDED && playQueue.entries.isNotEmpty()) {
             playQueue = playQueue.copy(current = 0)
             transport.failures.resetConsecutive()

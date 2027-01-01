@@ -52,7 +52,10 @@ internal class WholeGroup(
     /** A pause before the first page is for what was asked last. */
     var sounds = true
 
-    /** What it will replace was paused already when it was asked for. */
+    /**
+     * What it will replace was paused already when it was asked for, and the user saw it. Not so
+     * while the last session is on its way back.
+     */
     private var isOverPaused = false
 
     /** Whose queue it will replace. Null once it did. */
