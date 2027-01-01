@@ -292,4 +292,33 @@
         <item quantity="one">%1$s playlist</item>
         <item quantity="other">%1$s playlists</item>
     </plurals>
+    <string name="welcome">Your music, your films, your books</string>
+    <string name="welcome_why">In one place, without an account. Everything stays on this device.</string>
+    <string name="welcome_folder">Choose a folder</string>
+    <string name="welcome_folder_why">The music that is already on this device</string>
+    <string name="welcome_sources">Add sources</string>
+    <string name="welcome_sources_why">To search and listen online, with plugins</string>
+    <string name="welcome_sources_title">Your sources</string>
+    <string name="welcome_hosts">Connects to %1$s</string>
+    <string name="welcome_later">Later</string>
+    <string name="first_reading">You can already listen: it goes on by itself.</string>
+    <string name="share">Share</string>
+    <string name="link_copied">Link copied</string>
+    <string name="not_a_link">This link or file cannot be read.</string>
+    <string name="keep">Keep</string>
+    <string name="keep_list">Add to my playlists</string>
+    <string name="kept">Added to the library</string>
+    <string name="questions">To check</string>
+    <string name="questions_why">Found again elsewhere, without being sure</string>
+    <string name="question_found">Is it one of these?</string>
+    <string name="question_none">None of these</string>
+    <string name="questions_done">Nothing left to check.</string>
+    <plurals name="welcome_install">
+        <item quantity="one">Install %1$d source</item>
+        <item quantity="other">Install %1$d sources</item>
+    </plurals>
+    <plurals name="questions_count">
+        <item quantity="one">%1$d item to check</item>
+        <item quantity="other">%1$d items to check</item>
+    </plurals>
 </resources>

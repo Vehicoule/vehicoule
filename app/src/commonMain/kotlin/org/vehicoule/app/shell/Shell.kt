@@ -86,6 +86,7 @@ import org.vehicoule.api.Universe
 import org.vehicoule.app.Pickers
 import org.vehicoule.app.browse.ExplorePage
 import org.vehicoule.app.browse.HomePage
+import org.vehicoule.app.lists.Arrivals
 import org.vehicoule.app.lists.LibraryPage
 import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.lists.rememberActions
@@ -109,6 +110,7 @@ import org.vehicoule.app.res.library
 import org.vehicoule.app.res.search
 import org.vehicoule.app.res.settings
 import org.vehicoule.app.settings.SETTINGS
+import org.vehicoule.app.settings.WelcomePage
 import org.vehicoule.design.Joined
 import org.vehicoule.design.PaneShape
 import org.vehicoule.design.res.Res as Design
@@ -174,7 +176,16 @@ internal fun Shell(
         }
     val growth = rememberGrowth(engine.player, saying)
     val image = places.overImage
-    var folded by rememberSaveable { mutableStateOf(false) }
+    val settings by engine.settings.values.collectAsState()
+    val folded = settings.sidebarFolded
+    var welcomes by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(engine) {
+        engine.ready()
+        welcomes =
+            !engine.settings.values.value.welcomed &&
+                engine.plugins.installed.value.isEmpty() &&
+                engine.library.folders.value.isEmpty()
+    }
     var playerFolded by rememberSaveable { mutableStateOf(false) }
     val plays by
         remember(engine) { engine.player.state.map { it.shown != null }.distinctUntilChanged() }
@@ -204,6 +215,17 @@ internal fun Shell(
             LocalActions provides actions,
             LocalPictures provides pictures,
         ) {
+            Arrivals()
+            if (welcomes) {
+                WelcomePage {
+                    actions.set { copy(welcomed = true) }
+                    welcomes = false
+                }
+                Box(Modifier.fillMaxSize()) {
+                    Said(saying, Modifier.align(Alignment.BottomCenter))
+                }
+                return@CompositionLocalProvider
+            }
             // Under the large player, nothing is for a screen reader.
             Column(if (large) Modifier.clearAndSetSemantics {} else Modifier) {
                 Row(Modifier.weight(1f)) {
@@ -212,7 +234,8 @@ internal fun Shell(
                             places,
                             engine.library,
                             folded || !unfolds,
-                            if (unfolds) ({ folded = !folded }) else null,
+                            if (unfolds) ({ actions.set { copy(sidebarFolded = !sidebarFolded) } })
+                            else null,
                         )
                     // The same place in the tree whatever the width: a window made narrower keeps
                     // its page as it is.

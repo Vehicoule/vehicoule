@@ -77,7 +77,11 @@ internal class DemoLibrary(
                     Folder("old", "Vieux disque", FolderState.ACCESS_LOST, 84),
                 ),
         )
-    override val questions = MutableStateFlow(emptyList<Question>())
+    override val questions =
+        MutableStateFlow(
+            if (!samples) emptyList()
+            else DemoItems.tracks.take(2).map { Question(it, DemoItems.tracks.drop(7).take(3)) },
+        )
 
     override fun shelf(
         shelf: Shelf,
@@ -247,7 +251,9 @@ internal class DemoLibrary(
 
     override suspend fun scan() = done {}
 
-    override suspend fun answer(item: ItemId, choice: Item?) = done {}
+    override suspend fun answer(item: ItemId, choice: Item?) = done {
+        questions.update { all -> all.filter { it.item.id != item } }
+    }
 
     override suspend fun cover(address: String) = Answer.Failed(Problem.NOT_FOUND)
 
@@ -261,7 +267,12 @@ internal class DemoLibrary(
 
     override suspend fun shareList(list: ItemId) = Answer.Ok(link)
 
-    override suspend fun receive(link: String): Answer<Received> = Answer.Failed(Problem.NOT_FOUND)
+    override suspend fun receive(link: String): Answer<Received> =
+        when (link) {
+            "album" -> Answer.Ok(Received(null, listOf(DemoItems.albums[1])))
+            "list" -> Answer.Ok(Received("Dimanche soir", DemoItems.tracks.take(12)))
+            else -> Answer.Failed(Problem.NOT_FOUND)
+        }
 
     override suspend fun receive(file: ByteArray): Answer<Received> =
         Answer.Failed(Problem.NOT_FOUND)

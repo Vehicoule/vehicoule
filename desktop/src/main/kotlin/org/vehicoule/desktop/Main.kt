@@ -121,17 +121,17 @@ private suspend fun pickFile(): ByteArray? {
     }
 }
 
-private suspend fun copyLink(url: String) {
+private suspend fun copyLink(url: String): Boolean =
     withContext(Dispatchers.IO) {
         try {
             val process = ProcessBuilder("pbcopy").start()
             process.outputStream.use { it.write(url.toByteArray(Charsets.UTF_8)) }
-            if (process.waitFor() != 0) return@withContext
+            process.waitFor() == 0
         } catch (_: IOException) {
             // Clipboard helper unavailable in headless environments.
+            false
         }
     }
-}
 
 private suspend fun shareFile(name: String, bytes: ByteArray) {
     if (!saveFile(name, bytes)) return

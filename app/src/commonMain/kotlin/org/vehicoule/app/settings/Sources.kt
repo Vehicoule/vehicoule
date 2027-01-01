@@ -93,6 +93,18 @@ internal class Sources(
         }
     }
 
+    /** All of them, then [onDone] unless none could be. */
+    fun install(chosen: List<AvailablePlugin>, onDone: () -> Unit) {
+        if (chosen.isEmpty() || installing.isNotEmpty()) return
+        installing = chosen.mapTo(HashSet()) { it.info.id }
+        scope.launch {
+            val failed = chosen.mapNotNull { plugins.install(it) as? Answer.Failed }
+            installing = emptySet()
+            if (failed.size < chosen.size) onDone()
+            if (failed.isNotEmpty()) say(wordsOf(failed.first().problem))
+        }
+    }
+
     /** A file is read before anything is asked: null when it is not a plugin. */
     suspend fun read(file: ByteArray): AvailablePlugin? =
         when (val read = plugins.read(file)) {
@@ -137,11 +149,11 @@ internal class Sources(
         ask({ scanning = false }, { scanning = false }) { library.scan() }
     }
 
-    fun addFolder(pick: suspend () -> Pair<String, String>?) {
+    fun addFolder(pick: suspend () -> Pair<String, String>?, onDone: () -> Unit = {}) {
         scope.launch {
             val (location, name) = pick() ?: return@launch
             val done = library.addFolder(location, name)
-            if (done is Answer.Failed) say(wordsOf(done.problem))
+            if (done is Answer.Failed) say(wordsOf(done.problem)) else onDone()
         }
     }
 

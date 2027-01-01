@@ -7,9 +7,11 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -28,10 +30,13 @@ import org.vehicoule.api.Entry
 import org.vehicoule.api.EntryId
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
+import org.vehicoule.api.Kind
 import org.vehicoule.api.Marks
 import org.vehicoule.api.Place
 import org.vehicoule.api.PlayerState
 import org.vehicoule.api.Preferences
+import org.vehicoule.api.Received
+import org.vehicoule.api.Shared
 import org.vehicoule.api.Status
 import org.vehicoule.api.UserList
 import org.vehicoule.app.Pickers
@@ -42,6 +47,8 @@ import org.vehicoule.app.browse.rememberSearches
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.added_to_list
 import org.vehicoule.app.res.download_started
+import org.vehicoule.app.res.kept
+import org.vehicoule.app.res.link_copied
 import org.vehicoule.app.res.not_done
 import org.vehicoule.app.res.queued_last
 import org.vehicoule.app.res.queued_next
@@ -85,6 +92,7 @@ internal class Actions(
     val plugins = engine.plugins
     val settings = engine.settings
     val backups = Backups(settings, pick, scope, ::tell)
+    val inbox = Inbox(library, pick.incoming, ::tell)
     val sources = Sources(plugins, library, scope, ::tell)
     val abilities = plugins.abilities
     val marks by marks
@@ -93,6 +101,11 @@ internal class Actions(
     private val player = engine.player
     val downloads = engine.downloads
     private val pages = LinkedHashMap<Place, Browsed>()
+
+    /** Changes with the plugins: what they gave has to be asked again. */
+    var turn by mutableIntStateOf(0)
+        private set
+
     private val setting = Mutex()
 
     /** Other plugins, or in another order, give other pages: those that were kept are let go. */
@@ -102,7 +115,10 @@ internal class Actions(
             .map { all -> all.filter { it.enabled }.map { it.info.id to it.info.version } }
             .distinctUntilChanged()
             .drop(1)
-            .collect { pages.clear() }
+            .collect {
+                pages.clear()
+                turn++
+            }
     }
 
     fun nameOf(plugin: String) =
@@ -255,6 +271,42 @@ internal class Actions(
             settings.set(settings.values.value.change())
         }
     }
+
+    /** The system shows its own sheet. Where it has none, the link was copied. */
+    fun share(item: Item) = send { library.share(item) }
+
+    fun share(list: UserList) = send { library.shareList(list.id) }
+
+    private fun send(what: suspend () -> Answer<Shared>) = ask {
+        what().also {
+            when (val shared = (it as? Answer.Ok)?.value) {
+                null -> {}
+                is Shared.Link -> if (pick.shareLink(shared.url)) said(Res.string.link_copied)
+                is Shared.File -> pick.shareFile(shared.name, shared.bytes)
+            }
+        }
+    }
+
+    fun play(received: Received) {
+        val item = received.items.first()
+        if (received.isList || item.kind == Kind.TRACK) play(received.items, 0)
+        else player.playAll(item)
+    }
+
+    /** A playlist becomes one of the user's. A person is followed, not kept. */
+    fun keep(received: Received) {
+        val item = received.items.first()
+        val name = received.title?.ifBlank { null } ?: item.title
+        ask(Res.string.kept) {
+            when {
+                received.isList -> library.createList(item.universe, name, received.items)
+                item.kind == Kind.PERSON -> library.like(item, true)
+                else -> library.save(listOf(item), true)
+            }
+        }
+    }
+
+    fun answer(item: Item, choice: Item?) = ask { library.answer(item.id, choice) }
 
     fun clearHistory() {
         val universe = places.universe

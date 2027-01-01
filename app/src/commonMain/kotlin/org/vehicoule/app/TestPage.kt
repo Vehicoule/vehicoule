@@ -46,7 +46,8 @@ import org.vehicoule.api.Universe
 class Pickers(
     val folder: suspend () -> Pair<String, String>?,
     val file: suspend () -> ByteArray?,
-    val shareLink: suspend (String) -> Unit = {},
+    /** True when it was only copied, and nothing on the screen says so. */
+    val shareLink: suspend (String) -> Boolean = { false },
     val shareFile: suspend (name: String, bytes: ByteArray) -> Unit = { _, _ -> },
     val saveFile: suspend (name: String, bytes: ByteArray) -> Boolean = { _, _ -> false },
     val incoming: IncomingInbox = IncomingInbox(),

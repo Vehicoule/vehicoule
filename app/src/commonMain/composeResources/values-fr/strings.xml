@@ -292,4 +292,33 @@
         <item quantity="one">%1$s playlist</item>
         <item quantity="other">%1$s playlists</item>
     </plurals>
+    <string name="welcome">Ta musique, tes films, tes livres</string>
+    <string name="welcome_why">Au même endroit, sans compte. Tout reste sur cet appareil.</string>
+    <string name="welcome_folder">Choisir un dossier</string>
+    <string name="welcome_folder_why">La musique déjà sur cet appareil</string>
+    <string name="welcome_sources">Ajouter des sources</string>
+    <string name="welcome_sources_why">Pour chercher et écouter en ligne, avec des plugins</string>
+    <string name="welcome_sources_title">Tes sources</string>
+    <string name="welcome_hosts">Se connecte à %1$s</string>
+    <string name="welcome_later">Plus tard</string>
+    <string name="first_reading">Tu peux déjà écouter, ça continue tout seul.</string>
+    <string name="share">Partager</string>
+    <string name="link_copied">Lien copié</string>
+    <string name="not_a_link">Ce lien ou ce fichier est illisible.</string>
+    <string name="keep">Garder</string>
+    <string name="keep_list">Ajouter à mes playlists</string>
+    <string name="kept">Ajouté à la bibliothèque</string>
+    <string name="questions">À vérifier</string>
+    <string name="questions_why">Retrouvés ailleurs, sans certitude</string>
+    <string name="question_found">C’est l’un de ceux-là ?</string>
+    <string name="question_none">Aucun de ceux-là</string>
+    <string name="questions_done">Plus rien à vérifier.</string>
+    <plurals name="welcome_install">
+        <item quantity="one">Installer %1$d source</item>
+        <item quantity="other">Installer %1$d sources</item>
+    </plurals>
+    <plurals name="questions_count">
+        <item quantity="one">%1$d élément à vérifier</item>
+        <item quantity="other">%1$d éléments à vérifier</item>
+    </plurals>
 </resources>

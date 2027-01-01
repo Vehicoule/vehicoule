@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.map
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Item
 import org.vehicoule.api.Kind
@@ -64,12 +65,16 @@ import org.vehicoule.app.res.library_empty
 import org.vehicoule.app.res.new_playlist
 import org.vehicoule.app.res.playlists
 import org.vehicoule.app.res.playlists_empty
+import org.vehicoule.app.res.questions_count
+import org.vehicoule.app.res.questions_why
 import org.vehicoule.app.res.shuffle
 import org.vehicoule.app.res.sort_added
 import org.vehicoule.app.res.sort_by
 import org.vehicoule.app.res.sort_creator
 import org.vehicoule.app.res.sort_title
 import org.vehicoule.app.res.tracks
+import org.vehicoule.app.settings.Alone
+import org.vehicoule.app.settings.SettingRow
 import org.vehicoule.app.shell.Named
 import org.vehicoule.app.shell.PageList
 import org.vehicoule.app.shell.blockColors
@@ -81,6 +86,7 @@ import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.add
 import org.vehicoule.design.res.grid
 import org.vehicoule.design.res.heart_on
+import org.vehicoule.design.res.help
 import org.vehicoule.design.res.music_library
 import org.vehicoule.design.res.open
 import org.vehicoule.design.res.playlist
@@ -108,9 +114,28 @@ internal fun LibraryPage() {
     val sort = Sort.entries[orders[chosen].digitToInt()]
     val covers = looks[chosen] == '1'
     val kept by remember(filter, sort) { actions.library.kept(filter, sort) }.collectAsState(null)
+    val questions by actions.library.questions.collectAsState()
     BoxWithConstraints {
         val columns = (maxWidth / 176.dp).toInt().coerceAtLeast(2)
         PageList(places, stringResource(Res.string.library)) {
+            if (questions.isNotEmpty())
+                item("questions") {
+                    Box(Modifier.padding(bottom = 16.dp)) {
+                        SettingRow(
+                            Alone,
+                            pluralStringResource(
+                                Res.plurals.questions_count,
+                                questions.size,
+                                questions.size,
+                            ),
+                            stringResource(Res.string.questions_why),
+                            Design.drawable.help,
+                            leads = true,
+                        ) {
+                            places.open(QUESTIONS)
+                        }
+                    }
+                }
             item("doors") { Doors() }
             item("filter") {
                 Connected(

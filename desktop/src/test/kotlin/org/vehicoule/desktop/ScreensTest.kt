@@ -306,6 +306,23 @@ class ScreensTest {
         }
     }
 
+    @Test
+    fun `the first launch takes a folder, fills the app and does not come back`() {
+        val music = File(base, "music").path
+        runBlocking { engine.library.removeFolder(music) }
+        on(824f, 1830f, 0.dp, Pickers({ music to "Music" }, { null })) {
+            touch("Choose a folder")
+            until("the end of it") { engine.settings.values.value.welcomed }
+            press("Library")
+            see("Zero Hour")
+        }
+        runBlocking { engine.library.removeFolder(music) }
+        on(824f, 1830f, 0.dp) {
+            press("Library")
+            see("What you like and keep will be here.")
+        }
+    }
+
     private companion object {
         val COLORS = listOf(Color(0xFF8E24AA), Color(0xFF00897B))
     }

@@ -207,7 +207,7 @@ internal class SharingState(private val engine: Engine, private val pick: Picker
             is Answer.Ok ->
                 when (val shared = answer.value) {
                     is Shared.Link -> {
-                        pick.shareLink(shared.url)
+                        val _ = pick.shareLink(shared.url)
                         _ui.update { it.copy(shareStatus = shared.url) }
                     }
                     is Shared.File -> {

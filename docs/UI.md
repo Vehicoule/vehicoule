@@ -247,11 +247,14 @@ names each group, and they are never wider than 720 dp. What a row opens is said
 - **Backup:** when the last one was made, a filled button to make one, a row to restore. The sheet that restores says what is inside and the
   plugins to install again. It adds to the library, whatever the board says.
 - **History** can be cleared, after a dialog.
-- **First launch:** two doors, a folder or the sources, and a way to skip both. The sources are ticked when they are recommended, each with its hosts;
-  one button installs them. Nothing asks the network before that page. A folder being read shows its progress on Home, which fills itself.
-- **Received by link:** a sheet with the cover, title and creator, play, keep. A playlist can be added to one's own.
+- **First launch:** two doors, a folder or the sources, and "Later" past both. Only an app with neither sees it. The sources are ticked when they
+  are recommended, each with its hosts; one button installs them, and nothing asks the network before that page. An empty Home shows
+  the same two doors. The first time folders are read, Home says how far it is, and fills itself.
+- **Share** is in the menu of every item and playlist. The phone shows its own sheet, the Mac copies the link and says so.
+- **Received by link:** a sheet with the cover, title and creator, play, keep. A playlist can be added to one's own. Nothing is kept or played
+  by itself.
 - **Doubtful matches:** a line at the top of the library says how many. It opens one question at a time: the track, what was found, and
-  "none of these".
+  "none of these". For a moment after each answer nothing is taken, so that a fast second touch does not answer the next one.
 - **Left out** of the boards because the engine does not do it: a switch for the whole network or for the history, the playback page, the page
   shown first, less motion (the system says it), a weekly backup, the place of the files, a search among the settings.
 

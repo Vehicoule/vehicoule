@@ -32,6 +32,7 @@ import org.vehicoule.app.res.play_next
 import org.vehicoule.app.res.radio
 import org.vehicoule.app.res.remove_saved
 import org.vehicoule.app.res.rename
+import org.vehicoule.app.res.share
 import org.vehicoule.app.res.take_out
 import org.vehicoule.app.res.to_album
 import org.vehicoule.app.res.to_artist
@@ -49,6 +50,7 @@ import org.vehicoule.design.res.playlist
 import org.vehicoule.design.res.playlist_add
 import org.vehicoule.design.res.queue_add
 import org.vehicoule.design.res.radio
+import org.vehicoule.design.res.share
 
 /** What is open over an item: its menu, then what the menu leads to. */
 internal enum class Open {
@@ -104,6 +106,9 @@ internal fun ItemMenu(
                                 .takeIf { item.kind != Kind.PERSON },
                             Choice(stringResource(Res.string.radio), Design.drawable.radio) {
                                 actions.radio(item)
+                            },
+                            Choice(stringResource(Res.string.share), Design.drawable.share) {
+                                actions.share(item)
                             },
                         ),
                         places(item),
@@ -218,6 +223,9 @@ internal fun ListMenu(list: UserList, open: Open?, onOpen: (Open?) -> Unit) {
                             actions.with(list, actions::last)
                         },
                         deviceChoice(list.id) { actions.download(list) },
+                        Choice(stringResource(Res.string.share), Design.drawable.share) {
+                            actions.share(list)
+                        },
                     ),
                     listOf(
                         Choice(

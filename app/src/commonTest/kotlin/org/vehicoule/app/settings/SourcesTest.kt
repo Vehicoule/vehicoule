@@ -164,4 +164,29 @@ class SourcesTest {
         advanceUntilIdle()
         assertEquals(before.previous, version())
     }
+
+    @Test
+    fun `the first launch ends once one source is there, and not when none is`() = runTest {
+        var full = true
+        val offered = plugins.available().plugins
+        val some =
+            object : Plugins by plugins {
+                override suspend fun install(plugin: AvailablePlugin): Answer<Unit> =
+                    if (full || plugin == offered.last()) Answer.Failed(Problem.NO_SPACE)
+                    else plugins.install(plugin)
+            }
+        val sources = sources(some)
+        var done = 0
+        sources.install(offered) { done++ }
+        assertEquals(offered.mapTo(HashSet()) { it.info.id }, sources.installing)
+        advanceUntilIdle()
+        assertEquals(0, done)
+        full = false
+        sources.install(offered) { done++ }
+        advanceUntilIdle()
+        assertEquals(1, done)
+        assertEquals(emptySet(), sources.installing)
+        // What is missing is said both times.
+        assertEquals(listOf(Res.string.problem_full, Res.string.problem_full), said)
+    }
 }
