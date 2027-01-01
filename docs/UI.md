@@ -181,6 +181,8 @@ What each place shows, from the boards. The same parts serve the three universes
 - **Between them:** one number, from 0 to 1, led by the finger and only read when drawing. The bar becomes the sheet, the cover and play go
   from their small place to their large one, the words of one leave for those of the other. Let go, it finishes at the speed of the finger.
   Back closes it.
+- **Another track:** the cover follows the finger sideways, the next or the previous one beside it. What plays changes when the finger leaves.
+  Time and its buttons go to the right in every language.
 - **Sleep timer:** 15, 30, 45 or 60 minutes, or the end of the track. A choice starts it at once.
 - The large player is ready before it is opened, but not placed: nothing of it is drawn, moves or can be touched.
 

@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.util.lerp
+import kotlin.math.abs
 import kotlin.math.pow
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Item
@@ -86,11 +87,13 @@ internal val Play = 96.dp
 @Composable
 internal fun LargePlayer(
     growth: Growth,
-    item: Item,
+    near: Near,
     state: PlayerState,
     player: Player,
 ) =
     BoxWithConstraints(Modifier.fillMaxSize().placed { growth.seen }) {
+        val item = near.current.item
+        val swipe = rememberSwipe(player, near)
         val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
         val inside = WindowInsets.safeDrawing.asPaddingValues()
         val top = inside.calculateTopPadding() + 64.dp
@@ -107,7 +110,7 @@ internal fun LargePlayer(
                 .pointerInput(growth, places) {
                     detectTapGestures { if (it.y < places.sheet.top) growth.go(false) }
                 }
-                .drawPlayer(growth, item, places, corner),
+                .drawPlayer(growth, swipe, places, corner),
         ) {
             Box(
                 Modifier.align(Alignment.TopCenter).padding(top = top).width(width).fillMaxSize(),
@@ -121,15 +124,20 @@ internal fun LargePlayer(
                     },
                 )
                 Box(
-                    Modifier.fillMaxWidth().height(image).graphicsLayer {
-                        translationY = places.cover(growth).bottom - places.cover.bottom
-                        alpha = late(growth.part)
-                        // The words grow with the cover they are on.
-                        val scale = lerp(0.5f, 1f, growth.part)
-                        scaleX = scale
-                        scaleY = scale
-                        transformOrigin = TransformOrigin(if (ltr) 0f else 1f, 1f)
-                    },
+                    Modifier.fillMaxWidth()
+                        .height(image)
+                        .changes(swipe, places.cover.width)
+                        .graphicsLayer {
+                            translationY = places.cover(growth).bottom - places.cover.bottom
+                            // Those of the next one come once its cover is there.
+                            alpha =
+                                late(growth.part) * (1f - abs(swipe.by) * 2.5f).coerceAtLeast(0f)
+                            // The words grow with the cover they are on.
+                            val scale = lerp(0.5f, 1f, growth.part)
+                            scaleX = scale
+                            scaleY = scale
+                            transformOrigin = TransformOrigin(if (ltr) 0f else 1f, 1f)
+                        },
                     Alignment.BottomStart,
                 ) {
                     Words(item)

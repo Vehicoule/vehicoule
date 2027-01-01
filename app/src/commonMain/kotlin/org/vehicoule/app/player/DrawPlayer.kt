@@ -20,9 +20,10 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection.Ltr
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
-import org.vehicoule.api.Item
+import org.vehicoule.api.Entry
 import org.vehicoule.app.catalog.picture
 import org.vehicoule.design.PlayCorner
 import org.vehicoule.design.box
@@ -35,11 +36,13 @@ import org.vehicoule.design.growingCover
 @Composable
 internal fun Modifier.drawPlayer(
     growth: Growth,
-    item: Item,
+    swipe: Swipe,
     places: Places,
     corner: PlayCorner,
 ): Modifier {
-    val image = item.cover?.let { picture(it.large) }
+    val image = image(swipe.near.current)
+    val before = image(swipe.near.before)
+    val after = image(swipe.near.after)
     val colors = MaterialTheme.colorScheme
     return drawWithCache {
         val ground = Path()
@@ -51,6 +54,7 @@ internal fun Modifier.drawPlayer(
                 startY = 0f,
                 endY = places.cover.height,
             )
+        val none = colors.surfaceContainerHighest
         val (barCorner, coverCorner, large) = listOf(24.dp, 16.dp, 32.dp).map { it.toPx() }
         onDrawBehind {
             val part = growth.part
@@ -72,8 +76,12 @@ internal fun Modifier.drawPlayer(
                 layoutDirection,
             )
             clipPath(cover) {
-                if (image == null) drawRect(colors.surfaceContainerHighest, box.topLeft, box.size)
-                else fill(image, box)
+                // The covers are side by side, a little apart.
+                val step = (box.width + 8.dp.toPx()) * if (layoutDirection == Ltr) 1f else -1f
+                val by = swipe.by
+                fill(image, box.translate(-by * step, 0f), none)
+                if (by > 0f) fill(after, box.translate((1f - by) * step, 0f), none)
+                if (by < 0f) fill(before, box.translate((-1f - by) * step, 0f), none)
                 translate(box.left, box.bottom - places.cover.height) {
                     drawRect(shade, Offset.Zero, Size(box.width, places.cover.height), part)
                 }
@@ -93,8 +101,11 @@ private fun DrawScope.leave(layer: GraphicsLayer, at: Offset, part: Float) {
     translate(at.x, at.y) { drawLayer(layer) }
 }
 
+@Composable private fun image(entry: Entry?) = entry?.item?.cover?.let { picture(it.large) }
+
 /** The middle of the picture, in the proportions of its place. */
-private fun DrawScope.fill(image: ImageBitmap, box: Rect) {
+private fun DrawScope.fill(image: ImageBitmap?, box: Rect, none: Color) {
+    if (image == null) return drawRect(none, box.topLeft, box.size)
     val scale = maxOf(box.width / image.width, box.height / image.height)
     val seen = IntSize((box.width / scale).toInt(), (box.height / scale).toInt())
     drawImage(

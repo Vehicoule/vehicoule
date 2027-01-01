@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -83,11 +84,19 @@ internal fun LargePlayerPlace(
     said: @Composable (Modifier) -> Unit,
 ) {
     val state by player.state.collectAsState()
-    val item = state.current?.item
+    val queue by player.queue.collectAsState()
+    val entry = state.current
     // Nothing plays any more: the next time, it starts small.
-    LaunchedEffect(item == null) { if (item == null) growth.close() }
-    if (item == null) return
-    LargePlayer(growth, item, state, player)
+    LaunchedEffect(entry == null) { if (entry == null) growth.close() }
+    if (entry == null) return
+    val near =
+        remember(queue, entry) {
+            // For a moment, one of the two may be ahead of the other.
+            val at = queue.current.takeIf { queue.entries.getOrNull(it)?.id == entry.id }
+            fun next(by: Int) = at?.let { queue.entries.getOrNull(it + by) }
+            Near(entry, next(-1), next(1))
+        }
+    LargePlayer(growth, near, state, player)
     if (growth.large)
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
             said(Modifier.align(Alignment.BottomCenter))
