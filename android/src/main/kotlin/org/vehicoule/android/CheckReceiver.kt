@@ -4,7 +4,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.vehicoule.app.pictures.coverChecks
 import org.vehicoule.app.playerSpeed
@@ -16,8 +17,8 @@ private const val TAG = "VehicouleCheck"
 
 /**
  * Checks and measures the release app on a real phone. Only the computer it is plugged into may
- * ask: the manifest says so. The app has to be open. `scripts/measure.sh` calls it and reads the
- * log.
+ * ask: the manifest says so. The app has to stay in front, or Android may stop it in the middle.
+ * Each line of the log starts with the `run` the caller gave. `scripts/measure.sh` reads them.
  */
 class CheckReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -31,9 +32,10 @@ class CheckReceiver : BroadcastReceiver() {
                         speedChecks(app.cacheDir)
                 else -> return
             }
-        MainScope().launch {
-            val passed = runChecks(asked) { name, result -> Log.i(TAG, "$name: $result") }
-            Log.i(TAG, if (passed) "Done: passed" else "Done: failed")
+        val run = intent.getStringExtra("run")
+        CoroutineScope(Dispatchers.Default).launch {
+            val passed = runChecks(asked) { name, result -> Log.i(TAG, "$run $name: $result") }
+            Log.i(TAG, if (passed) "$run Done: passed" else "$run Done: failed")
         }
     }
 }

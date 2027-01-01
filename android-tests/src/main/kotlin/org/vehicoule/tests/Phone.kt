@@ -17,6 +17,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 private const val APP = "org.vehicoule"
+private const val CHECKS = ".android.CheckReceiver"
 private const val FOLDER = "VehicouleCheck"
 private const val WAIT_MS = 30_000L
 
@@ -132,20 +133,34 @@ internal class Phone {
         )
     }
 
-    /** What the app says of itself, asked as the computer does. Another app asks for nothing. */
+    /** What the app says of itself, asked as the computer does. */
     fun check(): List<String> {
-        val asked = Intent("check").setClassName(APP, "$APP.android.CheckReceiver")
-        instrumentation.context.sendBroadcast(asked)
-        shell("am broadcast -n $APP/.android.CheckReceiver -a check")
+        val run = "${System.nanoTime()}"
+        shell("am broadcast -n $APP/$CHECKS -a check --es run $run")
         val end = System.currentTimeMillis() + 60_000
         while (true) {
-            val lines = shell("logcat -d -v raw -s VehicouleCheck:I").lines()
-            val said = lines.filter { it.isNotBlank() && !it.startsWith("---") }
+            val said = said(run)
             if (said.any { it.startsWith("Done: ") }) return said
             check(System.currentTimeMillis() < end) { "the checks did not end: $said" }
             Thread.sleep(500)
         }
     }
+
+    /** The same from another app: what ours answered, once it had the time to. */
+    fun checkAsAnotherApp(): List<String> {
+        val run = "${System.nanoTime()}"
+        val asked = Intent("check").setClassName(APP, "$APP$CHECKS").putExtra("run", run)
+        instrumentation.context.sendBroadcast(asked)
+        // Asked after it, and done: the other one would have started by now.
+        check()
+        return said(run)
+    }
+
+    private fun said(run: String): List<String> =
+        shell("logcat -d -v raw -s VehicouleCheck:I")
+            .lines()
+            .filter { it.startsWith("$run ") }
+            .map { it.removePrefix("$run ") }
 
     fun all(what: BySelector): List<UiObject2> = device.findObjects(what)
 

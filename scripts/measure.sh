@@ -62,22 +62,22 @@ sort -u "$frames" | awk -F, -v names="$names" '
   }'
 phone dumpsys meminfo $app | awk '$1 == "TOTAL" { printf "Memory: %d MB\n", $2 / 1024; exit }'
 
-# The log of the phone keeps the earlier runs too: ours ends with one more "Done".
-said() { phone logcat -d -v raw -s VehicouleCheck:I | tr -d '\r' | grep -v '^---' || true; }
-ended() { said | grep -c '^Done: ' || true; }
+# The log of the phone keeps the earlier runs too: each line starts with the number of its run.
 result=0
 for what in check speed; do
-  echo "Inside the app: $what"
-  lines=$(said | wc -l)
-  before=$(ended)
-  phone am broadcast -n $app/.android.CheckReceiver -a $what >/dev/null
+  echo "Inside the app: $what. Leave the app open."
+  run=$(date +%s)$what
+  said() { phone logcat -d -v raw -s VehicouleCheck:I | tr -d '\r' | sed -n "s/^$run //p"; }
+  phone am broadcast -n $app/.android.CheckReceiver -a "$what" --es run "$run" >/dev/null
   tries=0
-  while [ "$(ended)" -le "$before" ]; do
+  until said | grep -q '^Done: '; do
     tries=$((tries + 1))
     [ $tries -lt 180 ] || { echo "No answer: is this the release app, and is it open?"; exit 1; }
+    # The screen stays on: Android stops an app that nobody sees.
+    phone input keyevent KEYCODE_WAKEUP
     sleep 1
   done
-  said | tail -n +$((lines + 1))
-  [ "$(said | tail -n 1)" = "Done: passed" ] || result=1
+  said
+  said | grep -q '^Done: passed' || result=1
 done
 exit $result

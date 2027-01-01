@@ -16,6 +16,7 @@ import org.vehicoule.api.Universe
  * search in the real library. Downloads may run meanwhile, to see what they slow down.
  */
 suspend fun playerSpeed(engine: Engine): String {
+    engine.ready()
     val here = engine.library.marks.value.onDevice
     val songs =
         engine.library

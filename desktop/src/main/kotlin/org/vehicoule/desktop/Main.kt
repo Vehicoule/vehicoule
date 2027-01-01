@@ -18,6 +18,7 @@ import org.vehicoule.app.IncomingInbox
 import org.vehicoule.app.Pickers
 import org.vehicoule.app.pictures.coverChecks
 import org.vehicoule.app.pictures.picturesOf
+import org.vehicoule.app.playerSpeed
 import org.vehicoule.app.runChecks
 import org.vehicoule.app.shell.onKey
 import org.vehicoule.app.shell.rememberPlaces
@@ -34,16 +35,8 @@ private const val MAX_DESKTOP_LINK_BYTES = 4096 + "vehicoule://open#1".length
 /** `--check` runs the device checks without a window, and `--speed` the measures. */
 fun main(args: Array<String>) {
     val temporary = File(System.getProperty("java.io.tmpdir"))
-    val asked =
-        when {
-            "--check" in args -> deviceChecks(temporary) + desktopChecks(temporary) + coverChecks()
-            "--speed" in args -> speedChecks(temporary)
-            else -> null
-        }
-    if (asked != null) {
-        val passed = runBlocking { runChecks(asked) { name, result -> println("$name: $result") } }
-        exitProcess(if (passed) 0 else 1)
-    }
+    if ("--check" in args)
+        answer(deviceChecks(temporary) + desktopChecks(temporary) + coverChecks())
     val home = File(System.getProperty("user.home"))
     val folder = File(home, "Library/Application Support/Vehicoule")
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -58,6 +51,8 @@ fun main(args: Array<String>) {
             DiskFiles(File(folder, "covers")),
         )
     val engine = localEngine(folder, device, scope)
+    if ("--speed" in args)
+        answer(mapOf("Player" to suspend { playerSpeed(engine) }) + speedChecks(temporary))
     val pictures = picturesOf(engine, File(home, "Library/Caches/Vehicoule/covers"))
     val incoming = IncomingInbox()
     nucleusApplication(args) {
@@ -94,6 +89,11 @@ fun main(args: Array<String>) {
             )
         }
     }
+}
+
+private fun answer(asked: Map<String, suspend () -> String>): Nothing {
+    val passed = runBlocking { runChecks(asked) { name, result -> println("$name: $result") } }
+    exitProcess(if (passed) 0 else 1)
 }
 
 internal fun classifyDesktopUri(uri: URI, maxBytes: Int = MAX_DESKTOP_LINK_BYTES): Incoming? {

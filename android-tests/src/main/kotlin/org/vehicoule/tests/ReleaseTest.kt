@@ -39,6 +39,11 @@ class ReleaseTest {
         assertEquals("Done: passed", results.last())
     }
 
+    @Test
+    fun onlyTheComputerCanAskForTheChecks() {
+        assertEquals(emptyList(), phone.checkAsAnotherApp())
+    }
+
     /** They are files added to the app: missing, the page closes the app. */
     @Test
     fun ourTextsAndIconsAreInTheApp() {
