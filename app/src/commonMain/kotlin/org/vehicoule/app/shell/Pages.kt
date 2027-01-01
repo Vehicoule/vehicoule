@@ -34,7 +34,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -183,7 +185,8 @@ internal fun LazyListScope.nothing(icon: DrawableResource, why: @Composable () -
             Icon(painterResource(icon), null, Modifier.size(48.dp), quiet)
             Text(
                 why(),
-                color = quiet,
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                quiet,
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodyLarge,
             )

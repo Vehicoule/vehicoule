@@ -1,5 +1,7 @@
 package org.vehicoule.app.browse
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,6 +19,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.pluralStringResource
@@ -40,6 +46,7 @@ import org.vehicoule.app.res.ask_again
 import org.vehicoule.app.res.silent_sources
 import org.vehicoule.app.shell.margin
 import org.vehicoule.design.Controls
+import org.vehicoule.design.trim
 
 /** How many tracks of a row that goes on elsewhere. */
 internal const val LINES = 4
@@ -95,7 +102,7 @@ private fun Silent(coming: Coming) {
                     plugins.size,
                     plugins.joinToString { actions.nameOf(it) },
                 ),
-            Modifier.weight(1f),
+            Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
             MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -106,7 +113,9 @@ private fun Silent(coming: Coming) {
 }
 
 internal fun LazyListScope.categories(all: List<Category>, columns: Int) =
-    cards(all, columns, { "${it.place.source}" }, gap = 8.dp) { it, modifier ->
+    cards(all.distinctBy { it.place.source }, columns, { "${it.place.source}" }, gap = 8.dp) {
+        it,
+        modifier ->
         Tile(it, modifier)
     }
 
@@ -116,31 +125,32 @@ private fun Tile(category: Category, modifier: Modifier) {
     val places = LocalActions.current.places
     val colors = MaterialTheme.colorScheme
     val cover = category.cover
-    Surface(
-        { places.open(pageOf(category.place)) },
-        modifier,
-        shape = MaterialTheme.shapes.large,
-        color = if (cover == null) colors.primary else colors.surfaceContainerHighest,
-        contentColor = if (cover == null) colors.onPrimary else Color.White,
+    Box(
+        // Not a Surface: it would cut each tile on a layer of its own.
+        modifier
+            .trim(MaterialTheme.shapes.large, colors.surface)
+            .background(if (cover == null) colors.primary else colors.surfaceContainerHighest)
+            .clickable(role = Role.Button) { places.open(pageOf(category.place)) }
+            .heightIn(min = 88.dp),
+        Alignment.BottomStart,
     ) {
-        Box(Modifier.heightIn(min = 88.dp), Alignment.BottomStart) {
-            if (cover != null)
-                DemoCover(
-                    cover,
-                    MaterialTheme.shapes.large,
-                    Modifier.matchParentSize().drawWithContent {
-                        drawContent()
-                        drawRect(Shade)
-                    },
-                )
-            Text(
-                category.place.title,
-                Modifier.padding(12.dp),
-                overflow = TextOverflow.Ellipsis,
-                maxLines = 2,
-                style = MaterialTheme.typography.titleMedium,
+        if (cover != null)
+            DemoCover(
+                cover,
+                RectangleShape,
+                Modifier.matchParentSize().drawWithContent {
+                    drawContent()
+                    drawRect(Shade)
+                },
             )
-        }
+        Text(
+            category.place.title,
+            Modifier.padding(12.dp),
+            if (cover == null) colors.onPrimary else Color.White,
+            overflow = TextOverflow.Ellipsis,
+            maxLines = 2,
+            style = MaterialTheme.typography.titleMedium,
+        )
     }
 }
 

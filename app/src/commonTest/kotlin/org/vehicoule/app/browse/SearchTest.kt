@@ -8,6 +8,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -16,6 +17,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Found
 import org.vehicoule.api.Item
@@ -39,6 +41,8 @@ class SearchTest {
     /** The longer the words, the sooner they are found. */
     private inner class Shelves : Library by DemoEngine().library {
         override suspend fun search(text: String, universe: Universe, limit: Int): List<Item> {
+            // A query that has started does not stop at once.
+            withContext(NonCancellable) { delay(stubborn) }
             delay(100L / text.length)
             return listOf(albums[text.length])
         }
@@ -61,6 +65,7 @@ class SearchTest {
     }
 
     private val sources = Sources()
+    private var stubborn = 0L
 
     private fun TestScope.search(words: String = "", asked: String? = null): Search {
         val search = Search(Shelves(), sources, Universe.MUSIC, backgroundScope, words, asked)
@@ -119,6 +124,22 @@ class SearchTest {
         after(200)
         assertEquals(emptyList(), search.theirs)
         assertFalse(search.loading)
+    }
+
+    @Test
+    fun `Enter is not lost while the library still looks for older words`() = runTest {
+        stubborn = 20
+        val search = search()
+        type(search, "x")
+        type(search, "xa")
+        search.field.setTextAndPlaceCursorAtEnd("xab")
+        search.submit()
+        // The library is done with the first letter before the last one is known to have changed.
+        after(30)
+        Snapshot.sendApplyNotifications()
+        after(200)
+        assertEquals("xab", search.asked)
+        assertEquals(listOf(albums[0], tracks[0]), search.theirs)
     }
 
     @Test
@@ -182,6 +203,32 @@ class SearchTest {
         val two = back.of("search 2") { words, asked -> search(words, asked) }
         assertEquals("jazz", two.words)
         assertNull(two.asked)
+    }
+
+    @Test
+    fun `a search whose page was not seen again is kept all the same`() = runTest {
+        val searches = Searches()
+        val _ = searches.of("search 1") { _, _ -> search("swing", "swing") }
+        val _ = searches.of("search 2") { _, _ -> search("jazz") }
+        val once = Searches(searches.saved())
+        val _ = once.of("search 2") { words, asked -> search(words, asked) }
+        val twice = Searches(once.saved())
+        val one = twice.of("search 1") { words, asked -> search(words, asked) }
+        assertEquals("swing", one.words)
+        assertEquals("swing", one.asked)
+    }
+
+    @Test
+    fun `a forgotten search asks no more`() = runTest {
+        val searches = Searches()
+        val first = searches.of("search 0") { _, _ -> search("swing").also { it.submit() } }
+        for (i in 1..16) {
+            val _ = searches.of("search $i") { _, _ -> search() }
+        }
+        after(200)
+        assertEquals(emptyList(), first.theirs)
+        // Its page starts again from nothing, not from what it was long ago.
+        assertEquals("", searches.of("search 0") { words, _ -> search(words) }.words)
     }
 
     @Test

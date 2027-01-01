@@ -27,7 +27,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -53,6 +56,7 @@ import org.vehicoule.app.res.disc
 import org.vehicoule.app.res.download
 import org.vehicoule.app.res.edit_list
 import org.vehicoule.app.res.like
+import org.vehicoule.app.res.loading
 import org.vehicoule.app.res.playlist_empty
 import org.vehicoule.app.res.playlist_gone
 import org.vehicoule.app.res.playlists
@@ -61,6 +65,7 @@ import org.vehicoule.app.res.shuffle
 import org.vehicoule.app.res.top_tracks
 import org.vehicoule.app.res.tracks
 import org.vehicoule.app.res.your_playlist
+import org.vehicoule.app.shell.Named
 import org.vehicoule.app.shell.OpenedPage
 import org.vehicoule.app.shell.Places
 import org.vehicoule.app.shell.margin
@@ -357,8 +362,10 @@ internal fun LazyListScope.heading(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SeeAll(onClick: () -> Unit) =
-    IconButton(onClick, Controls.icon) {
-        Icon(painterResource(Design.drawable.forward), stringResource(Res.string.see_all))
+    Named(stringResource(Res.string.see_all), under = true) { name ->
+        IconButton(onClick, Controls.icon) {
+            Icon(painterResource(Design.drawable.forward), name)
+        }
     }
 
 /** A row is named after what it holds when the source gave it no title. */
@@ -368,6 +375,7 @@ internal fun ItemsRow.name() = title.ifEmpty {
         when (items.first().kind) {
             Kind.TRACK -> Res.string.tracks
             Kind.PERSON -> Res.string.artists
+            Kind.PLAYLIST -> Res.string.playlists
             else -> Res.string.albums
         },
     )
@@ -375,14 +383,17 @@ internal fun ItemsRow.name() = title.ifEmpty {
 
 /** Covers that go on beyond the edge of the page. */
 @Composable
-internal fun CoverRow(items: List<Item>) =
+internal fun CoverRow(items: List<Item>) {
+    // A source may give the same one twice.
+    val once = remember(items) { items.distinctBy { it.id } }
     LazyRow(
         Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = pageMargin()),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        items(items, { it.id.value }) { ItemCard(it, Modifier.width(144.dp)) }
+        items(once, { it.id.value }) { ItemCard(it, Modifier.width(144.dp)) }
     }
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun LazyListScope.loading() =
@@ -394,7 +405,15 @@ internal fun LazyListScope.loading() =
             late = true
         }
         Box(Modifier.fillMaxWidth().padding(72.dp).height(48.dp), Alignment.Center) {
-            if (late) LoadingIndicator()
+            if (late) {
+                val what = stringResource(Res.string.loading)
+                LoadingIndicator(
+                    Modifier.semantics {
+                        contentDescription = what
+                        liveRegion = LiveRegionMode.Polite
+                    },
+                )
+            }
         }
     }
 

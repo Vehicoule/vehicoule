@@ -3,6 +3,7 @@ package org.vehicoule.app.browse
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +35,7 @@ internal class Mine(val words: String, val items: List<Item>)
 internal class Search(
     private val library: Library,
     private val online: Online,
-    private val universe: Universe,
+    val universe: Universe,
     private val scope: CoroutineScope,
     words: String = "",
     asked: String? = null,
@@ -43,6 +44,9 @@ internal class Search(
 
     val words
         get() = field.text.toString().trim()
+
+    /** Read by the whole page: it changes with the first letter, not with each one. */
+    val empty by derivedStateOf { this.words.isEmpty() }
 
     /** The words the sources were asked for. Null as soon as they change. */
     var asked by mutableStateOf(asked)
@@ -94,6 +98,8 @@ internal class Search(
         words
     }
         .collectLatest {
+            // The one before took its time to stop: what is written is already something else.
+            if (it != words) return@collectLatest
             if (it != asked) forget() else if (answers.isEmpty()) ask()
             // A search that starts stops the one before: a late answer never comes here.
             mine = Mine(it, if (it.isEmpty()) emptyList() else library.search(it, universe))
@@ -113,9 +119,14 @@ internal class Search(
         if (kind !in answers) ask()
     }
 
-    private fun forget() {
+    /** No page shows it any more. */
+    fun close() {
         jobs.values.forEach { it.cancel() }
         jobs.clear()
+    }
+
+    private fun forget() {
+        close()
         answers.clear()
         asked = null
         kind = null
@@ -132,7 +143,7 @@ internal class Search(
             online.search(words, universe, setOfNotNull(kind)).collect {
                 // Asked again, the sources answer one by one: what is there stays meanwhile.
                 if (!it.loading || it.list.items.size >= before?.items.orEmpty().size)
-                    answers[kind] = it
+                    answers[kind] = it.copy(list = it.list.copy(items = it.list.items.once()))
             }
             answers[kind]?.let { answers[kind] = it.copy(loading = false) }
         }
@@ -154,7 +165,7 @@ internal class Search(
             val answer = online.more(next)
             answers[kind] =
                 if (answer is Answer.Ok) {
-                    val items = (found.list.items + answer.value.items).distinctBy { it.id }
+                    val items = (found.list.items + answer.value.items).once()
                     found.copy(list = answer.value.copy(items = items))
                 } else found
             // Another kind may be shown by now: it is asked again when this one comes back.
@@ -163,26 +174,35 @@ internal class Search(
     }
 }
 
+/** A source may give the same one twice. */
+private fun List<Item>.once() = distinctBy { it.id }
+
 /**
  * The searches that are open, each under its page. Their words are kept when Android stops the app.
  */
 internal class Searches(saved: List<String> = emptyList()) {
     private val all = LinkedHashMap<String, Search>()
-    private val words = saved.chunked(3).filter { it.size == 3 }.associateBy { it.first() }
+
+    /** Those that were open before, until their page is shown again. */
+    private val before =
+        saved.chunked(3).filter { it.size == 3 }.associateByTo(LinkedHashMap()) { it.first() }
 
     /** The one of a [page], made the first time. */
     fun of(page: String, make: (words: String, asked: String?) -> Search): Search {
-        val kept = words[page]
+        val kept = before.remove(page)
         val search =
             all.remove(page)
                 ?: make(kept?.get(1).orEmpty(), kept?.get(2)?.takeIf { it.isNotEmpty() })
         // The last one read is the last one forgotten.
         all[page] = search
-        if (all.size > KEPT) all -= all.keys.first()
+        if (all.size > KEPT) all.remove(all.keys.first())?.close()
         return search
     }
 
-    fun saved() = all.flatMap { (page, it) -> listOf(page, "${it.field.text}", it.asked.orEmpty()) }
+    fun saved(): List<String> {
+        val open = all.map { (page, it) -> listOf(page, "${it.field.text}", it.asked.orEmpty()) }
+        return (before.values + open).takeLast(KEPT).flatten()
+    }
 }
 
 private const val KEPT = 16

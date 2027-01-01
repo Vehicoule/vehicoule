@@ -214,11 +214,13 @@ What each place shows, from the boards. The same parts serve the three universes
 - **A row:** tracks are lines, four at most when the row goes on; anything else is covers that go on beyond the edge. An arrow opens the
   whole of it. No carousel: nothing says what a source puts forward.
 - **A category, or the whole of a row:** its title, its own categories, then its rows. A single row shows all it holds, and goes on.
-- **A silent source:** what came stays, and one line says which one did not answer, with a button to ask again.
+- **A silent source:** what came stays, and one line says which one did not answer, with a button to ask again. A page is
+  said to be empty only when every source answered.
 - **Search** is a page with the official field in ink at its top, ready to type: beside the back arrow on a phone, in place of the search
   button on a computer, where ⌘K selects its words. Explore has no field of its own, whatever its board says. Empty: the last tracks played.
   - As one types, the library answers: the best four, a line that asks all the sources, then the rest. Enter or that line: "Yours", four
     and an arrow to all, then "From your sources", which goes on. Chips keep one kind and ask for it. A track touched plays alone.
+    Without a source to ask, Enter changes nothing.
   - The boards make Enter open the best answer and give the Mac a window with a preview. `SCOPE.md` wins, and the Mac has this page.
 
 ## Screens

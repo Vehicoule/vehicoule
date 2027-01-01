@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
@@ -48,6 +49,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
@@ -73,6 +75,7 @@ import org.vehicoule.app.res.books_later
 import org.vehicoule.app.res.clear
 import org.vehicoule.app.res.from_sources
 import org.vehicoule.app.res.played_lately
+import org.vehicoule.app.res.playlists
 import org.vehicoule.app.res.search_hint
 import org.vehicoule.app.res.search_nothing
 import org.vehicoule.app.res.tracks
@@ -80,6 +83,7 @@ import org.vehicoule.app.res.video_later
 import org.vehicoule.app.res.yours
 import org.vehicoule.app.shell.BackButton
 import org.vehicoule.app.shell.LocalFrame
+import org.vehicoule.app.shell.Named
 import org.vehicoule.app.shell.PageList
 import org.vehicoule.app.shell.icon
 import org.vehicoule.app.shell.nothing
@@ -100,16 +104,15 @@ internal fun SearchPage(page: String, universe: Universe) {
     val search = actions.search(page)
     val list = rememberLazyListState()
     val focus = LocalFocusManager.current
-    val able by actions.abilities.collectAsState()
+    val sources = sourcesFor(universe)
     val played by
         remember(actions) { actions.library.shelf(Shelf.RECENT, universe, setOf(Kind.TRACK)) }
             .collectAsState(null)
-    LaunchedEffect(search) { search.follow() }
+    if (universe == Universe.MUSIC) LaunchedEffect(search) { search.follow() }
     LaunchedEffect(search) {
-        val first = search.words to search.asked
         // Other answers are read from the first one. Coming back to the page moves nothing.
         snapshotFlow { search.words to search.asked }
-            .filter { it != first }
+            .drop(1)
             .collect { list.requestScrollToItem(0) }
     }
     if (!frame.wide)
@@ -128,9 +131,9 @@ internal fun SearchPage(page: String, universe: Universe) {
                         else Res.string.books_later,
                     )
                 }
-            search.words.isEmpty() -> lately(played.orEmpty())
+            search.empty -> lately(played.orEmpty())
             search.asked != null -> answers(search)
-            else -> typed(search, Ability.SEARCH in able[universe].orEmpty())
+            else -> typed(search, sources)
         }
     }
     if (frame.wide) return PageList(places, null, list = list, content = content)
@@ -148,6 +151,13 @@ internal fun SearchPage(page: String, universe: Universe) {
         }
         Box(Modifier.weight(1f).sheet()) { PageList(places, null, list = list, content = content) }
     }
+}
+
+/** Whether a source can be asked. Without one, Enter leaves what the library has as it is. */
+@Composable
+private fun sourcesFor(universe: Universe): Boolean {
+    val able by LocalActions.current.abilities.collectAsState()
+    return universe == Universe.MUSIC && Ability.SEARCH in able[universe].orEmpty()
 }
 
 /** The official field, in ink. The page under it is what an official bar opens. */
@@ -170,6 +180,8 @@ private fun Field(search: Search, modifier: Modifier) {
     val focus = LocalFocusManager.current
     val requester = remember { FocusRequester() }
     val wide = LocalFrame.current.wide
+    val sources = sourcesFor(search.universe)
+    val blank by remember(search) { derivedStateOf { search.field.text.isEmpty() } }
     val seeks = places.seeks
     LaunchedEffect(search, seeks) {
         // Coming back to what was found does not open the keyboard over it.
@@ -187,7 +199,7 @@ private fun Field(search: Search, modifier: Modifier) {
         search.field,
         rememberSearchBarState(SearchBarValue.Expanded),
         {
-            search.submit()
+            if (sources) search.submit()
             // The words stay under the cursor of a computer, which has no keyboard to close.
             if (!wide) focus.clearFocus()
         },
@@ -202,20 +214,19 @@ private fun Field(search: Search, modifier: Modifier) {
         },
         leadingIcon = { Icon(painterResource(Design.drawable.search), null) },
         trailingIcon =
-            if (search.field.text.isEmpty()) null
+            if (blank) null
             else {
                 {
-                    IconButton(
-                        {
-                            search.field.clearText()
-                            requester.requestFocus()
-                        },
-                        Controls.icon,
-                    ) {
-                        Icon(
-                            painterResource(Design.drawable.close),
-                            stringResource(Res.string.clear),
-                        )
+                    Named(stringResource(Res.string.clear), under = true) { name ->
+                        IconButton(
+                            {
+                                search.field.clearText()
+                                requester.requestFocus()
+                            },
+                            Controls.icon,
+                        ) {
+                            Icon(painterResource(Design.drawable.close), name)
+                        }
                     }
                 }
             },
@@ -269,8 +280,9 @@ private fun LazyListScope.answers(search: Search) {
         heading("theirs", { stringResource(Res.string.from_sources) }, top = 12.dp)
         found("theirs", theirs)
     }
-    if (yours.isEmpty() && theirs.isEmpty() && !search.loading && search.problems.isEmpty())
-        none(search)
+    val answered = search.upToDate && !search.loading
+    val well = search.problems.isEmpty() && search.stopped == null
+    if (yours.isEmpty() && theirs.isEmpty() && answered && well) none(search)
     endOf(search)
 }
 
@@ -330,6 +342,7 @@ private val kinds: List<Pair<Kind?, StringResource>> =
         Kind.TRACK to Res.string.tracks,
         Kind.ALBUM to Res.string.albums,
         Kind.PERSON to Res.string.artists,
+        Kind.PLAYLIST to Res.string.playlists,
     )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

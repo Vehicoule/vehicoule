@@ -43,6 +43,7 @@ import org.vehicoule.api.Kind
 import org.vehicoule.api.UserList
 import org.vehicoule.app.demo.DemoCover
 import org.vehicoule.app.res.Res
+import org.vehicoule.app.res.a_playlist
 import org.vehicoule.app.res.album
 import org.vehicoule.app.res.artist
 import org.vehicoule.app.res.downloaded
@@ -108,6 +109,7 @@ internal fun ItemRow(
         when (item.kind.takeIf { named }) {
             Kind.ALBUM -> stringResource(Res.string.album)
             Kind.PERSON -> stringResource(Res.string.artist)
+            Kind.PLAYLIST -> stringResource(Res.string.a_playlist)
             else -> null
         }
     LineRow(

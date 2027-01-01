@@ -20,8 +20,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -32,7 +32,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.emptyFlow
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Item
 import org.vehicoule.api.Kind
@@ -105,30 +105,27 @@ internal fun HomePage() {
             heading("others", { stringResource(Res.string.for_you) })
             item("others") { CoverRow(others) }
         }
-        val known = suggested != null && played != null && !browsed.page.loading
-        if (known && first == null && last.isEmpty() && browsed.page.rows.isEmpty())
+        val known = suggested != null && played != null
+        if (known && first == null && last.isEmpty() && browsed.nothingThere)
             nothing(Design.drawable.music) { stringResource(Res.string.home_empty) }
         rowsOf(browsed)
     }
 
-    val key = "${Universe.MUSIC} ${Tab.HOME}"
+    val page = "${Universe.MUSIC} ${Tab.HOME}"
     val image = suggested == null || first != null
     if (!image) {
-        LaunchedEffect(key) { places.showImage(key, false) }
+        LaunchedEffect(page) { places.showImage(page, false) }
         return UnderBar { PageList(places, stringResource(Res.string.home), content = blocks) }
     }
-    val tracks by
-        produceState(emptyList(), first) {
-            value =
-                first
-                    ?.let { actions.library.details(it) }
-                    ?.firstOrNull { it.content.items.isNotEmpty() || !it.loading }
-                    ?.content
-                    ?.items
-                    .orEmpty()
+    val details by
+        // Another album does not start with the tracks of the one before.
+        key(first?.id) {
+            remember(actions, first) { first?.let { actions.library.details(it) } ?: emptyFlow() }
+                .collectAsState(null)
         }
+    val tracks = details?.content?.items.orEmpty()
     ImagePage(
-        key,
+        page,
         Headline(
             first?.title.orEmpty(),
             listOfNotNull(first?.cover),
@@ -141,7 +138,9 @@ internal fun HomePage() {
         playing(tracks),
         { on ->
             when {
-                !on || tracks.isNotEmpty() -> actions.toggle(tracks, on)
+                // What is on the device comes first: the rest of the album is waited for.
+                !on || (tracks.isNotEmpty() && details?.loading == false) ->
+                    actions.toggle(tracks, on)
                 first != null -> actions.with(first) { actions.toggle(it, true) }
             }
         },

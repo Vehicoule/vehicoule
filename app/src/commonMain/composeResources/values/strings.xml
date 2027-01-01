@@ -159,6 +159,8 @@
     <string name="ask_again">Try again</string>
     <string name="nothing_here">There is nothing here.</string>
     <string name="album">Album</string>
+    <string name="a_playlist">Playlist</string>
+    <string name="loading">Loading</string>
     <string name="clear">Clear</string>
     <string name="played_lately">Played lately</string>
     <string name="yours">Yours</string>

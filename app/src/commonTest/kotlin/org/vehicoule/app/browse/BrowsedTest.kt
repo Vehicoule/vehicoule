@@ -7,10 +7,12 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.vehicoule.api.Answer
+import org.vehicoule.api.Category
 import org.vehicoule.api.Item
 import org.vehicoule.api.Next
 import org.vehicoule.api.Online
@@ -45,6 +47,14 @@ class BrowsedTest {
         assertEquals(listOf("A", "B", "C"), whole.rows.map { it.title })
         assertEquals(listOf(items[1], items[2]), whole.rows[1].items)
         assertNull(whole.next)
+    }
+
+    @Test
+    fun `two rows without a title are one when they hold the same kind`() {
+        val tracks = DemoItems.tracks
+        val first = Page(listOf(row("", tracks[0])), next = Next("1"))
+        assertEquals(2, first.with(Page(listOf(row("", items[0])))).rows.size)
+        assertEquals(1, first.with(Page(listOf(row("", tracks[1])))).rows.size)
     }
 
     @Test
@@ -90,6 +100,43 @@ class BrowsedTest {
         assertEquals(2, browsed.page.rows.size)
         assertTrue(browsed.page.problems.isEmpty())
         assertFalse(browsed.page.loading)
+    }
+
+    @Test
+    fun `categories stay while the sources are asked again`() = runTest {
+        val silent = PluginProblem("other", Problem.PLUGIN_FAILED)
+        val place = Place.Inside(Universe.MUSIC, "Jazz", Source("a plugin", "1"))
+        val whole = Page(categories = listOf(Category(place)), problems = listOf(silent))
+        val answers = MutableSharedFlow<Page>()
+        val online =
+            object : Online by DemoOnline() {
+                override fun page(place: Place) = answers
+            }
+        val browsed = Browsed(online, Place.Explore(Universe.MUSIC), backgroundScope)
+        runCurrent()
+        answers.emit(whole)
+        runCurrent()
+        browsed.again()
+        runCurrent()
+        answers.emit(Page(loading = true))
+        runCurrent()
+        assertEquals(whole.categories, browsed.page.categories)
+    }
+
+    @Test
+    fun `a page that no source gave is not an empty one`() = runTest {
+        val silent = PluginProblem("other", Problem.OFFLINE)
+        val online =
+            Made(
+                mutableListOf(Page(problems = listOf(silent)), Page(listOf(row("A")))),
+                mutableListOf(),
+            )
+        val browsed = Browsed(online, Place.Explore(Universe.MUSIC), backgroundScope)
+        runCurrent()
+        assertFalse(browsed.nothingThere)
+        browsed.again()
+        runCurrent()
+        assertTrue(browsed.nothingThere)
     }
 
     @Test

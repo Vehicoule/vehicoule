@@ -49,7 +49,7 @@ internal fun ExplorePage() = UnderBar {
                 }
                 categories(page.categories.take(shown), columns)
             }
-            if (!page.loading && page.categories.isEmpty() && page.rows.isEmpty())
+            if (browsed.nothingThere)
                 nothing(Design.drawable.exploreIcon) { stringResource(Res.string.explore_empty) }
             rowsOf(browsed)
         }
@@ -82,11 +82,11 @@ internal fun InsidePage(place: Place.Inside) {
             val page = browsed.page
             categories(page.categories, tiles)
             val only = page.rows.singleOrNull()
-            if (only != null && page.categories.isEmpty()) {
+            if (only != null && only.items.isNotEmpty() && page.categories.isEmpty()) {
                 whole(only.items, covers)
                 endOf(browsed)
             } else {
-                if (!page.loading && page.categories.isEmpty() && page.rows.isEmpty())
+                if (browsed.nothingThere)
                     nothing(Design.drawable.music) { stringResource(Res.string.nothing_here) }
                 rowsOf(browsed)
             }
@@ -94,9 +94,13 @@ internal fun InsidePage(place: Place.Inside) {
     }
 }
 
+/** A source may give the same one twice: a track stays where it is, a cover is there once. */
 private fun LazyListScope.whole(items: List<Item>, columns: Int) =
-    if (items.all { it.kind == Kind.TRACK }) tracks(items)
-    else cards(items, columns, { it.id.value }) { it, modifier -> ItemCard(it, modifier) }
+    if (items.all { it.kind == Kind.TRACK }) tracks(items, key = { "$it" })
+    else
+        cards(items.distinctBy { it.id }, columns, { it.id.value }) { it, modifier ->
+            ItemCard(it, modifier)
+        }
 
 /** Two in a line on a phone, one when large text would be cut in the middle of its words. */
 @Composable
