@@ -33,10 +33,14 @@ internal class Phone {
         // about it hides everything. Without it, Android closes what does not respond. Older ones
         // would not say when it was our app.
         if (Build.VERSION.SDK_INT >= 30) shell("settings put global hide_error_dialogs 1")
-        // Up to a second after an app is cleared, Android closes what was in its window. Started
-        // again by then, the new one goes, as soon as another app covers it.
+        // A second after an app is cleared, or later on a slow emulator, Android closes what was in
+        // its window. Started again by then, the new one goes, as soon as another app covers it.
         kill()
         shell("pm clear $APP")
+        // The other apps hear of it up to 35 seconds later. Where the command is unknown, it only
+        // says so.
+        shell("toybox timeout 60 am wait-for-broadcast-idle")
+        Thread.sleep(3_000)
         shell("rm -rf /sdcard/Music/$FOLDER")
     }
 
