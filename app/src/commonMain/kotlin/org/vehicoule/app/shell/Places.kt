@@ -1,12 +1,14 @@
 package org.vehicoule.app.shell
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -55,6 +57,18 @@ class Places internal constructor(saved: List<String> = emptyList()) {
     internal var slides = false
         private set
 
+    /** Counts every move, also towards the page already there: what lies over it goes away. */
+    internal var moves by mutableIntStateOf(0)
+        private set
+
+    /** Closes what lies over the pages, lyrics or player: back concerns it first. */
+    internal var over: (() -> Unit)? = null
+
+    private fun move(slides: Boolean) {
+        this.slides = slides
+        moves++
+    }
+
     private val images = mutableStateMapOf<String, Boolean>()
 
     /** The open page shows a large image under the controls. */
@@ -68,7 +82,7 @@ class Places internal constructor(saved: List<String> = emptyList()) {
 
     /** What it showed is gone: it cannot be opened again, neither back nor forward. */
     internal fun forget(page: String) {
-        slides = pages.lastOrNull()?.page == page
+        move(slides = pages.lastOrNull()?.page == page)
         all.filter { it.page == page }.forEach { images -= "$it" }
         all.removeAll { it.page == page }
         closed.removeAll { it.page == page }
@@ -93,18 +107,18 @@ class Places internal constructor(saved: List<String> = emptyList()) {
 
     fun choose(universe: Universe) {
         if (universe == this.universe) return again()
-        slides = false
+        move(slides = false)
         this.universe = universe
     }
 
     internal fun choose(tab: Tab) {
         if (tab == this.tab) return again()
-        slides = false
+        move(slides = false)
         this.tab = tab
     }
 
     private fun again() {
-        slides = true
+        move(slides = true)
         pages.forEach { images -= "$it" }
         if (!all.removeAll(::here)) toTop++
         closed.removeAll(::here)
@@ -112,8 +126,8 @@ class Places internal constructor(saved: List<String> = emptyList()) {
 
     internal fun open(page: String) {
         val pages = pages
+        move(slides = true)
         if (pages.lastOrNull()?.page == page) return
-        slides = true
         // Not their number: one in the middle may have been forgotten.
         all += Opened(universe, tab, (pages.lastOrNull()?.depth ?: -1) + 1, page)
         closed.removeAll(::here)
@@ -129,7 +143,7 @@ class Places internal constructor(saved: List<String> = emptyList()) {
 
     fun close(): Boolean {
         val last = pages.lastOrNull() ?: return false
-        slides = true
+        move(slides = true)
         all -= last
         images -= "$last"
         closed += last
@@ -138,7 +152,7 @@ class Places internal constructor(saved: List<String> = emptyList()) {
 
     fun forward() {
         val next = closed.lastOrNull(::here) ?: return
-        slides = true
+        move(slides = true)
         closed -= next
         all += next
     }
@@ -172,6 +186,17 @@ class Places internal constructor(saved: List<String> = emptyList()) {
         val words = line.split(' ')
         val universe = Universe.entries.find { it.name == words[0] } ?: return null
         return Tab.entries.find { it.name == words.getOrNull(1) }?.let { universe to it }
+    }
+}
+
+/** While something lies over the pages, [onClose] is what back does, from the keyboard too. */
+@Composable
+internal fun Over(places: Places, onClose: () -> Unit) {
+    val latest by rememberUpdatedState(onClose)
+    DisposableEffect(places) {
+        val close = { latest() }
+        places.over = close
+        onDispose { if (places.over === close) places.over = null }
     }
 }
 

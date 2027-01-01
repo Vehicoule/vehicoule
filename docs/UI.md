@@ -184,10 +184,22 @@ What each place shows, from the boards. The same parts serve the three universes
   Back closes it.
 - **Another track:** the cover follows the finger sideways, the next or the previous one beside it. What plays changes when the finger leaves.
   Repeating the whole queue, the first one is beside the last. Time and its buttons go to the right in every language.
+- **Queue:** "Up next", under the controls, with how many tracks are left and how long they last. Scrolling, the sheet first goes up to the
+  top of the screen, then the cover gets shorter, down to a strip of 112 dp under the clock: the buttons, the title, play on its edge. Previous
+  and next stay under it, the seek bar and its options go away with the page. Pulled down from its start, the sheet closes. It never rests
+  half way up, unless the queue ends there. Touching a row jumps to it, its handle moves it, its menu (long press, right click, or a button on a row that cannot play) takes it out of
+  the queue.
+- **Lyrics:** a button with its word beside the options, there when a plugin can find them. On a phone the cover folds to its strip and the
+  lines take the place of the queue, over the seek bar and the options. Beside a pane they take the place of the page, white on black, and the
+  player does not move; another page, back or the cross closes them. The line that is sung is in ink, the others in the grey of outlines.
+  It stays a third of the way down, except the first ones, which start at the top. On a phone on its side, the seek bar and the options are
+  above the first line and go away with it. Touching a line goes there; moved by hand, they follow again after 4 seconds.
+  The board of the phone shows the words on a cover that grows instead: this page won, the owner is asked.
 - **Sleep timer:** 15, 30, 45 or 60 minutes, or the end of the track. A choice starts it at once.
 - **Middle widths:** the same two, and the small one lies on the grey under the page.
 - **Its own pane:** 312 dp at the end of a window of at least 840 by 480 dp, there as long as something plays, open or folded. The cover goes up to the top with fold, heart and add to a playlist on it;
-  under it, the same controls. Without anything playing there is no pane, and the page has its place.
+  under it, the same controls and the queue, which folds it in the same way: it is the same player.
+  Without anything playing there is no pane, and the page has its place.
 - **Folded pane:** 112 dp. The whole cover, its own colours blurred under it, the title written along it as large as it fits, play on its
   lower edge with the progress around the button, then previous, next, heart and unfold.
 - The sidebar only opens when the page keeps 480 dp beside it and the player, folded or not. The keyboard covers the player, it does not move it.

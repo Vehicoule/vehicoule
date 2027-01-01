@@ -16,7 +16,7 @@ fun Places.onKey(event: KeyEvent): Boolean {
         Key.Two -> choose(Universe.VIDEO)
         Key.Three -> choose(Universe.BOOKS)
         Key.K -> open(SEARCH)
-        Key.LeftBracket -> close()
+        Key.LeftBracket -> over?.invoke() ?: close()
         Key.RightBracket -> forward()
         else -> return false
     }

@@ -41,6 +41,7 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -290,6 +291,11 @@ private fun PinnedTitle(open: State<Float>) =
         )
     }
 
+/**
+ * False while what the buttons are on moves with the finger: staying on one is not asking its name.
+ */
+internal val LocalNames = compositionLocalOf { true }
+
 /** The name of an icon that stands alone, under the pointer or a long press. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -305,7 +311,7 @@ internal fun Named(
         ),
         { PlainTooltip { Text(name) } },
         rememberTooltipState(),
-        enableUserInput = on,
+        enableUserInput = on && LocalNames.current,
     ) {
         content(name)
     }

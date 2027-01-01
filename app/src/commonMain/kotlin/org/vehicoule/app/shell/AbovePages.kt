@@ -120,8 +120,9 @@ internal fun AbovePages(places: Places) =
 @Composable
 private fun SearchButton(onClick: () -> Unit, modifier: Modifier) =
     BoxWithConstraints(modifier, Alignment.CenterEnd) {
+        val larger = LocalDensity.current.fontScale.coerceAtLeast(1f)
         // No room for the word: the icon alone, as on a phone.
-        if (maxWidth < 140.dp * LocalDensity.current.fontScale)
+        if (maxWidth < 140.dp * larger)
             return@BoxWithConstraints Tool(
                 0,
                 Design.drawable.search,
@@ -129,11 +130,12 @@ private fun SearchButton(onClick: () -> Unit, modifier: Modifier) =
                 count = 1,
                 onClick = onClick,
             )
-        val room = maxWidth >= 220.dp
+        val whole = 220.dp * larger
+        val room = maxWidth >= whole
         FilledTonalButton(
             onClick,
             Controls.button(),
-            if (room) Modifier.width(220.dp) else Modifier,
+            if (room) Modifier.width(whole) else Modifier,
             colors =
                 with(aboveColors()) {
                     ButtonDefaults.filledTonalButtonColors(containerColor, contentColor)

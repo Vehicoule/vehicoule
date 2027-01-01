@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Item
@@ -45,6 +46,7 @@ import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.downloaded
 import org.vehicoule.app.res.like
 import org.vehicoule.app.res.more
+import org.vehicoule.app.res.take_out
 import org.vehicoule.app.shell.onRightClick
 import org.vehicoule.app.shell.rowMargin
 import org.vehicoule.design.Controls
@@ -77,13 +79,20 @@ internal fun LazyListScope.tracks(
         )
     }
 
-/** One line for one item. A track has its duration and its heart, all have their menu. */
+/**
+ * One line for one item. A track has its duration and its heart, all have their menu. In ink when
+ * it plays, unless not [current]. A row with a [handle] has it in place of the button of its menu.
+ */
 @Composable
 internal fun ItemRow(
     item: Item,
     onClick: () -> Unit,
     number: Int? = null,
     onTakeOut: (() -> Unit)? = null,
+    takeOut: StringResource = Res.string.take_out,
+    current: Boolean = true,
+    modifier: Modifier = Modifier.rowMargin(),
+    handle: @Composable (() -> Unit)? = null,
 ) {
     val actions = LocalActions.current
     val track = item.kind == Kind.TRACK
@@ -108,7 +117,9 @@ internal fun ItemRow(
                 )
         },
         enabled = state.there,
-        current = track && state.current,
+        current = current && track && state.current,
+        modifier = modifier,
+        handle = handle,
         downloaded = state.onDevice,
         trailing = {
             if (track) {
@@ -117,7 +128,7 @@ internal fun ItemRow(
             }
         },
     ) { open, onOpen ->
-        ItemMenu(item, open, onOpen, onTakeOut)
+        ItemMenu(item, open, onOpen, onTakeOut, takeOut)
     }
 }
 
@@ -167,7 +178,9 @@ private fun LineRow(
     enabled: Boolean = true,
     current: Boolean = false,
     downloaded: Boolean = false,
+    modifier: Modifier = Modifier.rowMargin(),
     trailing: @Composable () -> Unit = {},
+    handle: @Composable (() -> Unit)? = null,
     menu: @Composable (Open?, (Open?) -> Unit) -> Unit,
 ) {
     var open by remember { mutableStateOf<Open?>(null) }
@@ -187,7 +200,7 @@ private fun LineRow(
             // Square at rest: a curve would cut each row again while it scrolls.
             else ListItemDefaults.shapes(RectangleShape),
         modifier =
-            Modifier.rowMargin()
+            modifier
                 .then(
                     if (current) Modifier.trim(MaterialTheme.shapes.large, colors.surface)
                     else Modifier,
@@ -200,11 +213,18 @@ private fun LineRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 trailing()
                 Box {
-                    IconButton({ open = Open.MENU }, Controls.icon) {
-                        Icon(painterResource(Design.drawable.more), stringResource(Res.string.more))
-                    }
+                    // A row that is off takes no long press: its menu still has to open.
+                    if (handle == null || !enabled)
+                        IconButton({ open = Open.MENU }, Controls.icon) {
+                            Icon(
+                                painterResource(Design.drawable.more),
+                                stringResource(Res.string.more),
+                            )
+                        }
+                    else handle()
                     menu(open) { open = it }
                 }
+                if (!enabled) handle?.invoke()
             }
         },
         supportingContent =

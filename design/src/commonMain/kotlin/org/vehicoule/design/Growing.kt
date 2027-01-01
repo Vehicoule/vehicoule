@@ -1,5 +1,6 @@
 package org.vehicoule.design
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Matrix
@@ -17,6 +18,21 @@ fun Path.box(box: Rect, upper: Float, lower: Float = upper) {
     smoothRectangle(box, upper, upper, lower, lower)
 }
 
+/** The way around the button, which stays the same while only the height of the cover changes. */
+class CoverEdge {
+    private var made = listOf<Float>()
+    private var way = listOf<Offset>()
+
+    internal fun around(middle: Float, half: Float, radius: Float, flow: Float): List<Offset> {
+        val asked = listOf(middle, half, radius, flow)
+        if (asked != made) {
+            way = notch(middle, half, radius, flow)
+            made = asked
+        }
+        return way
+    }
+}
+
 /**
  * A cover on its way to the full width. Its edge starts to go around the [button], [end] away from
  * its end side, in the last part of the way: [part] is 1 when it does so completely.
@@ -27,6 +43,7 @@ fun Path.growingCover(
     button: PlayCorner,
     end: Float,
     part: Float,
+    edge: CoverEdge,
     density: Density,
     direction: LayoutDirection,
 ) {
@@ -35,15 +52,20 @@ fun Path.growingCover(
     rewind()
     val side = with(density) { button.size.container.toPx() }
     val gap = with(density) { 8.dp.toPx() }
+    val middle = box.width - end - side / 2
+    val half = (side / 2 + gap) * part
+    val radius = (button.radius(side) + gap) * part
+    val flow = with(density) { 24.dp.toPx() } * part
     val cut =
         cut(
             Size(box.width, box.height),
-            middle = box.width - end - side / 2,
-            half = (side / 2 + gap) * part,
-            radius = (button.radius(side) + gap) * part,
-            corner = corner,
-            flow = with(density) { 24.dp.toPx() } * part,
+            middle,
+            half,
+            radius,
+            corner,
+            flow,
             upper = corner,
+            way = edge.around(middle, half, radius, flow),
         )
     cut.transform(
         Matrix().apply {
