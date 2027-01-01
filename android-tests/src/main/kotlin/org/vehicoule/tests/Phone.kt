@@ -49,10 +49,8 @@ internal class Phone {
         // An empty page does not scroll, and the picture of the start says nothing.
         val app = By.pkg(APP).text(Pattern.compile("(?s).+"))
         context.startActivity(start)
-        if (device.wait(Until.hasObject(app), WAIT_MS) != true) {
-            // A phone in the middle of its very first start can close what it just opened.
-            context.startActivity(start)
-        }
+        // A phone in the middle of its very first start can close what it just opened.
+        if (waitFor(app) == null) context.startActivity(start)
         find(app)
         // Nothing there when the app was only behind: it is still on the test page.
         if (device.wait(Until.hasObject(By.desc("Settings")), 2_000)) {
@@ -77,8 +75,23 @@ internal class Phone {
 
     fun press(key: Int) = device.pressKeyCode(key)
 
-    fun find(what: BySelector): UiObject2 =
-        device.wait(Until.findObject(what), WAIT_MS) ?: throw missing(what)
+    fun find(what: BySelector): UiObject2 = waitFor(what) ?: throw missing(what)
+
+    private fun waitFor(what: BySelector): UiObject2? {
+        val end = System.currentTimeMillis() + WAIT_MS
+        while (System.currentTimeMillis() < end) {
+            device.wait(Until.findObject(what), 3_000)?.let {
+                return it
+            }
+            // It may be there since before the tests, and again later. When it is about our app,
+            // the test has to fail.
+            val slow = By.text(Pattern.compile("(?!Vehicoule ).+ isn.t responding"))
+            try {
+                if (device.hasObject(slow)) device.findObject(By.text("Wait"))?.click()
+            } catch (_: StaleObjectException) {}
+        }
+        return null
+    }
 
     /** Found again when its page was drawn again in between. */
     private fun tap(what: BySelector) {
