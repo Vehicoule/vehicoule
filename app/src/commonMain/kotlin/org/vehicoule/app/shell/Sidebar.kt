@@ -46,6 +46,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -140,21 +141,21 @@ internal fun Sidebar(places: Places, library: Library, folded: Boolean, onFold: 
                         Icon(painterResource(tab.icon(places.universe, on)), null)
                     }
                 }
-                val item = pinnable(page)
-                val missing = item != null && pins.none { it.page == page }
+                val pin = pinnable(page)
+                val missing = pin != null && pins.none { it.page == page }
                 if (pins.isNotEmpty() || missing) PinnedTitle(open)
-                for (pin in pins) key(pin.page) {
-                    Unpinnable({ scope.launch { library.unpin(pin) } }) {
+                for (pinned in pins) key(pinned.page) {
+                    Unpinnable({ scope.launch { library.unpin(pinned) } }) {
                         Line(
-                            pin.page == page,
-                            { places.open(pin.page) },
-                            pin.title,
+                            pinned.page == page,
+                            { places.open(pinned.page) },
+                            pinned.title,
                             folded,
                             open,
                         ) {
                             // Larger than an icon, in the room of one: the names stay in line.
                             DemoCover(
-                                pin.cover,
+                                pinned.cover,
                                 MaterialTheme.shapes.small,
                                 Modifier.requiredSize(28.dp),
                             )
@@ -164,7 +165,7 @@ internal fun Sidebar(places: Places, library: Library, folded: Boolean, onFold: 
                 if (missing)
                     Line(
                         false,
-                        { scope.launch { library.pin(item, true) } },
+                        { scope.launch { library.pin() } },
                         stringResource(Res.string.pin_page),
                         folded,
                         open,
@@ -309,6 +310,23 @@ internal fun Named(
         content(name)
     }
 
+@Composable
+internal fun Modifier.onRightClick(what: () -> Unit): Modifier {
+    if (!LocalFrame.current.wide) return this
+    val latest by rememberUpdatedState(what)
+    return pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                    event.changes.forEach { it.consume() }
+                    latest()
+                }
+            }
+        }
+    }
+}
+
 /** A right click offers to take the pin away. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -318,19 +336,7 @@ private fun Unpinnable(
     content: @Composable () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    Box(
-        modifier.pointerInput(Unit) {
-            awaitPointerEventScope {
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
-                        event.changes.forEach { it.consume() }
-                        open = true
-                    }
-                }
-            }
-        },
-    ) {
+    Box(modifier.onRightClick { open = true }) {
         content()
         DropdownMenuPopup(open, { open = false }, popupPositionProvider = menuPlace()) {
             DropdownMenuGroup(MenuDefaults.groupShapes()) {

@@ -1,0 +1,281 @@
+package org.vehicoule.app.lists
+
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import org.jetbrains.compose.resources.stringResource
+import org.vehicoule.api.Item
+import org.vehicoule.api.ItemId
+import org.vehicoule.api.Kind
+import org.vehicoule.api.UserList
+import org.vehicoule.app.demo.DemoItems
+import org.vehicoule.app.res.Res
+import org.vehicoule.app.res.add_to_playlist
+import org.vehicoule.app.res.cancel
+import org.vehicoule.app.res.create
+import org.vehicoule.app.res.delete
+import org.vehicoule.app.res.delete_list
+import org.vehicoule.app.res.delete_list_why
+import org.vehicoule.app.res.download
+import org.vehicoule.app.res.new_playlist
+import org.vehicoule.app.res.play_last
+import org.vehicoule.app.res.play_next
+import org.vehicoule.app.res.radio
+import org.vehicoule.app.res.remove_saved
+import org.vehicoule.app.res.rename
+import org.vehicoule.app.res.take_out
+import org.vehicoule.app.res.to_album
+import org.vehicoule.app.res.to_artist
+import org.vehicoule.design.Controls
+import org.vehicoule.design.res.Res as Design
+import org.vehicoule.design.res.add
+import org.vehicoule.design.res.album
+import org.vehicoule.design.res.delete
+import org.vehicoule.design.res.download
+import org.vehicoule.design.res.edit
+import org.vehicoule.design.res.person
+import org.vehicoule.design.res.play_next
+import org.vehicoule.design.res.playlist
+import org.vehicoule.design.res.playlist_add
+import org.vehicoule.design.res.queue_add
+import org.vehicoule.design.res.radio
+
+/** What is open over an item: its menu, then what the menu leads to. */
+internal enum class Open {
+    MENU,
+    LISTS,
+    NEW,
+    RENAME,
+    DELETE,
+}
+
+/** All that can be done with [item]. [onTakeOut] when it is shown inside a playlist of the user. */
+@Composable
+internal fun ItemMenu(
+    item: Item,
+    open: Open?,
+    onOpen: (Open?) -> Unit,
+    onTakeOut: (() -> Unit)? = null,
+) {
+    val actions = LocalActions.current
+    fun all(what: (List<Item>) -> Unit) =
+        if (item.kind == Kind.TRACK) what(listOf(item)) else actions.with(item, what)
+    when (open) {
+        null -> {}
+        Open.MENU ->
+            Choices(
+                listOf(
+                        listOfNotNull(
+                            Choice(
+                                stringResource(Res.string.play_next),
+                                Design.drawable.play_next,
+                            ) {
+                                all(actions::next)
+                            },
+                            Choice(
+                                stringResource(Res.string.play_last),
+                                Design.drawable.queue_add,
+                            ) {
+                                all(actions::last)
+                            },
+                            Choice(
+                                    stringResource(Res.string.add_to_playlist),
+                                    Design.drawable.playlist_add,
+                                    leads = true,
+                                ) {
+                                    onOpen(Open.LISTS)
+                                }
+                                .takeIf { item.kind != Kind.PERSON },
+                            Choice(stringResource(Res.string.download), Design.drawable.download) {
+                                    actions.download(item)
+                                }
+                                .takeIf { item.kind != Kind.PERSON },
+                            Choice(stringResource(Res.string.radio), Design.drawable.radio) {
+                                actions.radio(item)
+                            },
+                        ),
+                        places(item),
+                        listOfNotNull(
+                            onTakeOut?.let {
+                                Choice(
+                                    stringResource(Res.string.take_out),
+                                    Design.drawable.delete,
+                                    onClick = it,
+                                )
+                            },
+                            Choice(
+                                    stringResource(Res.string.remove_saved),
+                                    Design.drawable.delete,
+                                ) {
+                                    actions.remove(item)
+                                }
+                                .takeIf { onTakeOut == null && item.id in actions.marks.saved },
+                        ),
+                    )
+                    .filter { it.isNotEmpty() },
+                { onOpen(null) },
+                item.title,
+            )
+        else -> ToList({ what -> all(what) }, open, onOpen)
+    }
+}
+
+/** Where an item leads: its album, and those who made it. */
+@Composable
+private fun places(item: Item): List<Choice> {
+    val places = LocalActions.current.places
+    val album = item.parent?.id?.let(DemoItems::find)
+    val artist = stringResource(Res.string.to_artist)
+    val people = item.creators.mapNotNull { it.person?.let(DemoItems::find) }
+    return listOfNotNull(
+        album?.let {
+            Choice(stringResource(Res.string.to_album), Design.drawable.album) {
+                places.open(pageOf(it))
+            }
+        },
+    ) +
+        people.map { person ->
+            Choice(
+                if (people.size == 1) artist else person.title,
+                Design.drawable.person,
+            ) {
+                places.open(pageOf(person))
+            }
+        }
+}
+
+/** The playlists of the user, then a new one. [items] gives what is added, once it is asked for. */
+@Composable
+internal fun ToList(items: ((List<Item>) -> Unit) -> Unit, open: Open?, onOpen: (Open?) -> Unit) {
+    val actions = LocalActions.current
+    val universe = actions.places.universe
+    val close = { onOpen(null) }
+    when (open) {
+        Open.LISTS -> {
+            val lists by remember(universe) { actions.library.lists(universe) }.collectAsState(null)
+            val new =
+                Choice(
+                    stringResource(Res.string.new_playlist),
+                    Design.drawable.add,
+                    leads = true,
+                ) {
+                    onOpen(Open.NEW)
+                }
+            Choices(
+                listOf(
+                        listOf(new),
+                        lists.orEmpty().map { list ->
+                            Choice(list.title, Design.drawable.playlist) {
+                                items { actions.add(list, it) }
+                            }
+                        },
+                    )
+                    .filter { it.isNotEmpty() },
+                close,
+                stringResource(Res.string.add_to_playlist),
+            )
+        }
+        Open.NEW ->
+            NameChoice(
+                stringResource(Res.string.new_playlist),
+                stringResource(Res.string.create),
+                "",
+                close,
+            ) { name ->
+                items { actions.create(name, it) }
+            }
+        else -> {}
+    }
+}
+
+/** The same for a playlist of the user, which can also be renamed and deleted. */
+@Composable
+internal fun ListMenu(list: UserList, open: Open?, onOpen: (Open?) -> Unit) {
+    val actions = LocalActions.current
+    val close = { onOpen(null) }
+    when (open) {
+        null -> {}
+        Open.MENU ->
+            Choices(
+                listOf(
+                    listOf(
+                        Choice(stringResource(Res.string.play_next), Design.drawable.play_next) {
+                            actions.with(list, actions::next)
+                        },
+                        Choice(stringResource(Res.string.play_last), Design.drawable.queue_add) {
+                            actions.with(list, actions::last)
+                        },
+                        Choice(stringResource(Res.string.download), Design.drawable.download) {
+                            actions.download(list)
+                        },
+                    ),
+                    listOf(
+                        Choice(
+                            stringResource(Res.string.rename),
+                            Design.drawable.edit,
+                            leads = true,
+                        ) {
+                            onOpen(Open.RENAME)
+                        },
+                        Choice(
+                            stringResource(Res.string.delete),
+                            Design.drawable.delete,
+                            leads = true,
+                        ) {
+                            onOpen(Open.DELETE)
+                        },
+                    ),
+                ),
+                close,
+                list.title,
+            )
+        Open.RENAME ->
+            NameChoice(list.title, stringResource(Res.string.rename), list.title, close) {
+                actions.rename(list, it)
+            }
+        Open.DELETE -> Delete(list, close)
+        else -> {}
+    }
+}
+
+/** It cannot be undone: the only kind of thing that asks first. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Delete(list: UserList, onClose: () -> Unit) {
+    val actions = LocalActions.current
+    AlertDialog(
+        onClose,
+        {
+            Button(
+                {
+                    onClose()
+                    actions.delete(list)
+                },
+                Controls.button(),
+            ) {
+                Text(stringResource(Res.string.delete))
+            }
+        },
+        dismissButton = {
+            TextButton(onClose, Controls.button()) { Text(stringResource(Res.string.cancel)) }
+        },
+        title = { Text(stringResource(Res.string.delete_list, list.title)) },
+        text = { Text(stringResource(Res.string.delete_list_why)) },
+    )
+}
+
+internal fun pageOf(item: Item) = "$ITEM${item.id.value}"
+
+internal fun pageOf(list: ItemId) = "$LIST${list.value}"
+
+/** Those that open on a large image. */
+internal fun hasImage(page: String) = page.startsWith(ITEM) || page.startsWith(LIST)
+
+internal const val ITEM = "item "
+internal const val LIST = "list "

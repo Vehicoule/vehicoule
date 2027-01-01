@@ -32,7 +32,7 @@ import org.vehicoule.api.Universe
 import org.vehicoule.api.UserList
 
 /** Likes and lists work and are forgotten when the app closes. */
-internal class DemoLibrary : Library {
+internal class DemoLibrary(samples: Boolean) : Library {
     private class MadeList(
         val id: ItemId,
         val universe: Universe,
@@ -40,8 +40,23 @@ internal class DemoLibrary : Library {
         val entries: List<Entry>,
     )
 
-    private val lists = MutableStateFlow(emptyList<MadeList>())
     private var made = 0
+    private val lists =
+        MutableStateFlow(
+            if (!samples) emptyList()
+            else
+                listOf(
+                    MadeList(
+                        ItemId("list-sunday"),
+                        Universe.MUSIC,
+                        "Dimanche matin",
+                        // One of each album, and the first one again at the end.
+                        (DemoItems.tracks.filter { it.number == 2 } + DemoItems.tracks[1]).map(
+                            ::entry,
+                        ),
+                    ),
+                ),
+        )
     private val link = Shared.Link("https://vehicoule.github.io/#demo")
 
     override val marks =
@@ -87,25 +102,18 @@ internal class DemoLibrary : Library {
     override suspend fun searchLists(text: String, universe: Universe) =
         lists(universe).first().filter { it.title.contains(text.trim(), ignoreCase = true) }
 
-    override fun details(item: Item): Flow<Details> =
-        flowOf(
-            Details(
-                item,
-                description = "Made up, to build the screens.",
-                content = ItemList(DemoItems.tracks.filter { it.parent?.id == item.id }),
-                rows =
-                    listOf(
-                        Row(
-                            "Also",
-                            DemoItems.all.filter {
-                                it.universe == item.universe &&
-                                    it.kind == item.kind &&
-                                    it.id != item.id
-                            },
-                        ),
-                    ),
-            ),
-        )
+    override fun details(item: Item): Flow<Details> {
+        val byThem = { other: Item -> other.creators.any { it.person == item.id } }
+        val inside =
+            if (item.kind == Kind.PERSON) DemoItems.tracks.filter(byThem)
+            else DemoItems.tracks.filter { it.parent?.id == item.id }
+        val others =
+            if (item.kind == Kind.PERSON) DemoItems.albums.filter(byThem)
+            else DemoItems.all.filter { it.kind == item.kind && it.id != item.id }
+        // A person's albums have no title: the screen names them.
+        val title = if (item.kind == Kind.PERSON) "" else "Also"
+        return flowOf(Details(item, content = ItemList(inside), rows = listOf(Row(title, others))))
+    }
 
     override suspend fun save(items: List<Item>, saved: Boolean) = done {
         val ids = items.map { it.id }.toSet()
@@ -199,7 +207,7 @@ internal class DemoLibrary : Library {
         val now = Clock.System.now().toEpochMilliseconds()
         return flowOf(
             DemoItems.all
-                .filter { it.universe == universe }
+                .filter { it.universe == universe && it.kind != Kind.ALBUM }
                 .mapIndexed { i, item -> Played(item, now - i * 3_600_000L) },
         )
     }

@@ -12,6 +12,9 @@ import org.vehicoule.api.Universe
 
 /** Made-up works, chosen to be awkward: long names, other scripts, missing details. */
 internal object DemoItems {
+    private val COVERS =
+        listOf("berry", "sunday", "neo", "red", "night", "yates", "zero", "blue", "snail", "aydio")
+
     private val people =
         listOf(
             "Ana Ferreira",
@@ -28,6 +31,13 @@ internal object DemoItems {
                 "Ce qu'il reste de l'été",
                 "春の庭",
                 "An Album Whose Name Does Not Fit on One Line at All",
+                "Nightwalker, Vol. 1",
+                "Blueberry Hill",
+                "Élan",
+                "Zero Hour",
+                "Small Hours",
+                "Quai des brumes",
+                "On Sundays I Dream",
             )
             .mapIndexed { i, title ->
                 Item(
@@ -38,7 +48,7 @@ internal object DemoItems {
                     creators = by(i),
                     year = 2010 + i,
                     count = 6,
-                    cover = Cover(listOf("berry", "sunday", "neo", "red")[i]),
+                    cover = Cover(COVERS[i % COVERS.size]),
                 )
             }
 
@@ -130,6 +140,21 @@ internal object DemoItems {
         )
 
     val all = albums + tracks + video + books
+
+    private val persons = people.mapIndexed { i, name ->
+        Item(
+            ItemId("person-$i"),
+            Universe.MUSIC,
+            Kind.PERSON,
+            name,
+            cover = Cover(COVERS[(i + 4) % COVERS.size]),
+        )
+    }
+
+    private val known = (all + persons).associateBy { it.id }
+
+    /** Any of them, people included. */
+    fun find(id: ItemId) = known[id]
 
     private fun by(i: Int) =
         listOf(Creator(people[i % people.size], ItemId("person-${i % people.size}")))

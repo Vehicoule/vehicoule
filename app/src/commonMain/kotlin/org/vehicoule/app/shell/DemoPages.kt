@@ -1,24 +1,33 @@
 package org.vehicoule.app.shell
 
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Item
+import org.vehicoule.api.ItemId
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Library
 import org.vehicoule.api.Pin
 import org.vehicoule.api.Universe
-import org.vehicoule.app.demo.DemoCover
 import org.vehicoule.app.demo.DemoItems
+import org.vehicoule.app.lists.ALL
+import org.vehicoule.app.lists.AllTracks
+import org.vehicoule.app.lists.Door
+import org.vehicoule.app.lists.DoorPage
+import org.vehicoule.app.lists.EDIT
+import org.vehicoule.app.lists.EditPage
+import org.vehicoule.app.lists.ITEM
+import org.vehicoule.app.lists.ItemPage
+import org.vehicoule.app.lists.ItemRow
+import org.vehicoule.app.lists.LIST
+import org.vehicoule.app.lists.ListPage
+import org.vehicoule.app.lists.LocalActions
+import org.vehicoule.app.lists.pageOf
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.books_later
 import org.vehicoule.app.res.search
@@ -31,13 +40,11 @@ import org.vehicoule.design.res.search
 
 // Made-up pages, to try how one moves between them. The real ones take their place from block 3 on.
 
-private const val ITEM = "item "
-
 internal val Pin.page
     get() =
         when (this) {
-            is Pin.OfItem -> ITEM + item.id.value
-            is Pin.OfList -> "list ${list.id.value}"
+            is Pin.OfItem -> pageOf(item)
+            is Pin.OfList -> pageOf(list.id)
         }
 
 internal val Pin.title
@@ -60,11 +67,15 @@ internal suspend fun Library.unpin(pin: Pin) =
         is Pin.OfList -> pinList(pin.list.id, false)
     }
 
-private fun itemOf(page: String?) =
-    DemoItems.all.find { page?.startsWith(ITEM) == true && ITEM + it.id.value == page }
+private fun itemOf(page: String?, by: String = ITEM) =
+    page?.takeIf { it.startsWith(by) }?.let { DemoItems.find(ItemId(it.removePrefix(by))) }
 
 /** What the sidebar offers to pin while its page is open. */
-internal fun pinnable(page: String?) = itemOf(page)?.takeIf { it.kind == Kind.ALBUM }
+internal fun pinnable(page: String?): (suspend Library.() -> Unit)? {
+    if (page?.startsWith(LIST) == true) return { pinList(ItemId(page.removePrefix(LIST)), true) }
+    val item = itemOf(page)?.takeIf { it.kind != Kind.TRACK } ?: return null
+    return { pin(item, true) }
+}
 
 @Composable
 internal fun DemoTab(places: Places, universe: Universe, tab: Tab) {
@@ -84,21 +95,27 @@ internal fun DemoTab(places: Places, universe: Universe, tab: Tab) {
 }
 
 @Composable
-internal fun DemoPage(places: Places, page: String, onTests: () -> Unit) {
+internal fun OpenPage(places: Places, opened: Opened, onTests: () -> Unit) {
+    val page = opened.page
     when (page) {
         SETTINGS ->
             OpenedPage(places, stringResource(Res.string.settings)) {
-                item { Row(0, 1, onTests) { Text(stringResource(Res.string.test_page)) } }
+                item {
+                    Row(0, 1, onTests) { Text(stringResource(Res.string.test_page)) }
+                }
             }
         SEARCH ->
             OpenedPage(places, stringResource(Res.string.search)) {
                 nothing(Design.drawable.search) { stringResource(Res.string.search_later) }
             }
         else -> {
-            val item = itemOf(page) ?: return
-            val inside = DemoItems.tracks.filter { it.parent?.id == item.id }
-            OpenedPage(places, item.title) {
-                rows(inside.ifEmpty { DemoItems.albums }, places)
+            val door = Door.entries.find { it.page == page }
+            when {
+                door != null -> DoorPage(door)
+                page.startsWith(LIST) -> ListPage("$opened", ItemId(page.removePrefix(LIST)))
+                page.startsWith(EDIT) -> EditPage(ItemId(page.removePrefix(EDIT)))
+                page.startsWith(ALL) -> itemOf(page, ALL)?.let { AllTracks(places, it) }
+                else -> itemOf(page)?.let { ItemPage("$opened", it) }
             }
         }
     }
@@ -107,34 +124,24 @@ internal fun DemoPage(places: Places, page: String, onTests: () -> Unit) {
 private fun LazyListScope.rows(items: List<Item>, places: Places) =
     items(items.size, { items[it].id.value }) { i ->
         val item = items[i]
-        Row(
-            i,
-            items.size,
-            { places.open(ITEM + item.id.value) },
-            { DemoCover(item.cover, MaterialTheme.shapes.medium, Modifier.size(48.dp)) },
-            item.creators
-                .takeIf { it.isNotEmpty() }
-                ?.let { by -> { Text(by.joinToString { it.name }, maxLines = 1) } },
-        ) {
-            Text(item.title, overflow = TextOverflow.Ellipsis, maxLines = 1)
-        }
+        val actions = LocalActions.current
+        ItemRow(
+            item,
+            {
+                if (item.kind == Kind.TRACK) actions.play(listOf(item), 0)
+                else places.open(pageOf(item))
+            },
+        )
     }
 
+/** Rows of settings stand on the page as grey blocks. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Row(
-    index: Int,
-    count: Int,
-    onClick: () -> Unit,
-    leading: @Composable (() -> Unit)? = null,
-    supporting: @Composable (() -> Unit)? = null,
-    content: @Composable () -> Unit,
-) =
+private fun Row(index: Int, count: Int, onClick: () -> Unit, content: @Composable () -> Unit) =
     SegmentedListItem(
         onClick,
         ListItemDefaults.segmentedShapes(index, count),
-        leadingContent = leading,
-        supportingContent = supporting,
+        Modifier.margin(),
         colors = blockColors(),
         content = content,
     )

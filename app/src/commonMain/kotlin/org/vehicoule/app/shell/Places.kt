@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import org.vehicoule.api.Universe
+import org.vehicoule.app.lists.hasImage
 
 enum class Tab {
     HOME,
@@ -54,6 +55,25 @@ class Places internal constructor(saved: List<String> = emptyList()) {
     internal var slides = false
         private set
 
+    private val images = mutableStateMapOf<String, Boolean>()
+
+    /** The open page shows a large image under the controls. */
+    internal val overImage
+        get() = pages.lastOrNull()?.let { images["$it"] ?: hasImage(it.page) } == true
+
+    /** [key] is the text of its [Opened]. */
+    internal fun showImage(key: String, there: Boolean) {
+        images[key] = there
+    }
+
+    /** What it showed is gone: it cannot be opened again, neither back nor forward. */
+    internal fun forget(page: String) {
+        slides = pages.lastOrNull()?.page == page
+        all.filter { it.page == page }.forEach { images -= "$it" }
+        all.removeAll { it.page == page }
+        closed.removeAll { it.page == page }
+    }
+
     /** Films, comics... Zero is everything. */
     internal var section
         get() = sections[universe] ?: 0
@@ -85,6 +105,7 @@ class Places internal constructor(saved: List<String> = emptyList()) {
 
     private fun again() {
         slides = true
+        pages.forEach { images -= "$it" }
         if (!all.removeAll(::here)) toTop++
         closed.removeAll(::here)
     }
@@ -93,7 +114,8 @@ class Places internal constructor(saved: List<String> = emptyList()) {
         val pages = pages
         if (pages.lastOrNull()?.page == page) return
         slides = true
-        all += Opened(universe, tab, pages.size, page)
+        // Not their number: one in the middle may have been forgotten.
+        all += Opened(universe, tab, (pages.lastOrNull()?.depth ?: -1) + 1, page)
         closed.removeAll(::here)
     }
 
@@ -109,6 +131,7 @@ class Places internal constructor(saved: List<String> = emptyList()) {
         val last = pages.lastOrNull() ?: return false
         slides = true
         all -= last
+        images -= "$last"
         closed += last
         return true
     }

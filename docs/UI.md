@@ -76,10 +76,11 @@ Only these, in `design`:
 3. **Progress around the play button.** It follows the button's shape, round then soft square, which the official ring cannot do.
    It takes the thickness, round ends and gap of the official indicator, but no wave: the owner does not want one there. It is around
    the small button of the mini player; the full player has the seek bar instead.
-4. **Closing edge:** what leaves a list closes with an ellipse. Drawn once over the list, never in the rows.
+4. **Closing edge**, with the effects at the very end: what leaves a list closes with an ellipse that follows, on both sides, the shape
+   of the component it cuts. Nothing of it is written before.
 5. **Handle** that moves a row, and **letter** shown while dragging along a long list. Nothing official does either.
 
-**Effects come last.** Curves that match the screen's corners wait until every useful screen works. One version of each, in one place: improving an effect replaces it, never adds a second.
+**Effects come last.** The closing edge and curves that match the screen's corners wait until every useful screen works. One version of each, in one place: improving an effect replaces it, never adds a second.
 
 Dropped: hand-made buttons, tab bar, groups and rows; clipping of anything other than covers.
 
@@ -91,8 +92,10 @@ Dropped: hand-made buttons, tab bar, groups and rows; clipping of anything other
   sliding the mini player down ends playback and keeps the queue.
 - The play button is half on, half off the edge of the cover. It is the only thing allowed to straddle an edge.
 - Nothing scrolls under the mini player or the top controls, except a full-width cover. No shadow on the mini player.
-- Nothing that scrolls is cut in a straight line. At both ends, a cover or a row with a ground closes with its own curve: its corners
-  become ellipses and it narrows. Words without a ground fade over 18 dp. No gradient over anything else.
+- One curve everywhere, the continuous (G2) one of the components. The page has it at the top, where it separates what scrolls from the
+  controls, on the phone and on the Mac. At the bottom, what scrolls is cut in a straight line until the effects.
+- Above an image that goes up to the top, the buttons are black at rest and white when chosen, in both themes: the image is dark in both.
+- A row lies on the page with nothing behind it, except the one that plays, in ink. Grey blocks are for settings and for doors to other pages.
 - One heart everywhere. Episodes and chapters are ticked as seen; only works get a heart.
 - Rows always show cover, title, creator, duration. Categories are full-image tiles, any number, any name.
 - The bottom bar shows icons only, each with a spoken label, and its slots never move. The folded sidebar too: icons alone, their names
@@ -132,10 +135,40 @@ Same pages everywhere. Keyboard, right click and hover are added on the Mac.
 **On the phone**, the title is on grey and the page is a white sheet with round upper corners, as on the boards. The bar is official.
 
 **The Mac window** has no title bar. It is grey, with the navigation on it, and the page is a white sheet with round corners. The system's
-own three buttons lie on top, and an empty place of that band moves the window. macOS rounds the window at 17 dp and the sheet is
-8 dp inside it, so its corners are 9 dp. The lines of the sidebar are 20 dp from its edges and 4 dp from each other. Folded, it has the
+own three buttons lie on top, and an empty place of that band moves the window. Back, forward, the universes and search are on the
+grey, and the page starts under them with the same curve as on the phone; a large image goes up behind them instead. macOS rounds the
+window at 17 dp and the page is 8 dp inside it, so its other corners are 9 dp. The lines of the sidebar are 20 dp from its edges and 4 dp from each other. Folded, it has the
 official 96 dp: the system's buttons fit in it, in line with the icons.
 It is judged on the native app only: on the regular JVM, macOS draws the buttons of an older system.
+
+## Lists and details
+
+What each place shows, from the boards. The same parts serve the three universes later.
+
+- **Margins:** titles, covers and blocks start 16 dp from the edge, 24 on a computer. A row goes 8 dp further on both sides, so that
+  the ink of the one that plays stands around its cover.
+- **Row:** cover or number, title, creator, duration, heart, menu. Touching it plays the whole list from there. A long press opens its
+  menu, as a right click does on a computer, and so does a cover. One that nothing can open now is greyed. In very large text the
+  length goes under the title.
+- **Library:** the title; the door of the likes, a tall image, beside three joined doors: offline, history, most played; the joined
+  filter albums, tracks, playlists, artists; then one line with the order on the left, and on the right rows or covers, or shuffle for the
+  tracks, and a new playlist. Covers are two in a row on a phone, as many as fit elsewhere. The choices of each filter are kept.
+- **Album and playlist, phone:** the cover fills the width up to the top of the screen, title, creator and "2013, 12 tracks, 55 min" on its
+  dark lower part, play half on its edge. Under it, joined: shuffle, heart, add to a playlist, download. A playlist shows its first four
+  covers. **Computer:** the cover alone at the left, on itself blurred and darkened, the words beside it.
+- **Editing a playlist:** the pencil opens a page with its name in a field, then its tracks with a handle at the start and a button to take
+  them out at the end. Each change is written at once, so there is no "Done" as on the board, and leaving loses nothing. A track taken out
+  can be put back from the snackbar. Held near an edge, a row makes the list go on. A screen reader moves a row up or down.
+- **Person:** always round, on their own picture blurred, on the phone too. The heart follows. First tracks, then albums.
+- **When it scrolls:** the large image goes away. Once it has passed the controls, the grey band and its curve are back, with the title
+  and a small play button on the phone. Nothing folds.
+- **Menu of a track:** play next, add to the queue, add to a playlist, download, start a radio, go to the album, go to the artist,
+  remove from the library. A sheet on the phone, a menu on a computer. An album, a playlist and a person have the same one, less what
+  makes no sense for them. Choosing a playlist takes the place of the menu, and a new one is named there.
+- **History:** by day. **Most played:** numbered. **Offline:** what is on the device; the rest of that board is in block 6.
+- **Before it is known:** a page keeps its shape, with a plain grey where a cover will be. The official loading shape only comes after
+  300 ms. When a source fails, what the device knows stays, and one line under it says why there is no more.
+- What an action did, when nothing on the screen shows it, is said in an official `Snackbar`.
 
 ## Screens
 

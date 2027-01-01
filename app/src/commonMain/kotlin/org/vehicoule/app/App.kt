@@ -26,7 +26,8 @@ import org.vehicoule.design.VehicouleTheme
 
 /**
  * The app. Until block 3 its pages are made up and only the test page, reached from the settings,
- * uses the [engine]. [bar] is the height of the window's own buttons on the Mac.
+ * uses the [engine]. [bar] is the height of the window's own buttons on the Mac. [onImage] says
+ * when a large image is under the clock of the phone.
  */
 @Composable
 fun App(
@@ -37,8 +38,9 @@ fun App(
     speed: Map<String, suspend () -> String> = emptyMap(),
     bar: Dp = 0.dp,
     places: Places = rememberPlaces(),
+    onImage: (Boolean) -> Unit = {},
 ) = VehicouleTheme {
-    val demo = remember { DemoEngine() }
+    val demo = remember { DemoEngine(samples = true) }
     // Over the app, and gone with the test page in block 6.
     val pages =
         rememberSaveable(saver = listSaver({ it.toList() }, { it.toMutableStateList() })) {
@@ -48,7 +50,7 @@ fun App(
     NavDisplay(pages, onBack = { back() }) { page ->
         NavEntry(page) {
             when {
-                page == "app" -> Shell(demo.library, places, bar) { pages += "tests" }
+                page == "app" -> Shell(demo, places, bar, { pages += "tests" }, onImage)
                 page == "still" -> StillPage()
                 page.startsWith("catalog") ->
                     Catalog(

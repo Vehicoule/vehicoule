@@ -1,7 +1,5 @@
 package org.vehicoule.app.catalog
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,14 +15,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,13 +25,10 @@ import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
@@ -56,9 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -71,6 +57,9 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import org.vehicoule.app.lists.Action
+import org.vehicoule.app.lists.ActionGroup
+import org.vehicoule.app.lists.Connected
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.add_to_playlist
 import org.vehicoule.app.res.albums
@@ -90,8 +79,6 @@ import org.vehicoule.app.res.tracks
 import org.vehicoule.app.res.video
 import org.vehicoule.design.Controls
 import org.vehicoule.design.Cover
-import org.vehicoule.design.Joined
-import org.vehicoule.design.Quiet
 import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.books
 import org.vehicoule.design.res.delete
@@ -150,13 +137,13 @@ internal fun picture(name: String): ImageBitmap? {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun LazyListScope.groups() {
     sample("ToggleButton: icons") {
-        Connected(
+        Chosen(
             listOf(Res.string.music, Res.string.video, Res.string.books),
             listOf(Design.drawable.music, Design.drawable.video, Design.drawable.books),
         )
     }
     sample("ToggleButton: words") {
-        Connected(
+        Chosen(
             listOf(Res.string.albums, Res.string.tracks, Res.string.playlists, Res.string.artists),
         )
     }
@@ -174,93 +161,21 @@ internal fun LazyListScope.groups() {
     }
 }
 
-/** What can be done with an album. The button under the finger grows, its neighbours give way. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Actions() {
-    val actions =
+private fun Actions() =
+    ActionGroup(
         listOf(
-            Design.drawable.shuffle to stringResource(Res.string.shuffle),
-            Design.drawable.heart to stringResource(Res.string.like),
-            Design.drawable.playlist_add to stringResource(Res.string.add_to_playlist),
-            Design.drawable.download to stringResource(Res.string.download),
-        )
-    // What does not fit goes in a menu, behind an official button.
-    ButtonGroup({ ButtonGroupDefaults.OverflowIndicator(it) }, Modifier.widthIn(max = 360.dp)) {
-        for ((icon, name) in actions) customItem(
-            {
-                val touch = remember { MutableInteractionSource() }
-                FilledTonalIconButton(
-                    {},
-                    Controls.icon,
-                    Modifier.weight(1f).height(48.dp).animateWidth(touch),
-                    colors = Quiet.icon,
-                    interactionSource = touch,
-                ) {
-                    Icon(painterResource(icon), name)
-                }
-            },
-            { menu ->
-                DropdownMenuItem(
-                    onClick = { menu.dismiss() },
-                    text = { Text(name) },
-                    leadingIcon = {
-                        Icon(
-                            painterResource(icon),
-                            null,
-                            Modifier.size(MenuDefaults.LeadingIconSize),
-                        )
-                    },
-                )
-            },
-        )
-    }
-}
+            Action(Design.drawable.shuffle, stringResource(Res.string.shuffle)) {},
+            Action(Design.drawable.heart, stringResource(Res.string.like)) {},
+            Action(Design.drawable.playlist_add, stringResource(Res.string.add_to_playlist)) {},
+            Action(Design.drawable.download, stringResource(Res.string.download)) {},
+        ),
+    )
 
-/** The official way to join buttons. With icons, only the chosen one shows its word. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Connected(names: List<StringResource>, icons: List<DrawableResource> = emptyList()) {
+private fun Chosen(names: List<StringResource>, icons: List<DrawableResource> = emptyList()) {
     var chosen by rememberSaveable { mutableIntStateOf(0) }
-    // Equal parts of the width, unless large text would not fit: the group then scrolls.
-    val equal = icons.isEmpty() && LocalDensity.current.fontScale <= 1.3f
-    val scroll = if (equal) Modifier else Modifier.horizontalScroll(rememberScrollState())
-    Row(
-        scroll.widthIn(max = 560.dp).fillMaxWidth().selectableGroup(),
-        Arrangement.spacedBy(Joined.space),
-    ) {
-        names.forEachIndexed { i, name ->
-            val text = stringResource(name)
-            ToggleButton(
-                i == chosen,
-                { chosen = i },
-                (if (equal) Modifier.weight(1f) else Modifier).semantics {
-                    // Only one is on at a time.
-                    role = Role.RadioButton
-                },
-                shapes = Joined.toggle(i, names.size),
-                contentPadding = PaddingValues(horizontal = if (equal) 4.dp else 14.dp),
-            ) {
-                icons.getOrNull(i)?.let {
-                    Icon(
-                        painterResource(it),
-                        if (i == chosen) null else text,
-                        Modifier.size(ToggleButtonDefaults.IconSize),
-                    )
-                }
-                if (icons.isEmpty() || i == chosen) {
-                    Text(
-                        text,
-                        Modifier.padding(
-                            start = if (icons.isEmpty()) 0.dp else ToggleButtonDefaults.IconSpacing,
-                        ),
-                        overflow = TextOverflow.Ellipsis,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-    }
+    Connected(names, chosen, { chosen = it }, icons = icons)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

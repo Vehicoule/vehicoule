@@ -36,10 +36,10 @@ import org.vehicoule.api.Universe
 
 /**
  * The same border as the real engine, with fixed data: screens are built and tested on it. Nothing
- * is kept or sent.
+ * is kept or sent. It starts without a playlist, unless it gets [samples].
  */
-class DemoEngine : Engine {
-    override val library: Library = DemoLibrary()
+class DemoEngine(samples: Boolean = false) : Engine {
+    override val library: Library = DemoLibrary(samples)
     override val player: Player = DemoPlayer()
 
     override suspend fun ready() = Unit

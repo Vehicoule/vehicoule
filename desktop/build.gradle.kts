@@ -40,6 +40,8 @@ nucleus.application {
         optimization = NativeImageOptimization.SIZE
         maxHeapSize = "128m"
         buildArgs.addAll("--enable-native-access=ALL-UNNAMED")
+        // Or the names of the days come in the language of the computer that builds the app.
+        buildArgs.addAll("-H:+UnlockExperimentalVMOptions", "-H:IncludeLocales=en,fr")
         macOS { minimumSystemVersion = "14.0" }
     }
     nativeDistributions {

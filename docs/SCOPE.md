@@ -15,6 +15,7 @@ This page says what the app does and what it does not do. Anything missing here 
 - **Universes:** music, video, books. Each has Home, Explore and Library. Switching keeps the tab and the scroll position.
   Anime is a section of video; manga and comics are sections of books.
 - **Home:** resume, recent, suggestions built from simple rules on what the user has, and rows from the plugins.
+  A song keeps no position, so on the music home the resume row is the last songs played, each once, and there is no other recent row.
 - **Explore:** categories and charts from the plugins.
 - **Library:** likes, lists, downloads, history, most played, every artist and author of the user's files, and those followed.
 - **Search:** one box, no source picker. Local results as you type, online on submit. Two results become one only when they are

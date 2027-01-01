@@ -11,11 +11,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -40,10 +42,8 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.back
-import org.vehicoule.design.Bare
 import org.vehicoule.design.Controls
 import org.vehicoule.design.SheetShape
-import org.vehicoule.design.closing
 import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.back
 import org.vehicoule.design.trim
@@ -57,16 +57,34 @@ internal data class Frame(val wide: Boolean, val narrow: Boolean, val bar: Dp)
 /** The margin of a page on a computer. */
 internal val Side = 24.dp
 
+/** How far a row goes beyond what stands around it: the ink of the one that plays. */
+private val Beyond = 8.dp
+
+@Composable internal fun pageMargin() = if (LocalFrame.current.wide) Side else 16.dp
+
+/** Titles, covers and blocks. A list has no margin of its own: large images fill its width. */
+@Composable internal fun Modifier.margin() = padding(horizontal = pageMargin())
+
+@Composable internal fun Modifier.rowMargin() = padding(horizontal = pageMargin() - Beyond)
+
+/** Of the controls above the pages of a computer. */
+internal val Above = 64.dp
+
 internal val LocalFrame = compositionLocalOf { Frame(false, false, 0.dp) }
 
 /** A page opened over a tab, with its [title] in the official bar on a phone. */
 @Composable
-internal fun OpenedPage(places: Places, title: String, content: LazyListScope.() -> Unit) {
+internal fun OpenedPage(
+    places: Places,
+    title: String,
+    list: LazyListState = rememberLazyListState(),
+    content: LazyListScope.() -> Unit,
+) {
     val frame = LocalFrame.current
-    if (frame.wide) PageList(places, title, content = content)
+    if (frame.wide) PageList(places, title, list = list, content = content)
     else
         Titled(title, { places.close() }, frame.bar) { inside ->
-            PageList(places, null, inside, content)
+            PageList(places, null, inside, list, content)
         }
 }
 
@@ -76,39 +94,31 @@ internal fun PageList(
     places: Places,
     title: String?,
     inside: PaddingValues = PaddingValues(top = 24.dp, bottom = 24.dp),
+    list: LazyListState = rememberLazyListState(),
     content: LazyListScope.() -> Unit,
 ) {
-    val list = rememberLazyListState()
     val before = remember { places.toTop }
     LaunchedEffect(places.toTop) { if (places.toTop != before) list.animateScrollToItem(0) }
     val wide = LocalFrame.current.wide
-    val side = if (wide) Side else 16.dp
-    val top = if (wide) 8.dp else inside.calculateTopPadding()
-    val bottom = inside.calculateBottomPadding()
-    val ground = MaterialTheme.colorScheme.surface
     LazyColumn(
-        // The space left free keeps a row off the curve of the sheet, or off the edge of the
-        // window.
-        Modifier.fillMaxSize()
-            .background(ground)
-            .closing(
-                list,
-                ground,
-                side,
-                top = if (wide) 0.dp else 8.dp,
-                bottom = if (wide) 8.dp else 0.dp,
-            ),
+        if (wide) Modifier.fillMaxSize().padding(top = Above).sheet()
+        else Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
         list,
-        PaddingValues(side, top, side, bottom),
+        inside,
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
         if (title != null)
-            item("title", Bare) {
+            item("title") {
                 Text(
                     title,
-                    Modifier.padding(bottom = 18.dp).semantics { heading() },
+                    Modifier.margin().padding(bottom = 18.dp).semantics { heading() },
                     overflow = TextOverflow.Ellipsis,
-                    maxLines = 2,
+                    // One word is made smaller rather than cut in two.
+                    autoSize =
+                        TextAutoSize.StepBased(
+                            maxFontSize = MaterialTheme.typography.displaySmall.fontSize,
+                        ),
+                    maxLines = if (' ' in title) 2 else 1,
                     style = MaterialTheme.typography.displaySmall,
                 )
             }
@@ -116,9 +126,28 @@ internal fun PageList(
     }
 }
 
+/** The page itself, under its controls: white, with our curve at its top. */
+@Composable
+internal fun Modifier.sheet() =
+    trim(SheetShape, MaterialTheme.colorScheme.surfaceDim)
+        .background(MaterialTheme.colorScheme.surface)
+
+/** At the start of the official bars of a phone, on the grey or over an image. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun BackButton(onBack: () -> Unit) =
+    FilledTonalIconButton(
+        onBack,
+        Controls.icon,
+        Modifier.padding(start = 8.dp, end = 4.dp),
+        colors = aboveColors(),
+    ) {
+        Icon(painterResource(Design.drawable.back), stringResource(Res.string.back))
+    }
+
 /** What a page says when it has nothing to show. */
 internal fun LazyListScope.nothing(icon: DrawableResource, why: @Composable () -> String) =
-    item("nothing", Bare) {
+    item("nothing") {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 72.dp),
             Arrangement.spacedBy(16.dp),
@@ -152,14 +181,7 @@ internal fun Titled(
             LargeFlexibleTopAppBar(
                 { Text(title, overflow = TextOverflow.Ellipsis, maxLines = 2) },
                 Modifier.background(grey).padding(top = bar),
-                navigationIcon = {
-                    IconButton(onBack, Controls.icon) {
-                        Icon(
-                            painterResource(Design.drawable.back),
-                            stringResource(Res.string.back),
-                        )
-                    }
-                },
+                navigationIcon = { BackButton(onBack) },
                 colors = TopAppBarDefaults.topAppBarColors(grey, scrolledContainerColor = grey),
                 scrollBehavior = scroll,
             )
@@ -167,10 +189,7 @@ internal fun Titled(
         containerColor = grey,
     ) { inside ->
         Box(
-            Modifier.fillMaxSize()
-                .padding(top = inside.calculateTopPadding())
-                .trim(SheetShape, grey)
-                .background(MaterialTheme.colorScheme.surface),
+            Modifier.fillMaxSize().padding(top = inside.calculateTopPadding()).sheet(),
         ) {
             content(PaddingValues(top = 24.dp, bottom = inside.calculateBottomPadding() + 24.dp))
         }

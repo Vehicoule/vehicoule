@@ -1,0 +1,241 @@
+package org.vehicoule.app.lists
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
+import org.vehicoule.api.Answer
+import org.vehicoule.api.Download
+import org.vehicoule.api.DownloadStatus
+import org.vehicoule.api.Engine
+import org.vehicoule.api.Entry
+import org.vehicoule.api.EntryId
+import org.vehicoule.api.Item
+import org.vehicoule.api.ItemId
+import org.vehicoule.api.Marks
+import org.vehicoule.api.PlayerState
+import org.vehicoule.api.Status
+import org.vehicoule.api.UserList
+import org.vehicoule.app.res.Res
+import org.vehicoule.app.res.added_to_list
+import org.vehicoule.app.res.download_started
+import org.vehicoule.app.res.not_done
+import org.vehicoule.app.res.queued_last
+import org.vehicoule.app.res.queued_next
+import org.vehicoule.app.res.taken_out
+import org.vehicoule.app.res.undo
+import org.vehicoule.app.shell.Places
+
+/** What plays, for the rows that show it. */
+internal data class Now(val item: ItemId, val playing: Boolean)
+
+/**
+ * What the screens can do, the same everywhere. What they show about an item, [marks] and [now], is
+ * read here once and not in each row.
+ */
+@Stable
+internal class Actions(
+    engine: Engine,
+    val places: Places,
+    private val scope: CoroutineScope,
+    marks: State<Marks>,
+    now: State<Now?>,
+    onDevice: State<Set<ItemId>>,
+    /** Says what was done, and whether what it offers then was touched. */
+    private val say: suspend (what: StringResource, then: StringResource?) -> Boolean,
+) {
+    val library = engine.library
+    val marks by marks
+    val now by now
+    val onDevice by onDevice
+    private val player = engine.player
+    private val downloads = engine.downloads
+
+    /** Without a place to start [at], any of them and in no order. */
+    fun play(items: List<Item>, at: Int?) {
+        if (items.isNotEmpty())
+            player.play(items, at ?: items.indices.random(), shuffled = at == null)
+    }
+
+    /** Plays [items], or goes on with the one of them that was playing. */
+    fun toggle(items: List<Item>, on: Boolean) {
+        if (!on) player.pause()
+        else if (items.any { it.id == now?.item }) player.resume() else play(items, 0)
+    }
+
+    fun next(items: List<Item>) {
+        player.addNext(items)
+        said(Res.string.queued_next)
+    }
+
+    fun last(items: List<Item>) {
+        player.addLast(items)
+        said(Res.string.queued_last)
+    }
+
+    fun radio(item: Item) = player.playRadio(item)
+
+    fun download(item: Item) = start { downloads.start(item) }
+
+    fun download(list: UserList) = start { downloads.startList(list.id) }
+
+    private fun start(download: suspend () -> Unit) {
+        scope.launch { download() }
+        said(Res.string.download_started)
+    }
+
+    fun like(item: Item, liked: Boolean) = ask {
+        // A heart keeps it too. Taking the heart back does not take it out of the library.
+        val kept = if (liked) library.save(listOf(item), true) else Answer.Ok(Unit)
+        if (kept is Answer.Ok) library.like(item, liked) else kept
+    }
+
+    fun remove(item: Item) = ask { library.save(listOf(item), false) }
+
+    fun add(list: UserList, items: List<Item>) =
+        ask(Res.string.added_to_list) {
+            library.addToList(list.id, items)
+        }
+
+    /** A new list opens when it is made empty: there is something to do in it. */
+    fun create(title: String, items: List<Item>) {
+        val universe = places.universe
+        ask(if (items.isEmpty()) null else Res.string.added_to_list) {
+            val made = library.createList(universe, title, items)
+            if (made is Answer.Ok && items.isEmpty()) places.open(pageOf(made.value))
+            made
+        }
+    }
+
+    fun rename(list: UserList, title: String) = ask { library.renameList(list.id, title) }
+
+    fun delete(list: UserList) = ask {
+        library.deleteList(list.id).also {
+            if (it is Answer.Ok) {
+                places.forget(EDIT + list.id.value)
+                places.forget(pageOf(list.id))
+            }
+        }
+    }
+
+    /** It can be put back before the first of [after] that is still there. */
+    fun takeOut(
+        list: ItemId,
+        entry: Entry,
+        after: List<Entry>,
+        onWritten: (done: Boolean) -> Unit = {},
+    ) {
+        scope.launch {
+            val out = library.removeFromList(setOf(entry.id))
+            onWritten(out is Answer.Ok)
+            if (out is Answer.Failed) tell(Res.string.not_done)
+            else if (say(Res.string.taken_out, Res.string.undo)) ask { putBack(list, entry, after) }
+        }
+    }
+
+    private suspend fun putBack(list: ItemId, entry: Entry, after: List<Entry>): Answer<Unit> {
+        val added = library.addToList(list, listOf(entry.item))
+        if (added is Answer.Failed) return added
+        val all = library.entries(list).firstOrNull().orEmpty()
+        val there = all.mapTo(HashSet()) { it.id }
+        val before = after.find { it.id in there } ?: return added
+        val back = all.findLast { it.item.id == entry.item.id } ?: return added
+        return library.moveInList(back.id, before.id)
+    }
+
+    /** Before another one, or last. */
+    fun move(entry: EntryId, before: EntryId?, onWritten: (done: Boolean) -> Unit) = ask {
+        library.moveInList(entry, before).also { onWritten(it is Answer.Ok) }
+    }
+
+    fun clearHistory() {
+        val universe = places.universe
+        ask { library.clearHistory(universe) }
+    }
+
+    /** What a list holds, for what is done with all of it at once. */
+    fun with(list: UserList, what: (List<Item>) -> Unit) {
+        scope.launch {
+            some(library.entries(list.id).firstOrNull().orEmpty().map(Entry::item), what)
+        }
+    }
+
+    /** What a whole album holds, once it is known. */
+    fun with(item: Item, what: (List<Item>) -> Unit) {
+        scope.launch {
+            val details = library.details(item).firstOrNull { !it.loading }
+            some(details?.content?.items.orEmpty(), what)
+        }
+    }
+
+    /** Nothing was found, or nothing answered: no word says that it was done. */
+    private suspend fun some(items: List<Item>, what: (List<Item>) -> Unit) {
+        if (items.isEmpty()) tell(Res.string.not_done) else what(items)
+    }
+
+    private fun ask(done: StringResource? = null, what: suspend () -> Answer<*>) {
+        scope.launch {
+            val answer = what()
+            if (answer is Answer.Failed) tell(Res.string.not_done) else if (done != null) tell(done)
+        }
+    }
+
+    private suspend fun tell(what: StringResource) {
+        val _ = say(what, null)
+    }
+
+    private fun said(what: StringResource) {
+        scope.launch { tell(what) }
+    }
+}
+
+internal val LocalActions = staticCompositionLocalOf<Actions> { error("Only inside the shell") }
+
+@Composable
+internal fun rememberActions(
+    engine: Engine,
+    places: Places,
+    say: suspend (StringResource, StringResource?) -> Boolean,
+): Actions {
+    val scope = rememberCoroutineScope()
+    val marks = engine.library.marks.collectAsState()
+    val now =
+        remember(engine) { engine.player.state.map(::nowOf).distinctUntilChanged() }
+            .collectAsState(nowOf(engine.player.state.value))
+    // They move all the time while something is downloaded: the rows only care about the end.
+    val onDevice =
+        remember(engine) { engine.downloads.states.map(::doneOf).distinctUntilChanged() }
+            .collectAsState(doneOf(engine.downloads.states.value))
+    return remember(engine, places) { Actions(engine, places, scope, marks, now, onDevice, say) }
+}
+
+private fun doneOf(states: Map<ItemId, Download>) =
+    states.filterValues { it.status == DownloadStatus.DONE }.keys
+
+/** Whether one of [items] plays. Only said again when the answer changes. */
+@Composable
+internal fun playing(items: List<Item>): Boolean {
+    val actions = LocalActions.current
+    val ids = remember(items) { items.mapTo(HashSet()) { it.id } }
+    val playing by
+        remember(actions, ids) {
+            derivedStateOf { actions.now?.let { it.playing && it.item in ids } == true }
+        }
+    return playing
+}
+
+private fun nowOf(state: PlayerState) =
+    state.current?.let {
+        Now(it.item.id, state.status == Status.PLAYING || state.status == Status.LOADING)
+    }

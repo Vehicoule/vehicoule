@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -41,19 +42,27 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -67,10 +76,14 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import org.vehicoule.api.Library
+import org.vehicoule.api.Engine
 import org.vehicoule.api.Universe
+import org.vehicoule.app.lists.LibraryPage
+import org.vehicoule.app.lists.LocalActions
+import org.vehicoule.app.lists.rememberActions
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.back
 import org.vehicoule.app.res.explore
@@ -82,8 +95,6 @@ import org.vehicoule.app.res.settings
 import org.vehicoule.design.Controls
 import org.vehicoule.design.Joined
 import org.vehicoule.design.PaneShape
-import org.vehicoule.design.Quiet
-import org.vehicoule.design.SheetShape
 import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.back
 import org.vehicoule.design.res.book_library
@@ -129,7 +140,19 @@ internal fun Tab.icon(universe: Universe, on: Boolean): DrawableResource =
 
 /** What stays around every page. [bar] is the height of the window's own buttons on the Mac. */
 @Composable
-internal fun Shell(library: Library, places: Places, bar: Dp, onTests: () -> Unit) {
+internal fun Shell(
+    engine: Engine,
+    places: Places,
+    bar: Dp,
+    onTests: () -> Unit,
+    onImage: (Boolean) -> Unit,
+) {
+    val saying = remember { Saying() }
+    val actions =
+        rememberActions(engine, places) { what, then ->
+            saying.say(getString(what), then?.let { getString(it) })
+        }
+    val image = places.overImage
     var folded by rememberSaveable { mutableStateOf(false) }
     BoxWithConstraints(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceDim),
@@ -139,24 +162,33 @@ internal fun Shell(library: Library, places: Places, bar: Dp, onTests: () -> Uni
         val narrow = maxWidth < 400.dp || LocalDensity.current.fontScale > 1.2f
         // A phone on its side is wide, but the sidebar would take a third of what it shows.
         val roomy = maxWidth >= 840.dp && maxHeight >= 480.dp
+        // Elsewhere than on a phone, the page starts under the clock.
+        LaunchedEffect(image && !wide) { onImage(image && !wide) }
         CompositionLocalProvider(
             LocalFrame provides Frame(wide, narrow, bar),
             LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+            LocalActions provides actions,
         ) {
             Column {
                 Row(Modifier.weight(1f)) {
                     if (wide)
                         Sidebar(
                             places,
-                            library,
+                            engine.library,
                             folded || !roomy,
                             if (roomy) ({ folded = !folded }) else null,
                         )
                     // The same place in the tree whatever the width: a window made narrower keeps
                     // its page as it is.
-                    Column(if (wide) Modifier.pane(bar) else Modifier.consumeBars()) {
-                        if (wide) AbovePages(places)
+                    Box(if (wide) Modifier.pane(bar) else Modifier.consumeBars()) {
                         Pages(places, onTests)
+                        if (wide)
+                            CompositionLocalProvider(LocalOverImage provides image) {
+                                AbovePages(places)
+                            }
+                        SnackbarHost(saying.host, Modifier.align(Alignment.BottomCenter)) {
+                            Snackbar(it, shape = MaterialTheme.shapes.large)
+                        }
                     }
                 }
                 if (!wide) Bar(places)
@@ -165,7 +197,7 @@ internal fun Shell(library: Library, places: Places, bar: Dp, onTests: () -> Uni
     }
 }
 
-/** The white sheet of the boards, laid on the window. */
+/** Where the pages are, inside the window. */
 @Composable
 private fun Modifier.pane(bar: Dp): Modifier {
     val sides = WindowInsetsSides.End + WindowInsetsSides.Vertical
@@ -174,7 +206,6 @@ private fun Modifier.pane(bar: Dp): Modifier {
     return windowInsetsPadding(WindowInsets.safeDrawing.only(sides))
         .padding(top = 8.dp, end = 8.dp, bottom = 8.dp)
         .trim(shape, MaterialTheme.colorScheme.surfaceDim)
-        .background(MaterialTheme.colorScheme.surface)
 }
 
 /** The bar under the page already leaves room for the system's. */
@@ -193,7 +224,7 @@ private fun Pages(places: Places, onTests: () -> Unit) {
             listOf(rememberSaveableStateHolderNavEntryDecorator()),
         ) { key ->
             NavEntry(key, "$key") {
-                if (key is Opened) DemoPage(places, key.page, onTests) else TabPages(places)
+                if (key is Opened) OpenPage(places, key, onTests) else TabPages(places)
             }
         }
     val here = places.pages.mapTo(mutableSetOf<Any>(Root.toString())) { "$it" }
@@ -259,14 +290,17 @@ private fun TabPages(places: Places) {
             )
         val states = rememberSaveableStateHolder()
         val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-        Box(if (frame.wide) Modifier else Modifier.trim(SheetShape, grey)) {
+        Box(if (frame.wide) Modifier else Modifier.sheet()) {
             AnimatedContent(
                 places.universe to places.tab,
                 transitionSpec = {
                     fadeIn(fade) togetherWith ExitTransition.KeepUntilTransitionsFinished
                 },
             ) { (universe, tab) ->
-                states.SaveableStateProvider("$universe $tab") { DemoTab(places, universe, tab) }
+                states.SaveableStateProvider("$universe $tab") {
+                    if (universe == Universe.MUSIC && tab == Tab.LIBRARY) LibraryPage()
+                    else DemoTab(places, universe, tab)
+                }
             }
         }
     }
@@ -278,7 +312,7 @@ private fun TabPages(places: Places) {
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Tool(
+internal fun Tool(
     index: Int,
     icon: DrawableResource,
     name: StringResource,
@@ -290,20 +324,27 @@ private fun Tool(
             onClick,
             Joined.icon(index, 2),
             // As wide as a finger needs: the room added around a narrower one would part them.
-            Modifier.size(48.dp, 40.dp),
+            Modifier.minimumInteractiveComponentSize().size(48.dp, 40.dp),
             enabled = enabled,
-            colors =
-                IconButtonDefaults.filledTonalIconButtonColors(quiet(), LocalContentColor.current),
+            colors = aboveColors(),
         ) {
             Icon(painterResource(icon), it)
         }
     }
 
-/** The ground of a quiet button: on the grey of a phone, or on the white page of a computer. */
+/**
+ * The controls lie on a large image: they are black then, and what is chosen is white. In both
+ * themes, because the image is dark in both.
+ */
+internal val LocalOverImage = compositionLocalOf { false }
+
+/** Of the quiet buttons above a page. */
 @Composable
-internal fun quiet() =
+internal fun aboveColors() =
     with(MaterialTheme.colorScheme) {
-        if (LocalFrame.current.wide) surfaceContainer else surface
+        if (LocalOverImage.current)
+            IconButtonDefaults.filledTonalIconButtonColors(Color.Black, Color.White)
+        else IconButtonDefaults.filledTonalIconButtonColors(surface, onSurface)
     }
 
 /** Above every page of a computer: where it goes, then what is shown, then search. */
@@ -311,7 +352,7 @@ internal fun quiet() =
 @Composable
 private fun AbovePages(places: Places) =
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = Side).height(64.dp),
+        Modifier.fillMaxWidth().padding(horizontal = Side).height(Above),
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
@@ -337,7 +378,10 @@ private fun SearchButton(onClick: () -> Unit, modifier: Modifier) =
             onClick,
             Controls.button(),
             if (room) Modifier.width(220.dp) else Modifier,
-            colors = Quiet.button,
+            colors =
+                with(aboveColors()) {
+                    ButtonDefaults.filledTonalButtonColors(containerColor, contentColor)
+                },
             contentPadding = PaddingValues(horizontal = 14.dp),
         ) {
             Icon(painterResource(Design.drawable.search), null, Modifier.size(20.dp))
@@ -346,7 +390,7 @@ private fun SearchButton(onClick: () -> Unit, modifier: Modifier) =
                 Modifier.padding(start = 8.dp).then(if (room) Modifier.weight(1f) else Modifier),
                 maxLines = 1,
             )
-            if (room) Text("⌘ K", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (room) Text("⌘ K", Modifier.alpha(0.7f))
         }
     }
 
