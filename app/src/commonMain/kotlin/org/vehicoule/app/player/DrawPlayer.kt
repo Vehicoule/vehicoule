@@ -34,13 +34,14 @@ import org.vehicoule.design.growingCover
 @Composable
 internal fun Modifier.drawPlayer(
     growth: Growth,
+    near: Near,
     swipe: Swipe,
     places: Places,
     corner: PlayCorner,
 ): Modifier {
-    val image = image(swipe.near.current)
-    val before = image(swipe.near.before)
-    val after = image(swipe.near.after)
+    val image = image(near.current)
+    val before = image(near.before)
+    val after = image(near.after)
     val colors = MaterialTheme.colorScheme
     val small = smallGround()
     return drawWithCache {
@@ -78,8 +79,10 @@ internal fun Modifier.drawPlayer(
                 val step = (box.width + 8.dp.toPx()) * if (layoutDirection == Ltr) 1f else -1f
                 val by = swipe.by
                 fill(image, box.translate(-by * step, 0f), none)
-                if (by > 0f) fill(after, box.translate((1f - by) * step, 0f), none)
-                if (by < 0f) fill(before, box.translate((-1f - by) * step, 0f), none)
+                if (by > 0f && near.after != null)
+                    fill(after, box.translate((1f - by) * step, 0f), none)
+                if (by < 0f && near.before != null)
+                    fill(before, box.translate((-1f - by) * step, 0f), none)
                 translate(box.left, box.bottom - places.cover.height) {
                     drawRect(shade, Offset.Zero, Size(box.width, places.cover.height), part)
                 }

@@ -215,8 +215,20 @@ private fun SleepTimer(sleep: Sleep?, onSleep: (Sleep?) -> Unit) {
                 stringResource(Res.string.minutes, sleep.duration.inWholeMinutes.toInt())
             Sleep.EndOfItem -> stringResource(Res.string.sleep_end)
         }
-    Toggle(2, Design.drawable.sleep, name, sleep != null, chosen) { open = true }
-    if (!open) return
+    // Its menu is on its own edge.
+    Box {
+        Toggle(2, Design.drawable.sleep, name, sleep != null, chosen) { open = true }
+        if (open) SleepChoices(sleep, onSleep, name) { open = false }
+    }
+}
+
+@Composable
+private fun SleepChoices(
+    sleep: Sleep?,
+    onSleep: (Sleep?) -> Unit,
+    name: String,
+    onClose: () -> Unit,
+) {
     val times =
         listOf(15, 30, 45, 60).map {
             val after = Sleep.After(it.minutes)
@@ -231,5 +243,5 @@ private fun SleepTimer(sleep: Sleep?, onSleep: (Sleep?) -> Unit) {
                 onSleep(Sleep.EndOfItem)
             }
     val off = Choice(stringResource(Res.string.sleep_off)) { onSleep(null) }
-    Choices(listOfNotNull(times, listOf(off).takeIf { sleep != null }), { open = false }, name)
+    Choices(listOfNotNull(times, listOf(off).takeIf { sleep != null }), onClose, name)
 }

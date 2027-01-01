@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -89,10 +90,13 @@ internal fun cut(
     val down = Offset(0f, 1f)
     val top = size.height - half
     val room = size.minDimension / 2
+    val edge = notch(middle, half, radius, flow, size.height).filter { !both || it.x <= middle }
+    if (edge.isEmpty() || top < upper + corner)
+        // No room to go around the button: a plain cover, under it.
+        return Path().apply { smoothRectangle(size.toRect(), upper, upper, corner, corner) }
     return Path().apply {
         moveTo(size.width / 2, 0f)
         smoothCorner(Offset(size.width, 0f), right, down, upper, room)
-        val edge = notch(middle, half, radius, flow, size.height)
         if (both) {
             smoothCorner(Offset(size.width, size.height), down, -right, corner, corner * 2)
             for (point in edge.asReversed()) lineTo(middle * 2 - point.x, point.y)

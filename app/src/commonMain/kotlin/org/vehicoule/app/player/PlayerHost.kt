@@ -26,6 +26,7 @@ import org.jetbrains.compose.resources.getString
 import org.vehicoule.api.Entry
 import org.vehicoule.api.Player
 import org.vehicoule.api.PlayerState
+import org.vehicoule.api.Repeat
 import org.vehicoule.api.Status
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.resume
@@ -103,10 +104,16 @@ internal fun LargePlayerPlace(
     LaunchedEffect(entry == null) { if (entry == null) growth.close() }
     if (entry == null) return
     val near =
-        remember(queue, entry) {
+        remember(queue, entry, state.repeat) {
             // For a moment, one of the two may be ahead of the other.
             val at = queue.current.takeIf { queue.entries.getOrNull(it)?.id == entry.id }
-            fun next(by: Int) = at?.let { queue.entries.getOrNull(it + by) }
+            fun next(by: Int): Entry? {
+                val to = (at ?: return null) + by
+                val all = queue.entries
+                // The queue starts again, as with the buttons.
+                val turns = state.repeat == Repeat.ALL && all.size > 1
+                return all.getOrNull(if (turns) to.mod(all.size) else to)
+            }
             Near(entry, next(-1), next(1))
         }
     LargePlayer(growth, near, state, player)

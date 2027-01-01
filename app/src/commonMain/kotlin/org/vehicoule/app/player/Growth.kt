@@ -6,6 +6,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.Interaction
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
@@ -24,6 +27,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -68,20 +72,22 @@ internal class Growth(private val scope: CoroutineScope, private val onAway: () 
     private var leaving = false
     private var backFrom = -1f
 
-    /** A [finger] is there. A second one changes nothing. */
-    fun hold(finger: Any) {
-        if (this.finger != null) return
+    /** A [finger] is there, and whether it may lead. A second one changes nothing. */
+    fun hold(finger: Any): Boolean {
+        if (this.finger != null) return false
         this.finger = finger
         movement?.cancel()
         backFrom = -1f
         // Caught on its way down, it goes on with that.
         leaving = away > 0f
         opening = part > 0f
+        return true
     }
 
-    fun drag(finger: Any, by: Float) {
+    /** Only the small one can be pushed away: [small] when the finger is on it. */
+    fun drag(finger: Any, by: Float, small: Boolean) {
         if (this.finger !== finger) return
-        if (!opening && !leaving) if (by < 0) opening = true else leaving = true
+        if (!opening && !leaving) if (by < 0 || !small) opening = true else leaving = true
         if (opening) part = (part - by / distance).coerceIn(0f, 1f)
         else away = (away + by).coerceAtLeast(0f)
     }
@@ -101,6 +107,16 @@ internal class Growth(private val scope: CoroutineScope, private val onAway: () 
         opening = false
     }
 
+    /** The [finger] is no longer followed: nothing it was about to do is done. */
+    fun cancel(finger: Any) {
+        if (this.finger !== finger) return
+        this.finger = null
+        leaving = false
+        opening = false
+        if (part > 0f) go(part > 0.5f)
+        else move { animate(away, 0f) { value, _ -> away = value.coerceAtLeast(0f) } }
+    }
+
     /** The small one goes away, and playback with it. */
     fun leave() {
         away = 0f
@@ -112,6 +128,7 @@ internal class Growth(private val scope: CoroutineScope, private val onAway: () 
         if (finger != null) return
         this.large = large
         backFrom = -1f
+        away = 0f
         move {
             animate(part, if (large) 1f else 0f, speed, Spring) { value, _ ->
                 part = value.coerceIn(0f, 1f)
@@ -165,15 +182,45 @@ internal fun rememberGrowth(onAway: () -> Unit): Growth {
 
 /** Up and down, on the small player as on the large one. */
 @Composable
-internal fun Modifier.leads(growth: Growth): Modifier {
+internal fun Modifier.leads(growth: Growth, small: Boolean): Modifier {
     val density = LocalDensity.current
     val finger = remember { Any() }
-    // Taken away under the finger, it is never told that the finger left.
-    DisposableEffect(growth, finger) { onDispose { growth.letGo(finger, 0f, density) } }
+    val cut = rememberCut { growth.cancel(finger) }
     return draggable(
-        rememberDraggableState { growth.drag(finger, it) },
+        rememberDraggableState { growth.drag(finger, it, small) },
         Orientation.Vertical,
-        onDragStarted = { growth.hold(finger) },
+        interactionSource = cut,
+        onDragStarted = {
+            // Under a large one that has just left, the finger has nothing to lead.
+            if (small || growth.seen) {
+                val _ = growth.hold(finger)
+            }
+        },
         onDragStopped = { growth.letGo(finger, it, density) },
     )
+}
+
+/**
+ * Runs [then] when the system takes the gesture back, or when what was under the finger goes away:
+ * `draggable` tells it here first, then as if the finger had left.
+ */
+@Composable
+internal fun rememberCut(then: () -> Unit): MutableInteractionSource {
+    val latest by rememberUpdatedState(then)
+    val cut = remember { Cut { latest() } }
+    DisposableEffect(cut) { onDispose { latest() } }
+    return cut
+}
+
+private class Cut(private val then: () -> Unit) : MutableInteractionSource {
+    override val interactions = emptyFlow<Interaction>()
+
+    override suspend fun emit(interaction: Interaction) {
+        val _ = tryEmit(interaction)
+    }
+
+    override fun tryEmit(interaction: Interaction): Boolean {
+        if (interaction is DragInteraction.Cancel) then()
+        return true
+    }
 }

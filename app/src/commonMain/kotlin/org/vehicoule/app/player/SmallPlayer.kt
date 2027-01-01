@@ -66,17 +66,7 @@ internal fun SmallPlayer(
         Modifier.fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 2.dp)
             .offset { IntOffset(0, growth.away.roundToInt()) }
-            .leads(growth)
-            .semantics {
-                // What pushing it down does, for who cannot.
-                customActions =
-                    listOf(
-                        CustomAccessibilityAction(stop) {
-                            growth.leave()
-                            true
-                        },
-                    )
-            }
+            .leads(growth, small = true)
             .drawWithContent { if (!growth.seen) drawContent() },
         Arrangement.spacedBy(4.dp, Alignment.End),
         Alignment.CenterVertically,
@@ -95,6 +85,16 @@ internal fun SmallPlayer(
                         role = Role.Button,
                     ) {
                         growth.go(true)
+                    }
+                    .semantics {
+                        // What pushing it down does, for who cannot.
+                        customActions =
+                            listOf(
+                                CustomAccessibilityAction(stop) {
+                                    growth.leave()
+                                    true
+                                },
+                            )
                     }
                     .heightIn(min = 64.dp)
                     .padding(start = 8.dp, top = 4.dp, end = 4.dp, bottom = 4.dp),

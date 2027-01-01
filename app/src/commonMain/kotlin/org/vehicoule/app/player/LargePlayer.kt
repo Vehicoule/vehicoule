@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.BottomSheetDefaults
@@ -24,6 +24,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.util.lerp
 import kotlin.math.abs
@@ -88,24 +90,32 @@ internal fun LargePlayer(
         val swipe = rememberSwipe(player, near)
         val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
         // Not the keyboard: it opens on other pages.
-        val inside = WindowInsets.statusBars.union(WindowInsets.displayCutout).asPaddingValues()
+        val inside = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
         val top = inside.calculateTopPadding() + 64.dp
-        val width = maxWidth.coerceAtMost(560.dp)
+        // In the middle, and clear of what is cut out of the screen on a side.
+        val side =
+            max(
+                inside.calculateLeftPadding(LayoutDirection.Ltr),
+                inside.calculateRightPadding(LayoutDirection.Ltr),
+            )
+        val width = (maxWidth - side * 2).coerceAtMost(560.dp)
         // Nearly a square, unless what is under it would not fit.
-        val image = min(width * 0.94f, (maxHeight - top) * 0.5f).coerceAtLeast(Play)
-        // One line where two would go up to the buttons.
-        val lines = if (image < 170.dp * LocalDensity.current.fontScale) 1 else 2
+        val image =
+            min(width * 0.94f, (maxHeight - top - inside.calculateBottomPadding()) * 0.5f)
+                .coerceAtLeast(Play)
+        // Two large lines would go up to the buttons.
+        val small = image < 170.dp * LocalDensity.current.fontScale
         val corner = rememberPlayCorner(state.playing, PlaySize.LARGE)
         val places = places(maxWidth, maxHeight, width, top, image)
         SideEffect { growth.top = places.sheet.top }
         Box(
             Modifier.fillMaxSize()
-                .leads(growth)
+                .leads(growth, small = false)
                 // Nothing under it is touched. Above it, a touch closes it.
                 .pointerInput(growth, places) {
                     detectTapGestures { if (it.y < places.sheet.top) growth.go(false) }
                 }
-                .drawPlayer(growth, swipe, places, corner),
+                .drawPlayer(growth, near, swipe, places, corner),
         ) {
             Leaving(growth, item, state, places)
             Box(
@@ -122,7 +132,7 @@ internal fun LargePlayer(
                 Box(
                     Modifier.fillMaxWidth()
                         .height(image)
-                        .changes(swipe, places.cover.width)
+                        .changes(swipe, growth, places.cover.width)
                         .graphicsLayer {
                             translationY = places.cover(growth).bottom - places.cover.bottom
                             // Those of the next one come once its cover is there.
@@ -136,7 +146,13 @@ internal fun LargePlayer(
                         },
                     Alignment.BottomStart,
                 ) {
-                    Words(item, MaterialTheme.typography.displaySmall, lines)
+                    Words(
+                        item,
+                        with(MaterialTheme.typography) {
+                            if (small) headlineMedium else displaySmall
+                        },
+                        if (small) 1 else 2,
+                    )
                 }
                 Controls(
                     growth::seen,
@@ -203,7 +219,7 @@ private fun Leaving(
             playing = false,
             // Drawn again while it moves: it is where it was when the large one closes.
             { if (gone() > 0f) state.part else 0f },
-            Modifier.graphicsLayer {
+            Modifier.align(AbsoluteAlignment.TopLeft).graphicsLayer {
                 val now = lerp(growth.play.center, places.play, growth.part)
                 translationX = now.x - size.width / 2
                 translationY = now.y - size.height / 2

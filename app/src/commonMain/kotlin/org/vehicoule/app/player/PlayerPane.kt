@@ -63,6 +63,7 @@ import org.vehicoule.app.res.play
 import org.vehicoule.app.res.player_fold
 import org.vehicoule.app.res.player_unfold
 import org.vehicoule.app.res.previous
+import org.vehicoule.app.shell.LocalFrame
 import org.vehicoule.design.Joined
 import org.vehicoule.design.PlayButton
 import org.vehicoule.design.PlayProgress
@@ -79,11 +80,11 @@ import org.vehicoule.design.res.previous
 import org.vehicoule.design.trim
 
 internal val PaneWidth = 312.dp
-private val Folded = 112.dp
+internal val FoldedWidth = 112.dp
 
 /**
- * The player of a wide window, always open beside the page. [pane] is the sheet it is on. Its two
- * forms are ready all the time, each at its own width: folding it only moves and fades them.
+ * The player of a wide window, beside the page, open or folded. [pane] is the sheet it is on. Its
+ * two forms are ready all the time, each at its own width: folding it only moves and fades them.
  */
 @Composable
 internal fun PlayerPane(player: Player, folded: Boolean, onFold: () -> Unit, pane: Modifier) {
@@ -111,7 +112,7 @@ internal fun PlayerPane(player: Player, folded: Boolean, onFold: () -> Unit, pan
         ) { (large, small), constraints ->
             val height = constraints.maxHeight
             val wide = large.measure(Constraints.fixed(PaneWidth.roundToPx(), height))
-            val narrow = small.measure(Constraints.fixed(Folded.roundToPx(), height))
+            val narrow = small.measure(Constraints.fixed(FoldedWidth.roundToPx(), height))
             val part = open.value
             layout(lerp(narrow.width, wide.width, part).coerceAtLeast(0), height) {
                 if (part > 0f) wide.placeRelative(0, 0)
@@ -130,7 +131,7 @@ private fun OpenPlayer(
     onFold: () -> Unit,
 ) {
     val corner = rememberPlayCorner(state.playing, PlaySize.LARGE)
-    Box(Modifier.fillMaxWidth().aspectRatio(1f), Alignment.BottomStart) {
+    Box(Modifier.squareOver(200.dp), Alignment.BottomStart) {
         DemoCover(
             item.cover,
             RectangleShape,
@@ -168,7 +169,7 @@ private fun ColumnScope.FoldedPlayer(
         Box(
             Modifier.fillMaxSize()
                 .trim(
-                    rememberCoverCut(corner, null, gap = 12.dp, foot = 8.dp),
+                    rememberCoverCut(corner, null, gap = 11.dp, foot = 7.dp),
                     MaterialTheme.colorScheme.surface,
                 ),
         ) {
@@ -179,7 +180,7 @@ private fun ColumnScope.FoldedPlayer(
                 Modifier.fillMaxWidth().aspectRatio(1f).melting(),
             )
         }
-        Along(item, Modifier.fillMaxSize().padding(top = Folded + 12.dp, bottom = 48.dp))
+        Along(item, Modifier.fillMaxSize().padding(top = FoldedWidth + 12.dp, bottom = 48.dp))
         PlayProgress(
             corner,
             state.playing && seen,
@@ -196,8 +197,11 @@ private fun ColumnScope.FoldedPlayer(
     }
     val actions = LocalActions.current
     val liked = item.id in actions.marks.liked
-    // No finger here: the four of them are close to each other.
-    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+    // No finger on a computer: the four of them are close to each other.
+    val least =
+        if (LocalFrame.current.bar > 0.dp) Dp.Unspecified
+        else LocalMinimumInteractiveComponentSize.current
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides least) {
         Column(
             Modifier.padding(start = 10.dp, top = 46.dp, end = 10.dp, bottom = 10.dp),
             Arrangement.spacedBy(4.dp),
@@ -246,7 +250,9 @@ private fun Modifier.melting() = graphicsLayer {
 
 /** From the bottom up, as large as it fits. */
 @Composable
-private fun Along(item: Item, modifier: Modifier) =
+private fun Along(item: Item, modifier: Modifier) {
+    // A word alone gets smaller, it is not cut in two.
+    val words = item.title.trim().any { it.isWhitespace() }
     Column(modifier.upwards().padding(horizontal = 4.dp), Arrangement.Center) {
         Text(
             item.title,
@@ -254,7 +260,8 @@ private fun Along(item: Item, modifier: Modifier) =
             Color.White,
             autoSize = TextAutoSize.StepBased(20.sp, 44.sp, 2.sp),
             overflow = TextOverflow.Ellipsis,
-            maxLines = 2,
+            softWrap = words,
+            maxLines = if (words) 2 else 1,
             style = MaterialTheme.typography.displaySmall,
         )
         Text(
@@ -265,6 +272,7 @@ private fun Along(item: Item, modifier: Modifier) =
             style = MaterialTheme.typography.labelLarge,
         )
     }
+}
 
 /** A quarter of a turn: what is measured as a width is its height on the screen. */
 private fun Modifier.upwards() = layout { measurable, constraints ->
@@ -275,4 +283,12 @@ private fun Modifier.upwards() = layout { measurable, constraints ->
             rotationZ = -90f
         }
     }
+}
+
+/** As high as it is wide, unless what is under it would have less than this [rest]. */
+private fun Modifier.squareOver(rest: Dp) = layout { measurable, constraints ->
+    val width = constraints.maxWidth
+    val height = (constraints.maxHeight - rest.roundToPx()).coerceIn(width / 3, width)
+    val placed = measurable.measure(Constraints.fixed(width, height))
+    layout(width, height) { placed.place(0, 0) }
 }

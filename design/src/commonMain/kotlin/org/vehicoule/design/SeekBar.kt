@@ -59,7 +59,7 @@ fun SeekBar(
     var width by remember { mutableIntStateOf(0) }
     val current by rememberUpdatedState(position)
 
-    LaunchedEffect(playing, held) {
+    LaunchedEffect(playing, held, sought) {
         if (held) return@LaunchedEffect
         // The player answers a little later: the thumb waits where the finger left it.
         sought?.let { to ->
@@ -67,7 +67,10 @@ fun SeekBar(
                 withTimeoutOrNull(1_000) {
                     snapshotFlow { current() }.first { abs(it - to) < 0.01f }
                 }
+            // It starts again from here.
             sought = null
+            onHeld(null)
+            return@LaunchedEffect
         }
         if (!playing) {
             snapshotFlow { current() }.collect { state.value = it }
@@ -99,7 +102,6 @@ fun SeekBar(
             onSeek(state.value)
             sought = state.value
             held = false
-            onHeld(null)
         },
         interactionSource = interactions,
         thumb = {
