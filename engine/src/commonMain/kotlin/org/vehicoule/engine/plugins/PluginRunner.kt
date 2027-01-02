@@ -144,11 +144,9 @@ internal class PluginRunner(
     private val refusals =
         MutableStateFlow<Map<Pair<String, String>, Pair<Int, ComparableTimeMark>>>(emptyMap())
 
-    /**
-     * Each one holds a thread: not a second time before the app restarts. Plugin IDs, and the
-     * SHA-256 of code that got stuck while starting.
-     */
+    /** SHA-256 of code that got stuck while starting: not a second time before the app restarts. */
     private val stuck = MutableStateFlow<Set<String>>(emptySet())
+    /** The calls whose script still runs though nobody waits for it. True: it holds its thread. */
     private val stopping = MutableStateFlow<Map<Job, Pair<String, Boolean>>>(emptyMap())
     private val _failing = MutableStateFlow<Set<String>>(emptySet())
 
@@ -174,7 +172,6 @@ internal class PluginRunner(
 
     internal fun clearState(pluginId: String) {
         invalidate(pluginId)
-        stuck.update { it - pluginId }
         stopping.update { pending -> pending.filterValues { it.first != pluginId } }
         _failing.update { it - pluginId }
         rateLimitedUntil.update { it - pluginId }
@@ -291,7 +288,7 @@ internal class PluginRunner(
     private suspend fun blocked(id: String): Boolean {
         // A new search can follow a cancellation before QuickJS has finished closing.
         val pending = stopping.first { (id to false) !in it.values }
-        return (id to true) in pending.values || id in stuck.value
+        return (id to true) in pending.values
     }
 
     private suspend fun <T> call(
@@ -357,9 +354,14 @@ internal class PluginRunner(
                                 else it
                             }
                         },
+                        // Lost, it stays there: for good, or until it ends after all.
                         onStopped = { lost ->
-                            if (lost) stuck.update { if (isCurrent()) it + plugin.id else it }
-                            stopping.update { it - requestsJob }
+                            stopping.update {
+                                if (!lost) it - requestsJob
+                                else if (requestsJob in it)
+                                    it + (requestsJob to (plugin.id to true))
+                                else it
+                            }
                         },
                     ) {
                         limited {

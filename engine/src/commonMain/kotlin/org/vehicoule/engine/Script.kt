@@ -37,7 +37,8 @@ internal class ScriptTooLong : Exception()
  * A fresh JavaScript engine that reaches nothing but the functions given with [function].
  *
  * A built-in that loops in C hears no interrupt. The caller then leaves without it, and
- * [onStopping] reports whether the deadline expired. [onStopped] says whether the thread was lost.
+ * [onStopping] reports whether the deadline expired. [onStopped] says whether the thread was lost,
+ * and says so again when one that was only cancelled ends after all.
  */
 internal suspend fun <T> withScript(
     limits: Limits = Limits(),
@@ -71,11 +72,16 @@ internal suspend fun <T> withScript(
     } finally {
         stuck.cancel()
         if (!run.isCompleted) {
-            onStopping(currentCoroutineContext().isActive)
+            val timedOut = currentCoroutineContext().isActive
+            onStopping(timedOut)
             run.cancel()
             scope.launch {
                 withTimeoutOrNull(STUCK_MS) { run.join() }
-                onStopped(!run.isCompleted)
+                val lost = !run.isCompleted
+                onStopped(lost)
+                if (!lost || timedOut) return@launch
+                run.join()
+                onStopped(false)
             }
         }
     }

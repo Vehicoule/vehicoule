@@ -120,7 +120,8 @@ is checked before use. A tap goes before background work. After "too many reques
 | Calls at once, of one plugin | 3, 2 |
 
 Some built-in functions of QuickJS cannot be interrupted. The engine then leaves such a script behind, at the cost of one busy thread, and
-does not run that plugin again before the app restarts or the plugin is replaced. The time limit of the QuickJS library counts waiting
+does not run that plugin again before the script ends, the app restarts or the plugin is replaced. A script that went over its time keeps
+its plugin out even if it ends. The time limit of the QuickJS library counts waiting
 for the network as computing, so the engine has its own.
 
 **Installing.** The first launch shows all our plugins, except the test ones, as recommended, ticked, with the hosts they contact, and one button to install

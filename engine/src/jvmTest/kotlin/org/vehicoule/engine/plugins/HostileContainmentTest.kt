@@ -115,6 +115,27 @@ class HostileContainmentTest {
         }
 
     @Test
+    fun `a cancelled search slow to stop keeps its plugin out only until it ends`() =
+        runBlocking<Unit> {
+            // More than the 500 ms after which it counts as lost.
+            val slow = "Array.prototype.includes.call({ length: 150000000 }, 1)"
+            val runner = PluginRunner(FakeHttp(), { Locale("en", "US") }, Limits())
+            val body = "if (q.text === 'x') $slow; return { items: [] };"
+            val search = plugin("slow", body)
+            val first = apart { runner.search(search, SearchQuery("x")) }
+            delay(200)
+            first.cancelAndJoin()
+            val failed = Answer.Failed(Problem.PLUGIN_FAILED)
+            assertEquals(failed, runner.search(search, SearchQuery("y")))
+            assertNotNull(
+                withTimeoutOrNull(20_000) {
+                    while (runner.search(search, SearchQuery("y")) == failed) delay(50)
+                },
+                "still out",
+            )
+        }
+
+    @Test
     fun `cancelling leaves at once even when the script hears no interrupt`() =
         runBlocking<Unit> {
             val runner = PluginRunner(FakeHttp(), { Locale("en", "US") }, Limits())
