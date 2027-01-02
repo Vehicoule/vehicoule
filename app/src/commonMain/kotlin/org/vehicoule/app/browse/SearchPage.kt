@@ -60,6 +60,7 @@ import org.vehicoule.api.Kind
 import org.vehicoule.api.Shelf
 import org.vehicoule.api.Universe
 import org.vehicoule.api.UserList
+import org.vehicoule.app.lists.Apart
 import org.vehicoule.app.lists.BarHeight
 import org.vehicoule.app.lists.ItemRow
 import org.vehicoule.app.lists.ListRow
@@ -293,7 +294,11 @@ private fun LazyListScope.answers(search: Search) {
         found("yours", first)
     }
     if (theirs.isNotEmpty()) {
-        heading("theirs", { stringResource(Res.string.from_sources) }, top = 12.dp)
+        heading(
+            "theirs",
+            { stringResource(Res.string.from_sources) },
+            top = if (first.isEmpty() && lists.isEmpty()) 12.dp else Apart,
+        )
         found("theirs", theirs)
     }
     val answered = search.upToDate && !search.loading && search.next == null

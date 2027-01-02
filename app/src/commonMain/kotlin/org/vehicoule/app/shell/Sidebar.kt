@@ -61,6 +61,7 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
@@ -261,7 +262,8 @@ private fun Line(
                         name,
                         // Its own width does not change, or its end would be cut again and again.
                         Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
-                            .width(NameWidth),
+                            .width(NameWidth)
+                            .then(if (folded) Modifier.clearAndSetSemantics {} else Modifier),
                         overflow = TextOverflow.Ellipsis,
                         maxLines = 1,
                     )

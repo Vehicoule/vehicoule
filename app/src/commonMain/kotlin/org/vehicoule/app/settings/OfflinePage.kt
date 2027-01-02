@@ -56,6 +56,7 @@ import org.vehicoule.app.lists.ListRow
 import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.lists.PlayAll
 import org.vehicoule.app.lists.by
+import org.vehicoule.app.lists.grouped
 import org.vehicoule.app.lists.heading
 import org.vehicoule.app.lists.loading
 import org.vehicoule.app.lists.rememberSeen
@@ -364,7 +365,11 @@ private fun stateOf(download: Download?): String {
         when {
             download == null -> ""
             download.count > 0 ->
-                stringResource(Res.string.coming_part, "${download.done}", "${download.count}")
+                stringResource(
+                    Res.string.coming_part,
+                    grouped(download.done),
+                    grouped(download.count),
+                )
             total != null ->
                 stringResource(Res.string.coming_part, size(download.bytes), size(total))
             else -> size(download.bytes)

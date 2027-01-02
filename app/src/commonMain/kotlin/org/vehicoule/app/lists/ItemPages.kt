@@ -133,17 +133,25 @@ internal fun ItemPage(page: String, asked: Item) {
         )
     // Here, and not with its button: that one goes when the list is scrolled.
     val heart = heartOf(item, partial = details.loading && item.cover == null)
+    // Empty for good: everything answered.
+    val playable =
+        tracks.isNotEmpty() ||
+            goesOn ||
+            details.loading ||
+            details.problem != null ||
+            details.rows.isNotEmpty()
     val toAll = { places.open("$ALL${item.id.value}", item) }
     DetailPage(
         page,
         headline,
         playing(tracks, item),
         { on -> actions.toggle(item, tracks, on) },
-        { ItemActions(item, heart, all) },
+        { ItemActions(item, heart, playable, all) },
         { open, onOpen -> ItemMenu(item, open, onOpen) },
+        playable,
     ) {
         when {
-            shown.isNotEmpty() || goesOn -> {
+            tracks.isNotEmpty() || goesOn -> {
                 if (person)
                     heading("top", { stringResource(Res.string.top_tracks) }) {
                         if (tracks.size > FIRST || goesOn) SeeAll(toAll)
@@ -153,7 +161,7 @@ internal fun ItemPage(page: String, asked: Item) {
                 else discs(discs, inside)
             }
             // What comes, or why it does not, is said under what is there.
-            details.loading || details.problem != null || details.rows.isNotEmpty() -> {}
+            playable -> {}
             else ->
                 when (item.kind) {
                     Kind.PERSON ->
@@ -197,10 +205,10 @@ internal fun Details.after(before: Details): Details {
     val less = content.items.size < before.content.items.size || rows.size < before.rows.size
     return when {
         !less || (!loading && problem == null) -> this
-        // KnownItem again after a failure, it says that it is on its way.
-        loading && before.problem != null -> before.copy(loading = true, problem = null)
-        loading || !before.loading -> before
-        else -> before.copy(loading = false, problem = problem)
+        !loading -> before.copy(loading = false, problem = problem)
+        // Asked again after a failure, it says that it is on its way.
+        before.problem != null -> before.copy(loading = true, problem = null)
+        else -> before
     }
 }
 
@@ -284,14 +292,23 @@ private fun heartOf(item: Item, partial: Boolean): Liking {
 }
 
 @Composable
-private fun ItemActions(item: Item, heart: Liking, all: ((List<Item>) -> Unit) -> Unit) {
+private fun ItemActions(
+    item: Item,
+    heart: Liking,
+    playable: Boolean,
+    all: ((List<Item>) -> Unit) -> Unit,
+) {
     val actions = LocalActions.current
     val person = item.kind == Kind.PERSON
     var open by remember { mutableStateOf<Open?>(null) }
     Box {
         ActionGroup(
             listOfNotNull(
-                Action(Design.drawable.shuffle, stringResource(Res.string.shuffle)) {
+                Action(
+                    Design.drawable.shuffle,
+                    stringResource(Res.string.shuffle),
+                    enabled = playable,
+                ) {
                     actions.shuffle(item)
                 },
                 Action(

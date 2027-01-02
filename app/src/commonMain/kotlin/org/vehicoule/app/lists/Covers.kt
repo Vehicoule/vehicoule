@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -140,6 +141,9 @@ internal fun CoverCard(
 @Composable
 internal fun ItemCard(item: Item, modifier: Modifier = Modifier) {
     val actions = LocalActions.current
+    // Read for this one alone: a heart does not compose them all again.
+    val there by
+        remember(actions, item.id) { derivedStateOf { item.id !in actions.marks.unavailable } }
     CoverCard(
         listOfNotNull(item.cover),
         item.title,
@@ -150,7 +154,7 @@ internal fun ItemCard(item: Item, modifier: Modifier = Modifier) {
         },
         modifier,
         item.kind,
-        item.id !in actions.marks.unavailable,
+        there,
     ) { open, onOpen ->
         ItemMenu(item, open, onOpen)
     }

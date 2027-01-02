@@ -96,7 +96,7 @@ private fun Found(at: At, item: Item, onClick: (() -> Unit)?) {
     val about =
         @Composable {
             Text(
-                listOfNotNull(item.by, item.parent?.title, item.durationMs?.let(::time))
+                listOfNotNull(item.by, item.parent?.title, item.durationMs?.let(::wholeTime))
                     .joinToString(" · "),
             )
         }

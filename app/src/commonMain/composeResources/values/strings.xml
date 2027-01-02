@@ -94,7 +94,7 @@
     <string name="undo">Undo</string>
     <string name="to_album">Go to the album</string>
     <string name="to_artist">Go to the artist</string>
-    <string name="album_empty">This album has no track.</string>
+    <string name="album_empty">This album has no tracks.</string>
     <string name="artist">Artist</string>
     <string name="artist_empty">Nothing of this artist was found.</string>
     <string name="disc">Disc %1$d</string>

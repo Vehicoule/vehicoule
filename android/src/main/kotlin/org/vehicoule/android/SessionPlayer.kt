@@ -17,6 +17,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.util.concurrent.ExecutionException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -111,7 +112,7 @@ internal fun buildSessionMetadata(entry: Entry): MediaMetadata {
         .setTitle(item.title)
         .setArtist(formatCreators(item.creators))
         .setAlbumTitle(item.parent?.title)
-        // Only [SessionCovers] reads it.
+        // [SessionCovers] reads it. Whoever the session lets in sees it, as they see the title.
         .setArtworkUri(item.cover?.large?.let(Uri::parse))
         .build()
 }
@@ -303,9 +304,27 @@ internal class SessionCovers(
 
     override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> = later { decode(data) }
 
-    override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> = later {
-        decode(read("$uri") ?: throw FileNotFoundException("No cover"))
+    /** The last one: the card asks for it at each change, and an album has the same for all. */
+    private var last: Pair<Uri, ListenableFuture<Bitmap>>? = null
+
+    @Synchronized
+    override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> {
+        last?.let { (known, cover) -> if (known == uri && !cover.failed()) return cover }
+        return later { decode(read("$uri") ?: throw FileNotFoundException("No cover")) }
+            .also { last = uri to it }
     }
+
+    /** One that did not come is asked for again. */
+    private fun ListenableFuture<*>.failed() =
+        isDone &&
+            try {
+                val _ = Futures.getDone(this)
+                false
+            } catch (_: ExecutionException) {
+                true
+            } catch (_: CancellationException) {
+                true
+            }
 
     private fun later(block: suspend () -> Bitmap): ListenableFuture<Bitmap> {
         val future = SettableFuture.create<Bitmap>()

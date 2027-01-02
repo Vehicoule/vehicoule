@@ -80,7 +80,6 @@ import org.vehicoule.app.shell.Tab
 import org.vehicoule.app.shell.UnderBar
 import org.vehicoule.app.shell.block
 import org.vehicoule.app.shell.blockColors
-import org.vehicoule.app.shell.margin
 import org.vehicoule.app.shell.nothing
 import org.vehicoule.app.shell.onRightClick
 import org.vehicoule.design.SmoothCornerShape
@@ -207,7 +206,7 @@ private fun Last(played: List<Item>) {
     val columns = if (LocalDensity.current.fontScale > 1.3f) 1 else 2
     val shown = played.take(DOORS)
     Column(
-        Modifier.margin(),
+        Modifier.block(),
         Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
         shown.chunked(columns).forEachIndexed { line, items ->

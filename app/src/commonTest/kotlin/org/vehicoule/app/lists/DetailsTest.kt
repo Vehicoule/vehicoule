@@ -19,6 +19,13 @@ class DetailsTest {
     }
 
     @Test
+    fun seen_before_then_without_network_it_says_why_there_is_no_more() {
+        val again = fewer.copy(loading = true).after(full)
+        val failed = fewer.copy(problem = Problem.OFFLINE).after(again)
+        assertEquals(full.copy(problem = Problem.OFFLINE), failed)
+    }
+
+    @Test
     fun asked_again_after_a_failure_it_says_so_and_then_why_not() {
         val failed = full.copy(problem = Problem.OFFLINE)
         val asked = fewer.copy(loading = true).after(failed)

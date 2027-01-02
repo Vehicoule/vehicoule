@@ -186,6 +186,12 @@ private fun EntryRow(
     val held = moving.held == moving.key(entry)
     val ground = MaterialTheme.colorScheme.surfaceContainer
     val large = LocalDensity.current.fontScale > 1.3f
+    val length = entry.item.durationMs?.let(::wholeTime)
+    // Beside large text there is no room for the length, as in the other rows.
+    val second =
+        listOfNotNull(length.takeIf { large }, entry.item.by)
+            .takeIf { it.isNotEmpty() }
+            ?.joinToString(" · ")
     ListItem(
         modifier =
             modifier
@@ -202,7 +208,7 @@ private fun EntryRow(
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!large) entry.item.durationMs?.let { Text(wholeTime(it)) }
+                if (length != null && !large) Text(length)
                 Hinted(stringResource(Res.string.take_out)) {
                     IconButton(onTakeOut, Controls.icon) {
                         Icon(painterResource(Design.drawable.take_out), it)
@@ -211,7 +217,7 @@ private fun EntryRow(
             }
         },
         supportingContent =
-            entry.item.by?.let {
+            second?.let {
                 { Text(it, overflow = TextOverflow.Ellipsis, maxLines = 1) }
             },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),

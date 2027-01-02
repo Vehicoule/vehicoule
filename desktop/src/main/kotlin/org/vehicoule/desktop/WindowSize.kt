@@ -33,12 +33,15 @@ internal fun rememberWindow(file: File): WindowState {
             .collectLatest {
                 // It moves all the time while it is pulled.
                 delay(500.milliseconds)
-                if (state.placement == WindowPlacement.Fullscreen || !it.isSpecified)
-                    return@collectLatest
-                withContext(Dispatchers.IO) { keepSize(file, it) }
+                withContext(Dispatchers.IO) { keepSize(file, state) }
             }
     }
     return state
+}
+
+internal fun keepSize(file: File, state: WindowState) {
+    if (state.placement != WindowPlacement.Fullscreen && state.size.isSpecified)
+        keepSize(file, state.size)
 }
 
 internal fun sizeIn(file: File, screen: DpSize): DpSize {

@@ -214,13 +214,18 @@ internal class Actions(
         player.playRadio(item)
     }
 
-    fun download(item: Item) = start { downloads.start(item) }
+    fun download(item: Item) = start(item.id) { downloads.start(item) }
 
-    fun download(list: UserList) = start { downloads.startList(list.id) }
+    fun download(list: UserList) = start(list.id) { downloads.startList(list.id) }
 
-    private fun start(download: suspend () -> Unit) {
+    /** What was paused, or went wrong, goes on. */
+    private fun start(id: ItemId, download: () -> Unit) {
         onDownload()
-        scope.launch { download() }
+        when (downloads.states.value[id]?.status) {
+            DownloadStatus.PAUSED,
+            DownloadStatus.FAILED -> downloads.resume(setOf(id))
+            else -> download()
+        }
         said(Res.string.download_started)
     }
 

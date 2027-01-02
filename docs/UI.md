@@ -150,14 +150,15 @@ What each place shows, from the boards. The same parts serve the three universes
   the ink of the one that plays stands around its cover.
   Doors, joined buttons and the rows of the tools are never wider than 720 dp.
 - **Row:** cover or number, title, creator, duration, heart, menu. Touching it plays the whole list from there. A long press opens its
-  menu, as a right click does on a computer, and so does a cover. One that nothing can open now is greyed. In very large text the
+  menu, as a right click does on a computer, and so does a cover. One that nothing can open now is greyed, and touching a greyed cover opens its menu. In very large text the
   length goes under the title.
 - **Library:** the title; the door of the likes, a tall image, beside three joined doors: offline, history, most played; the joined
   filter albums, tracks, playlists, artists; then one line with the order on the left, and on the right rows or covers, or shuffle for the
   tracks, and a new playlist. Covers are two in a row on a phone, as many as fit elsewhere. The choices of each filter are kept.
 - **Album and playlist, phone:** the cover fills the width up to the top of the screen, title, creator and "2013, 12 tracks, 55 min" on its
-  dark lower part, play half on its edge. Under it, joined: shuffle, heart, add to a playlist, download. Once it is on the device, the last one
-  says so and opens the menu, where it can be removed. A playlist shows its first four covers. **Computer:** the cover alone at the left, on itself blurred and darkened, the words beside it. In a page under 600 dp it is smaller, and the words are above the button. Its joined buttons end with the
+  dark lower part, play half on its edge. Under it, joined: shuffle, heart, add to a playlist, download. Once it has been downloaded, the last one
+  says so and opens the menu, where it can be removed. What is in a folder of the user has neither. On a phone, a track of a playlist
+  pushed towards the start goes out of it, and can be put back. A playlist shows its first four covers. **Computer:** the cover alone at the left, on itself blurred and darkened, the words beside it. In a page under 600 dp it is smaller, and the words are above the button. Its joined buttons end with the
   menu of the page, which a phone has above it. A long online playlist goes on as one scrolls.
 - **Editing a playlist:** the pencil opens a page with its name in a field, then its tracks with a handle at the start and a button to take
   them out at the end. Each change is written at once, so there is no "Done" as on the board, and leaving loses nothing. A track taken out
@@ -250,7 +251,7 @@ names each group. What a row opens is said by an arrow at its end, what it chang
   neither the files nor the library. Its filled button installs, or accepts an update that asks for more hosts, those marked as new. Under it: go
   back to the version before, remove. Nothing is installed without this sheet, except at first launch, which shows the hosts itself.
 - **Offline,** the door of the library: a bar with what is used and what is left, then what is coming, with its progress and one button to pause or
-  go on, then what is ready, tracks or albums. Its settings are a page of their own: Wi-Fi only, the limit, remove everything.
+  go on, then what is ready, tracks, albums or playlists. Its settings are a page of their own: Wi-Fi only on a phone, the limit, remove everything.
 - **Backup:** when the last one was made, a filled button to make one, a row to restore. The sheet that restores says what is inside and the
   plugins to install again. It adds to the library, whatever the board says.
 - **History** can be cleared, after a dialog.

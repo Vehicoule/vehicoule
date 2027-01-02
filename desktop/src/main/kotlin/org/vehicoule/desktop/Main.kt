@@ -77,11 +77,14 @@ fun main(args: Array<String>) {
             withContext(Dispatchers.Default) { card.run() }
         }
         val places = rememberPlaces(engine.library)
+        val size = File(folder, "window")
+        val window = rememberWindow(size)
         val close = {
+            keepSize(size, window)
             runBlocking { engine.flush() }
             exitApplication()
         }
-        AppWindow(close, rememberWindow(File(folder, "window")), places::onKey) { bar ->
+        AppWindow(close, window, places::onKey) { bar ->
             App(
                 engine,
                 pictures,

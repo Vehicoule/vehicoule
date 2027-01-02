@@ -62,9 +62,10 @@ class SeekBarTest {
         bar().performSemanticsAction(SemanticsActions.SetProgress) {
             val _ = it(0.95f)
         }
+        mainClock.advanceTimeBy(50)
+        assertEquals(0.95f, shown(), 0.001f)
         // The player does not go there, and stops and goes on meanwhile. The wait is in real time:
-        // if
-        // it began again each time, it would never end.
+        // if it began again each time, it would never end.
         val end = System.nanoTime() + 10_000_000_000
         do {
             Thread.sleep(200)

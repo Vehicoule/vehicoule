@@ -94,7 +94,7 @@ internal fun DetailPage(
         playing,
         onPlay,
         actions,
-        { past -> Bar(headline.title, past, playing, onPlay, menu) },
+        { past -> Bar(headline.title, past, playing, onPlay, playable, menu) },
         playable,
         content,
     )
@@ -215,6 +215,7 @@ private fun Bar(
     past: Boolean,
     playing: Boolean,
     onPlay: (Boolean) -> Unit,
+    playable: Boolean,
     menu: @Composable (Open?, (Open?) -> Unit) -> Unit,
 ) {
     val places = LocalActions.current.places
@@ -231,7 +232,7 @@ private fun Bar(
             },
             navigationIcon = { BackButton { places.close() } },
             actions = {
-                if (past) SmallPlay(playing, onPlay)
+                if (past) SmallPlay(playing, onPlay, playable)
                 Row(
                     Modifier.padding(start = 8.dp, end = 12.dp),
                     Arrangement.spacedBy(Joined.space),
@@ -251,12 +252,13 @@ private fun Bar(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SmallPlay(playing: Boolean, onPlay: (Boolean) -> Unit) =
+private fun SmallPlay(playing: Boolean, onPlay: (Boolean) -> Unit, enabled: Boolean) =
     with(MaterialTheme.colorScheme) {
         FilledIconToggleButton(
             playing,
             onPlay,
             Controls.toggle,
+            enabled = enabled,
             colors =
                 IconButtonDefaults.filledIconToggleButtonColors(
                     containerColor = primary,

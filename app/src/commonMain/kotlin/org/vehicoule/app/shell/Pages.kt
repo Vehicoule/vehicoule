@@ -171,13 +171,14 @@ internal fun Modifier.sheet() =
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun BackButton(onBack: () -> Unit) =
-    FilledTonalIconButton(
-        onBack,
-        Controls.icon,
-        Modifier.padding(start = 8.dp, end = 4.dp),
-        colors = aboveColors(),
+    Named(
+        stringResource(Res.string.back),
+        under = true,
+        modifier = Modifier.padding(start = 8.dp, end = 4.dp),
     ) {
-        Icon(painterResource(Design.drawable.back), stringResource(Res.string.back))
+        FilledTonalIconButton(onBack, Controls.icon, colors = aboveColors()) {
+            Icon(painterResource(Design.drawable.back), it)
+        }
     }
 
 /** What a page says when it has nothing to show. */

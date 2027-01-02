@@ -44,7 +44,7 @@ internal class Search(
     words: String = "",
     asked: String? = null,
     /** All it shows until other words are written. */
-    private val only: Kind? = null,
+    private var only: Kind? = null,
 ) : Coming {
     private val first = words
 
@@ -158,7 +158,8 @@ internal class Search(
         close()
         answers.clear()
         asked = null
-        kind = only.takeIf { words == first }
+        if (words != first) only = null
+        kind = only
         stopped = null
     }
 
@@ -173,10 +174,10 @@ internal class Search(
             online.search(words, universe, setOfNotNull(kind)).collect {
                 // Asked again, the sources answer one by one: what is there stays meanwhile, and
                 // for good when one of them does not answer.
-                val fewer = before != null && it.list.items.size < before.items.size
-                if (!fewer || !it.loading && it.problems.isEmpty())
-                    answers[kind] = it.copy(list = it.list.copy(items = it.list.items.once()))
-                else if (!it.loading) answers[kind] = it.copy(list = before)
+                val kept = before?.takeIf { _ -> it.loading || it.problems.isNotEmpty() }
+                val items = kept?.items.orEmpty() + it.list.items
+                val list = ItemList(items.once(), it.list.next ?: kept?.next)
+                answers[kind] = it.copy(list = list)
             }
             answers[kind]?.let { answers[kind] = it.copy(loading = false) }
         }

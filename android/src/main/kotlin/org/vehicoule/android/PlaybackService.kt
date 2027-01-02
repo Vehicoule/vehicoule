@@ -11,7 +11,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player as Media3Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
-import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
@@ -141,7 +140,7 @@ class PlaybackService : MediaLibraryService() {
         session =
             MediaLibrarySession.Builder(this, player, SessionAccess(host, scope))
                 .setSessionActivity(openApp)
-                .setBitmapLoader(CacheBitmapLoader(SessionCovers(scope, host::cover)))
+                .setBitmapLoader(SessionCovers(scope, host::cover))
                 .build()
                 .also(::addSession)
     }

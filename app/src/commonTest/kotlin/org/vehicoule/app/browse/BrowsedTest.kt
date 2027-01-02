@@ -145,6 +145,25 @@ class BrowsedTest {
     }
 
     @Test
+    fun `one source comes back while another one goes`() = runTest {
+        val silent = PluginProblem("other", Problem.PLUGIN_FAILED)
+        val online =
+            Made(
+                mutableListOf(
+                    Page(listOf(row("A", items[0]), row("B", items[1])), problems = listOf(silent)),
+                    Page(listOf(row("A", items[2]), row("C", items[3])), problems = listOf(silent)),
+                ),
+                mutableListOf(),
+            )
+        val browsed = Browsed(online, Place.Home(Universe.MUSIC), backgroundScope)
+        runCurrent()
+        browsed.again()
+        runCurrent()
+        assertEquals(listOf("A", "B", "C"), browsed.page.rows.map { it.title })
+        assertEquals(listOf(items[0], items[2]), browsed.page.rows[0].items)
+    }
+
+    @Test
     fun `categories stay while the sources are asked again`() = runTest {
         val silent = PluginProblem("other", Problem.PLUGIN_FAILED)
         val place = Place.Inside(Universe.MUSIC, "Jazz", Source("a plugin", "1"))
@@ -163,11 +182,11 @@ class BrowsedTest {
         answers.emit(Page(loading = true))
         runCurrent()
         assertEquals(whole.categories, browsed.page.categories)
-        // As many, but of another source.
+        // Another source comes first: it is added, and nothing goes away.
         val other = Category(place.copy(source = Source("other", "1")))
         answers.emit(Page(categories = listOf(other), loading = true))
         runCurrent()
-        assertEquals(whole.categories, browsed.page.categories)
+        assertEquals(whole.categories + other, browsed.page.categories)
         answers.emit(Page(categories = whole.categories + other, loading = true))
         runCurrent()
         assertEquals(2, browsed.page.categories.size)

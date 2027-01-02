@@ -53,6 +53,7 @@ import org.vehicoule.app.lists.Loading
 import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.plugin_hosts_none
+import org.vehicoule.app.res.plugin_install
 import org.vehicoule.app.res.plugin_installing
 import org.vehicoule.app.res.welcome
 import org.vehicoule.app.res.welcome_folder
@@ -161,11 +162,13 @@ private fun WelcomeSources(onBack: () -> Unit, onDone: () -> Unit) {
                         )
                     else
                         Text(
-                            pluralStringResource(
-                                Res.plurals.welcome_install,
-                                chosen.size,
-                                chosen.size,
-                            ),
+                            if (chosen.isEmpty()) stringResource(Res.string.plugin_install)
+                            else
+                                pluralStringResource(
+                                    Res.plurals.welcome_install,
+                                    chosen.size,
+                                    chosen.size,
+                                ),
                         )
                 }
             Later(onDone)

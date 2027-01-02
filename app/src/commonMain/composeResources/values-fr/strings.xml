@@ -164,7 +164,7 @@
     <string name="add_folder">Ajouter un dossier</string>
     <string name="add_plugin">Ajouter un plugin</string>
     <string name="choose_again">Choisir à nouveau</string>
-    <string name="folder_failed">N’a pas pu être lu</string>
+    <string name="folder_failed">N’a pas pu être analysé</string>
     <string name="folder_lost">L’accès a été perdu</string>
     <string name="folder_reading">%1$s sur %2$s</string>
     <string name="folder_remove">Retirer ce dossier</string>
@@ -182,8 +182,8 @@
     <string name="ability_search">Rechercher</string>
     <string name="plugin_abilities">Ce qu’il sait faire</string>
     <string name="plugin_back">Revenir à la version %1$d</string>
-    <string name="plugin_from">depuis %1$s</string>
-    <string name="plugin_from_file">depuis un fichier</string>
+    <string name="plugin_from">de %1$s</string>
+    <string name="plugin_from_file">d’un fichier</string>
     <string name="plugin_host_new">%1$s (nouveau)</string>
     <string name="plugin_hosts">Se connecte à</string>
     <string name="plugin_hosts_none">Aucun site</string>
