@@ -227,6 +227,33 @@ internal fun ToList(
     }
 }
 
+/** What can be done with tracks that are put together for a day. */
+@Composable
+internal fun TracksMenu(tracks: List<Item>, open: Open?, onOpen: (Open?) -> Unit) {
+    val actions = LocalActions.current
+    if (open != Open.MENU) return ToList(actions.places.universe, { it(tracks) }, open, onOpen)
+    Choices(
+        listOf(
+            listOf(
+                Choice(stringResource(Res.string.play_next), Design.drawable.play_next) {
+                    actions.next(tracks)
+                },
+                Choice(stringResource(Res.string.play_last), Design.drawable.queue_add) {
+                    actions.last(tracks)
+                },
+                Choice(
+                    stringResource(Res.string.add_to_playlist),
+                    Design.drawable.playlist_add,
+                    leads = true,
+                ) {
+                    onOpen(Open.LISTS)
+                },
+            ),
+        ),
+        { onOpen(null) },
+    )
+}
+
 /** The same for a playlist of the user, which can also be renamed and deleted. */
 @Composable
 internal fun ListMenu(list: UserList, open: Open?, onOpen: (Open?) -> Unit) {
@@ -362,7 +389,9 @@ internal fun pageOf(item: Item) = "$ITEM${item.id.value}"
 internal fun pageOf(list: ItemId) = "$LIST${list.value}"
 
 /** Those that open on a large image. */
-internal fun hasImage(page: String) = page.startsWith(ITEM) || page.startsWith(LIST)
+internal fun hasImage(page: String) =
+    page.startsWith(ITEM) || page.startsWith(LIST) || page.startsWith(SUGGESTED)
 
 internal const val ITEM = "item "
 internal const val LIST = "list "
+internal const val SUGGESTED = "suggested "

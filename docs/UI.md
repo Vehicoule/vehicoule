@@ -222,15 +222,21 @@ What each place shows, from the boards. The same parts serve the three universes
 
 ## Home, Explore, Search
 
-- **Home** answers "what do I play?". From the top: one album suggested from what the user has, as the large image of an album page, with
-  play on its edge; touching the image opens it. Then the last tracks played, four at most, as joined grey doors: one touch plays. Then the
-  other suggestions, then the rows of the plugins, and more of them at the end of the page as long as there are. With nothing to suggest,
-  the page starts with its title.
+- **Home** answers "what do I play?", and each block says why it is there, in grey under its title. From the top:
+  1. one album of the user, as the large image of an album page, with play on its edge; touching the image opens it;
+  2. the last tracks played, four at most, as joined grey doors: one touch plays;
+  3. the mixes of the day, in the official carousel: around an artist, a decade, what is liked, what was never played. A touch opens the
+     mix, a page like that of a playlist, which can be kept as one;
+  4. the other albums of whom was heard last, four tracks for now, the artists played most, the albums added last, four tracks not heard
+     for six months, the playlists. Two neighbours never look the same, and a block with too little in it is left out;
+  5. the rows of the plugins, and more of them at the end of the page as long as there are. Without a plugin, a button to add one.
+
+  What comes from the library follows the rules of `ARCHITECTURE.md` and stays the same all day. With no album, the page starts with its title.
 - **Explore** answers "what is there?". The categories as full-image tiles, in ink without an image, eight at first, or the
   full lines nearest to it, and an arrow to all of them. Then the rows of the plugins: charts, new releases. When no source
   gives anything, it says so, with a button to add sources, or to those there are.
 - **A row:** tracks are lines, four at most when the row goes on; anything else is covers that go on beyond the edge. An arrow opens the
-  whole of it. No carousel: nothing says what a source puts forward.
+  whole of it. The carousel is for the mixes alone: nothing says what a source puts forward.
 - **A category, or the whole of a row:** its title, its own categories, then its rows. A single row shows all it holds, and goes on.
 - **A silent source:** what came stays, and one line says which one did not answer, with a button to ask again. A page is
   said to be empty only when every source answered.

@@ -1,6 +1,11 @@
 package org.vehicoule.app.lists
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlin.time.Clock
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Played
@@ -11,6 +16,9 @@ import org.vehicoule.app.res.yesterday
 /** The day of a moment where the user is, as a number that grows by one each day. */
 internal expect fun dayOf(ms: Long): Long
 
+/** When it begins for the user. */
+internal expect fun startOf(day: Long): Long
+
 /** As people say it, in the language of the app: Saturday, then December 12, 2026. */
 internal expect fun nameOf(day: Long, near: Boolean): String
 
@@ -18,6 +26,17 @@ internal expect fun nameOf(day: Long, near: Boolean): String
 internal expect fun timeOf(ms: Long): String
 
 private fun today() = dayOf(Clock.System.now().toEpochMilliseconds())
+
+/** Changes when the app is seen again on another day. */
+@Composable
+internal fun rememberToday(): Long {
+    var day by remember { mutableLongStateOf(today()) }
+    LifecycleResumeEffect(Unit) {
+        day = today()
+        onPauseOrDispose {}
+    }
+    return day
+}
 
 /** Newest first, as they come. */
 internal fun byDay(played: List<Played>): Map<Long, List<Played>> = played.groupBy {

@@ -180,5 +180,6 @@ private class Shown(
 internal val TileShade =
     Brush.verticalGradient(
         0f to Color.Black.copy(alpha = 0.15f),
-        1f to Color.Black.copy(alpha = 0.75f),
+        0.55f to Color.Black.copy(alpha = 0.55f),
+        1f to Color.Black.copy(alpha = 0.8f),
     )

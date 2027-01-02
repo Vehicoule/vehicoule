@@ -16,6 +16,12 @@ interface Library {
     ): Flow<List<Item>>
 
     /**
+     * The same all day: what was played or liked since [dayMs], when the day began for the user,
+     * does not count yet.
+     */
+    fun suggestions(universe: Universe, dayMs: Long): Flow<Suggestions>
+
+    /**
      * As the user types. Best first: at most [limit] of each of the [kinds], or in all without any.
      */
     suspend fun search(
@@ -137,7 +143,6 @@ enum class Shelf {
     RESUME,
     RECENT,
     MOST_PLAYED,
-    SUGGESTED,
 }
 
 enum class Sort {

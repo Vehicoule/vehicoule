@@ -263,6 +263,23 @@ class ScreensTest {
         }
 
     @Test
+    fun `on a phone, a mix of Home becomes a playlist`() =
+        on(824f, 1830f, 0.dp) {
+            see("You have not played it yet")
+            press("Never played")
+            see("Made again each day")
+            press("Add to a playlist")
+            press("New playlist")
+            onAllNodes(hasSetTextAction()).onFirst().performTextInput("Discover")
+            press("Create")
+            until("the playlist") {
+                runBlocking { engine.library.lists(Universe.MUSIC).first() }
+                    .singleOrNull()
+                    ?.count == 12
+            }
+        }
+
+    @Test
     fun `in a window, the player stays folded, and an empty Explore leads to the sources`() {
         on(2400f, 1500f, 52.dp) {
             press("Library")

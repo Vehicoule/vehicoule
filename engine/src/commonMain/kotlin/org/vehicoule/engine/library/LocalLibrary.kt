@@ -1,6 +1,6 @@
 package org.vehicoule.engine.library
 
-import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -37,6 +38,7 @@ import org.vehicoule.api.Received
 import org.vehicoule.api.Shared
 import org.vehicoule.api.Shelf
 import org.vehicoule.api.Sort
+import org.vehicoule.api.Suggestions
 import org.vehicoule.api.Universe
 import org.vehicoule.api.UserList
 import org.vehicoule.engine.Database
@@ -99,21 +101,28 @@ internal class LocalLibrary(
                 Shelf.RESUME -> arrayOf("item", "creator", "code", "progress", "mark")
                 Shelf.RECENT,
                 Shelf.MOST_PLAYED -> arrayOf("item", "creator", "code", "play")
-                Shelf.SUGGESTED -> arrayOf("item", "creator", "code", "mark", "play")
             }
-        if (shelf != Shelf.SUGGESTED)
-            return database.watch(*tables) { readShelf(shelf, universe, kinds, sort, now()) }
-        // Its 30 days also end while nothing is written.
-        val hours = flow {
-            while (true) {
-                emit(Unit)
-                delay(1.hours)
-            }
-        }
-        return combine(database.changes(*tables), hours) { _, _ ->
-                database.use { readShelf(shelf, universe, kinds, sort, now()) }
-            }
-            .distinctUntilChanged()
+        return database.watch(*tables) { readShelf(shelf, universe, kinds, sort) }
+    }
+
+    override fun suggestions(universe: Universe, dayMs: Long): Flow<Suggestions> = flow {
+        // What nothing can open is known with them.
+        marksRead.await()
+        emitAll(
+            combine(
+                    database.changes("item", "creator", "code", "mark", "play"),
+                    marks.map { it.unavailable }.distinctUntilChanged(),
+                ) { _, unavailable ->
+                    unavailable
+                }
+                .conflate()
+                .transform { unavailable ->
+                    emit(database.read { readSuggestions(universe, dayMs, unavailable) })
+                    // A scan writes hundreds of times in a row, and this reads the whole library.
+                    if (database.scanOrRestore.isLocked) delay(5.seconds)
+                }
+                .distinctUntilChanged(),
+        )
     }
 
     /** A like also writes to the marks: only a change of membership, order or item rebuilds it. */
@@ -131,7 +140,7 @@ internal class LocalLibrary(
                             // leave and come back.
                             val found = savedIds(universe, kinds, sort)
                             if (version != loaded || found != ids) {
-                                items = readShelf(Shelf.SAVED, universe, kinds, sort, now())
+                                items = readShelf(Shelf.SAVED, universe, kinds, sort)
                                 ids = found
                                 loaded = version
                             }
