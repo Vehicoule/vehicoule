@@ -3,6 +3,7 @@ package org.vehicoule.app.lists
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -34,6 +35,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
+import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -150,8 +153,15 @@ internal fun ItemRow(
                 downloaded = state.onDevice,
                 trailing = {
                     if (track) {
-                        if (length != null && !large) Text(length)
-                        Heart(state.liked) { actions.like(item, it) }
+                        if (length != null && !large)
+                            Text(length, style = MaterialTheme.typography.bodySmall)
+                        Heart(
+                            state.liked,
+                            if (current && state.current) LocalContentColor.current
+                            else MaterialTheme.colorScheme.onSurface,
+                        ) {
+                            actions.like(item, it)
+                        }
                     }
                 },
             ) { open, onOpen ->
@@ -207,7 +217,23 @@ internal fun Modifier.playingNow(yes: Boolean) = if (yes) semantics { selected =
 @Composable
 internal fun MoreButton(onClick: () -> Unit) =
     Hinted(stringResource(Res.string.more)) {
-        IconButton(onClick, Controls.icon) { Icon(painterResource(Design.drawable.more), it) }
+        IconButton(onClick, Controls.icon) {
+            Icon(painterResource(Design.drawable.more), it, Modifier.size(Small))
+        }
+    }
+
+/** The icons at the end of a row: a little smaller than elsewhere, the names come first. */
+private val Small = 22.dp
+
+/**
+ * As on the boards: the cover and 8 dp over and under it. The official line of two texts has 72 at
+ * least. Large text needs what it needs.
+ */
+@Composable
+private fun lineHeight(): Modifier =
+    with(LocalDensity.current) {
+        if (fontScale > 1.3f) Modifier
+        else Modifier.height(max(Leading + 16.dp, 44.sp.toDp() + 16.dp))
     }
 
 /** The official line of a list, with nothing behind it but the ink of the [current] one. */
@@ -248,6 +274,7 @@ private fun LineRow(
                     if (current) Modifier.trim(MaterialTheme.shapes.large, colors.surface)
                     else Modifier,
                 )
+                .then(lineHeight())
                 .onRightClick { open = Open.MENU }
                 .playingNow(current),
         enabled = enabled,
@@ -303,22 +330,27 @@ private fun LineRow(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun Heart(liked: Boolean, onChange: (Boolean) -> Unit) =
+internal fun Heart(
+    liked: Boolean,
+    on: Color = MaterialTheme.colorScheme.onSurface,
+    onChange: (Boolean) -> Unit,
+) =
     Hinted(stringResource(Res.string.like)) {
         IconToggleButton(
             liked,
             onChange,
             Controls.toggle,
-            // Its own colour in both states, on the page as on the ink.
+            // Liked, it is in the colour of the titles around it, on the page as on the ink.
             colors =
                 IconButtonDefaults.iconToggleButtonColors(
                     contentColor = LocalContentColor.current,
-                    checkedContentColor = LocalContentColor.current,
+                    checkedContentColor = on,
                 ),
         ) {
             Icon(
                 painterResource(if (liked) Design.drawable.heart_on else Design.drawable.heart),
                 it,
+                Modifier.size(Small),
             )
         }
     }

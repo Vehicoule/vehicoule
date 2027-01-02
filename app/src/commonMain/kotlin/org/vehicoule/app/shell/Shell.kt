@@ -194,7 +194,7 @@ internal fun Shell(
     ) {
         // A bar at the bottom is not for a computer.
         val wide = maxWidth >= 600.dp || bar > 0.dp
-        val narrow = maxWidth < 400.dp || LocalDensity.current.fontScale > 1.2f
+        val narrow = maxWidth < 360.dp || LocalDensity.current.fontScale > 1.2f
         // A phone on its side is wide, but the sidebar would take a third of what it shows.
         val roomy = maxWidth >= 840.dp && maxHeight >= 480.dp
         // Elsewhere than on a phone, the page starts under the clock.

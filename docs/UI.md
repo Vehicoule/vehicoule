@@ -21,7 +21,8 @@ When a board and this page disagree, this page wins. The boards also say what ea
   container" is ink. So a quiet button takes our quiet colours, and a progress track always gets its own colour. An error is said
   with words and an icon, never with a colour.
 - **Type:** Google Sans Flex, and Bricolage Grotesque for titles from 22 sp up. Official sizes; the spacing is ours, because the
-  official one was made for another font.
+  official one was made for another font. A name, of a track or of a button, has the weight of the boards, 570: the official 500 is too
+  close to the text around it.
 - **Shape:** the official sizes with continuous (G2) corners, on everything from 12 dp up. They are given to the theme, so the official
   components take them by themselves. Everything that is tapped has one same shape, `Controls` in `design`: buttons, icon buttons,
   chips, search, text fields, sidebar lines, ends of joined buttons. Its corners are 38 % of the height, a little squarer than a
@@ -43,7 +44,7 @@ When a board and this page disagree, this page wins. The boards also say what ea
 | Page title and actions | flexible top app bar |
 | Universe and fixed filters / filters that scroll | joined `ToggleButton` / `FilterChip` |
 | A universe with sections: video, books | `SplitButtonLayout`: the name, and an arrow that opens the sections |
-| Play / previous and next | large icon button / joined icon buttons |
+| Play / previous and next | filled icon button / joined icon buttons |
 | Actions of an album or a playlist | `ButtonGroup` |
 | Seek bar | `Slider`, with `LinearWavyProgressIndicator` in its track slot: 5 dp played, 3 dp left, flat when paused |
 | Menus and choices | `ModalBottomSheet` on the phone, `DropdownMenuPopup` on the Mac |
@@ -62,9 +63,9 @@ When a board and this page disagree, this page wins. The boards also say what ea
 - What a swipe does is also in the menu of the row. Only a finger swipes: a wide page has the menu alone. A carousel leads to a page that shows all of it.
 - A sheet opens at half the height. A dialog only for what cannot be undone, with the verb on its button.
 
-**Player buttons:** play is an official large button (96 dp), previous and next are joined and 40 dp high, all resting on the same bottom
-line. At 56 dp they covered the edge of the cover. Play goes from round to soft square with the official shape change. Its icon is
-half the button, as on the boards: the official one looks lost in it.
+**Player buttons:** play is the official button at the size of the boards, 72 dp, on every page: the official large one, 96 dp, was heavier
+than all that is around it. Previous and next are joined, 48 dp high, 12 dp under the cover. Play goes from round to soft square with the
+official shape change. Its icon is half the button, as on the boards: the official one looks lost in it.
 
 ## Custom parts
 
@@ -74,7 +75,7 @@ Only these, in `design`:
    small to full. Same feel as Blood (stiffness 360, damping 37).
 2. **Cover cut around the play button** on full-width images. The button itself is official.
 3. **Progress around the play button.** It follows the button's shape, round then soft square, which the official ring cannot do.
-   It takes the thickness, round ends and gap of the official indicator, but no wave: the owner does not want one there. It is around
+   It takes the thickness, round ends and gap of the official indicator, 2 dp for what is left, but no wave: the owner does not want one there. It is around
    the small button of the mini player; the full player has the seek bar instead.
 4. **Closing edge**, with the effects at the very end: what leaves a list closes with an ellipse that follows, on both sides, the shape
    of the component it cuts. Nothing of it is written before.
@@ -150,7 +151,8 @@ What each place shows, from the boards. The same parts serve the three universes
   the ink of the one that plays stands around its cover.
   Doors, joined buttons and the rows of the tools are never wider than 720 dp. In a computer page under 440 dp, the controls above it are
   closer together and the chosen universe has its word alone: search keeps its place.
-- **Row:** cover or number, title, creator, duration, heart, menu. Touching it plays the whole list from there. A long press opens its
+- **Row:** 64 dp high, as on the boards: the cover and 8 dp around it, less than the 72 of the official one. Cover or number, title,
+  creator, duration, heart, menu. Touching it plays the whole list from there. A long press opens its
   menu, as a right click does on a computer, and so does a cover. One that nothing can open now is greyed, and touching a greyed cover opens its menu. In very large text the
   length goes under the title.
 - **Library:** the title; the door of the likes, a tall image, beside three joined doors: offline, history, most played; the joined

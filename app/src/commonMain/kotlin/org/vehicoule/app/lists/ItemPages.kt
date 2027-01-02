@@ -449,7 +449,7 @@ private fun NoList(page: String, loading: Boolean) {
 }
 
 /** Between a part of a page and the title of the next one. */
-internal val Apart = 20.dp
+internal val Apart = 28.dp
 
 /** A title over a part of a page. */
 internal fun LazyListScope.heading(

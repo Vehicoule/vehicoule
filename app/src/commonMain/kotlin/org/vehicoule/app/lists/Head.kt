@@ -67,7 +67,7 @@ internal class Headline(
 )
 
 /** Half of the play button hangs under the image. */
-private val Half = 48.dp
+private val Half = PlaySize.LARGE.container / 2
 
 /**
  * The large image, up to the top of the screen, with the words on it and the play button on its
@@ -140,7 +140,7 @@ internal fun Head(
                     // Beside the button, or above it in a narrow page.
                     Words(
                         headline,
-                        if (large) Modifier.weight(1f).padding(end = 128.dp)
+                        if (large) Modifier.weight(1f).padding(end = 104.dp)
                         else Modifier.weight(1f).padding(bottom = Half),
                     )
                 }
@@ -149,7 +149,7 @@ internal fun Head(
                     headline,
                     Modifier.padding(start = side, top = top + 8.dp, end = side, bottom = 24.dp),
                     // The title is above the button: it has the whole width.
-                    beside = 120.dp,
+                    beside = 96.dp,
                 )
             PlayButton(
                 playing,
@@ -163,9 +163,7 @@ internal fun Head(
         if (actions == null) Spacer(Modifier.height(Half))
         else
             Box(
-                Modifier.margin()
-                    .padding(top = 12.dp, end = 112.dp, bottom = 12.dp)
-                    .heightIn(48.dp),
+                Modifier.margin().padding(top = 12.dp, end = 88.dp, bottom = 12.dp).heightIn(48.dp),
             ) {
                 actions()
             }

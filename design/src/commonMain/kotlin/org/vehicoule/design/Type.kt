@@ -24,14 +24,19 @@ import org.vehicoule.design.res.google_sans_flex
 internal fun typography(): Typography {
     val text =
         FontFamily(
-            listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map {
+            listOf(FontWeight.Normal, Name, FontWeight.SemiBold, FontWeight.Bold).map {
                 Font(Res.font.google_sans_flex, it)
             },
         )
     val large = title(FontWeight(780), opticalSize = 36f)
     val small = title(FontWeight.Bold, opticalSize = 22f)
     return remember(text, large, small) {
-        fun TextStyle.text() = copy(fontFamily = text, letterSpacing = 0.em)
+        fun TextStyle.text() =
+            copy(
+                fontFamily = text,
+                fontWeight = if (fontWeight == FontWeight.Medium) Name else fontWeight,
+                letterSpacing = 0.em,
+            )
         fun TextStyle.large() =
             copy(
                 fontFamily = large,
@@ -67,7 +72,7 @@ internal fun typography(): Typography {
                 titleLargeEmphasized = titleLargeEmphasized.small(),
                 titleMediumEmphasized = titleMediumEmphasized.text(),
                 titleSmallEmphasized = titleSmallEmphasized.text(),
-                bodyLargeEmphasized = bodyLargeEmphasized.text(),
+                bodyLargeEmphasized = bodyLargeEmphasized.text().copy(fontWeight = Name),
                 bodyMediumEmphasized = bodyMediumEmphasized.text(),
                 bodySmallEmphasized = bodySmallEmphasized.text(),
                 labelLargeEmphasized = labelLargeEmphasized.text(),
@@ -77,6 +82,9 @@ internal fun typography(): Typography {
         }
     }
 }
+
+/** Of what has a name: a track, a button. The official 500 is too close to the text around it. */
+private val Name = FontWeight(570)
 
 @Composable
 private fun title(weight: FontWeight, opticalSize: Float): FontFamily =

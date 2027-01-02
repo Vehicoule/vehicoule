@@ -3,7 +3,9 @@
 One step at a time. The owner tries each result before the next one starts. This is an order, not a list of versions: the scope is
 whole from the start.
 
-**Now:** step 3, every block is written and none is accepted yet: the owner tries them together on the phone, then on the Mac. Every screen is on the real engine; the demo one only serves tests.
+**Now:** step 3, every block is written and none is accepted: on 2027-01-02 the owner found that much of what the boards show was missing, and
+most screens bland. They come back to the boards in this order, each tried on the phone before the next: 1. sizes and weights, 2. Home,
+3. lyrics and large player, 4. search and categories, 5. library, settings, Mac. Every screen is on the real engine; the demo one only serves tests.
 Until then only block 1 is accepted, on the Mac. Left from step 2 on the phone: the first tap measured with its profile, and scrolling by hand. Change this line when that changes.
 
 | Step | Finished when |
@@ -95,8 +97,6 @@ The page concerned is changed in the pull request of the block, before its code.
 - **Two more custom parts:** moving a row by its handle, and the letter shown when dragging along a long list. Nothing official does
   either. A large cover does not fold: it scrolls away, then the official bar shows the title and a small play button.
 - **Seek bar:** the official wavy indicator, placed in the track slot of the official `Slider`, which has no wavy track of its own.
-- **Player buttons:** previous and next at 40 dp. At 56 dp, on the same bottom line as play, they covered the edge of the cover
-  when tried.
 - **Pages** use the official top bar on grey, over the rounded white sheet of the boards. Rows of an album show the number, not the cover.
 - **Filters:** connected `ButtonGroup` for a fixed choice, `FilterChip` when the list scrolls.
 - **Heart:** it likes and saves. "Remove from the library" is in the menu, and keeps the like.

@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.time.Duration.Companion.minutes
@@ -77,7 +78,7 @@ import org.vehicoule.design.res.shuffle
 import org.vehicoule.design.res.sleep
 
 /** The height of the line of [Steps], which stays under the cover. */
-internal val StepsHeight = 56.dp
+internal val StepsHeight = 64.dp
 
 /** Beside the play button. */
 @Composable
@@ -85,10 +86,18 @@ internal fun Steps(player: Player, modifier: Modifier) =
     Forwards(modifier.padding(start = Edge, end = Play + Edge * 2)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Joined.space)) {
             val one = Modifier.weight(1f)
-            Step(0, Design.drawable.previous, stringResource(Res.string.previous), one) {
+            Step(
+                0,
+                Design.drawable.previous,
+                stringResource(Res.string.previous),
+                one,
+                height = 48.dp,
+            ) {
                 player.previous()
             }
-            Step(1, Design.drawable.next, stringResource(Res.string.next), one) { player.next() }
+            Step(1, Design.drawable.next, stringResource(Res.string.next), one, height = 48.dp) {
+                player.next()
+            }
         }
     }
 
@@ -165,6 +174,7 @@ internal fun Step(
     name: String,
     modifier: Modifier,
     on: Boolean? = null,
+    height: Dp = 40.dp,
     onClick: () -> Unit,
 ) =
     Box(modifier) {
@@ -172,7 +182,7 @@ internal fun Step(
             FilledTonalIconButton(
                 onClick,
                 Joined.icon(index, 2),
-                Modifier.minimumInteractiveComponentSize().fillMaxWidth().height(40.dp).semantics {
+                Modifier.minimumInteractiveComponentSize().fillMaxWidth().height(height).semantics {
                     if (on != null) toggleableState = ToggleableState(on)
                 },
                 colors = Quiet.icon,

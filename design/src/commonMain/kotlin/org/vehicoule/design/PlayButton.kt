@@ -5,7 +5,9 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.Icon
@@ -29,18 +31,19 @@ import org.vehicoule.design.res.pause
 import org.vehicoule.design.res.play
 
 /**
- * The two official sizes we use: medium in the mini player, large in the full player. The [icon] is
- * larger than the official one: half the button, as on the boards.
+ * Medium, the official one, in the mini player, and large on the edge of an image. The official
+ * large one, 96 dp, is heavier than all that is around it: this is the size of the boards. The
+ * [icon] is half the button, as on them.
  */
-enum class PlaySize(internal val container: Dp, internal val icon: Dp) {
+enum class PlaySize(val container: Dp, internal val icon: Dp) {
     MEDIUM(56.dp, 28.dp),
-    LARGE(96.dp, 48.dp),
+    LARGE(72.dp, 36.dp),
 }
 
 /**
  * Follows the corner of a play button, for what goes around it: its progress and the cut of the
  * cover. The button changes its shape by itself and keeps it to itself, so this is the same
- * movement between the same official shapes, started by the same events.
+ * movement between the same shapes, started by the same events.
  */
 @Stable
 class PlayCorner
@@ -54,7 +57,7 @@ internal constructor(
     internal fun radius(button: Float) = button / 2 * part.value.coerceIn(0f, 1f)
 }
 
-/** Round at rest, soft square while playing, squarer under the finger: all official shapes. */
+/** Round at rest, soft square while playing, squarer under the finger. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun rememberPlayCorner(playing: Boolean, size: PlaySize): PlayCorner {
@@ -70,9 +73,9 @@ fun rememberPlayCorner(playing: Boolean, size: PlaySize): PlayCorner {
                 )
             PlaySize.LARGE ->
                 IconToggleButtonShapes(
-                    IconButtonDefaults.largeRoundShape,
-                    IconButtonDefaults.largePressedShape,
-                    IconButtonDefaults.largeSelectedRoundShape,
+                    CircleShape,
+                    RoundedCornerShape(16.dp),
+                    RoundedCornerShape(22.dp),
                 )
         }
     val target =
