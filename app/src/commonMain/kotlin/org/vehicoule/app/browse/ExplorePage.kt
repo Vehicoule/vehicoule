@@ -2,6 +2,9 @@ package org.vehicoule.app.browse
 
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
@@ -25,10 +28,14 @@ import org.vehicoule.app.res.categories
 import org.vehicoule.app.res.explore
 import org.vehicoule.app.res.explore_empty
 import org.vehicoule.app.res.nothing_here
+import org.vehicoule.app.res.welcome_sources
+import org.vehicoule.app.settings.MORE_PLUGINS
+import org.vehicoule.app.settings.SOURCES
 import org.vehicoule.app.shell.OpenedPage
 import org.vehicoule.app.shell.PageList
 import org.vehicoule.app.shell.UnderBar
 import org.vehicoule.app.shell.nothing
+import org.vehicoule.design.Controls
 import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.explore as exploreIcon
 import org.vehicoule.design.res.music
@@ -51,10 +58,24 @@ internal fun ExplorePage() = UnderBar {
                 categories(page.categories.take(shown), columns)
             }
             if (browsed.nothingThere)
-                nothing(Design.drawable.exploreIcon) { stringResource(Res.string.explore_empty) }
+                nothing(Design.drawable.exploreIcon, { AddSources() }) {
+                    stringResource(Res.string.explore_empty)
+                }
             rowsOf(browsed, first = page.categories.isEmpty())
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AddSources() {
+    val actions = LocalActions.current
+    val open = {
+        // One of those that are there may only be turned off.
+        val none = actions.plugins.installed.value.isEmpty()
+        actions.places.open(if (none) MORE_PLUGINS else SOURCES)
+    }
+    Button(open, Controls.button()) { Text(stringResource(Res.string.welcome_sources)) }
 }
 
 /** All the categories of Explore. */

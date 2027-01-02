@@ -192,6 +192,19 @@ internal class QueuePlayer(
 
     override fun resume() = command { playOn() }
 
+    override fun resume(items: List<Item>) {
+        // What the user saw: something else may be waiting for its turn already.
+        val seen = queue.value.entries.singleOrNull()
+        command {
+            playOn()
+            val alone = playQueue.entries.singleOrNull()
+            // More of what was asked for is on its way.
+            val grows = wholeGroup.plays || radioFeed.active
+            if (alone != null && alone.id == seen?.id && !grows)
+                wholeGroup.follow(items, alone.item.id)
+        }
+    }
+
     override fun resume(universe: Universe) = command {
         if (universe != this.universe) {
             if (queueOf(universe).entries.isEmpty()) return@command wholeGroup.goOn(false)

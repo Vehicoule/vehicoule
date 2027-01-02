@@ -1,6 +1,7 @@
 package org.vehicoule.app.lists
 
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +20,7 @@ import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Item
+import org.vehicoule.api.Kind
 import org.vehicoule.app.pictures.Cover
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.question_found
@@ -91,7 +93,12 @@ internal fun QuestionsPage() {
 private fun Found(at: At, item: Item, onClick: (() -> Unit)?) {
     val cover =
         @Composable {
-            Cover(item.cover, MaterialTheme.shapes.medium, Modifier.size(56.dp))
+            Cover(
+                item.cover,
+                if (item.kind == Kind.PERSON) CircleShape else MaterialTheme.shapes.medium,
+                Modifier.size(56.dp),
+                iconOf(item.kind),
+            )
         }
     val about =
         @Composable {

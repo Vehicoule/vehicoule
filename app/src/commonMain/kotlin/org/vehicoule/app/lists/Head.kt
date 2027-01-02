@@ -62,6 +62,8 @@ internal class Headline(
     val onBy: (() -> Unit)? = null,
     val over: String? = null,
     val onOpen: (() -> Unit)? = null,
+    /** Its picture may still come. */
+    val loading: Boolean = false,
 )
 
 /** Half of the play button hangs under the image. */
@@ -119,6 +121,7 @@ internal fun Head(
                         if (headline.kind == Kind.PERSON) shapeOf(headline.kind)
                         else MaterialTheme.shapes.extraLarge,
                         Modifier.size(if (large) 208.dp else 144.dp),
+                        iconOf(headline.kind).takeIf { !headline.loading },
                     )
                 }
             // Large text needs the whole width of a phone.

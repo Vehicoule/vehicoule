@@ -54,7 +54,7 @@ data class Item(
     val group: Int? = null,
     val count: Int? = null,
     val explicit: Boolean? = null,
-    /** Set by the engine on what a plugin just gave. The UI never reads it. */
+    /** Set by the engine on what a plugin just gave. The UI only reads whether there is one. */
     val source: Source? = null,
 )
 

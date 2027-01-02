@@ -182,7 +182,12 @@ internal fun BackButton(onBack: () -> Unit) =
     }
 
 /** What a page says when it has nothing to show. */
-internal fun LazyListScope.nothing(icon: DrawableResource, why: @Composable () -> String) =
+internal fun LazyListScope.nothing(
+    icon: DrawableResource,
+    /** What can be done about it. */
+    then: (@Composable () -> Unit)? = null,
+    why: @Composable () -> String,
+) =
     item("nothing") {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 72.dp),
@@ -198,6 +203,7 @@ internal fun LazyListScope.nothing(icon: DrawableResource, why: @Composable () -
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodyLarge,
             )
+            then?.invoke()
         }
     }
 

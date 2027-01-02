@@ -762,6 +762,7 @@ public abstract interface class org/vehicoule/api/Player {
 	public abstract fun remove-eDFlbsI (Ljava/lang/String;)V
 	public abstract fun repeat (Lorg/vehicoule/api/Repeat;)V
 	public abstract fun resume ()V
+	public abstract fun resume (Ljava/util/List;)V
 	public abstract fun resume (Lorg/vehicoule/api/Universe;)V
 	public abstract fun seek (J)V
 	public abstract fun shuffle (Z)V
@@ -859,9 +860,10 @@ public abstract interface class org/vehicoule/api/Plugins {
 
 public final class org/vehicoule/api/Preferences {
 	public fun <init> ()V
-	public fun <init> (Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZZLorg/vehicoule/api/Universe;ZLjava/util/List;)V
-	public synthetic fun <init> (Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZZLorg/vehicoule/api/Universe;ZLjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZZLorg/vehicoule/api/Universe;ZZLjava/util/List;)V
+	public synthetic fun <init> (Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZZLorg/vehicoule/api/Universe;ZZLjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lorg/vehicoule/api/Theme;
+	public final fun component10 ()Ljava/util/List;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Ljava/lang/Long;
@@ -869,13 +871,14 @@ public final class org/vehicoule/api/Preferences {
 	public final fun component6 ()Z
 	public final fun component7 ()Lorg/vehicoule/api/Universe;
 	public final fun component8 ()Z
-	public final fun component9 ()Ljava/util/List;
-	public final fun copy (Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZZLorg/vehicoule/api/Universe;ZLjava/util/List;)Lorg/vehicoule/api/Preferences;
-	public static synthetic fun copy$default (Lorg/vehicoule/api/Preferences;Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZZLorg/vehicoule/api/Universe;ZLjava/util/List;ILjava/lang/Object;)Lorg/vehicoule/api/Preferences;
+	public final fun component9 ()Z
+	public final fun copy (Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZZLorg/vehicoule/api/Universe;ZZLjava/util/List;)Lorg/vehicoule/api/Preferences;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Preferences;Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZZLorg/vehicoule/api/Universe;ZZLjava/util/List;ILjava/lang/Object;)Lorg/vehicoule/api/Preferences;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDownloadLimitBytes ()Ljava/lang/Long;
 	public final fun getDownloadOnMobileData ()Z
 	public final fun getLanguage ()Ljava/lang/String;
+	public final fun getPlayerFolded ()Z
 	public final fun getRegion ()Ljava/lang/String;
 	public final fun getSearches ()Ljava/util/List;
 	public final fun getSidebarFolded ()Z

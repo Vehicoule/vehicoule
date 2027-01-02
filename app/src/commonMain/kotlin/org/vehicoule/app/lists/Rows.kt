@@ -140,6 +140,7 @@ internal fun ItemRow(
                             if (item.kind == Kind.PERSON) CircleShape
                             else MaterialTheme.shapes.medium,
                             Modifier.size(Leading),
+                            iconOf(item.kind),
                         )
                 },
                 enabled = state.there,

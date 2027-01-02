@@ -130,6 +130,7 @@ internal fun ItemPage(page: String, asked: Item) {
             if (person) null else about(item, tracks),
             item.kind,
             item.creators.firstNotNullOfOrNull(item::personOf)?.let { { places.open(it) } },
+            loading = details.loading,
         )
     // Here, and not with its button: that one goes when the list is scrolled.
     val heart = heartOf(item, partial = details.loading && item.cover == null)
@@ -148,7 +149,7 @@ internal fun ItemPage(page: String, asked: Item) {
         when {
             tracks.isNotEmpty() || goesOn -> {
                 if (person)
-                    heading("top", { stringResource(Res.string.top_tracks) }) {
+                    heading("top", { tracksOf(tracks) }) {
                         if (tracks.size > FIRST || goesOn) SeeAll(toAll)
                     }
                 // The same track may be there twice.
@@ -175,6 +176,13 @@ internal fun ItemPage(page: String, asked: Item) {
         endOf(known)
     }
 }
+
+/** Only a source says which ones are popular. */
+@Composable
+private fun tracksOf(tracks: List<Item>) =
+    stringResource(
+        if (tracks.any { it.source != null }) Res.string.top_tracks else Res.string.tracks,
+    )
 
 /** What is known of an item, and a way to ask its sources for what is missing. */
 private class KnownItem(val details: Details, val again: () -> Unit)

@@ -48,6 +48,7 @@ class SettingsTest {
                 welcomed = true,
                 universe = Universe.BOOKS,
                 sidebarFolded = true,
+                playerFolded = true,
                 searches = listOf("a \"quoted\" one", "été"),
             )
         run { settings ->

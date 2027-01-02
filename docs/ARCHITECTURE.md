@@ -138,6 +138,8 @@ UI -> Engine.player -> rules (state + event -> new state + actions) -> Media3 or
 - On Android the engine lives with the application, not with a screen, so sound survives closing the app.
 - The last gesture wins: when an album is slow to come and the user goes on with what was paused before, the album is given up. A pause
   made while it loads is for the album, and so is the resume after it.
+- Play on a list whose song was played alone: the engine goes on with the song and adds what comes after it there, unless more is already
+  on its way. What follows comes late without harm, and not at all once something else plays.
 - A seek is never lost: if the track ends before the seek reached it, the track is opened again at that place.
 - The place is saved every second and at each pause. The headset button and the system's own card resume there, even after a restart
   of the phone. Other apps can control what plays, never choose it.

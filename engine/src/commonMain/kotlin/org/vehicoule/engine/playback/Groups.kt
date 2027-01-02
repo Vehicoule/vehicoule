@@ -62,6 +62,10 @@ internal class WholeGroup(
     var opens: Universe? = null
         private set
 
+    /** From `playAll` until all of it is in the queue. */
+    var plays = false
+        private set
+
     private val held = mutableListOf<suspend () -> Unit>()
 
     /** What the user adds meanwhile is for the queue that comes, else for the one that stays. */
@@ -80,6 +84,7 @@ internal class WholeGroup(
         token++
         job?.cancel()
         job = null
+        plays = false
         opened()
     }
 
@@ -98,13 +103,13 @@ internal class WholeGroup(
         sounds = true
         isOverPaused = isPaused
         opens = group.universe
-        val mine = token
-        fun turn(block: suspend () -> Unit) = inTurn { if (mine == token) block() }
+        plays = true
+        val turn = turns()
         job = scope.launch {
             val waiting = ArrayList<Item>()
-            var plays = false
+            var begun = false
             suspend fun begin() {
-                plays = true
+                begun = true
                 val at = waiting.indexOfFirst { it.id == startAt }.takeIf { it >= 0 }
                 turn {
                     attempt { play(waiting, at, shuffled, sounds) }
@@ -113,16 +118,52 @@ internal class WholeGroup(
             }
             val problem =
                 inside.readSafely(group) { page ->
-                    if (plays) return@readSafely turn { append(page) }
+                    if (begun) return@readSafely turn { append(page) }
                     waiting += page
                     if (!shuffled && (startAt == null || page.any { it.id == startAt })) begin()
                 }
-            if (!plays && waiting.isNotEmpty()) begin()
-            if (problem != null)
-                turn {
+            if (!begun && waiting.isNotEmpty()) begin()
+            turn {
+                plays = false
+                if (problem != null) {
                     onProblem(problem, waiting.isEmpty())
                     opened()
                 }
+            }
+        }
+    }
+
+    /** What is asked for in a turn of its own, unless something else was played since. */
+    private fun turns(): (suspend () -> Unit) -> Unit {
+        val mine = token
+        return { block -> inTurn { if (mine == token) block() } }
+    }
+
+    /**
+     * What comes after the song [after] among [items] is added to it, and all of them when it is
+     * not there, once that is sure. What plays needs none of it: the page it was asked from says
+     * what is missing.
+     */
+    suspend fun follow(items: List<Item>, after: ItemId) {
+        cancel()
+        val turn = turns()
+        job = scope.launch {
+            val before = ArrayList<Item>()
+            var found = false
+            var isWhole = true
+            fun add(page: List<Item>) {
+                val at = if (found) -1 else page.indexOfFirst { it.id == after }
+                if (at >= 0) found = true
+                val next = page.drop(at + 1)
+                if (!found) before += page else if (next.isNotEmpty()) turn { append(next) }
+            }
+            val songs = items.takeWhile { it.kind in playable }
+            add(songs)
+            for (item in items.drop(songs.size)) {
+                if (item.kind in playable) add(listOf(item))
+                else if (inside.readSafely(item) { add(it) } != null) isWhole = false
+            }
+            if (!found && isWhole && before.isNotEmpty()) turn { append(before) }
         }
     }
 }

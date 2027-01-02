@@ -161,11 +161,16 @@ What each place shows, from the boards. The same parts serve the three universes
   says so and opens the menu, where it can be removed. What is in a folder of the user has neither. On a phone, a track of a playlist
   pushed towards the start goes out of it, and can be put back. A playlist shows its first four covers. **Computer:** the cover alone at the left, on itself blurred and darkened, the words beside it. In a page under 600 dp it is smaller, and the words are above the button. Its joined buttons end with the
   menu of the page, which a phone has above it. A long online playlist goes on as one scrolls.
+- **Play on an album, a playlist or a person:** when one of its tracks is the one in the player, it goes on from where it was. If it was
+  played alone, what comes after it here follows. A long online playlist only knows the tracks it has read: of another one, it starts
+  from the top.
 - **Editing a playlist:** the pencil opens a page with its name in a field, then its tracks with a handle at the start and a button to take
   them out at the end. Each change is written at once, so there is no "Done" as on the board, and leaving loses nothing. A track taken out
   can be put back from the snackbar. Held near an edge, a row makes the list go on. A screen reader moves a row up or down,
   and a keyboard does with Alt and an arrow on the handle.
-- **Person:** always round, on their own picture blurred, on the phone too. The heart follows. First tracks, then albums.
+- **Person:** always round, on their own picture blurred, on the phone too. The heart follows. First tracks, then albums. Without a
+  picture, the official icon of a person is on the grey, everywhere. The tracks are "Popular" when a source gave them, and only
+  "Tracks" when the library did: nothing says then which ones are.
 - **When it scrolls:** the large image goes away. Once it has passed the controls, the band behind them is back, with the title
   and a small play button on the phone. Nothing folds.
 - **Menu of a track:** play next, add to the queue, add to a playlist, download, start a radio, go to the album, go to the artist,
@@ -207,6 +212,7 @@ What each place shows, from the boards. The same parts serve the three universes
 - **Middle widths:** the same two, and the small one lies on the grey under the page.
 - **Its own pane:** 312 dp at the end of a window of at least 840 by 480 dp, there as long as something plays, open or folded. The cover goes up to the top with fold, heart and add to a playlist on it;
   under it, the same controls and the queue, which folds it in the same way. When nothing plays, the page has its place.
+  Folded or not, it is found as it was left at the next launch, as the sidebar is.
 - **Folded pane:** 112 dp. The whole cover, its own colours blurred under it, the title written along it as large as it fits, play on its
   lower edge with the progress around the button, then previous, next, heart and unfold.
 - The sidebar only opens when the page keeps 480 dp beside it and the player, folded or not. The keyboard covers the player, it does not move it.
@@ -219,7 +225,8 @@ What each place shows, from the boards. The same parts serve the three universes
   other suggestions, then the rows of the plugins, and more of them at the end of the page as long as there are. With nothing to suggest,
   the page starts with its title.
 - **Explore** answers "what is there?". The categories as full-image tiles, in ink without an image, eight at first, or the
-  full lines nearest to it, and an arrow to all of them. Then the rows of the plugins: charts, new releases.
+  full lines nearest to it, and an arrow to all of them. Then the rows of the plugins: charts, new releases. When no source
+  gives anything, it says so, with a button to add sources, or to those there are.
 - **A row:** tracks are lines, four at most when the row goes on; anything else is covers that go on beyond the edge. An arrow opens the
   whole of it. No carousel: nothing says what a source puts forward.
 - **A category, or the whole of a row:** its title, its own categories, then its rows. A single row shows all it holds, and goes on.

@@ -120,6 +120,7 @@ private fun Arrival(received: Received) {
                 covers ?: listOfNotNull(item.cover),
                 shapeOf(item.kind.takeIf { !list }),
                 Modifier.size(96.dp),
+                iconOf(item.kind.takeIf { !list }),
             )
             Column {
                 Text(

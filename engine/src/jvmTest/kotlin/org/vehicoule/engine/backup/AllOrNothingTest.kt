@@ -309,10 +309,10 @@ class AllOrNothingTest {
         lateinit var backup: ByteArray
         phone.run { backup = settings.backup() }
         other.run { own() }
-        // Slow enough to look at the disk between any two plays.
+        // Slow enough to look at the disk between any two plays, even where the disk is slower.
         other.sql(
             "CREATE TRIGGER slow BEFORE INSERT ON play BEGIN " +
-                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 10000) " +
+                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 100000) " +
                 "SELECT count(*) FROM n; END",
         )
         val states = mutableListOf<File>()

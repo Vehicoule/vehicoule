@@ -36,6 +36,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -247,6 +248,9 @@ class ScreensTest {
             press("Artists")
             touch("Ana")
             see("Song 3 by Ana")
+            see("Tracks")
+            // Nothing says which of the user's own files are popular.
+            assertEquals(0, onAllNodes(hasText("Popular tracks")).fetchSemanticsNodes().size)
             press("Back")
             press("Albums")
             touch("Low Tide")
@@ -257,6 +261,40 @@ class ScreensTest {
             see("Up next")
             seeCover(COLORS[0])
         }
+
+    @Test
+    fun `in a window, the player stays folded, and an empty Explore leads to the sources`() {
+        on(2400f, 1500f, 52.dp) {
+            press("Library")
+            touch("Low Tide")
+            touch("Song 2 by Ana")
+            press("Fold the player")
+            until("folded") { engine.settings.values.value.playerFolded }
+        }
+        // Another window, as at the next launch.
+        on(2400f, 1500f, 52.dp) {
+            val unfold = onAllNodes(named("Unfold the player"))
+            until("its other side") { unfold.fetchSemanticsNodes().isNotEmpty() }
+            // Twice before anything moved: it ends as it was.
+            val click =
+                unfold.onFirst().fetchSemanticsNode().config[SemanticsActions.OnClick].action
+            runOnUiThread {
+                repeat(2) {
+                    val _ = click?.invoke()
+                }
+            }
+            settle()
+            assertTrue(engine.settings.values.value.playerFolded)
+            press("Explore")
+            press("Add sources")
+            see("Add a plugin")
+            // That one is also on the page of the sources.
+            assertEquals(
+                0,
+                onAllNodes(hasText("Folders of this device")).fetchSemanticsNodes().size,
+            )
+        }
+    }
 
     @Test
     fun `in a window, an album is pinned beside its page`() =

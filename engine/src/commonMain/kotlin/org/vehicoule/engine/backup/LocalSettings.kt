@@ -62,6 +62,7 @@ internal class LocalSettings(
             put("welcomed", values.welcomed.toString())
             put("universe", values.universe.name.lowercase())
             put("sidebar_folded", values.sidebarFolded.toString())
+            put("player_folded", values.playerFolded.toString())
             put("searches", Json.encodeToString(values.searches))
         }
         current.value = values
@@ -101,6 +102,7 @@ internal fun Tables.preferences(): Preferences {
             Universe.entries.firstOrNull { it.name.lowercase() == setting("universe") }
                 ?: Universe.MUSIC,
         sidebarFolded = setting("sidebar_folded") == "true",
+        playerFolded = setting("player_folded") == "true",
         searches =
             setting("searches")
                 ?.let { runCatching { Json.decodeFromString<List<String>>(it) }.getOrNull() }

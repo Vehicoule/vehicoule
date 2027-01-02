@@ -36,6 +36,7 @@ data class Preferences(
     /** Where the user was. */
     val universe: Universe = Universe.MUSIC,
     val sidebarFolded: Boolean = false,
+    val playerFolded: Boolean = false,
     /** Last searches, the newest first. */
     val searches: List<String> = emptyList(),
 )

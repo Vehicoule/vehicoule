@@ -164,7 +164,6 @@ class ListsTest {
         actions.play(tracks, 1)
         actions.toggle(tracks, false)
         assertEquals(Status.PAUSED, engine.player.state.value.status)
-        now.value = Now(tracks[1], false, true)
         actions.toggle(tracks, true)
         assertEquals(tracks[1], engine.player.state.value.current?.item)
         assertEquals(Status.PLAYING, engine.player.state.value.status)
@@ -172,6 +171,37 @@ class ListsTest {
         val others = DemoItems.tracks.takeLast(2)
         actions.toggle(others, true)
         assertEquals(others[0], engine.player.state.value.current?.item)
+        // The screen does not know yet that something else plays alone.
+        actions.play(listOf(others[0]), 0)
+        now.value = Now(tracks[1], false, true)
+        actions.toggle(tracks, true)
+        assertEquals(tracks, engine.player.queue.value.entries.map { it.item })
+    }
+
+    @Test
+    fun aTrackPlayedAloneGoesOnWithItsListOrItsAlbum() = test { actions ->
+        val player = engine.player
+        val album = DemoItems.albums.first()
+        val inside = DemoItems.tracks.filter { it.parent?.id == album.id }
+        val plays =
+            listOf<(Boolean) -> Unit>(
+                { actions.toggle(inside, it) },
+                // Nothing of it is known by the page yet.
+                { actions.toggle(album, emptyList(), it) },
+            )
+        for (toggle in plays) {
+            actions.play(listOf(inside[2]), 0)
+            val entry = player.state.value.current
+            // Once: the second time, what follows is there.
+            repeat(2) {
+                toggle(false)
+                assertEquals(Status.PAUSED, player.state.value.status)
+                toggle(true)
+                assertEquals(Status.PLAYING, player.state.value.status)
+                assertEquals(entry, player.state.value.current)
+                assertEquals(inside.drop(2), player.queue.value.entries.map { it.item })
+            }
+        }
     }
 
     @Test
