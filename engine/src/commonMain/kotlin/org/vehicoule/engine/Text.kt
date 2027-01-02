@@ -84,6 +84,12 @@ internal class JsonBounds {
                 require(--depth >= 0)
                 if (depth == 2) values = 0
             }
+            ',',
+            ':',
+            ' ',
+            '\n' -> length = 0
+            // A number is read as a text first, whatever its length.
+            else -> require(++length <= MAX_STRING_BYTES)
         }
     }
 

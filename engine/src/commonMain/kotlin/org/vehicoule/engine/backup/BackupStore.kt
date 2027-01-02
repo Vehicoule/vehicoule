@@ -376,7 +376,8 @@ private fun Tables.applyRestore(snapshot: BackupSnapshot, preparedItems: List<Pr
         val item = prepared.entry.item
         val targetId = resolvedIds.getValue(item.id.value)
         val parentTarget = item.parent?.id?.value?.let(resolvedIds::get)?.takeIf { it != targetId }
-        if (parentTarget != null) backupQueries.fillParentId(parentTarget, targetId)
+        if (parentTarget != null)
+            backupQueries.fillParent(parentTarget, item.parent?.title, targetId)
         item.creators.forEachIndexed { index, creator ->
             val personTarget =
                 creator.person?.value?.let(resolvedIds::get)?.takeIf { it != targetId }

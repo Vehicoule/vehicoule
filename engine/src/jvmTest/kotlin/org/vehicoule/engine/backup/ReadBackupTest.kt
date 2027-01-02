@@ -342,7 +342,7 @@ class ReadBackupTest {
                 """{"format":1,"madeAtMs":1,"items":[{"id":"a","u":"m","k":"t","t":"A","zz":[$objects]}]}""",
             )
         // The same key, written so that it cannot be recognised before the parser.
-        val hidden = gzip("""{"format":1,"madeAtMs":1,"\\u0069tems":[]}""")
+        val hidden = gzip("""{"format":1,"madeAtMs":1,"\u0069tems":[]}""")
         val long = gzip("""{"format":1,"madeAtMs":1,"items":[],"zz":"${"a".repeat(2 shl 20)}"}""")
         other.run {
             val used = allocated { refuses(wide, "an item with a million values") }
@@ -366,6 +366,20 @@ class ReadBackupTest {
         phone.run {
             val asked = allocated { assertIs<Answer.Failed>(settings.readBackup(file)) }
             assertTrue(asked < 64L shl 20, "${file.size} bytes asked for ${asked shr 20} MB")
+        }
+    }
+
+    @Test
+    fun `a number of millions of digits is refused without reading it whole`() = runBlocking {
+        val part = "1".repeat(1 shl 16).encodeToByteArray()
+        val file = gzip { out ->
+            out.write("""{"format":""".encodeToByteArray())
+            repeat(256) { out.write(part) }
+            out.write(""","madeAtMs":1,"items":[]}""".encodeToByteArray())
+        }
+        phone.run {
+            val asked = allocated { assertIs<Answer.Failed>(settings.readBackup(file)) }
+            assertTrue(asked < 32L shl 20, "${file.size} bytes asked for ${asked shr 20} MB")
         }
     }
 }

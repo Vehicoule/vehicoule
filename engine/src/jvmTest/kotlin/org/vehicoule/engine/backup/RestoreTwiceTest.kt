@@ -307,4 +307,25 @@ class RestoreTwiceTest {
             assertSameContent(once, other.dump(), "the second time")
         }
     }
+
+    @Test
+    fun `a song known without its album gets the one of the backup`() = runBlocking {
+        val album = Source("north", "low-tide")
+        val song = online("t1", "Lumière")
+        lateinit var backup: ByteArray
+        phone.run {
+            library.like(song.copy(parent = Parent("Low Tide", itemId(album), album)), true)
+            backup = settings.backup()
+        }
+        other.run {
+            library.like(song, true)
+            restore(backup)
+            assertEquals(
+                listOf("Low Tide ${itemId(album).value}"),
+                other.rows(
+                    "SELECT parent_title || ' ' || parent_id FROM item WHERE kind = 'track'",
+                ),
+            )
+        }
+    }
 }

@@ -171,9 +171,10 @@ INSERT OR IGNORE INTO restored(item_id)
 VALUES (:itemId);
 
 -- A file without an album in its tags keeps none.
-fillParentId:
-UPDATE item SET parent_id = :parentId
-WHERE id = :id AND parent_id IS NULL AND parent_title IS NOT NULL;
+fillParent:
+UPDATE item SET parent_id = :parentId, parent_title = coalesce(parent_title, :parentTitle)
+WHERE id = :id AND parent_id IS NULL
+  AND (parent_title IS NOT NULL OR NOT EXISTS (SELECT 1 FROM file f WHERE f.item_id = item.id));
 
 fillCreatorPersonByName:
 UPDATE creator SET person_id = :personId
