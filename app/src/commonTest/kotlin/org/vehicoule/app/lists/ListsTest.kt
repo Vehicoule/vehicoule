@@ -164,7 +164,6 @@ class ListsTest {
         actions.play(tracks, 1)
         actions.toggle(tracks, false)
         assertEquals(Status.PAUSED, engine.player.state.value.status)
-        now.value = Now(tracks[1], false, true)
         actions.toggle(tracks, true)
         assertEquals(tracks[1], engine.player.state.value.current?.item)
         assertEquals(Status.PLAYING, engine.player.state.value.status)
@@ -172,6 +171,11 @@ class ListsTest {
         val others = DemoItems.tracks.takeLast(2)
         actions.toggle(others, true)
         assertEquals(others[0], engine.player.state.value.current?.item)
+        // The screen does not know yet that something else plays alone.
+        actions.play(listOf(others[0]), 0)
+        now.value = Now(tracks[1], false, true)
+        actions.toggle(tracks, true)
+        assertEquals(tracks, engine.player.queue.value.entries.map { it.item })
     }
 
     @Test
@@ -188,7 +192,6 @@ class ListsTest {
         for (toggle in plays) {
             actions.play(listOf(inside[2]), 0)
             val entry = player.state.value.current
-            now.value = Now(inside[2], true, true)
             // Once: the second time, what follows is there.
             repeat(2) {
                 toggle(false)

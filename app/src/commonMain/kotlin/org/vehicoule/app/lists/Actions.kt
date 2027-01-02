@@ -182,17 +182,21 @@ internal class Actions(
     /** All of [inside], from one of its tracks: what no page has read yet follows too. */
     fun play(inside: Item, from: Item) = player.playAll(inside, from.id)
 
+    /** Asked of the player itself: [now] may be one frame late. */
+    private val current
+        get() = nowOf(player.state.value)
+
     /** Plays [items], or goes on with the one of them that was playing, then with the others. */
     fun toggle(items: List<Item>, on: Boolean) {
         if (!on) player.pause()
-        else if (items.any { it.id == now?.item?.id }) player.resume(items) else play(items, 0)
+        else if (items.any { it.id == current?.item?.id }) player.resume(items) else play(items, 0)
     }
 
     /** All of [inside], also what is not among the [known] ones yet. */
     fun toggle(inside: Item, known: List<Item>, on: Boolean) {
         when {
             !on -> player.pause()
-            now?.isOf(inside) == true || known.any { it.id == now?.item?.id } ->
+            current?.isOf(inside) == true || known.any { it.id == current?.item?.id } ->
                 player.resume(listOf(inside))
             else -> player.playAll(inside)
         }

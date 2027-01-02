@@ -36,6 +36,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -272,12 +273,26 @@ class ScreensTest {
         }
         // Another window, as at the next launch.
         on(2400f, 1500f, 52.dp) {
-            until("its other side") {
-                onAllNodes(named("Unfold the player")).fetchSemanticsNodes().isNotEmpty()
+            val unfold = onAllNodes(named("Unfold the player"))
+            until("its other side") { unfold.fetchSemanticsNodes().isNotEmpty() }
+            // Twice before anything moved: it ends as it was.
+            val click =
+                unfold.onFirst().fetchSemanticsNode().config[SemanticsActions.OnClick].action
+            runOnUiThread {
+                repeat(2) {
+                    val _ = click?.invoke()
+                }
             }
+            settle()
+            assertTrue(engine.settings.values.value.playerFolded)
             press("Explore")
             press("Add sources")
             see("Add a plugin")
+            // That one is also on the page of the sources.
+            assertEquals(
+                0,
+                onAllNodes(hasText("Folders of this device")).fetchSemanticsNodes().size,
+            )
         }
     }
 
