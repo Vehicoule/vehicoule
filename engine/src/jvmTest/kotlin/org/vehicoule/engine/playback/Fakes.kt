@@ -295,8 +295,9 @@ internal class PlaybackHarness(val baseNowMs: Long = 1_700_000_000_000L) {
             val dispatcher = scope.coroutineContext[ContinuationInterceptor] as? TestDispatcher
             scope.cancel()
             // Another thread may hand over its turn after the end of the test, when nobody runs it.
-            while (!scope.coroutineContext.job.isCompleted) {
+            while (true) {
                 dispatcher?.scheduler?.runCurrent()
+                if (scope.coroutineContext.job.isCompleted) break
                 Thread.sleep(1)
             }
         }

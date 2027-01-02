@@ -212,6 +212,7 @@ class NetworkCutTest {
                 connection = network.connection,
             )
         }
+        player.restored()
         player.playRadio(track("a"))
         player.state.first { it.status == Status.PLAYING }
         lose()
