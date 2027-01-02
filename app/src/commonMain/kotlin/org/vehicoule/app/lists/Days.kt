@@ -38,8 +38,11 @@ internal fun rememberToday(): Long {
         onPauseOrDispose {}
     }
     LaunchedEffect(start) {
-        // Not always 24 hours later.
-        delay(startOf(today() + 1) - Clock.System.now().toEpochMilliseconds())
+        while (startOf(today()) == start) {
+            // Not always 24 hours later, and the clock may be set while it waits.
+            val left = startOf(today() + 1) - Clock.System.now().toEpochMilliseconds()
+            delay(left.coerceAtLeast(1_000))
+        }
         start = startOf(today())
     }
     return start

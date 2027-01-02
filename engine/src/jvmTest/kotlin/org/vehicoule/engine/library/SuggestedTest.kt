@@ -82,6 +82,43 @@ class SuggestedTest {
     }
 
     @Test
+    fun `an album is there when one of its tracks or itself can be opened`() {
+        val lost = Owned("song", "a", savedMs = 1, gone = true)
+        fun of(gone: Boolean, vararg tracks: Owned) =
+            choose(tracks.toList(), listOf(Owned("a", savedMs = 1, gone = gone)), today).album
+        assertNull(of(gone = true, lost))
+        assertEquals(listOf("a"), of(gone = false, lost)?.ids)
+        assertEquals(listOf("a"), of(gone = true, lost, Owned("other", "a", savedMs = 1))?.ids)
+    }
+
+    @Test
+    fun `the first day stays as it was, and ends`() {
+        fun songs(count: Int, savedMs: Long, gone: Boolean = false) =
+            List(count) { Owned("$savedMs-$it", savedMs = savedMs, liked = true, gone = gone) }
+        fun liked(tracks: List<Owned>, day: Long) =
+            choose(tracks, emptyList(), day).mix(Reason.LIKED).singleOrNull()?.ids?.size
+        val first = songs(8, today + 1)
+        assertEquals(8, liked(first, today))
+        // Seen again the day after, with what came since.
+        assertEquals(8, liked(first + songs(5, today + DAY_MS + 1), today))
+        // What cannot be played does not make it an old library.
+        assertEquals(8, liked(first + songs(1, today - 1, gone = true), today))
+        // One played before today does.
+        val heard = Owned("heard", plays = 1, lastMs = today - 1)
+        assertNull(liked(first + heard, today))
+    }
+
+    @Test
+    fun `a track played before and kept today waits for tomorrow in what is kept`() {
+        val kept = List(7) { Owned("$it", year = 1994, savedMs = 1, liked = true) }
+        val now = Owned("now", year = 1994, savedMs = today + 1, plays = 1, lastMs = ago(1))
+        val one = Owned("one", liked = true, plays = 1, lastMs = ago(1))
+        fun decades(day: Long) = choose(kept + now + one, emptyList(), day).mix(Reason.DECADE).size
+        assertEquals(0, decades(today))
+        assertEquals(1, decades(today + DAY_MS))
+    }
+
+    @Test
     fun `what comes today waits for tomorrow, except among the last added and the first day`() {
         val old = songs(7, "a", liked = true)
         val now = Owned("now", "a-album", "a", savedMs = today + 1, liked = true)
@@ -105,6 +142,14 @@ class SuggestedTest {
             listOf(Reason.SAME_PEOPLE, Reason.PEOPLE, Reason.ADDED),
             choose(tracks, albums, today).rows.map { it.reason },
         )
+        // Lines, covers, lines: covers first would leave the two others side by side.
+        val old = List(6) { Owned("$it", "a${it / 2}", "a", plays = 3, lastMs = ago(200)) }
+        val heard = Owned("heard", "a3", "a", plays = 1, lastMs = ago(2))
+        val theirs = List(4) { Owned("a$it", person = "a") }
+        assertEquals(
+            listOf(Reason.NOW, Reason.SAME_PEOPLE, Reason.FORGOTTEN),
+            choose(old + heard, theirs, today).rows.map { it.reason },
+        )
     }
 
     @Test
@@ -117,7 +162,8 @@ class SuggestedTest {
     fun `what nothing can open is left out, and an album with it`() {
         fun gone(id: String) = Owned(id, "gone", "a", savedMs = 1, liked = true, gone = true)
         val here = songs(8, "a", "here", liked = true)
-        val albums = listOf(album("gone", "a"), album("here", "a"))
+        val albums =
+            listOf(Owned("gone", person = "a", savedMs = 1, gone = true), album("here", "a"))
         val choices = choose(here + gone("x") + gone("y"), albums, today)
         assertEquals(listOf("here"), choices.album?.ids)
         assertEquals(here.map { it.id }.toSet(), choices.mix(Reason.LIKED).single().ids.toSet())

@@ -63,12 +63,14 @@ internal class Choices(val album: Chosen?, val mixes: List<Chosen>, val rows: Li
  * day, all of it came today.
  */
 internal fun choose(tracks: List<Owned>, albums: List<Owned>, dayMs: Long): Choices {
+    val here = tracks.filter { !it.gone }
     val all = albumsOf(tracks, albums)
-    val first = (tracks + all).none { it.sinceMs != null && it.sinceMs < dayMs }
+    val first = (here + all).none { it.plays > 0 || it.sinceMs != null && it.sinceMs < dayMs }
+    val untilMs = if (first) dayMs + DAY else dayMs
     fun List<Owned>.before() = filter {
-        it.plays > 0 || it.sinceMs != null && (first || it.sinceMs < dayMs)
+        it.plays > 0 || it.sinceMs != null && it.sinceMs < untilMs
     }
-    val day = Day(tracks.filter { !it.gone }.before(), all.before(), all, dayMs)
+    val day = Day(here.before(), all.before(), all, dayMs, untilMs)
     return Choices(day.album, day.mixes(), day.rows())
 }
 
@@ -77,8 +79,7 @@ private fun albumsOf(tracks: List<Owned>, albums: List<Owned>): List<Owned> {
     val inside = tracks.groupBy { it.album }
     return albums.mapNotNull { album ->
         val own = inside[album.id].orEmpty()
-        if (if (own.isEmpty()) album.savedMs == null || album.gone else own.all { it.gone })
-            return@mapNotNull null
+        if ((album.savedMs == null || album.gone) && own.all { it.gone }) return@mapNotNull null
         val saved = own.mapNotNull { it.savedMs }
         Owned(
             album.id,
@@ -99,6 +100,8 @@ private class Day(
     /** With those of today. */
     val allAlbums: List<Owned>,
     val dayMs: Long,
+    /** What was kept later waits. */
+    val untilMs: Long,
 ) {
     private val byPerson = tracks.filter { it.person != null }.groupBy { it.person!! }
 
@@ -158,7 +161,7 @@ private class Day(
         fun mix(reason: Reason, from: List<Owned>, person: String? = null, decade: Int? = null) =
             if (from.size < MIX) null else Chosen(reason, from.drawn().ids(MIX_MAX), person, decade)
 
-        val kept = tracks.filter { it.savedMs != null }
+        val kept = tracks.filter { it.savedMs != null && it.savedMs < untilMs }
         val years = albums.associate { it.id to it.year }
         val decades =
             kept
@@ -212,8 +215,12 @@ private class Day(
                 .toMutableList()
         return buildList {
             while (left.isNotEmpty()) {
-                val next = left.indexOfFirst { it.look != lastOrNull()?.look }.coerceAtLeast(0)
-                add(left.removeAt(next))
+                // One look for more than half of them: it has to come now.
+                val most = left.groupBy { it.look }.values.maxBy { it.size }
+                val from = if (most.size * 2 > left.size) most else left
+                val next = from.find { it.look != lastOrNull()?.look } ?: left.first()
+                left -= next
+                add(next)
             }
         }
     }
@@ -257,13 +264,15 @@ internal fun Tables.readSuggestions(
     universe: Universe,
     dayMs: Long,
     openers: Set<String>,
+    /** Those that can say what is in an album. */
+    describers: Set<String>,
 ): Suggestions {
     // Read with the rest: a file that goes is never shown for a moment.
     val unavailable = readUnavailable(openers)
     val tracks = ArrayList<Owned>()
     val albums = ArrayList<Owned>()
     libraryQueries
-        .suggestable(openers, dayMs - 90 * DAY, dayMs, universe.name.lowercase()) {
+        .suggestable(describers, dayMs - 90 * DAY, dayMs, universe.name.lowercase()) {
             id,
             kind,
             album,

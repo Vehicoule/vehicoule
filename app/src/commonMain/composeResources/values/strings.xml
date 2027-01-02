@@ -126,8 +126,8 @@
     </plurals>
     <string name="suggestion">Suggestion</string>
     <string name="mixes">Your mixes</string>
-    <string name="mixes_why">New ones every day</string>
-    <string name="mix_why">A new one every day</string>
+    <string name="mixes_why">New mixes every day</string>
+    <string name="mix_why">A new mix every day</string>
     <string name="mix_person">%1$s mix</string>
     <string name="mix_decade">The %1$ss</string>
     <string name="never_played">Never played</string>

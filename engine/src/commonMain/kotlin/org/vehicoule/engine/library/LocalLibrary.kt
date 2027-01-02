@@ -110,7 +110,14 @@ internal class LocalLibrary(
         marksRead.await()
         emitAll(
             combine(
-                    database.changes("item", "creator", "code", "plugin", "plugin_version"),
+                    database.changes(
+                        "item",
+                        "creator",
+                        "code",
+                        "source",
+                        "plugin",
+                        "plugin_version",
+                    ),
                     // Each song that is played writes there, and changes nothing before tomorrow.
                     database
                         .changes("mark", "play")
@@ -125,11 +132,17 @@ internal class LocalLibrary(
                 .transform {
                     emit(
                         database.read {
-                            readSuggestions(universe, dayMs, online?.openers(this).orEmpty())
+                            readSuggestions(
+                                universe,
+                                dayMs,
+                                online?.openers(this).orEmpty(),
+                                online?.describers(this).orEmpty(),
+                            )
                         },
                     )
                     // A scan writes hundreds of times in a row, and this reads the whole library.
-                    delay(if (database.scanOrRestore.isLocked) 5.seconds else 1.seconds)
+                    var rest = 5
+                    do delay(1.seconds) while (--rest > 0 && database.scanOrRestore.isLocked)
                 }
                 .distinctUntilChanged(),
         )

@@ -74,6 +74,7 @@ import org.vehicoule.app.res.home
 import org.vehicoule.app.res.home_empty
 import org.vehicoule.app.res.home_end
 import org.vehicoule.app.res.more
+import org.vehicoule.app.res.played_lately
 import org.vehicoule.app.res.playlists
 import org.vehicoule.app.res.playlists_why
 import org.vehicoule.app.res.resume
@@ -99,7 +100,8 @@ import org.vehicoule.design.res.music
 internal fun HomePage() {
     val actions = LocalActions.current
     val places = actions.places
-    val suggestions = rememberSuggestions()
+    val today = rememberSuggestions()
+    val suggestions = today?.suggestions
     val played by
         rememberSeen("recent") {
             actions.library.shelf(Shelf.RECENT, Universe.MUSIC, setOf(Kind.TRACK))
@@ -131,14 +133,19 @@ internal fun HomePage() {
         val last = played.orEmpty()
         if (last.isNotEmpty()) {
             val top = if (image || filling) Apart else 0.dp
-            heading("last", { stringResource(Res.string.resume) }, top) {
+            heading(
+                "last",
+                { stringResource(Res.string.resume) },
+                top,
+                why = { stringResource(Res.string.played_lately) },
+            ) {
                 if (last.size > DOORS) SeeAll { places.open(Door.HISTORY.page) }
             }
             item("doors") { Last(last) }
         }
-        if (suggestions != null) {
-            mixes(suggestions.mixes)
-            for (row in suggestions.rows) suggested(row)
+        if (today != null) {
+            mixes(today.suggestions.mixes, today.dayMs)
+            for (row in today.suggestions.rows) suggested(row, today.dayMs)
         }
         if (filled.isNotEmpty()) {
             heading(
@@ -150,7 +157,8 @@ internal fun HomePage() {
         }
         if (empty && browsed.nothingThere && !filling) {
             nothing(Design.drawable.music) { stringResource(Res.string.home_empty) }
-            item("doors in") { DoorsIn { places.open(MORE_PLUGINS) } }
+            // They have music already: it only has to be played.
+            if (folders.isEmpty()) item("doors in") { DoorsIn { places.open(MORE_PLUGINS) } }
         }
         rowsOf(browsed, first = !image && !filling && empty)
         if (!empty && browsed.nothingThere) item("end") { End() }

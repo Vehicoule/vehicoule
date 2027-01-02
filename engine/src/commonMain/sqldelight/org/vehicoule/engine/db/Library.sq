@@ -292,7 +292,7 @@ LIMIT 100;
 suggestable:
 SELECT i.id, i.kind, i.parent_id, c.person_id, i.year, m.saved_at_ms, m.liked_at_ms, p.plays, p.lately, p.last_at,
     i.kind = 'album' AND EXISTS (
-        SELECT 1 FROM source s WHERE s.item_id = i.id AND i.universe || '/' || s.plugin_id IN :openers
+        SELECT 1 FROM source s WHERE s.item_id = i.id AND i.universe || '/' || s.plugin_id IN :describers
     ) AS opens
 FROM item i
 LEFT JOIN mark m ON m.item_id = i.id

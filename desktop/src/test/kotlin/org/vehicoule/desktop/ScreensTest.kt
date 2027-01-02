@@ -268,7 +268,7 @@ class ScreensTest {
         on(824f, 1830f, 0.dp) {
             see("You have not played it yet")
             press("Never played")
-            see("A new one every day")
+            see("A new mix every day")
             press("Add to a playlist")
             press("New playlist")
             onAllNodes(hasSetTextAction()).onFirst().performTextInput("Discover")

@@ -78,7 +78,7 @@ source    item -> a file, or a plugin and its ID there
 Home proposes what the user has, by simple rules, without network and without a model. One light read of the library, then a function that
 only chooses ids. Only what was there, played and liked before today counts, and the order is drawn from the day: nothing moves while one
 listens, and it is different tomorrow. Only the last added albums show at once, and the first day counts everything. What nothing can open is
-left out. A song that plays does not read the library again: a small count says that nothing of before today has changed.
+left out. A song of the library that plays does not read it again: a small count says that nothing of before today has changed.
 
 ## Matching
 

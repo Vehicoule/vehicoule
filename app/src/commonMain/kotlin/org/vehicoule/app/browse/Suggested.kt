@@ -30,8 +30,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Cover
@@ -94,12 +96,17 @@ import org.vehicoule.design.res.music
 import org.vehicoule.design.res.playlist_add
 import org.vehicoule.design.res.shuffle
 
-/** What the library puts forward today. Null until it is known. */
+/** What the library puts forward on the day that began at [dayMs]. */
+internal class Today(val dayMs: Long, val suggestions: Suggestions)
+
+/** Null until it is known. */
 @Composable
-internal fun rememberSuggestions(): Suggestions? {
-    val now = suggestionsOf(rememberToday())
+internal fun rememberSuggestions(): Today? {
+    val day = rememberToday()
+    val suggestions = suggestionsOf(day)
+    val now = remember(day, suggestions) { suggestions?.let { Today(day, it) } }
     // What was there stays until the new day is known.
-    var last by remember { mutableStateOf<Suggestions?>(null) }
+    var last by remember { mutableStateOf<Today?>(null) }
     if (now != null) SideEffect { last = now }
     return now ?: last
 }
@@ -158,37 +165,37 @@ internal fun whyAlbum(reason: Reason) =
         },
     )
 
-internal fun LazyListScope.mixes(all: List<Suggestion>) {
+internal fun LazyListScope.mixes(all: List<Suggestion>, dayMs: Long) {
     if (all.isEmpty()) return
     heading(
         "mixes",
         { stringResource(Res.string.mixes) },
         why = { stringResource(Res.string.mixes_why) },
     )
-    item("mixes") { Mixes(all) }
+    item("mixes") { Mixes(all, dayMs) }
 }
 
 /** Four of its tracks, or covers. */
-internal fun LazyListScope.suggested(row: Suggestion) {
+internal fun LazyListScope.suggested(row: Suggestion, dayMs: Long) {
     val key = row.reason.name
     val lines = row.items.all { it.kind == Kind.TRACK }
     heading(key, { row.title() }, why = { row.why() }) {
         val places = LocalActions.current.places
-        val day = rememberToday()
-        if (lines && row.items.size > LINES) SeeAll { places.open(row.page(day)) }
+        if (lines && row.items.size > LINES) SeeAll { places.open(row.page(dayMs)) }
     }
     if (lines)
         tracks(row.items.take(LINES), key = { "$key ${row.items[it].id.value}" }, all = row.items)
     else
         item(key, "covers") {
             // People are smaller: one sees more of them, and no other row looks like theirs.
-            if (row.reason == Reason.PEOPLE) CoverRow(row.items, 104.dp) else CoverRow(row.items)
+            if (row.reason == Reason.PEOPLE) CoverRow(row.items, 104.dp * larger())
+            else CoverRow(row.items)
         }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Mixes(all: List<Suggestion>) {
+private fun Mixes(all: List<Suggestion>, dayMs: Long) {
     // Two neighbours do not show the same image when there is another one.
     val covers =
         remember(all) {
@@ -198,9 +205,7 @@ private fun Mixes(all: List<Suggestion>) {
                 (own.find { it !in used } ?: own.firstOrNull())?.also { used += it }
             }
         }
-    val day = rememberToday()
-    // Larger text needs more room.
-    val larger = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
+    val larger = larger()
     HorizontalMultiBrowseCarousel(
         rememberCarouselState { all.size },
         preferredItemWidth = 216.dp * larger,
@@ -208,15 +213,19 @@ private fun Mixes(all: List<Suggestion>) {
         itemSpacing = 8.dp,
         contentPadding = PaddingValues(horizontal = pageMargin()),
     ) {
-        MixCard(all[it], covers[it], day)
+        MixCard(all[it], covers[it], dayMs)
     }
 }
+
+/** Larger text needs more room. */
+@Composable private fun larger() = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CarouselItemScope.MixCard(mix: Suggestion, cover: Cover?, dayMs: Long) {
     val places = LocalActions.current.places
     val info = carouselItemDrawInfo
+    val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
     Box(
         Modifier.fillMaxSize().maskClip(MaterialTheme.shapes.large).clickable(role = Role.Button) {
             places.open(mix.page(dayMs))
@@ -239,7 +248,8 @@ private fun CarouselItemScope.MixCard(mix: Suggestion, cover: Cover?, dayMs: Lon
         Column(
             // A narrow card has no room for words: they go while it closes.
             Modifier.graphicsLayer {
-                    translationX = info.maskRect.left
+                    translationX =
+                        if (ltr) info.maskRect.left else info.maskRect.right - info.maxSize
                     // Nothing is measured yet the first time.
                     val room = (info.maxSize * 0.3f).coerceAtLeast(1f)
                     alpha = (1 - (info.maxSize - info.size) / room).coerceIn(0f, 1f)
@@ -268,20 +278,23 @@ private fun CarouselItemScope.MixCard(mix: Suggestion, cover: Cover?, dayMs: Lon
 @Composable
 internal fun SuggestedPage(opened: String, page: String) {
     val actions = LocalActions.current
-    val day = remember(page) { page.removePrefix(SUGGESTED).substringBefore(' ').toLong() }
-    val suggestions = suggestionsOf(day)
+    // Null for a page of an older version of the app.
+    val day = remember(page) { page.removePrefix(SUGGESTED).substringBefore(' ').toLongOrNull() }
+    val suggestions = if (day == null) null else suggestionsOf(day)
     // It stays while it is open, even when a heart taken away leaves too little for a mix.
     var known by remember(page) { mutableStateOf<Suggestion?>(null) }
     val found =
         remember(suggestions, page) {
-            suggestions?.let { all -> (all.mixes + all.rows).find { it.page(day) == page } }
+            suggestions?.let { all ->
+                (all.mixes + all.rows).find { day != null && it.page(day) == page }
+            }
         }
     if (found != null) SideEffect { known = found }
     val mix = found ?: known
     if (mix == null) {
         LaunchedEffect(opened) { actions.places.showImage(opened, false) }
         return OpenedPage(actions.places, "") {
-            if (suggestions == null) loading()
+            if (day != null && suggestions == null) loading()
             else nothing(Design.drawable.music) { stringResource(Res.string.nothing_here) }
         }
     }
