@@ -246,7 +246,7 @@ class SystemFolders(context: Context, private val covers: File) : Folders {
             disc = retriever.positiveInt(METADATA_KEY_DISC_NUMBER),
             year =
                 retriever.positiveInt(METADATA_KEY_YEAR)
-                    ?: retriever.positiveInt(METADATA_KEY_DATE),
+                    ?: retriever.text(METADATA_KEY_DATE)?.let(::yearOf),
             isrc = null,
             durationMs = retriever.text(METADATA_KEY_DURATION)?.toLongOrNull()?.takeIf { it > 0L },
         )
@@ -367,6 +367,10 @@ class SystemFolders(context: Context, private val covers: File) : Folders {
             .map { it.second }
             .toList()
 }
+
+/** An M4A without a year gives the day its file was made instead: "20230415T101112.000Z". */
+internal fun yearOf(date: String): Int? =
+    Regex("^(?!\\d{8}T)\\d{4}").find(date)?.value?.toInt()?.takeIf { it > 0 }
 
 private const val MAX_COVER_BYTES = 16 shl 20
 private const val MAX_PIXELS = 64_000_000L

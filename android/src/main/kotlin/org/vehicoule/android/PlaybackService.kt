@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.PowerManager
 import android.os.Process
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
@@ -40,6 +41,9 @@ private const val START_PLAYBACK = "org.vehicoule.START_PLAYBACK"
 /** Media3 waits this long at most for a second press before it obeys the first. */
 private const val HEADSET_PRESS_MS = 1_000L
 
+/** A song that takes longer to open will not open. */
+private const val LOADING_MS = 60_000L
+
 internal fun needsNotification(action: String?, starting: Boolean, headset: Boolean): Boolean =
     (action == START_PLAYBACK && starting) || (isMediaButtonAction(action) && headset)
 
@@ -71,7 +75,18 @@ interface PlaybackHost {
 
 // The engine publishes LOADING before it opens the address.
 internal suspend fun watchPlayback(context: Context) {
+    // Between two songs the player holds nothing, and a sleeping phone would stop the music there.
+    val awake =
+        context
+            .getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "vehicoule:loading")
+    awake.setReferenceCounted(false)
+    var loading = false
     (context as PlaybackHost).player.state.collect {
+        if (loading != (it.status == Status.LOADING)) {
+            loading = !loading
+            if (loading) awake.acquire(LOADING_MS) else awake.release()
+        }
         if (mapPlayWhenReady(it.status)) PlaybackService.start(context)
     }
 }

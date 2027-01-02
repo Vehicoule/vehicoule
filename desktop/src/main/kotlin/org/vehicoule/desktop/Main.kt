@@ -6,6 +6,9 @@ import dev.nucleusframework.application.nucleusApplication
 import java.io.File
 import java.io.IOException
 import java.net.URI
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import kotlin.system.exitProcess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +38,8 @@ import org.vehicoule.engine.speedChecks
 
 private const val MAX_DESKTOP_LINK_BYTES = 4096 + "vehicoule://open#1".length
 private const val MAX_FILE_BYTES = 5 shl 20
+/** The whole app has 128 MB. */
+private const val MAX_PICKED_BYTES = 32 shl 20
 
 /** `--check` runs the device checks without a window, and `--speed` the measures. */
 fun main(args: Array<String>) {
@@ -140,8 +145,6 @@ internal fun safeMacFileName(raw: String): String =
         .filter { it >= ' ' && it != ':' }
         .trim()
         .trimStart('.')
-        .take(80)
-        .trimEnd()
         .ifEmpty { "vehicoule-file" }
 
 private suspend fun pickFolder() = choose("folder")?.let { it.path to it.name }
@@ -149,13 +152,17 @@ private suspend fun pickFolder() = choose("folder")?.let { it.path to it.name }
 private suspend fun pickFile(): ByteArray? {
     val file = choose("file") ?: return null
     return withContext(Dispatchers.IO) {
-        try {
-            file.takeIf { it.isFile && it.length() <= (200L shl 20) }?.readBytes()
-        } catch (_: IOException) {
-            null
-        }
+        readPicked(file)
     }
 }
+
+/** Empty when it cannot be read or is too large: who asked says that it is not what it wants. */
+internal fun readPicked(file: File, maxBytes: Int = MAX_PICKED_BYTES): ByteArray =
+    try {
+        file.inputStream().use { it.readNBytes(maxBytes + 1) }.takeIf { it.size <= maxBytes }
+    } catch (_: IOException) {
+        null
+    } ?: ByteArray(0)
 
 private suspend fun copyLink(url: String): Boolean =
     withContext(Dispatchers.IO) {
@@ -177,11 +184,27 @@ private suspend fun saveFile(name: String, bytes: ByteArray): Boolean {
     val file = choose("file name default name (item 1 of argv)", safeMacFileName(name))
     return withContext(Dispatchers.IO) {
         try {
-            file?.writeBytes(bytes)
+            file?.let { replace(it, bytes) }
             file != null
         } catch (_: IOException) {
             false
         }
+    }
+}
+
+/** What was there stays until the new one is whole: it may be the only backup. */
+internal fun replace(file: File, bytes: ByteArray) {
+    // For this user only, as it may hold all of a library.
+    val whole =
+        Files.createTempFile(file.absoluteFile.parentFile.toPath(), ".vehicoule", null).toFile()
+    try {
+        whole.outputStream().use {
+            it.write(bytes)
+            it.fd.sync()
+        }
+        Files.move(whole.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+    } finally {
+        whole.delete()
     }
 }
 
@@ -201,7 +224,8 @@ private suspend fun choose(what: String, vararg names: String): File? {
                 .inputStream
                 .bufferedReader()
                 .readText()
-                .trim()
+                // Only what the script adds: a name may end with a space.
+                .removeSuffix("\n")
                 .takeIf { it.isNotEmpty() }
                 ?.let(::File)
         }

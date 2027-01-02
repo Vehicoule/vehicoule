@@ -1,13 +1,16 @@
 package org.vehicoule.desktop
 
 import java.io.File
+import java.io.IOException
 import java.net.URI
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 import org.vehicoule.app.Incoming
 
@@ -62,5 +65,42 @@ class DesktopLinkTest {
         assertEquals("backup.json.gz", safeMacFileName("../../backup.json.gz"))
         assertEquals("ab", safeMacFileName("a:b\n"))
         assertEquals("vehicoule-file", safeMacFileName("..."))
+    }
+
+    @Test
+    fun finderCanRecognizeALongPlaylistName() {
+        val name = safeMacFileName("a".repeat(80) + ".vehicoule")
+        assertTrue(name.endsWith(".vehicoule"), "A shared file must keep its extension")
+    }
+
+    @Test
+    fun aBackupIsReplacedWholeOrNotAtAll() {
+        val folder = createTempDirectory("save").toFile()
+        try {
+            val file = File(folder, "backup.json.gz").apply { writeText("old") }
+            replace(file, "new".toByteArray())
+            assertEquals("new", file.readText())
+            assertEquals(listOf(file), folder.listFiles()?.toList())
+            // The move is refused, on every system.
+            val full = File(folder, "full").apply { mkdirs() }
+            val inside = File(full, "old").apply { writeText("old") }
+            assertFailsWith<IOException> { replace(full, "other".toByteArray()) }
+            assertEquals("old", inside.readText())
+            assertEquals(setOf(file, full), folder.listFiles()?.toSet())
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aFileThatCannotBeTakenIsNotACancel() {
+        val file = File.createTempFile("picked", null).apply { writeText("12345") }
+        try {
+            assertEquals(5, readPicked(file, maxBytes = 5).size)
+            assertEquals(0, readPicked(file, maxBytes = 4).size)
+        } finally {
+            file.delete()
+        }
+        assertEquals(0, readPicked(file).size)
     }
 }
