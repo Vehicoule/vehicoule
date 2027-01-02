@@ -178,8 +178,10 @@ private fun ColumnScope.FoldedPlayer(
         if (LocalFrame.current.bar > 0.dp) Dp.Unspecified
         else LocalMinimumInteractiveComponentSize.current
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides least) {
+        // A finger needs 48 dp for each of the two.
+        val side = if (LocalFrame.current.bar > 0.dp) 10.dp else 7.dp
         Column(
-            Modifier.padding(start = 10.dp, top = 46.dp, end = 10.dp, bottom = 10.dp),
+            Modifier.padding(start = side, top = 46.dp, end = side, bottom = 10.dp),
             Arrangement.spacedBy(4.dp),
         ) {
             Forwards {

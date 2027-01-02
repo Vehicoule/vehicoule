@@ -143,7 +143,7 @@ internal fun LargePlayer(
             else
                 min(width * 0.94f, room * 0.5f)
                     .coerceAtLeast(max(strip, least))
-                    .coerceAtMost(room - Play / 2)
+                    .coerceAtMost(room - StepsHeight)
                     .coerceAtLeast(Play)
         // Two large lines would go up to the buttons.
         val low = image < 170.dp * LocalDensity.current.fontScale

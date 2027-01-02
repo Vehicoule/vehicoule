@@ -74,8 +74,8 @@ fun rememberPlayCorner(playing: Boolean, size: PlaySize): PlayCorner {
             PlaySize.LARGE ->
                 IconToggleButtonShapes(
                     CircleShape,
-                    RoundedCornerShape(16.dp),
-                    RoundedCornerShape(22.dp),
+                    RoundedCornerShape(16.dp).smooth(),
+                    RoundedCornerShape(22.dp).smooth(),
                 )
         }
     val target =

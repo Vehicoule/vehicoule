@@ -223,17 +223,17 @@ internal fun MoreButton(onClick: () -> Unit) =
     }
 
 /** The icons at the end of a row: a little smaller than elsewhere, the names come first. */
-private val Small = 22.dp
+internal val Small = 22.dp
 
 /**
  * As on the boards: the cover and 8 dp over and under it. The official line of two texts has 72 at
  * least. Large text needs what it needs.
  */
 @Composable
-private fun lineHeight(): Modifier =
+internal fun lineHeight(): Modifier =
     with(LocalDensity.current) {
         if (fontScale > 1.3f) Modifier
-        else Modifier.height(max(Leading + 16.dp, 44.sp.toDp() + 16.dp))
+        else Modifier.height(max(Leading + 16.dp, 24.sp.toDp() + 20.sp.toDp() + 16.dp))
     }
 
 /** The official line of a list, with nothing behind it but the ink of the [current] one. */

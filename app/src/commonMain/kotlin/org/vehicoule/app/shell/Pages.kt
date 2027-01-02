@@ -56,10 +56,16 @@ import org.vehicoule.design.res.back
 import org.vehicoule.design.trim
 
 /**
- * [wide]: a sidebar or a rail, no bar. [narrow]: the smallest phones, or large text. [bar] is the
+ * [wide]: a sidebar or a rail, no bar. [narrow]: most phones, or large text: a universe with
+ * sections has its name alone. [tight]: no icon fits beside the shortest name either. [bar] is the
  * height of the window's own buttons, which only a computer has.
  */
-internal data class Frame(val wide: Boolean, val narrow: Boolean, val bar: Dp)
+internal data class Frame(
+    val wide: Boolean,
+    val narrow: Boolean,
+    val tight: Boolean,
+    val bar: Dp,
+)
 
 /** The margin of a page on a computer. */
 internal val Side = 24.dp
@@ -83,7 +89,7 @@ internal val BlockWidth = 720.dp
 /** Of the controls above the pages of a computer. */
 internal val Above = 64.dp
 
-internal val LocalFrame = compositionLocalOf { Frame(false, false, 0.dp) }
+internal val LocalFrame = compositionLocalOf { Frame(false, false, false, 0.dp) }
 
 /** A page opened over a tab, with its [title] in the official bar on a phone. */
 @Composable

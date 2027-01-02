@@ -181,7 +181,11 @@ private fun Words(headline: Headline, modifier: Modifier, beside: Dp = 0.dp) =
             )
         Text(
             headline.title,
-            Modifier.semantics { heading() },
+            // With nothing under it, it is the one beside the button.
+            Modifier.padding(
+                    end = if (headline.by == null && headline.about == null) beside else 0.dp,
+                )
+                .semantics { heading() },
             Color.White,
             overflow = TextOverflow.Ellipsis,
             maxLines = 3,
