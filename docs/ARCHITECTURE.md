@@ -208,6 +208,7 @@ The phone and the Mac open that file with the app; the Mac app declares the type
 
 Release build, on the Xiaomi 17, with a 20,000-track library. A step over budget is not finished. The 2 ms keep slow devices smooth
 too; an almost empty page is measured first, to know what the device takes by itself.
+Only for them, a little over is accepted when simple code cannot do better: no complicated code to win a few tenths.
 
 | Measure | Budget |
 | --- | --- |
