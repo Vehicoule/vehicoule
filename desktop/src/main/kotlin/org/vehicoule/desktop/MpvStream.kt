@@ -1,5 +1,6 @@
 package org.vehicoule.desktop
 
+import java.io.EOFException
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.JAVA_BYTE
 import java.util.concurrent.atomic.AtomicBoolean
@@ -102,7 +103,7 @@ internal class StreamSession(val entry: StreamEntry) : AutoCloseable {
         // No more than asked, to keep what was read before.
         val room = if (position > windowEnd) position - windowEnd else wanted
         val read = source.read(window, at, minOf(room, window.size.toLong() - at).toInt())
-        if (read < 0) totalSize = windowEnd else windowEnd += read
+        if (read < 0) sized(windowEnd) else windowEnd += read
         windowStart = maxOf(windowStart, windowEnd - window.size)
     }
 
@@ -112,9 +113,15 @@ internal class StreamSession(val entry: StreamEntry) : AutoCloseable {
         // Cancelled just before, nobody else would end it.
         if (isCancelled) closeReader()
         opened.open(windowEnd)
-        if (opened.size != RangeReader.UNKNOWN) totalSize = opened.size
+        if (opened.size != RangeReader.UNKNOWN) sized(opened.size)
         seekable = opened.seekable
         return opened
+    }
+
+    /** What was announced once stays true, over each new request. */
+    private fun sized(total: Long) {
+        if (totalSize >= 0L && totalSize != total) throw EOFException("$total, not $totalSize")
+        totalSize = total
     }
 
     private fun closeReader() {

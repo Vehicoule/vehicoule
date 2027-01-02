@@ -383,4 +383,22 @@ class MpvSoundTest {
         assertTrue(tracks <= 2, "$tracks tracks left")
         assertEquals(0 to 0, streams to open)
     }
+
+    @Test
+    fun aSeekRightAfterNextIsKeptWhenTheTrackBeforeEndsFirst() = withPlayer { sound, log ->
+        sound.load(1, Media(tempWav(1_500).absolutePath), 0, play = false)
+        sound.prepare(2, Media(tempWav(6_000).absolutePath))
+        sound.play()
+        log.await<SoundEvent.Moved> { it.load == 1L && it.playing }
+        val busy = CountDownLatch(1)
+        sound.commandExecutor.execute { busy.await() }
+        sound.skip(2)
+        sound.seek(1, 3_000)
+        // The track ends while both wait for their turn.
+        delay(2_000)
+        busy.countDown()
+        val moved = log.await<SoundEvent.Moved> { it.load == 2L && it.seek == 1L }
+        assertTrue(moved.positionMs in 2_900L..3_200L, "$moved")
+        assertTrue(log.all().none { it is SoundEvent.Failed })
+    }
 }

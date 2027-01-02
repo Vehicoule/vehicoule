@@ -43,6 +43,8 @@ internal constructor(
     private var knownMs = 0L
     /** Set while the prepared one is being opened: the end of the track before, not told yet. */
     private var endedBefore: SoundEvent.Ended? = null
+    /** The skip that waits for its turn: a seek is already for the one it goes to. */
+    private var skippingTo: Long? = null
 
     internal val commandExecutor = Executors.newSingleThreadExecutor {
         thread(false, true, name = "mpv-cmd") { it.run() }
@@ -69,6 +71,7 @@ internal constructor(
         locked {
             waitingSeek = null
             endedBefore = null
+            skippingTo = load
             // Unblocks mpv if the track before waits for the network.
             entries.values.forEach { if (it.load != load) it.stream?.cancel() }
         }
@@ -131,6 +134,7 @@ internal constructor(
     /** The prepared one is no longer wanted, or not before a seek: the track before just ends. */
     private fun cancelTakeover(): Boolean {
         locked {
+            if (skippingTo != null) return false
             val ended = endedBefore ?: return false
             endedBefore = null
             waitingSeek = null
@@ -167,6 +171,8 @@ internal constructor(
     ): Long? {
         val stream =
             if (media.http == null) null else MpvStreams.register(playerId, media, streamWindowSize)
+        // Closed just before, nobody else would end it.
+        if (closed.get()) return null.also { stream?.let { MpvStreams.unregister(it.id) } }
         val uri = stream?.uri ?: media.location
         val id = Mpv.loadfile(mpvHandle, uri, mode, startMs)
         if (id != null) entries[id] = TrackEntry(load, seq, stream)
@@ -221,6 +227,7 @@ internal constructor(
         val prepared = locked {
             // The track before may have ended since, and a seek is now for this one.
             endedBefore = null
+            if (skippingTo == load) skippingTo = null
             (entries[preparedEntryId]?.load == load).also {
                 if (it) resetTrackLocked(preparedEntryId)
                 if (it) preparedEntryId = -1L

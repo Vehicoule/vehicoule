@@ -434,4 +434,36 @@ class MpvStreamsTest {
                 """"returnType":"${returnType.c()}","parameterTypes":[$types]}"""
         return entry in json.filterNot(Char::isWhitespace).substringAfter("\"directUpcalls\":[")
     }
+
+    @Test
+    fun seekKeepsTheSizeAnnouncedBeforeReopening() {
+        val http = fakeHttp {
+            when (it.headers["Range"]) {
+                "bytes=0-" -> reply(206, mapOf("content-range" to "bytes 0-9/30")) { ByteArray(10) }
+                "bytes=20-" -> reply(416, mapOf("content-range" to "bytes */20"))
+                else -> error("Unexpected range")
+            }
+        }
+        val player = MpvStreams.newPlayerId()
+        try {
+            val entry = MpvStreams.register(player, Media("https://example.invalid/a", http = http))
+            StreamSession(entry).use { session ->
+                entry.attach(session)
+                assertTrue(session.openInitial())
+                assertEquals(30L, session.size())
+                assertEquals(20L, session.seek(20))
+                Arena.ofConfined().use { arena ->
+                    assertEquals(
+                        -1L,
+                        session.read(arena.allocate(1), 1),
+                        "Missing suffix is an error",
+                    )
+                }
+                assertEquals(30L, session.size())
+                assertEquals(ReadFailure(Problem.UNAVAILABLE), entry.failure())
+            }
+        } finally {
+            MpvStreams.removePlayer(player)
+        }
+    }
 }
