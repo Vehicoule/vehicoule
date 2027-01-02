@@ -51,6 +51,7 @@ import org.vehicoule.app.browse.Ends
 import org.vehicoule.app.browse.Search
 import org.vehicoule.app.browse.Searches
 import org.vehicoule.app.browse.rememberSearches
+import org.vehicoule.app.player.Corrections
 import org.vehicoule.app.player.playing
 import org.vehicoule.app.player.shown
 import org.vehicoule.app.res.Res
@@ -106,6 +107,7 @@ internal class Actions(
     val backups = Backups(settings, pick, scope, ::tell)
     val inbox = Inbox(library, pick.incoming, ::tell)
     val sources = Sources(plugins, library, scope, ::tell)
+    val corrections = Corrections(online, pick, scope, ::tell)
     val abilities = plugins.abilities
     val marks by marks
     val now by now

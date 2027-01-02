@@ -20,6 +20,7 @@ import org.vehicoule.api.ItemId
 import org.vehicoule.api.ItemList
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Lyrics
+import org.vehicoule.api.LyricsVersion
 import org.vehicoule.api.Next
 import org.vehicoule.api.Online
 import org.vehicoule.api.Page
@@ -123,6 +124,15 @@ internal class LocalOnline(
 
     suspend fun lyrics(item: Item, background: Boolean): Answer<Lyrics> =
         lyrics.of(item, background)
+
+    override suspend fun lyricsVersions(item: Item) = lyrics.versions(item)
+
+    override suspend fun chooseLyrics(item: Item, version: LyricsVersion) =
+        lyrics.choose(item, version)
+
+    override suspend fun readLyrics(item: Item, file: ByteArray) = lyrics.read(item, file)
+
+    override suspend fun moveLyrics(item: Item, laterMs: Long) = lyrics.move(item, laterMs)
 
     override suspend fun more(next: Next): Answer<ItemList> =
         withContext(Dispatchers.Default) {

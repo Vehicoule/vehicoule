@@ -8,9 +8,11 @@ import org.vehicoule.api.Answer
 import org.vehicoule.api.Category
 import org.vehicoule.api.Found
 import org.vehicoule.api.Item
+import org.vehicoule.api.ItemId
 import org.vehicoule.api.ItemList
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Lyrics
+import org.vehicoule.api.LyricsVersion
 import org.vehicoule.api.Next
 import org.vehicoule.api.Online
 import org.vehicoule.api.Page
@@ -99,14 +101,37 @@ internal class DemoOnline : Online {
         return Answer.Ok(Page(listOf(row), next = Next("${page + 1}").takeIf { page < 6 }))
     }
 
-    override suspend fun lyrics(item: Item) =
-        Answer.Ok(
-            Lyrics.Synced(
-                List(20) {
-                    Lyrics.Line(it * 4_000L, "Line ${it + 1} of a song that does not exist")
-                },
-            ),
+    private val lyrics = mutableMapOf<ItemId, Lyrics>()
+
+    /** The third track of each album has none. */
+    override suspend fun lyrics(item: Item): Answer<Lyrics> {
+        val words = lyrics[item.id] ?: SYNCED.lines(0).takeIf { item.number != 3 }
+        return if (words == null) Answer.Failed(Problem.NOT_FOUND) else Answer.Ok(words)
+    }
+
+    override suspend fun lyricsVersions(item: Item): Answer<List<LyricsVersion>> {
+        delay(WAIT)
+        val now = lyrics[item.id]
+        return Answer.Ok(
+            listOf(SYNCED, LIVE, PLAIN).map {
+                it.copy(current = if (now is Lyrics.Plain) it == PLAIN else it == SYNCED)
+            },
         )
+    }
+
+    override suspend fun chooseLyrics(item: Item, version: LyricsVersion): Answer<Lyrics> =
+        keep(item, if (version.synced) version.lines(0) else Lyrics.Plain(version.text))
+
+    override suspend fun readLyrics(item: Item, file: ByteArray): Answer<Lyrics> =
+        keep(item, Lyrics.Plain(file.decodeToString()))
+
+    override suspend fun moveLyrics(item: Item, laterMs: Long): Answer<Lyrics> =
+        keep(item, SYNCED.lines(laterMs))
+
+    private fun keep(item: Item, words: Lyrics): Answer<Lyrics> {
+        lyrics[item.id] = words
+        return Answer.Ok(words)
+    }
 
     private fun more(universe: Universe, title: String) =
         Place.Inside(universe, title, Source("demo", title))
@@ -121,6 +146,35 @@ internal class DemoOnline : Online {
 }
 
 private const val WAIT = 400L
+
+private val SYNCED =
+    LyricsVersion(
+        "A song that does not exist",
+        listOf("Demo"),
+        222_000,
+        synced = true,
+        List(20) { "Line ${it + 1} of a song that does not exist" }.joinToString("\n"),
+    )
+private val LIVE = SYNCED.copy(title = "A song that does not exist (Live)", durationMs = 238_000)
+private val PLAIN =
+    SYNCED.copy(
+        synced = false,
+        text =
+            SYNCED.text.lines().chunked(4).joinToString("\n\n") { verse ->
+                verse.joinToString("\n") { "$it, and goes on" }
+            },
+    )
+
+/** One line every four seconds, a word every 300 ms. */
+private fun LyricsVersion.lines(laterMs: Long) =
+    Lyrics.Synced(
+        text.lines().mapIndexed { i, line ->
+            val start = i * 4_000L + laterMs
+            val words = line.split(" ").mapIndexed { j, it -> Lyrics.Word(start + j * 300, it) }
+            Lyrics.Line(start, line, words)
+        },
+        laterMs,
+    )
 
 private val GENRES =
     listOf(

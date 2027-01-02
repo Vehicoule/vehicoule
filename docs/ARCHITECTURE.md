@@ -195,7 +195,9 @@ The phone and the Mac open that file with the app; the Mac app declares the type
 - Separate picture and sound stay two files: both players can play them together. Segmented streams keep their segments.
   No joining, so no extra native library.
 - A cover is a file named after its address: the image loader looks there first. Those only seen online stay in the cache folder of the
-  system, 250 MB at most, and 64 MB of pictures in memory, as they are drawn. Lyrics go in the database.
+  system, 250 MB at most, and 64 MB of pictures in memory, as they are drawn. Lyrics go in the database, with what the
+  user corrected: how much later they are, and that they chose them, after which no other version replaces them. A backup has
+  neither: it holds no lyrics.
 - A cover of the network that fails is asked for once more after five seconds while it is on screen, then when the network comes back.
 - **Android** (documentation read on 2026-12-30): from 14, a user-initiated data transfer job, scheduled while the app is visible,
   with its notification; the system starts it again when the network is back. Before 14, an ordinary job with the same code, which

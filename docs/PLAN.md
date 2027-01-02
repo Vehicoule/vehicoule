@@ -4,7 +4,7 @@ One step at a time. The owner tries each result before the next one starts. This
 whole from the start.
 
 **Now:** step 3, every block is written and none is accepted: on 2027-01-02 the owner found that much of what the boards show was missing, and
-most screens bland. They come back to the boards in this order, each tried on the phone before the next: 1. sizes and weights, 2. Home,
+most screens bland. The boards are where a screen starts, not what it must equal: the aim is better. In this order, each tried on the phone: 1. sizes and weights, 2. Home,
 3. lyrics and large player, 4. search and categories, 5. library, settings, Mac. Every screen is on the real engine; the demo one only serves tests.
 Until then only block 1 is accepted, on the Mac. Left from step 2 on the phone: the first tap measured with its profile, and scrolling by hand. Change this line when that changes.
 
@@ -111,7 +111,7 @@ The page concerned is changed in the pull request of the block, before its code.
 - **Doubtful matches:** a line in the library says how many, then one question at a time, with "none of these".
 - **Restoring** adds and never erases, whatever the board says.
 - **Drawn but not built,** because the engine does not do it: corrected typing mistakes, search in lyrics, filters by length or decade,
-  sorting by length or plays, most played by month or year, translated or corrected lyrics, volume, fading out, weekly backup.
+  sorting by length or plays, most played by month or year, translated lyrics (the contract of the plugins has none), volume, fading out, weekly backup.
 - The test page and the catalogue of components went away at the end of block 6. The phone tests go through the real screens. The checks
   and the measures of the app stay, without a page, as `ARCHITECTURE.md` says.
 

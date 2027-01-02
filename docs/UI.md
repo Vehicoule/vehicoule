@@ -87,8 +87,8 @@ Dropped: hand-made buttons, tab bar, groups and rows; clipping of anything other
 
 ## Already chosen by the owner
 
-- The sheet has three heights: resting with the page above it, queue, lyrics. In the last two the cover folds to a strip that keeps
-  the title and the button.
+- The sheet has three heights: resting with the page above it, queue, lyrics. For the queue the cover folds to a strip that keeps
+  the title and the button. For the lyrics it grows instead, and they are on it.
 - Like and add to playlist sit on the cover. Swiping the cover changes track. No overflow menu and no Stop button in the player:
   sliding the mini player down ends playback and keeps the queue.
 - The play button is half on, half off the edge of the cover. It is the only thing allowed to straddle an edge.
@@ -203,12 +203,17 @@ What each place shows, from the boards. The same parts serve the three universes
   and next stay under it, the seek bar and its options go away with the page. Pulled down from its start, the sheet closes. It never rests
   half way up, unless the queue ends there. Touching a row jumps to it, its handle moves it, its menu takes it out: a long press, a right
   click, or a button if it cannot play. Pushed towards the start, it goes too, as in a playlist.
-- **Lyrics:** a button with its word beside the options, an icon alone when large text leaves no room, there when a plugin can find them. On a phone the cover folds to its strip and the
-  lines take the place of the queue, over the seek bar and the options. Beside a pane they take the place of the page, white on black, and the
-  player does not move; another page, back or the cross closes them. The line that is sung is in ink, the others in the grey of outlines.
-  It stays a third of the way down, except the first ones, which start at the top. On a phone on its side, the seek bar and the options are
-  above the first line and go away with it. Touching a line goes there; moved by hand, they follow again after 4 seconds.
-  The board of the phone shows the words on a cover that grows instead: this page won, the owner is asked.
+- **Lyrics:** a button with its word beside the options, an icon alone when large text leaves no room, there when a plugin can find them. On a phone the cover grows
+  down to the seek bar, blurred and darker, and the lines are on it, over a smaller title; the queue leaves. Beside a pane they take the
+  place of the page, on the same colours, and the player does not move; another page, back or the cross closes them.
+  - The line that is sung is in full white, the others at 60 %. When the source says when each word is sung, the words light up one after
+    the other. It stays a third of the way down, except the first ones, which start at the top. Touching a line goes there; moved by hand,
+    they follow again after 4 seconds.
+  - Without times, nothing lights up: the lines are further apart than the rows of a long one, and the verses more.
+  - Two buttons, in the place of shuffle, repeat and sleep on a phone, at the top of the page elsewhere: the size of the lines (three), and
+    what corrects them. That one moves them by half a second, offers the other versions found, or opens an LRC or text file. The lines stay
+    in sight and follow at once: the sheet of a phone darkens nothing, and a page has it beside them, or under them when it is narrow.
+  - None found: a button to look among the versions, one to open a file.
 - **Sleep timer:** 15, 30, 45 or 60 minutes, or the end of the track. A choice starts it at once.
 - **What does not play** is said in the official `Snackbar`, with its title and why, also when the next one plays already.
 - **Middle widths:** the same two, and the small one lies on the grey under the page.

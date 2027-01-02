@@ -54,6 +54,54 @@ internal fun parseLrc(text: String): Lyrics.Synced? {
     return Lyrics.Synced(lines.sortedBy { it.startMs })
 }
 
+/** Every time, [ms] later. */
+internal fun Lyrics.Synced.later(ms: Long): Lyrics.Synced {
+    if (ms == 0L) return this
+    fun Long.moved() = (this + ms).coerceAtLeast(0)
+    return Lyrics.Synced(
+        lines.map { line ->
+            line.copy(
+                startMs = line.startMs.moved(),
+                words = line.words.map { it.copy(startMs = it.startMs.moved()) },
+            )
+        },
+        laterMs = ms,
+    )
+}
+
+/** A text file, whatever wrote it. Null for what is not one. */
+internal fun readText(file: ByteArray): String? {
+    fun starts(vararg bytes: Int) =
+        file.size >= bytes.size && bytes.indices.all { file[it] == bytes[it].toByte() }
+    fun wide(high: Int) =
+        CharArray(file.size / 2 - 1) {
+                val at = (it + 1) * 2
+                val first = file[at + high].toInt() and 0xff
+                (first shl 8 or (file[at + 1 - high].toInt() and 0xff)).toChar()
+            }
+            .concatToString()
+    if (file.size > MaxBytes) return null
+    val text =
+        when {
+            starts(0xff, 0xfe) -> wide(high = 1)
+            starts(0xfe, 0xff) -> wide(high = 0)
+            else ->
+                try {
+                    file.decodeToString(throwOnInvalidSequence = true)
+                } catch (_: CharacterCodingException) {
+                    // Older than UTF-8: every byte is a letter.
+                    CharArray(file.size) { (file[it].toInt() and 0xff).toChar() }.concatToString()
+                }
+        }
+    return text.removePrefix("\ufeff").takeIf { '\u0000' !in it }
+}
+
+private val tag = Regex("^\\s*\\[[A-Za-z#]+:[^\\]]*\\]\\s*$")
+
+/** An LRC file says who sings at its top, also when its lines have no times. */
+internal fun withoutTags(text: String): String =
+    text.lineSequence().filterNot(tag::matches).joinToString("\n").trim()
+
 /** The text without its times, and its words when they have some. */
 private fun timedWords(text: String, lineStart: Long): Pair<String, List<Lyrics.Word>> {
     val times = wordTime.findAll(text).toList()

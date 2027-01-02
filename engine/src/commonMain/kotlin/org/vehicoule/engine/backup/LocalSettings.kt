@@ -12,6 +12,7 @@ import org.vehicoule.api.Answer
 import org.vehicoule.api.BackupSummary
 import org.vehicoule.api.Preferences
 import org.vehicoule.api.Settings
+import org.vehicoule.api.TextSize
 import org.vehicoule.api.Theme
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.Database
@@ -63,6 +64,7 @@ internal class LocalSettings(
             put("universe", values.universe.name.lowercase())
             put("sidebar_folded", values.sidebarFolded.toString())
             put("player_folded", values.playerFolded.toString())
+            put("lyrics_size", values.lyricsSize.name.lowercase())
             put("searches", Json.encodeToString(values.searches))
         }
         current.value = values
@@ -103,6 +105,9 @@ internal fun Tables.preferences(): Preferences {
                 ?: Universe.MUSIC,
         sidebarFolded = setting("sidebar_folded") == "true",
         playerFolded = setting("player_folded") == "true",
+        lyricsSize =
+            TextSize.entries.firstOrNull { it.name.lowercase() == setting("lyrics_size") }
+                ?: TextSize.MEDIUM,
         searches =
             setting("searches")
                 ?.let { runCatching { Json.decodeFromString<List<String>>(it) }.getOrNull() }

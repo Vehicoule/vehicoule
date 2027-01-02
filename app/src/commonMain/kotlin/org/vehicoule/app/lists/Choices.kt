@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
@@ -101,6 +102,7 @@ internal fun Choices(groups: List<List<Choice>>, onClose: () -> Unit, title: Str
 internal fun Sheet(
     onClose: () -> Unit,
     title: String?,
+    clear: Boolean = false,
     content: @Composable (close: (then: () -> Unit) -> Unit) -> Unit,
 ) {
     val sheet = rememberBottomSheetState(SheetValue.Hidden)
@@ -116,7 +118,8 @@ internal fun Sheet(
                 }
             }
     }
-    ModalBottomSheet(onClose, sheetState = sheet) {
+    val scrim = if (clear) Color.Transparent else BottomSheetDefaults.ScrimColor
+    ModalBottomSheet(onClose, sheetState = sheet, scrimColor = scrim) {
         Column(
             Modifier.verticalScroll(rememberScrollState())
                 .padding(start = 8.dp, end = 8.dp, bottom = 16.dp),

@@ -156,9 +156,12 @@ internal fun HomePage() {
             item("playlists", "covers") { Playlists(filled) }
         }
         if (empty && browsed.nothingThere && !filling) {
-            nothing(Design.drawable.music) { stringResource(Res.string.home_empty) }
-            // They have music already: it only has to be played.
-            if (folders.isEmpty()) item("doors in") { DoorsIn { places.open(MORE_PLUGINS) } }
+            // With a folder, they have music already: it only has to be played.
+            val started = folders.isNotEmpty()
+            nothing(Design.drawable.music, { if (started) AddSources() }) {
+                stringResource(Res.string.home_empty)
+            }
+            if (!started) item("doors in") { DoorsIn { places.open(MORE_PLUGINS) } }
         }
         rowsOf(browsed, first = !image && !filling && empty)
         if (!empty && browsed.nothingThere) item("end") { End() }

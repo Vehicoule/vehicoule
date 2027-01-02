@@ -16,6 +16,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.vehicoule.api.Preferences
+import org.vehicoule.api.TextSize
 import org.vehicoule.api.Theme
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.backup.LocalSettings
@@ -49,6 +50,7 @@ class SettingsTest {
                 universe = Universe.BOOKS,
                 sidebarFolded = true,
                 playerFolded = true,
+                lyricsSize = TextSize.LARGE,
                 searches = listOf("a \"quoted\" one", "été"),
             )
         run { settings ->

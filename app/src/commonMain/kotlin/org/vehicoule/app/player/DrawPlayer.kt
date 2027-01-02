@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.LayoutDirection.Ltr
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import kotlin.math.roundToInt
+import org.vehicoule.app.pictures.rememberBlurredCover
 import org.vehicoule.app.pictures.rememberWholeCover
 import org.vehicoule.design.CoverEdge
 import org.vehicoule.design.PlayCorner
@@ -41,11 +42,16 @@ internal fun Modifier.drawPlayer(
     places: Places,
     corner: PlayCorner,
     over: Boolean,
+    /** Its lyrics are on the cover, or about to be. */
+    reads: Boolean,
 ): Modifier {
     val size = places.cover.size.let { IntSize(it.width.roundToInt(), it.height.roundToInt()) }
     val image = rememberWholeCover(near.current.item.cover, size)
     val before = rememberWholeCover(near.before?.item?.cover, size)
     val after = rememberWholeCover(near.after?.item?.cover, size)
+    val blurred = if (reads) rememberBlurredCover(near.current.item.cover) else null
+    val blurredBefore = if (reads) rememberBlurredCover(near.before?.item?.cover) else null
+    val blurredAfter = if (reads) rememberBlurredCover(near.after?.item?.cover) else null
     val colors = MaterialTheme.colorScheme
     val small = smallGround()
     return drawWithCache {
@@ -81,19 +87,26 @@ internal fun Modifier.drawPlayer(
                 layoutDirection,
             )
             // Shorter, it shows the middle of the same picture, which keeps its size.
-            val whole = box.height * places.cover.height / (places.bottom - places.top)
+            val whole =
+                box.height * (places.cover.height / (places.bottom - places.top)).coerceAtLeast(1f)
             val full = Rect(box.left, box.center.y - whole / 2, box.right, box.center.y + whole / 2)
             clipPath(cover) {
                 // The covers are side by side, a little apart.
                 val step = (box.width + 8.dp.toPx()) * if (layoutDirection == Ltr) 1f else -1f
                 val by = swipe.by
-                fill(image(), full.translate(-by * step, 0f), none)
-                if (by > 0f && near.after != null)
-                    fill(after(), full.translate((1f - by) * step, 0f), none)
+                val read = places.read
+                fun fill(sharp: ImageBitmap?, blurred: ImageBitmap?, at: Float) {
+                    val place = full.translate(at * step, 0f)
+                    if (read < 1f || blurred == null) fill(sharp, place, none)
+                    if (read > 0f && blurred != null) fill(blurred, place, none, read)
+                }
+                fill(image(), blurred?.invoke(), -by)
+                if (by > 0f && near.after != null) fill(after(), blurredAfter?.invoke(), 1f - by)
                 if (by < 0f && near.before != null)
-                    fill(before(), full.translate((-1f - by) * step, 0f), none)
-                // The title comes on what was the clear part of the cover.
-                drawRect(Color.Black, alpha = 0.45f * places.folded * part)
+                    fill(before(), blurredBefore?.invoke(), -1f - by)
+                // The title comes on what was the clear part of the cover, or the lyrics do.
+                val dark = maxOf(0.45f * places.folded, LyricsShade * read)
+                drawRect(Color.Black, alpha = dark * part)
                 translate(box.left, box.bottom - places.cover.height) {
                     drawRect(shade, Offset.Zero, Size(box.width, places.cover.height), part)
                 }
@@ -102,8 +115,11 @@ internal fun Modifier.drawPlayer(
     }
 }
 
+/** White on a white cover still reads at 5.7 to 1, and at 3.2 the lines that are not sung. */
+internal const val LyricsShade = 0.6f
+
 /** The middle of the picture, in the proportions of its place. */
-private fun DrawScope.fill(image: ImageBitmap?, box: Rect, none: Color) {
+private fun DrawScope.fill(image: ImageBitmap?, box: Rect, none: Color, alpha: Float = 1f) {
     if (box.width < 1f || box.height < 1f) return
     if (image == null) return drawRect(none, box.topLeft, box.size)
     val scale = maxOf(box.width / image.width, box.height / image.height)
@@ -114,5 +130,6 @@ private fun DrawScope.fill(image: ImageBitmap?, box: Rect, none: Color) {
         seen,
         IntOffset(box.left.toInt(), box.top.toInt()),
         IntSize(box.width.toInt() + 1, box.height.toInt() + 1),
+        alpha,
     )
 }
