@@ -67,7 +67,12 @@ internal class Sung(
     val again: () -> Unit,
     val onChange: (Boolean) -> Unit,
     val onCorrect: (Boolean) -> Unit,
-    /** The user has changed them. */
+    /** How much later the user wants them: known at once, however long it takes to be done. */
+    val laterMs: Long,
+    val onLater: (Long) -> Unit,
+    /** That is done. */
+    val onMoved: (Lyrics) -> Unit,
+    /** The user took others. */
     val onFound: (Lyrics) -> Unit,
 ) {
     val lyrics
@@ -84,14 +89,17 @@ internal fun rememberSung(
 ): Sung {
     var found by remember(item?.id) { mutableStateOf<Answer<Lyrics>?>(null) }
     var corrects by remember(item?.id) { mutableStateOf(false) }
+    var later by remember(item?.id) { mutableStateOf<Long?>(null) }
     var turn by remember { mutableIntStateOf(0) }
     LaunchedEffect(item?.id, on, turn) {
         if (!on || item == null || found is Answer.Ok) return@LaunchedEffect
         found = null
-        found = online.lyrics(item)
+        val answer = online.lyrics(item)
+        // The user may have given theirs meanwhile.
+        if (found == null) found = answer
     }
     val change by rememberUpdatedState(onChange)
-    return remember(item, on, found, corrects) {
+    return remember(item, on, found, corrects, later) {
         Sung(
             item,
             on,
@@ -100,7 +108,13 @@ internal fun rememberSung(
             { turn++ },
             { change(it) },
             { corrects = it },
+            later ?: ((found as? Answer.Ok)?.value as? Lyrics.Synced)?.laterMs ?: 0,
+            { later = it },
             { found = Answer.Ok(it) },
+            {
+                found = Answer.Ok(it)
+                later = null
+            },
         )
     }
 }

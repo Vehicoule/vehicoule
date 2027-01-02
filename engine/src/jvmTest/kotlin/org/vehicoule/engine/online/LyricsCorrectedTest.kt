@@ -104,6 +104,35 @@ class LyricsCorrectedTest {
         }
 
     @Test
+    fun `what a file moves and what the user moves are added before the song starts`() =
+        runBlocking {
+            env.run {
+                val file = "[offset:1000]\n[00:00.50]<00:00.50>One <00:00.80>two"
+                assertEquals(
+                    listOf(0L to "One two"),
+                    lines(online.readLyrics(song, file.encodeToByteArray())),
+                )
+                val moved = online.moveLyrics(song, 1_000)
+                assertEquals(listOf(500L to "One two"), lines(moved))
+                val words = assertIs<Lyrics.Synced>((moved as Answer.Ok).value).lines[0].words
+                assertEquals(listOf(500L, 800L), words.map { it.startMs })
+            }
+        }
+
+    @Test
+    fun `a plugin that answers with spaces has no lyrics`() = runBlocking {
+        env.http.routeMethod("lyr", "lyrics") {
+            FakeReply.text(
+                """[{"title":"Harbour Lights","creators":["Ana Ferreira"],"durationMs":200000,"plain":" \n "}]""",
+            )
+        }
+        env.run {
+            install(bridgePluginJs("lyr", methods = listOf("lyrics")))
+            assertEquals(Answer.Failed(Problem.NOT_FOUND), online.lyrics(song))
+        }
+    }
+
+    @Test
     fun `a file is read with its times or without, and a wrong one changes nothing`() =
         runBlocking {
             env.run {

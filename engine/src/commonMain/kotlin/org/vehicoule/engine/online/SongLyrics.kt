@@ -50,7 +50,7 @@ internal class SongLyrics(
         val chosen: Boolean = false,
     ) {
         fun read(): Lyrics? =
-            synced?.let(::parseLrc)?.later(laterMs)
+            synced?.let { parseLrc(it, laterMs) }
                 ?: plain?.let { Lyrics.Plain(it) }
                 ?: Lyrics.Instrumental.takeIf { instrumental }
     }
@@ -242,7 +242,8 @@ internal class SongLyrics(
 
     private fun plain(found: FoundLyrics): Text? {
         val words =
-            found.plain ?: found.synced?.let(::parseLrc)?.lines?.joinToString("\n") { it.text }
+            found.plain?.takeIf { it.isNotBlank() }
+                ?: found.synced?.let(::parseLrc)?.lines?.joinToString("\n") { it.text }
         return when {
             words != null -> Text(plain = words)
             found.instrumental -> Text(instrumental = true)

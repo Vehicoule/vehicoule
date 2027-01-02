@@ -66,4 +66,18 @@ class PinsTest {
         env.library.removeFolder("/m")
         assertEquals(listOf("Album"), pins())
     }
+
+    @Test
+    fun `losing its folder does not lose the lyrics that were corrected`() = runBlocking {
+        env.device.put("/m", "a.mp3", Tags("Song", "Singer", "Album", durationMs = 100_000))
+        env.library.addFolder("/m", "Main")
+        val song =
+            env.library.shelf(Shelf.SAVED, Universe.MUSIC, setOf(Kind.TRACK)).first().single()
+        env.database.use {
+            val _ = onlineQueries.putLyrics(song.id.value, null, "Mine", 0, 0, 0, 1)
+        }
+        env.library.removeFolder("/m")
+        val kept = env.database.use { onlineQueries.lyricsOf(song.id.value).executeAsOne() }
+        assertEquals("Mine", kept.plain)
+    }
 }

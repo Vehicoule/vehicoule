@@ -219,7 +219,9 @@ internal fun Lyrics.Line.ends(): List<Int> {
 /** Its lines, and an empty one between two verses. */
 internal fun Lyrics.Plain.verses(): List<String> {
     val lines = text.trim().lines().map(String::trim)
-    return lines.filterIndexed { i, line -> line.isNotEmpty() || lines[i - 1].isNotEmpty() }
+    return lines.filterIndexed { i, line ->
+        line.isNotEmpty() || i > 0 && lines[i - 1].isNotEmpty()
+    }
 }
 
 @Stable
@@ -232,7 +234,7 @@ private class Following {
 }
 
 @Composable
-private fun Follow(list: LazyListState, lines: List<Lyrics.Line>, now: IntState, size: TextStyle) {
+private fun Follow(list: LazyListState, lines: List<Lyrics.Line>, now: IntState, style: TextStyle) {
     if (lines.isEmpty()) return
     val following = remember(lines) { Following() }
     LaunchedEffect(following) {
@@ -245,17 +247,18 @@ private fun Follow(list: LazyListState, lines: List<Lyrics.Line>, now: IntState,
                 }
             }
     }
-    LaunchedEffect(following, size) {
+    LaunchedEffect(following, style) {
         var first = true
         snapshotFlow {
-            val height = list.layoutInfo.viewportSize.height
-            Triple(now.intValue.coerceAtLeast(0), following.left, height)
+            // A narrower page breaks the lines elsewhere.
+            val size = list.layoutInfo.viewportSize
+            Triple(now.intValue.coerceAtLeast(0), following.left, size)
         }
-            .collectLatest { (line, left, height) ->
-                if (left || height == 0) return@collectLatest
+            .collectLatest { (line, left, size) ->
+                if (left || size.height == 0) return@collectLatest
                 following.moves = true
                 try {
-                    list.show(line, height, atOnce = first)
+                    list.show(line, size.height, atOnce = first)
                 } finally {
                     following.moves = false
                 }

@@ -12,14 +12,18 @@ private val lineTime = Regex(" *\\[(\\d{1,4}):([0-5]?\\d)(?:\\.(\\d{1,3}))?\\]")
 private val wordTime = Regex("<(\\d{1,4}):([0-5]?\\d)(?:\\.(\\d{1,3}))?>")
 private val offsetTag = Regex("^\\s*\\[offset: *([+-]?\\d{1,9}) *\\]", RegexOption.IGNORE_CASE)
 
-/** Parses LRC text into timed lines, or returns null when no valid line remains. */
-internal fun parseLrc(text: String): Lyrics.Synced? {
+/**
+ * Parses LRC text into timed lines, or returns null when no valid line remains. They come [laterMs]
+ * after what the text says, its own offset included: nothing is before the start of the song.
+ */
+internal fun parseLrc(text: String, laterMs: Long = 0): Lyrics.Synced? {
     if (text.length > MaxBytes || text.encodeToByteArray().size > MaxBytes) return null
     val source = text.removePrefix("\ufeff").lineSequence()
-    val offset =
+    val sooner =
         source
             .firstNotNullOfOrNull { offsetTag.find(it)?.groupValues?.get(1)?.toLongOrNull() }
             ?.takeIf { it in -MaxOffsetMs..MaxOffsetMs } ?: 0L
+    val offset = laterMs - sooner
     val lines = mutableListOf<Lyrics.Line>()
     var words = 0
     var bytes = 0
@@ -41,32 +45,17 @@ internal fun parseLrc(text: String): Lyrics.Synced? {
             words += timed.size
             if (bytes > MaxBytes || lines.size == MaxLines || words > MaxWords) break@reading
             // The words are timed for the earliest place of the line: they move with it.
-            val move = time - base - offset
+            val move = time - base + offset
             lines +=
                 Lyrics.Line(
-                    (time - offset).coerceAtLeast(0),
+                    (time + offset).coerceAtLeast(0),
                     said,
                     timed.map { it.copy(startMs = (it.startMs + move).coerceAtLeast(0)) },
                 )
         }
     }
     if (lines.all { it.text.isEmpty() }) return null
-    return Lyrics.Synced(lines.sortedBy { it.startMs })
-}
-
-/** Every time, [ms] later. */
-internal fun Lyrics.Synced.later(ms: Long): Lyrics.Synced {
-    if (ms == 0L) return this
-    fun Long.moved() = (this + ms).coerceAtLeast(0)
-    return Lyrics.Synced(
-        lines.map { line ->
-            line.copy(
-                startMs = line.startMs.moved(),
-                words = line.words.map { it.copy(startMs = it.startMs.moved()) },
-            )
-        },
-        laterMs = ms,
-    )
+    return Lyrics.Synced(lines.sortedBy { it.startMs }, laterMs)
 }
 
 /** A text file, whatever wrote it. Null for what is not one. */

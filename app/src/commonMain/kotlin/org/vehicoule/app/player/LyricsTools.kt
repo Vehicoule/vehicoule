@@ -29,7 +29,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -221,17 +220,17 @@ internal fun CorrectBeside(sung: Sung, modifier: Modifier) {
         MaterialTheme.shapes.extraLarge,
         MaterialTheme.colorScheme.surfaceContainer,
     ) {
-        Column(Modifier.padding(24.dp), Arrangement.spacedBy(16.dp)) {
+        // All of it moves: large text leaves no room between two fixed ends.
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
+            Arrangement.spacedBy(16.dp),
+        ) {
             Text(
                 stringResource(Res.string.lyrics_correct),
                 Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleLarge,
             )
-            Column(
-                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-            ) {
-                Corrected(sung, item)
-            }
+            Corrected(sung, item)
             FilledTonalButton(
                 { corrections.open(item, sung.onFound) },
                 Controls.button(),
@@ -254,20 +253,12 @@ private fun raised() =
 private fun Corrected(sung: Sung, item: Item) {
     val corrections = LocalActions.current.corrections
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Shown at once, however many times it is touched before the first answer.
-        var later by
-            remember(item.id) { mutableLongStateOf((sung.lyrics as? Lyrics.Synced)?.laterMs ?: 0) }
         if (sung.lyrics is Lyrics.Synced)
-            Moved(later) {
-                later = it
-                corrections.move(item, it, sung.onFound)
+            Moved(sung.laterMs) {
+                sung.onLater(it)
+                corrections.move(item, it, sung.onMoved)
             }
-        Versions(item) {
-            corrections.choose(item, it) { lyrics ->
-                later = 0
-                sung.onFound(lyrics)
-            }
-        }
+        Versions(item) { corrections.choose(item, it, sung.onFound) }
     }
 }
 

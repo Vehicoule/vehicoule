@@ -36,5 +36,6 @@ class LyricsTest {
             listOf("a", "b", "", "c", "", "d"),
             Lyrics.Plain("\n a\nb \n\n  \n\nc\r\n\r\nd\n").verses(),
         )
+        assertEquals(emptyList(), Lyrics.Plain(" \n ").verses())
     }
 }

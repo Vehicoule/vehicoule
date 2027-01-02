@@ -29,36 +29,34 @@ internal class Corrections(
 
     suspend fun versions(item: Item): Answer<List<LyricsVersion>> = online.lyricsVersions(item)
 
-    fun choose(item: Item, version: LyricsVersion, onDone: (Lyrics) -> Unit) =
-        correct(onDone) { online.chooseLyrics(item, version) }
+    fun choose(item: Item, version: LyricsVersion, onDone: (Lyrics) -> Unit) {
+        scope.launch { correct(onDone) { online.chooseLyrics(item, version) } }
+    }
 
-    fun move(item: Item, laterMs: Long, onDone: (Lyrics) -> Unit) =
-        correct(onDone) { online.moveLyrics(item, laterMs) }
+    fun move(item: Item, laterMs: Long, onDone: (Lyrics) -> Unit) {
+        scope.launch { correct(onDone) { online.moveLyrics(item, laterMs) } }
+    }
 
     /** The system asks which one. */
     fun open(item: Item, onDone: (Lyrics) -> Unit) {
         scope.launch {
             val file = pick.file() ?: return@launch
-            when (val read = online.readLyrics(item, file)) {
-                is Answer.Ok -> onDone(read.value)
-                is Answer.Failed ->
-                    say(
-                        if (read.problem == Problem.NOT_FOUND) Res.string.lyrics_unread
-                        else wordsOf(read.problem),
-                    )
-            }
+            correct(onDone, Res.string.lyrics_unread) { online.readLyrics(item, file) }
         }
     }
 
     /** In the order they were asked for: the last one stays. */
-    private fun correct(onDone: (Lyrics) -> Unit, change: suspend () -> Answer<Lyrics>) {
-        scope.launch {
-            oneAtATime.withLock {
-                when (val done = change()) {
-                    is Answer.Ok -> onDone(done.value)
-                    is Answer.Failed -> say(wordsOf(done.problem))
-                }
+    private suspend fun correct(
+        onDone: (Lyrics) -> Unit,
+        notFound: StringResource = wordsOf(Problem.NOT_FOUND),
+        change: suspend () -> Answer<Lyrics>,
+    ) {
+        val problem = oneAtATime.withLock {
+            when (val done = change()) {
+                is Answer.Ok -> return onDone(done.value)
+                is Answer.Failed -> done.problem
             }
         }
+        say(if (problem == Problem.NOT_FOUND) notFound else wordsOf(problem))
     }
 }
