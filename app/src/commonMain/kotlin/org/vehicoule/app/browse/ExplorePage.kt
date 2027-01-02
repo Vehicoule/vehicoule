@@ -17,6 +17,7 @@ import org.vehicoule.app.lists.ItemCard
 import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.lists.SeeAll
 import org.vehicoule.app.lists.cards
+import org.vehicoule.app.lists.coverColumns
 import org.vehicoule.app.lists.heading
 import org.vehicoule.app.lists.tracks
 import org.vehicoule.app.res.Res
@@ -51,7 +52,7 @@ internal fun ExplorePage() = UnderBar {
             }
             if (browsed.nothingThere)
                 nothing(Design.drawable.exploreIcon) { stringResource(Res.string.explore_empty) }
-            rowsOf(browsed)
+            rowsOf(browsed, first = page.categories.isEmpty())
         }
     }
 }
@@ -65,6 +66,8 @@ internal fun CategoriesPage() {
         val columns = tiles(maxWidth)
         OpenedPage(actions.places, stringResource(Res.string.categories)) {
             categories(browsed.page.categories, columns)
+            if (browsed.nothingThere)
+                nothing(Design.drawable.exploreIcon) { stringResource(Res.string.nothing_here) }
             endOf(browsed)
         }
     }
@@ -77,7 +80,7 @@ internal fun InsidePage(place: Place.Inside) {
     val browsed = remember(actions, place, actions.turn) { actions.browse(place) }
     BoxWithConstraints {
         val tiles = tiles(maxWidth)
-        val covers = (maxWidth / 176.dp).toInt().coerceAtLeast(2)
+        val covers = coverColumns(maxWidth)
         OpenedPage(actions.places, place.title) {
             val page = browsed.page
             categories(page.categories, tiles)
@@ -88,7 +91,7 @@ internal fun InsidePage(place: Place.Inside) {
             } else {
                 if (browsed.nothingThere)
                     nothing(Design.drawable.music) { stringResource(Res.string.nothing_here) }
-                rowsOf(browsed)
+                rowsOf(browsed, first = page.categories.isEmpty())
             }
         }
     }

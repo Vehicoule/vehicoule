@@ -48,6 +48,7 @@ import org.vehicoule.api.Sleep
 import org.vehicoule.app.lists.Choice
 import org.vehicoule.app.lists.Choices
 import org.vehicoule.app.lists.time
+import org.vehicoule.app.lists.wholeTime
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.lyrics
 import org.vehicoule.app.res.minutes
@@ -121,7 +122,7 @@ internal fun Progress(
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                     Elapsed(state, playing) { wanted?.let { (it * (length ?: 0)).toLong() } }
                     if (length != null)
-                        Text(time(length), style = MaterialTheme.typography.labelMedium)
+                        Text(wholeTime(length), style = MaterialTheme.typography.labelMedium)
                 }
             }
         }

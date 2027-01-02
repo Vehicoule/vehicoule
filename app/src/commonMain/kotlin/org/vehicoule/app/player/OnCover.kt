@@ -70,7 +70,7 @@ internal fun OnCover(
                     Tool(1, Design.drawable.playlist_add, Res.string.add_to_playlist) {
                         open = Open.LISTS
                     }
-                    ToList({ it(listOf(item)) }, open) { open = it }
+                    ToList(item.universe, { it(listOf(item)) }, open) { open = it }
                 }
             }
         }

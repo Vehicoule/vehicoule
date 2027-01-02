@@ -15,6 +15,8 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
@@ -155,3 +157,10 @@ private class Shown(
             }
         }
 }
+
+/** Over a small image with words at its bottom. */
+internal val TileShade =
+    Brush.verticalGradient(
+        0f to Color.Black.copy(alpha = 0.15f),
+        1f to Color.Black.copy(alpha = 0.75f),
+    )

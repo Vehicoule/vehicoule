@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
@@ -73,8 +74,8 @@ import androidx.compose.ui.unit.lerp
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Library
+import org.vehicoule.app.lists.Covers
 import org.vehicoule.app.lists.LocalActions
-import org.vehicoule.app.pictures.Cover
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.fold
 import org.vehicoule.app.res.pin_page
@@ -174,9 +175,9 @@ internal fun Sidebar(places: Places, library: Library, folded: Boolean, onFold: 
                             },
                         ) {
                             // Larger than an icon, in the room of one: the names stay in line.
-                            Cover(
-                                pinned.cover,
-                                MaterialTheme.shapes.small,
+                            Covers(
+                                pinned.covers,
+                                if (pinned.round) CircleShape else MaterialTheme.shapes.small,
                                 Modifier.requiredSize(28.dp),
                             )
                         }
@@ -339,6 +340,11 @@ internal fun Named(
     ) {
         content(name)
     }
+
+/** The same for what each row has: only where there is a pointer, a finger knows them already. */
+@Composable
+internal fun Hinted(name: String, content: @Composable (String) -> Unit) =
+    if (LocalFrame.current.wide) Named(name, under = true, content = content) else content(name)
 
 @Composable
 internal fun Modifier.onRightClick(what: () -> Unit): Modifier {

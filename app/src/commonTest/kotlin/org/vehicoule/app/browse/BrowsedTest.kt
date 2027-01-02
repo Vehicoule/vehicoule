@@ -121,6 +121,30 @@ class BrowsedTest {
     }
 
     @Test
+    fun `what a source gave stays when it does not answer again`() = runTest {
+        val silent = PluginProblem("other", Problem.PLUGIN_FAILED)
+        val online =
+            Made(
+                mutableListOf(
+                    Page(listOf(row("A", items[0]), row("B", items[1])), problems = listOf(silent)),
+                    Page(listOf(row("A", items[0])), problems = listOf(silent)),
+                    Page(listOf(row("A", items[0]))),
+                ),
+                mutableListOf(),
+            )
+        val browsed = Browsed(online, Place.Home(Universe.MUSIC), backgroundScope)
+        runCurrent()
+        browsed.again()
+        runCurrent()
+        assertEquals(listOf("A", "B"), browsed.page.rows.map { it.title })
+        assertEquals(listOf(silent), browsed.problems)
+        // Once they all answered, the page is what they say.
+        browsed.again()
+        runCurrent()
+        assertEquals(listOf("A"), browsed.page.rows.map { it.title })
+    }
+
+    @Test
     fun `categories stay while the sources are asked again`() = runTest {
         val silent = PluginProblem("other", Problem.PLUGIN_FAILED)
         val place = Place.Inside(Universe.MUSIC, "Jazz", Source("a plugin", "1"))

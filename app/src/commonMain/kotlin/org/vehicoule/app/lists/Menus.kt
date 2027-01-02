@@ -15,6 +15,7 @@ import org.vehicoule.api.Ability
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Kind
+import org.vehicoule.api.Universe
 import org.vehicoule.api.UserList
 import org.vehicoule.api.parentItem
 import org.vehicoule.api.personOf
@@ -47,7 +48,6 @@ import org.vehicoule.design.res.add
 import org.vehicoule.design.res.album
 import org.vehicoule.design.res.delete
 import org.vehicoule.design.res.download
-import org.vehicoule.design.res.downloaded
 import org.vehicoule.design.res.edit
 import org.vehicoule.design.res.person
 import org.vehicoule.design.res.pin
@@ -135,7 +135,7 @@ internal fun ItemMenu(
                                 ) {
                                     actions.remove(item)
                                 }
-                                .takeIf { onTakeOut == null && item.id in actions.marks.saved },
+                                .takeIf { item.id in actions.marks.saved },
                         ),
                     )
                     .filter { it.isNotEmpty() },
@@ -144,6 +144,7 @@ internal fun ItemMenu(
             )
         else ->
             ToList(
+                item.universe,
                 {
                     if (item.kind == Kind.TRACK) it(listOf(item)) else actions.with(item, it)
                 },
@@ -179,9 +180,14 @@ private fun places(item: Item): List<Choice> {
 
 /** The playlists of the user, then a new one. [items] gives what is added, once it is asked for. */
 @Composable
-internal fun ToList(items: ((List<Item>) -> Unit) -> Unit, open: Open?, onOpen: (Open?) -> Unit) {
+internal fun ToList(
+    /** Of what is added: music goes on while one looks at videos. */
+    universe: Universe,
+    items: ((List<Item>) -> Unit) -> Unit,
+    open: Open?,
+    onOpen: (Open?) -> Unit,
+) {
     val actions = LocalActions.current
-    val universe = actions.places.universe
     val close = { onOpen(null) }
     when (open) {
         Open.LISTS -> {
@@ -215,7 +221,7 @@ internal fun ToList(items: ((List<Item>) -> Unit) -> Unit, open: Open?, onOpen: 
                 "",
                 close,
             ) { name ->
-                items { actions.create(name, it) }
+                items { actions.create(universe, name, it) }
             }
         else -> {}
     }
@@ -323,7 +329,7 @@ internal fun deviceChoice(id: ItemId, onDownload: () -> Unit): Choice? {
     val actions = LocalActions.current
     if (actions.inFolder(id)) return null
     return if (id in actions.onDevice)
-        Choice(stringResource(Res.string.device_remove), Design.drawable.downloaded) {
+        Choice(stringResource(Res.string.device_remove), Design.drawable.delete) {
             actions.removeDownloads(setOf(id))
         }
     else

@@ -81,6 +81,9 @@ internal fun Head(
     top: Dp,
     onEdge: (Int) -> Unit,
     actions: @Composable (() -> Unit)?,
+    /** Whether the words have room between the cover and the button. */
+    large: Boolean,
+    playable: Boolean,
 ) {
     val wide = LocalFrame.current.wide
     val aside = wide || headline.kind == Kind.PERSON
@@ -115,11 +118,11 @@ internal fun Head(
                         headline.covers,
                         if (headline.kind == Kind.PERSON) shapeOf(headline.kind)
                         else MaterialTheme.shapes.extraLarge,
-                        Modifier.size(if (wide) 208.dp else 144.dp),
+                        Modifier.size(if (large) 208.dp else 144.dp),
                     )
                 }
             // Large text needs the whole width of a phone.
-            if (aside && !wide && LocalDensity.current.fontScale > 1.3f)
+            if (aside && !large && LocalDensity.current.fontScale > 1.3f)
                 Column(inside, Arrangement.spacedBy(16.dp)) {
                     small()
                     Words(headline, Modifier.padding(bottom = Half))
@@ -127,14 +130,14 @@ internal fun Head(
             else if (aside)
                 Row(
                     inside,
-                    Arrangement.spacedBy(if (wide) 24.dp else 16.dp),
+                    Arrangement.spacedBy(if (large) 24.dp else 16.dp),
                     Alignment.Bottom,
                 ) {
                     small()
-                    // Beside the button on a computer, above it on a phone.
+                    // Beside the button, or above it in a narrow page.
                     Words(
                         headline,
-                        if (wide) Modifier.weight(1f).padding(end = 128.dp)
+                        if (large) Modifier.weight(1f).padding(end = 128.dp)
                         else Modifier.weight(1f).padding(bottom = Half),
                     )
                 }
@@ -151,6 +154,7 @@ internal fun Head(
                 stringResource(Res.string.play),
                 corner,
                 Modifier.align(Alignment.BottomEnd).padding(end = side).offset(y = Half),
+                playable,
             )
         }
         if (actions == null) Spacer(Modifier.height(Half))

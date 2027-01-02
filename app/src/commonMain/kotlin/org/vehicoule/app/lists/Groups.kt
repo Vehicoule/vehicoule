@@ -32,7 +32,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
@@ -47,6 +46,7 @@ internal class Action(
     val icon: DrawableResource,
     val name: String,
     val on: Boolean? = null,
+    val enabled: Boolean = true,
     val onClick: () -> Unit,
 )
 
@@ -77,6 +77,7 @@ internal fun ActionGroup(actions: List<Action>) =
                             Modifier.fillMaxWidth().height(48.dp).semantics {
                                 if (action.on != null) toggleableState = ToggleableState(action.on)
                             },
+                            enabled = action.enabled,
                             colors = Quiet.icon,
                             interactionSource = touch,
                         ) {
@@ -91,6 +92,7 @@ internal fun ActionGroup(actions: List<Action>) =
                             menu.dismiss()
                         },
                         text = { Text(action.name) },
+                        enabled = action.enabled,
                         leadingIcon = {
                             Icon(
                                 painterResource(action.icon),
@@ -114,14 +116,13 @@ internal fun Connected(
     chosen: Int,
     onChoose: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    most: Dp = 560.dp,
     icons: List<DrawableResource> = emptyList(),
 ) {
     // Equal parts of the width, unless large text would not fit: the group then scrolls.
-    val equal = icons.isEmpty() && LocalDensity.current.fontScale <= 1.3f
+    val equal = icons.isEmpty() && LocalDensity.current.fontScale <= 1.15f
     val scroll = if (equal) Modifier else Modifier.horizontalScroll(rememberScrollState())
     Row(
-        modifier.then(scroll).widthIn(max = most).fillMaxWidth().selectableGroup(),
+        modifier.then(scroll).selectableGroup(),
         Arrangement.spacedBy(Joined.space),
     ) {
         names.forEachIndexed { i, name ->

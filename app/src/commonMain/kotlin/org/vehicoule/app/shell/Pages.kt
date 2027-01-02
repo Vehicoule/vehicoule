@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -70,6 +71,12 @@ private val Beyond = 8.dp
 
 /** Titles, covers and blocks. A list has no margin of its own: large images fill its width. */
 @Composable internal fun Modifier.margin() = padding(horizontal = pageMargin())
+
+/** Wider, a computer would put a switch too far from its name. */
+internal val BlockWidth = 720.dp
+
+/** What stands on a page as a block: doors, joined buttons, rows that set something. */
+@Composable internal fun Modifier.block() = margin().widthIn(max = BlockWidth).fillMaxWidth()
 
 @Composable internal fun Modifier.rowMargin() = padding(horizontal = pageMargin() - Beyond)
 

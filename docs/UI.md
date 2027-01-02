@@ -59,7 +59,7 @@ When a board and this page disagree, this page wins. The boards also say what ea
 - No name of a button is cut. No bar at the bottom of a computer.
 - The arrow of a split button turns, and its menu is on the edge of the arrow.
 - A loading of 0.2 to 5 s is a `LoadingIndicator`; longer, or known, it is a progress. One for a group, never one per row.
-- What a swipe does is also in the menu of the row. A carousel leads to a page that shows all of it.
+- What a swipe does is also in the menu of the row. Only a finger swipes: a wide page has the menu alone. A carousel leads to a page that shows all of it.
 - A sheet opens at half the height. A dialog only for what cannot be undone, with the verb on its button.
 
 **Player buttons:** play is an official large button (96 dp), previous and next are joined and 40 dp high, all resting on the same bottom
@@ -136,7 +136,7 @@ Same pages everywhere. Keyboard, right click and hover are added on the Mac.
 **On the phone**, the title is on grey and the page is a white sheet with round upper corners, as on the boards. The bar is official.
 
 **The Mac window** has no title bar. It is grey, with the navigation on it, and the page is a white sheet with round corners. The system's
-own three buttons lie on top, and an empty place of that band moves the window. Back, forward, the universes and search are at
+own three buttons lie on top, and an empty place of that band moves the window. It opens at 1200 by 800 dp, then as large as it was left. Back, forward, the universes and search are at
 the top of the white page, in grey; what scrolls stops under them, and only a large image goes up behind them. The page and the player
 have our curve at their four corners, 32 dp, and do not follow the smaller one macOS gives the window. The lines of the sidebar are 20 dp from its edges and 4 dp from each other. Folded, it has the
 official 96 dp: the system's buttons fit in it, in line with the icons.
@@ -148,6 +148,7 @@ What each place shows, from the boards. The same parts serve the three universes
 
 - **Margins:** titles, covers and blocks start 16 dp from the edge, 24 on a computer. A row goes 8 dp further on both sides, so that
   the ink of the one that plays stands around its cover.
+  Doors, joined buttons and the rows of the tools are never wider than 720 dp.
 - **Row:** cover or number, title, creator, duration, heart, menu. Touching it plays the whole list from there. A long press opens its
   menu, as a right click does on a computer, and so does a cover. One that nothing can open now is greyed. In very large text the
   length goes under the title.
@@ -156,7 +157,7 @@ What each place shows, from the boards. The same parts serve the three universes
   tracks, and a new playlist. Covers are two in a row on a phone, as many as fit elsewhere. The choices of each filter are kept.
 - **Album and playlist, phone:** the cover fills the width up to the top of the screen, title, creator and "2013, 12 tracks, 55 min" on its
   dark lower part, play half on its edge. Under it, joined: shuffle, heart, add to a playlist, download. Once it is on the device, the last one
-  says so and opens the menu, where it can be removed. A playlist shows its first four covers. **Computer:** the cover alone at the left, on itself blurred and darkened, the words beside it. Its joined buttons end with the
+  says so and opens the menu, where it can be removed. A playlist shows its first four covers. **Computer:** the cover alone at the left, on itself blurred and darkened, the words beside it. In a page under 600 dp it is smaller, and the words are above the button. Its joined buttons end with the
   menu of the page, which a phone has above it. A long online playlist goes on as one scrolls.
 - **Editing a playlist:** the pencil opens a page with its name in a field, then its tracks with a handle at the start and a button to take
   them out at the end. Each change is written at once, so there is no "Done" as on the board, and leaving loses nothing. A track taken out
@@ -170,8 +171,10 @@ What each place shows, from the boards. The same parts serve the three universes
   makes no sense for them. A radio is offered when a plugin can make one. Choosing a playlist takes the place of the menu, and a new one is named there.
 - **History:** by day. **Most played:** numbered. **Offline:** see Tools.
 - **Before it is known:** a page keeps its shape, with a plain grey where a cover will be. The official loading shape only comes after
-  300 ms. When a source fails, what the device knows stays, and one line under it says why there is no more.
-- What an action did, when nothing on the screen shows it, is said in an official `Snackbar`.
+  300 ms. When a source fails, what the device knows stays, and one line under it says why there is no more, with a
+  button to ask again.
+- What an action did, when nothing on the screen shows it, is said in an official `Snackbar`. A whole sentence ends with a
+  full stop there, a few words do not.
 
 ## Player
 
@@ -190,8 +193,8 @@ What each place shows, from the boards. The same parts serve the three universes
   top of the screen, then the cover gets shorter, down to a strip of 112 dp under the clock: the buttons, the title, play on its edge. Previous
   and next stay under it, the seek bar and its options go away with the page. Pulled down from its start, the sheet closes. It never rests
   half way up, unless the queue ends there. Touching a row jumps to it, its handle moves it, its menu takes it out: a long press, a right
-  click, or a button if it cannot play.
-- **Lyrics:** a button with its word beside the options, there when a plugin can find them. On a phone the cover folds to its strip and the
+  click, or a button if it cannot play. Pushed towards the start, it goes too, as in a playlist.
+- **Lyrics:** a button with its word beside the options, an icon alone when large text leaves no room, there when a plugin can find them. On a phone the cover folds to its strip and the
   lines take the place of the queue, over the seek bar and the options. Beside a pane they take the place of the page, white on black, and the
   player does not move; another page, back or the cross closes them. The line that is sung is in ink, the others in the grey of outlines.
   It stays a third of the way down, except the first ones, which start at the top. On a phone on its side, the seek bar and the options are
@@ -213,8 +216,8 @@ What each place shows, from the boards. The same parts serve the three universes
   play on its edge; touching the image opens it. Then the last tracks played, four at most, as joined grey doors: one touch plays. Then the
   other suggestions, then the rows of the plugins, and more of them at the end of the page as long as there are. With nothing to suggest,
   the page starts with its title.
-- **Explore** answers "what is there?". The categories as full-image tiles, in ink without an image, eight at first and an arrow to all of
-  them. Then the rows of the plugins: charts, new releases.
+- **Explore** answers "what is there?". The categories as full-image tiles, in ink without an image, eight at first, or the
+  full lines nearest to it, and an arrow to all of them. Then the rows of the plugins: charts, new releases.
 - **A row:** tracks are lines, four at most when the row goes on; anything else is covers that go on beyond the edge. An arrow opens the
   whole of it. No carousel: nothing says what a source puts forward.
 - **A category, or the whole of a row:** its title, its own categories, then its rows. A single row shows all it holds, and goes on.
@@ -230,9 +233,9 @@ What each place shows, from the boards. The same parts serve the three universes
 ## Tools
 
 Pages opened over a tab, from the settings button. Their rows are official and stand on the page as joined grey blocks; a small title
-names each group, and they are never wider than 720 dp. What a row opens is said by an arrow at its end, what it changes at once by a switch.
+names each group. What a row opens is said by an arrow at its end, what it changes at once by a switch.
 
-- **Settings:** appearance; then "Content": sources, offline; then "Your data": backup; then about. Each row says its state under its
+- **Settings:** appearance; then "Content": sources, downloads; then "Your data": backup; then about. Each row says its state under its
   name: "theme of the phone, French", "3 plugins, 2 folders".
 - **Appearance:** the theme as three joined buttons, device, light or dark, and not the drawn tiles of the board, which nothing official
   does. The languages are rows with a mark on the chosen one. Both change at once.

@@ -103,12 +103,14 @@ fun PlayButton(
     label: String,
     corner: PlayCorner,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) =
     FilledIconToggleButton(
         playing,
         onChange,
         corner.shapes,
         modifier.size(corner.size.container),
+        enabled = enabled,
         // Ink in both states: the shape and the icon say which one it is.
         colors =
             IconButtonDefaults.filledIconToggleButtonColors(

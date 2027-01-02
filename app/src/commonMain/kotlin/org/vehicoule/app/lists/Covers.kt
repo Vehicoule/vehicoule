@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,6 +39,7 @@ import org.vehicoule.api.UserList
 import org.vehicoule.app.pictures.Cover
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.more
+import org.vehicoule.app.shell.LocalFrame
 import org.vehicoule.app.shell.margin
 import org.vehicoule.app.shell.onRightClick
 import org.vehicoule.design.trim
@@ -88,6 +90,8 @@ internal fun CoverCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     kind: Kind? = null,
+    /** Greyed, a touch opens its menu. */
+    there: Boolean = true,
     menu: @Composable (Open?, (Open?) -> Unit) -> Unit = { _, _ -> },
 ) {
     var open by remember { mutableStateOf<Open?>(null) }
@@ -101,8 +105,9 @@ internal fun CoverCard(
                 role = Role.Button,
                 onLongClickLabel = stringResource(Res.string.more),
                 onLongClick = { open = Open.MENU },
-                onClick = onClick,
-            ),
+                onClick = if (there) onClick else ({ open = Open.MENU }),
+            )
+            .then(if (there) Modifier else Modifier.graphicsLayer { alpha = 0.38f }),
     ) {
         Column(
             Modifier.fillMaxWidth(),
@@ -145,6 +150,7 @@ internal fun ItemCard(item: Item, modifier: Modifier = Modifier) {
         },
         modifier,
         item.kind,
+        item.id !in actions.marks.unavailable,
     ) { open, onOpen ->
         ItemMenu(item, open, onOpen)
     }
@@ -163,6 +169,11 @@ internal fun ListCard(list: UserList, modifier: Modifier = Modifier) {
         ListMenu(list, open, onOpen)
     }
 }
+
+/** Two on a phone, as many as fit elsewhere. */
+@Composable
+internal fun coverColumns(width: Dp) =
+    if (LocalFrame.current.wide) (width / 176.dp).toInt().coerceAtLeast(2) else 2
 
 /**
  * [columns] of cards. Lines of an ordinary list, so that one page mixes them with rows and scrolls

@@ -51,6 +51,8 @@ import org.vehicoule.app.res.like
 import org.vehicoule.app.res.more
 import org.vehicoule.app.res.take_out
 import org.vehicoule.app.res.your_playlist
+import org.vehicoule.app.shell.Hinted
+import org.vehicoule.app.shell.LocalFrame
 import org.vehicoule.app.shell.onRightClick
 import org.vehicoule.app.shell.rowMargin
 import org.vehicoule.design.Controls
@@ -109,7 +111,7 @@ internal fun ItemRow(
     // Read for this row alone: a heart does not compose the others again.
     val state by remember(actions, item.id) { derivedStateOf { actions.stateOf(item.id) } }
     val large = LocalDensity.current.fontScale > 1.3f
-    val length = item.durationMs?.takeIf { track }?.let(::time)
+    val length = item.durationMs?.takeIf { track }?.let(::wholeTime)
     val kind =
         when (item.kind.takeIf { named }) {
             Kind.ALBUM -> stringResource(Res.string.album)
@@ -117,36 +119,47 @@ internal fun ItemRow(
             Kind.PLAYLIST -> stringResource(Res.string.a_playlist)
             else -> null
         }
-    LineRow(
-        item.title,
-        // Beside large text there is no room for the length.
-        listOfNotNull(length.takeIf { large }, kind, item.by.takeIf { item.kind != Kind.PERSON })
-            .takeIf { it.isNotEmpty() }
-            ?.joinToString(" · "),
-        onClick,
-        leading = {
-            if (number != null) Number(number)
-            else
-                Cover(
-                    item.cover,
-                    if (item.kind == Kind.PERSON) CircleShape else MaterialTheme.shapes.medium,
-                    Modifier.size(Leading),
-                )
-        },
-        enabled = state.there,
-        current = current && track && state.current,
-        modifier = modifier,
-        handle = handle,
-        downloaded = state.onDevice,
-        trailing = {
-            if (track) {
-                if (length != null && !large) Text(length)
-                Heart(state.liked) { actions.like(item, it) }
+    val row =
+        @Composable { it: Modifier ->
+            LineRow(
+                item.title,
+                // Beside large text there is no room for the length.
+                listOfNotNull(
+                        length.takeIf { large },
+                        kind,
+                        item.by.takeIf { item.kind != Kind.PERSON },
+                    )
+                    .takeIf { it.isNotEmpty() }
+                    ?.joinToString(" · "),
+                onClick,
+                leading = {
+                    if (number != null) Number(number)
+                    else
+                        Cover(
+                            item.cover,
+                            if (item.kind == Kind.PERSON) CircleShape
+                            else MaterialTheme.shapes.medium,
+                            Modifier.size(Leading),
+                        )
+                },
+                enabled = state.there,
+                current = current && track && state.current,
+                modifier = it,
+                handle = handle,
+                downloaded = state.onDevice,
+                trailing = {
+                    if (track) {
+                        if (length != null && !large) Text(length)
+                        Heart(state.liked) { actions.like(item, it) }
+                    }
+                },
+            ) { open, onOpen ->
+                ItemMenu(item, open, onOpen, onTakeOut, takeOut)
             }
-        },
-    ) { open, onOpen ->
-        ItemMenu(item, open, onOpen, onTakeOut, takeOut)
-    }
+        }
+    // A pointer has the menu.
+    if (onTakeOut == null || LocalFrame.current.wide) row(modifier)
+    else Leaving(onTakeOut, modifier) { row(Modifier) }
 }
 
 private data class RowState(
@@ -157,17 +170,18 @@ private data class RowState(
 )
 
 private fun Actions.stateOf(id: ItemId) =
-    RowState(id in marks.liked, id !in marks.unavailable, id in onDevice, now?.item?.id == id)
+    RowState(id in marks.liked, id !in marks.unavailable, id in onDevice, now?.shows(id) == true)
 
 @Composable
 internal fun ListRow(list: UserList, named: Boolean = false) {
-    val places = LocalActions.current.places
+    val actions = LocalActions.current
     LineRow(
         list.title,
         if (named) "${stringResource(Res.string.your_playlist)} · ${trackCount(list.count)}"
         else trackCount(list.count),
-        { places.open(pageOf(list.id)) },
+        { actions.places.open(pageOf(list.id)) },
         leading = { Covers(list.covers, MaterialTheme.shapes.medium, Modifier.size(Leading)) },
+        downloaded = list.id in actions.onDevice,
     ) { open, onOpen ->
         ListMenu(list, open, onOpen)
     }
@@ -184,6 +198,16 @@ private fun Number(number: Int) =
         maxLines = 1,
         style = MaterialTheme.typography.titleSmall,
     )
+
+/** Only said of the one that plays: a screen reader would call all the others "not selected". */
+internal fun Modifier.playingNow(yes: Boolean) = if (yes) semantics { selected = true } else this
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun MoreButton(onClick: () -> Unit) =
+    Hinted(stringResource(Res.string.more)) {
+        IconButton(onClick, Controls.icon) { Icon(painterResource(Design.drawable.more), it) }
+    }
 
 /** The official line of a list, with nothing behind it but the ink of the [current] one. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -224,7 +248,7 @@ private fun LineRow(
                     else Modifier,
                 )
                 .onRightClick { open = Open.MENU }
-                .semantics { selected = current },
+                .playingNow(current),
         enabled = enabled,
         leadingContent = leading,
         trailingContent = {
@@ -232,14 +256,7 @@ private fun LineRow(
                 trailing()
                 Box {
                     // A row that is off takes no long press: its menu still has to open.
-                    if (handle == null || !enabled)
-                        IconButton({ open = Open.MENU }, Controls.icon) {
-                            Icon(
-                                painterResource(Design.drawable.more),
-                                stringResource(Res.string.more),
-                            )
-                        }
-                    else handle()
+                    if (handle == null || !enabled) MoreButton { open = Open.MENU } else handle()
                     menu(open) { open = it }
                 }
                 if (!enabled) handle?.invoke()
@@ -286,19 +303,21 @@ private fun LineRow(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun Heart(liked: Boolean, onChange: (Boolean) -> Unit) =
-    IconToggleButton(
-        liked,
-        onChange,
-        Controls.toggle,
-        // Its own colour in both states, on the page as on the ink.
-        colors =
-            IconButtonDefaults.iconToggleButtonColors(
-                contentColor = LocalContentColor.current,
-                checkedContentColor = LocalContentColor.current,
-            ),
-    ) {
-        Icon(
-            painterResource(if (liked) Design.drawable.heart_on else Design.drawable.heart),
-            stringResource(Res.string.like),
-        )
+    Hinted(stringResource(Res.string.like)) {
+        IconToggleButton(
+            liked,
+            onChange,
+            Controls.toggle,
+            // Its own colour in both states, on the page as on the ink.
+            colors =
+                IconButtonDefaults.iconToggleButtonColors(
+                    contentColor = LocalContentColor.current,
+                    checkedContentColor = LocalContentColor.current,
+                ),
+        ) {
+            Icon(
+                painterResource(if (liked) Design.drawable.heart_on else Design.drawable.heart),
+                it,
+            )
+        }
     }

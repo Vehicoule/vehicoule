@@ -84,6 +84,8 @@ internal fun DetailPage(
     onPlay: (Boolean) -> Unit,
     actions: @Composable () -> Unit,
     menu: @Composable (Open?, (Open?) -> Unit) -> Unit,
+    /** Whether there is something to play. */
+    playable: Boolean = true,
     content: LazyListScope.() -> Unit,
 ) =
     ImagePage(
@@ -93,6 +95,7 @@ internal fun DetailPage(
         onPlay,
         actions,
         { past -> Bar(headline.title, past, playing, onPlay, menu) },
+        playable,
         content,
     )
 
@@ -108,6 +111,7 @@ internal fun ImagePage(
     onPlay: (Boolean) -> Unit,
     actions: @Composable (() -> Unit)? = null,
     bar: @Composable (past: Boolean) -> Unit = {},
+    playable: Boolean = true,
     content: LazyListScope.() -> Unit,
 ) {
     val frame = LocalFrame.current
@@ -126,13 +130,26 @@ internal fun ImagePage(
         // A square on a phone: the whole cover is seen.
         val height =
             if (frame.wide) top + 256.dp else (maxWidth + 8.dp).coerceAtMost(maxHeight * 0.6f)
+        val large = frame.wide && maxWidth >= 600.dp
         LazyColumn(
             Modifier.fillMaxSize(),
             list,
             PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
-            item("head") { Head(headline, playing, onPlay, height, top, { edge = it }, actions) }
+            item("head") {
+                Head(
+                    headline,
+                    playing,
+                    onPlay,
+                    height,
+                    top,
+                    { edge = it },
+                    actions,
+                    large,
+                    playable,
+                )
+            }
             content()
         }
         Band(top, passed)

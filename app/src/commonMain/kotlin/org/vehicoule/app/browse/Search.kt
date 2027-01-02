@@ -43,7 +43,11 @@ internal class Search(
     private val scope: CoroutineScope,
     words: String = "",
     asked: String? = null,
+    /** All it shows until other words are written. */
+    private val only: Kind? = null,
 ) : Coming {
+    private val first = words
+
     val field = TextFieldState(words)
 
     val words
@@ -57,7 +61,7 @@ internal class Search(
         private set
 
     /** Only this one is shown. Null is everything. */
-    var kind by mutableStateOf<Kind?>(null)
+    var kind by mutableStateOf(only)
         private set
 
     private var mine by mutableStateOf<Mine?>(null)
@@ -154,7 +158,7 @@ internal class Search(
         close()
         answers.clear()
         asked = null
-        kind = null
+        kind = only.takeIf { words == first }
         stopped = null
     }
 
@@ -167,9 +171,12 @@ internal class Search(
         ends[kind] = Ends()
         jobs[kind] = scope.launch {
             online.search(words, universe, setOfNotNull(kind)).collect {
-                // Asked again, the sources answer one by one: what is there stays meanwhile.
-                if (!it.loading || it.list.items.size >= before?.items.orEmpty().size)
+                // Asked again, the sources answer one by one: what is there stays meanwhile, and
+                // for good when one of them does not answer.
+                val fewer = before != null && it.list.items.size < before.items.size
+                if (!fewer || !it.loading && it.problems.isEmpty())
                     answers[kind] = it.copy(list = it.list.copy(items = it.list.items.once()))
+                else if (!it.loading) answers[kind] = it.copy(list = before)
             }
             answers[kind]?.let { answers[kind] = it.copy(loading = false) }
         }

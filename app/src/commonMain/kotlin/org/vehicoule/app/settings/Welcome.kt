@@ -49,10 +49,9 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.AvailablePlugin
+import org.vehicoule.app.lists.Loading
 import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.res.Res
-import org.vehicoule.app.res.loading
-import org.vehicoule.app.res.plugin_all_there
 import org.vehicoule.app.res.plugin_hosts_none
 import org.vehicoule.app.res.plugin_installing
 import org.vehicoule.app.res.welcome
@@ -62,11 +61,13 @@ import org.vehicoule.app.res.welcome_hosts
 import org.vehicoule.app.res.welcome_install
 import org.vehicoule.app.res.welcome_later
 import org.vehicoule.app.res.welcome_sources
+import org.vehicoule.app.res.welcome_sources_none
 import org.vehicoule.app.res.welcome_sources_title
 import org.vehicoule.app.res.welcome_sources_why
 import org.vehicoule.app.res.welcome_why
 import org.vehicoule.app.shell.BackButton
 import org.vehicoule.app.shell.LocalFrame
+import org.vehicoule.app.shell.block
 import org.vehicoule.app.shell.blockColors
 import org.vehicoule.app.shell.margin
 import org.vehicoule.app.shell.sheet
@@ -90,6 +91,22 @@ internal fun WelcomePage(onDone: () -> Unit) {
         stringResource(Res.string.welcome_why),
         foot = { Later(onDone) },
     ) {
+        DoorsIn {
+            // Nothing to tick: the page of the settings takes an address or a file.
+            if (actions.plugins.catalogues.value.isEmpty()) {
+                onDone()
+                actions.places.open(MORE_PLUGINS)
+            } else online = true
+        }
+    }
+}
+
+/** What an empty app can be filled with: at its first launch, and on a Home with nothing. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun DoorsIn(onSources: () -> Unit) {
+    val actions = LocalActions.current
+    Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
         SettingRow(
             At(0, 2),
             stringResource(Res.string.welcome_folder),
@@ -97,7 +114,7 @@ internal fun WelcomePage(onDone: () -> Unit) {
             Design.drawable.folder,
             leads = true,
         ) {
-            sources.addFolder(actions.pick.folder)
+            actions.sources.addFolder(actions.pick.folder)
         }
         SettingRow(
             At(1, 2),
@@ -105,13 +122,8 @@ internal fun WelcomePage(onDone: () -> Unit) {
             stringResource(Res.string.welcome_sources_why),
             Design.drawable.plugin,
             leads = true,
-        ) {
-            // Nothing to tick: the page of the settings takes an address or a file.
-            if (actions.plugins.catalogues.value.isEmpty()) {
-                onDone()
-                actions.places.open(MORE_PLUGINS)
-            } else online = true
-        }
+            onClick = onSources,
+        )
     }
 }
 
@@ -129,33 +141,33 @@ private fun WelcomeSources(onBack: () -> Unit, onDone: () -> Unit) {
     fun ticked(plugin: AvailablePlugin) = plugin.recommended != (plugin.info.id in turned)
     val chosen = offered.filter(::ticked)
     val busy = sources.installing.isNotEmpty()
-    val loading = stringResource(Res.string.loading)
     Step(
         stringResource(Res.string.welcome_sources_title),
         null,
         onBack,
         foot = {
-            Button(
-                { sources.install(chosen, onDone) },
-                Controls.button(),
-                Modifier.margin().fillMaxWidth(),
-                enabled = chosen.isNotEmpty() && !busy,
-            ) {
-                val installing = stringResource(Res.string.plugin_installing)
-                if (busy)
-                    LoadingIndicator(
-                        Modifier.size(24.dp).semantics { contentDescription = installing },
-                        MaterialTheme.colorScheme.onSurface,
-                    )
-                else
-                    Text(
-                        pluralStringResource(
-                            Res.plurals.welcome_install,
-                            chosen.size,
-                            chosen.size,
-                        ),
-                    )
-            }
+            if (offered.isNotEmpty())
+                Button(
+                    { sources.install(chosen, onDone) },
+                    Controls.button(),
+                    Modifier.margin().fillMaxWidth(),
+                    enabled = chosen.isNotEmpty() && !busy,
+                ) {
+                    val installing = stringResource(Res.string.plugin_installing)
+                    if (busy)
+                        LoadingIndicator(
+                            Modifier.size(24.dp).semantics { contentDescription = installing },
+                            MaterialTheme.colorScheme.onSurface,
+                        )
+                    else
+                        Text(
+                            pluralStringResource(
+                                Res.plurals.welcome_install,
+                                chosen.size,
+                                chosen.size,
+                            ),
+                        )
+                }
             Later(onDone)
         },
     ) {
@@ -165,14 +177,11 @@ private fun WelcomeSources(onBack: () -> Unit, onDone: () -> Unit) {
                 turned = if (id in turned) turned - id else turned + id
             }
         }
-        if (available == null || sources.looking && offered.isEmpty())
-            return@Step LoadingIndicator(
-                Modifier.padding(72.dp).semantics { contentDescription = loading },
-            )
+        if (available == null || sources.looking) return@Step Loading()
         if (available.problems.isNotEmpty()) Silent(available.problems, sources::look)
         else if (offered.isEmpty())
             Text(
-                stringResource(Res.string.plugin_all_there),
+                stringResource(Res.string.welcome_sources_none),
                 Modifier.margin().semantics { liveRegion = LiveRegionMode.Polite },
                 MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium,

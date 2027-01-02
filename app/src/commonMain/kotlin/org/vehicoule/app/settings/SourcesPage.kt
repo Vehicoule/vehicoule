@@ -36,6 +36,7 @@ import org.vehicoule.app.lists.Choices
 import org.vehicoule.app.lists.Handle
 import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.lists.Moving
+import org.vehicoule.app.lists.grouped
 import org.vehicoule.app.lists.moved
 import org.vehicoule.app.lists.rememberMoving
 import org.vehicoule.app.lists.trackCount
@@ -238,7 +239,7 @@ private fun stateOf(folder: Folder): String {
         FolderState.READY -> trackCount(folder.files)
         FolderState.SCANNING ->
             if (found == null) stringResource(Res.string.folder_scanning)
-            else stringResource(Res.string.folder_reading, folder.files, trackCount(found))
+            else stringResource(Res.string.folder_reading, grouped(folder.files), trackCount(found))
         FolderState.ACCESS_LOST -> stringResource(Res.string.folder_lost)
         FolderState.FAILED -> stringResource(Res.string.folder_failed)
     }

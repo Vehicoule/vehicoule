@@ -2,6 +2,7 @@ package org.vehicoule.design
 
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ButtonShapes
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.IconButtonShapes
 import androidx.compose.material3.SplitButtonShapes
@@ -28,6 +29,8 @@ object Joined {
     /** The chosen one is whole, as in the official group. */
     fun toggle(index: Int, count: Int) =
         ToggleButtonShapes(rest(index, count), press(index, count), whole)
+
+    fun button(index: Int, count: Int) = ButtonShapes(rest(index, count), press(index, count))
 
     fun icon(index: Int, count: Int) = IconButtonShapes(rest(index, count), press(index, count))
 

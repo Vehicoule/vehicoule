@@ -24,6 +24,7 @@ import org.vehicoule.app.res.on_mac
 import org.vehicoule.app.res.public_domain
 import org.vehicoule.app.res.source_code
 import org.vehicoule.app.shell.OpenedPage
+import org.vehicoule.app.shell.block
 import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.open_in_new
 

@@ -202,6 +202,20 @@ class SearchTest {
     }
 
     @Test
+    fun `all of one kind stays that kind until other words are written`() = runTest {
+        val search =
+            Search(library, sources, Universe.MUSIC, backgroundScope, "one", only = Kind.TRACK)
+        backgroundScope.launch { search.follow() }
+        after(200)
+        // The library only has an album for these words.
+        assertEquals(emptyList(), search.yours)
+        assertEquals(emptyList(), search.lists)
+        type(search, "four")
+        after(200)
+        assertEquals(listOf(albums[4]), search.yours)
+    }
+
+    @Test
     fun `what follows is asked again on demand`() = runTest {
         val search = search()
         type(search, "swing")

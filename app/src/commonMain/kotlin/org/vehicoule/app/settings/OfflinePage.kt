@@ -66,7 +66,7 @@ import org.vehicoule.app.lists.words
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.albums
 import org.vehicoule.app.res.coming
-import org.vehicoule.app.res.coming_bytes
+import org.vehicoule.app.res.coming_part
 import org.vehicoule.app.res.coming_paused
 import org.vehicoule.app.res.coming_waits
 import org.vehicoule.app.res.coming_waits_network
@@ -86,9 +86,10 @@ import org.vehicoule.app.res.room_free
 import org.vehicoule.app.res.room_limit
 import org.vehicoule.app.res.room_used
 import org.vehicoule.app.res.tracks
+import org.vehicoule.app.shell.Hinted
 import org.vehicoule.app.shell.Named
 import org.vehicoule.app.shell.OpenedPage
-import org.vehicoule.app.shell.margin
+import org.vehicoule.app.shell.block
 import org.vehicoule.app.shell.nothing
 import org.vehicoule.app.shell.onRightClick
 import org.vehicoule.app.shell.pageMargin
@@ -162,7 +163,7 @@ internal fun OfflinePage() {
                 listOf(Res.string.tracks, Res.string.albums, Res.string.playlists),
                 shown,
                 { shown = it },
-                Modifier.margin().padding(bottom = 12.dp),
+                Modifier.block().padding(bottom = 12.dp),
             )
         }
         ready(shown, all, there)
@@ -297,7 +298,7 @@ private fun ComingRow(whole: Whole) {
         },
         trailingContent = {
             Box {
-                IconButton(turn, Controls.icon) { Icon(painterResource(icon), verb) }
+                Hinted(verb) { IconButton(turn, Controls.icon) { Icon(painterResource(icon), it) } }
                 if (open)
                     Choices(
                         listOf(
@@ -342,20 +343,34 @@ private fun ComingRow(whole: Whole) {
     }
 }
 
-/** Zero as long as nobody knows how large the whole is. */
+/**
+ * Of an album or a list, what is there of its items: the size of the whole is only known once its
+ * last one has begun. Zero as long as nobody knows how large a single one is.
+ */
 internal fun Download?.part(): Float {
-    val total = this?.totalBytes ?: return 0f
-    return if (total <= 0) 0f else (bytes.toFloat() / total).coerceIn(0f, 1f)
+    val (here, whole) =
+        when {
+            this == null -> return 0f
+            count > 0 -> done.toFloat() to count.toFloat()
+            else -> bytes.toFloat() to (totalBytes ?: 0).toFloat()
+        }
+    return if (whole <= 0) 0f else (here / whole).coerceIn(0f, 1f)
 }
 
 @Composable
 private fun stateOf(download: Download?): String {
     val total = download?.totalBytes
-    val bytes = total?.let {
-        stringResource(Res.string.coming_bytes, size(download.bytes), size(it))
-    }
+    val moving =
+        when {
+            download == null -> ""
+            download.count > 0 ->
+                stringResource(Res.string.coming_part, "${download.done}", "${download.count}")
+            total != null ->
+                stringResource(Res.string.coming_part, size(download.bytes), size(total))
+            else -> size(download.bytes)
+        }
     return when (download?.status) {
-        DownloadStatus.RUNNING -> bytes ?: size(download.bytes)
+        DownloadStatus.RUNNING -> moving
         DownloadStatus.WAITING_FOR_WIFI -> stringResource(Res.string.coming_waits_wifi)
         DownloadStatus.PAUSED ->
             stringResource(

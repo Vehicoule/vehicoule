@@ -13,6 +13,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import org.vehicoule.app.App
 import org.vehicoule.app.Incoming
@@ -80,7 +81,7 @@ fun main(args: Array<String>) {
             runBlocking { engine.flush() }
             exitApplication()
         }
-        AppWindow(close, onKey = places::onKey) { bar ->
+        AppWindow(close, rememberWindow(File(folder, "window")), places::onKey) { bar ->
             App(
                 engine,
                 pictures,
@@ -166,44 +167,42 @@ private suspend fun copyLink(url: String): Boolean =
     }
 
 private suspend fun shareFile(name: String, bytes: ByteArray) {
-    if (!saveFile(name, bytes)) return
+    val _ = saveFile(name, bytes)
 }
 
-private suspend fun saveFile(name: String, bytes: ByteArray): Boolean =
-    withContext(Dispatchers.IO) {
-        val safe = safeMacFileName(name)
-        val process =
-            ProcessBuilder(
-                    "osascript",
-                    "-e",
-                    "on run argv",
-                    "-e",
-                    "POSIX path of (choose file name default name (item 1 of argv))",
-                    "-e",
-                    "end run",
-                    "--",
-                    safe,
-                )
-                .start()
-        val path = process.inputStream.bufferedReader().readText().trim()
-        if (process.waitFor() != 0 || path.isEmpty()) return@withContext false
+private suspend fun saveFile(name: String, bytes: ByteArray): Boolean {
+    val file = choose("file name default name (item 1 of argv)", safeMacFileName(name))
+    return withContext(Dispatchers.IO) {
         try {
-            File(path).writeBytes(bytes)
-            true
+            file?.writeBytes(bytes)
+            file != null
         } catch (_: IOException) {
             false
         }
     }
+}
 
-/** The Mac's own window, through its script language: enough for a test page. */
-private suspend fun choose(what: String): File? =
-    withContext(Dispatchers.IO) {
-        ProcessBuilder("osascript", "-e", "POSIX path of (choose $what)")
-            .start()
-            .inputStream
-            .bufferedReader()
-            .readText()
-            .trim()
-            .takeIf { it.isNotEmpty() }
-            ?.let(::File)
+private val choosing = Mutex()
+
+/**
+ * The chooser of the Mac, through its script language: nothing else we have opens it. It comes in
+ * front with the keyboard, and a second one does not open over the first.
+ */
+private suspend fun choose(what: String, vararg names: String): File? {
+    if (!choosing.tryLock()) return null
+    try {
+        return withContext(Dispatchers.IO) {
+            val lines = listOf("on run argv", "activate", "POSIX path of (choose $what)", "end run")
+            ProcessBuilder(listOf("osascript") + lines.flatMap { listOf("-e", it) } + "--" + names)
+                .start()
+                .inputStream
+                .bufferedReader()
+                .readText()
+                .trim()
+                .takeIf { it.isNotEmpty() }
+                ?.let(::File)
+        }
+    } finally {
+        choosing.unlock()
     }
+}

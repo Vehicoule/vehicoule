@@ -29,9 +29,9 @@ import org.vehicoule.app.res.questions_done
 import org.vehicoule.app.settings.Alone
 import org.vehicoule.app.settings.At
 import org.vehicoule.app.settings.SettingRow
-import org.vehicoule.app.settings.block
 import org.vehicoule.app.settings.group
 import org.vehicoule.app.shell.OpenedPage
+import org.vehicoule.app.shell.block
 import org.vehicoule.app.shell.blockColors
 import org.vehicoule.app.shell.nothing
 import org.vehicoule.design.res.Res as Design

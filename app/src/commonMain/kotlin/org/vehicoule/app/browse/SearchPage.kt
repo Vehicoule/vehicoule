@@ -75,6 +75,7 @@ import org.vehicoule.app.res.ask_sources
 import org.vehicoule.app.res.books_later
 import org.vehicoule.app.res.clear
 import org.vehicoule.app.res.from_sources
+import org.vehicoule.app.res.history_empty
 import org.vehicoule.app.res.played_lately
 import org.vehicoule.app.res.playlists
 import org.vehicoule.app.res.search_hint
@@ -94,6 +95,7 @@ import org.vehicoule.app.shell.sheet
 import org.vehicoule.design.Controls
 import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.close
+import org.vehicoule.design.res.history
 import org.vehicoule.design.res.search
 
 /** What the library has as one types, then what the sources have once they are asked. */
@@ -132,7 +134,7 @@ internal fun SearchPage(page: String, universe: Universe) {
                         else Res.string.books_later,
                     )
                 }
-            search.empty -> lately(played.orEmpty())
+            search.empty -> played?.let { lately(it) }
             search.asked != null -> answers(search)
             else -> typed(search, sources)
         }
@@ -250,14 +252,15 @@ private fun Field(search: Search, modifier: Modifier) {
 }
 
 private fun LazyListScope.lately(played: List<Item>) {
-    if (played.isEmpty()) return
+    if (played.isEmpty())
+        return nothing(Design.drawable.history) { stringResource(Res.string.history_empty) }
     heading("lately", { stringResource(Res.string.played_lately) }, top = 0.dp)
     found("lately", played.take(LATELY))
 }
 
 /** As one types. The line of the sources stays in place once the best ones are above it. */
 private fun LazyListScope.typed(search: Search, sources: Boolean) {
-    val yours = search.yours ?: return
+    val yours = search.yours ?: return loading()
     val lists = search.lists
     val first = lists.take(LISTS)
     val left = LINES - first.size

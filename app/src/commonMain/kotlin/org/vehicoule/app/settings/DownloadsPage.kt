@@ -32,8 +32,8 @@ import org.vehicoule.app.res.device_remove_all
 import org.vehicoule.app.res.device_remove_all_ask
 import org.vehicoule.app.res.device_remove_all_why
 import org.vehicoule.app.res.download_group
+import org.vehicoule.app.res.downloads
 import org.vehicoule.app.res.library_stays
-import org.vehicoule.app.res.offline
 import org.vehicoule.app.res.remove
 import org.vehicoule.app.res.room
 import org.vehicoule.app.res.room_limit
@@ -42,6 +42,7 @@ import org.vehicoule.app.res.wifi_only
 import org.vehicoule.app.res.wifi_only_why
 import org.vehicoule.app.shell.LocalFrame
 import org.vehicoule.app.shell.OpenedPage
+import org.vehicoule.app.shell.block
 import org.vehicoule.app.shell.blockColors
 
 @Composable
@@ -56,7 +57,7 @@ internal fun DownloadsPage() {
     var asking by remember { mutableStateOf(false) }
     // A computer does not know mobile data.
     val phone = LocalFrame.current.bar == 0.dp
-    OpenedPage(actions.places, stringResource(Res.string.offline)) {
+    OpenedPage(actions.places, stringResource(Res.string.downloads)) {
         if (phone) {
             group("download", { stringResource(Res.string.download_group) }, top = 0.dp)
             item("wifi") {
@@ -72,7 +73,9 @@ internal fun DownloadsPage() {
         }
         group("room", { stringResource(Res.string.room) }, top = if (phone) 12.dp else 0.dp)
         item("limit") {
-            Limit(values.downloadLimitBytes) { actions.set { copy(downloadLimitBytes = it) } }
+            Limit(if (some) At(0, 2) else Alone, values.downloadLimitBytes) {
+                actions.set { copy(downloadLimitBytes = it) }
+            }
         }
         if (some)
             item("remove") {
@@ -110,7 +113,7 @@ internal fun limitAt(place: Int): Long? = LIMITS.getOrNull(place)?.let { it * GI
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Limit(limit: Long?, onLimit: (Long?) -> Unit) {
+private fun Limit(at: At, limit: Long?, onLimit: (Long?) -> Unit) {
     val place =
         remember(limit) {
             SliderState(placeOf(limit).toFloat(), LIMITS.size - 1, 0f..LIMITS.size.toFloat())
@@ -122,7 +125,7 @@ private fun Limit(limit: Long?, onLimit: (Long?) -> Unit) {
     val name = stringResource(Res.string.room)
     ListItem(
         modifier = Modifier.block(),
-        shapes = At(0, 2).shapes,
+        shapes = at.shapes,
         supportingContent = {
             Slider(
                 place,

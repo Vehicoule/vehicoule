@@ -228,7 +228,7 @@ internal fun LargePlayer(
                                 ),
                         ) {
                             SungLines(
-                                sung.found,
+                                sung,
                                 state.clock,
                                 player,
                                 lines,

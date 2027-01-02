@@ -82,8 +82,11 @@ internal class Browsed(
         job = scope.launch {
             page = page.copy(loading = true, problems = emptyList())
             online.page(place).collect {
-                // Asked again, the sources answer one by one: what is there stays meanwhile.
-                if (!it.loading || it.has(page)) page = it
+                // Asked again, the sources answer one by one: what is there stays meanwhile, and
+                // for
+                // good when one of them does not answer.
+                if (it.has(page) || !it.loading && it.problems.isEmpty()) page = it
+                else if (!it.loading) page = page.copy(problems = it.problems)
             }
             page = page.copy(loading = false)
         }

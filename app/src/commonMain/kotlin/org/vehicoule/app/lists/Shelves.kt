@@ -1,7 +1,7 @@
 package org.vehicoule.app.lists
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
@@ -46,6 +46,7 @@ import org.vehicoule.app.shell.OpenedPage
 import org.vehicoule.app.shell.margin
 import org.vehicoule.app.shell.nothing
 import org.vehicoule.design.Controls
+import org.vehicoule.design.Joined
 import org.vehicoule.design.Quiet
 import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.delete
@@ -103,17 +104,18 @@ private fun LazyListScope.nothing(door: Door) = nothing(door.icon) { stringResou
 @Composable
 internal fun PlayAll(tracks: List<Item>) {
     val actions = LocalActions.current
-    Row(
+    FlowRow(
         Modifier.margin().padding(bottom = 12.dp),
-        Arrangement.spacedBy(8.dp),
+        Arrangement.spacedBy(Joined.space),
+        Arrangement.spacedBy(Joined.space),
     ) {
-        Button({ actions.play(tracks, 0) }, Controls.button()) {
+        Button({ actions.play(tracks, 0) }, Joined.button(0, 2)) {
             ButtonIcon(Design.drawable.play)
             Text(stringResource(Res.string.play))
         }
         FilledTonalButton(
             { actions.play(tracks, null) },
-            Controls.button(),
+            Joined.button(1, 2),
             colors = Quiet.button,
         ) {
             ButtonIcon(Design.drawable.shuffle)
@@ -153,7 +155,7 @@ private fun History() {
         var from = 0
         for ((day, inside) in all) {
             val first = from == 0
-            heading("$day", { dayName(day) }) {
+            heading("$day", { dayName(day) }, top = if (first) 0.dp else Apart) {
                 // Once, beside the last day.
                 if (first) Clear { asking = true }
             }
