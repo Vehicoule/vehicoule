@@ -46,6 +46,13 @@ internal class Phone {
 
     fun shell(command: String): String = device.executeShellCommand(command)
 
+    /**
+     * The same with its errors, which Android drops. It also cuts at each space, whatever the
+     * quotes.
+     */
+    private fun shellWithErrors(command: String): String =
+        shell("sh -c " + "($command)2>&1".replace(" ", "\${IFS}"))
+
     /** Opens the app, or brings it back where it was. */
     fun open() {
         val context = instrumentation.context
@@ -215,12 +222,12 @@ internal class Phone {
      */
     fun addSongs(vararg names: String, stopped: Boolean = false) {
         val shared = "/sdcard/Music/$FOLDER"
-        shell("mkdir -p $shared")
+        val errors = StringBuilder(shellWithErrors("mkdir -p $shared"))
         val here = File(instrumentation.context.getExternalFilesDir(null), "song.wav")
         here.writeBytes(silence(seconds = 60))
-        for (name in names) shell("cp $here $shared/$name.wav")
+        for (name in names) errors.append(shellWithErrors("cp $here $shared/$name.wav"))
         val copied = shell("ls $shared")
-        check(names.all { "$it.wav" in copied }) { "the emulator's storage was not ready: $copied" }
+        check(names.all { "$it.wav" in copied }) { "the songs were not copied: $errors$copied" }
 
         tap(By.text("Choose a folder"))
         find(By.pkg(Pattern.compile(".*documentsui")))
