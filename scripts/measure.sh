@@ -22,8 +22,8 @@ done
 echo "Start, app closed before: $starts ms"
 sleep 2
 # The code that the profiles name, compiled as a store does it: installed by cable, it would only be after some nights.
-phone am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE \
-  -n $app/androidx.profileinstaller.ProfileInstallReceiver >/dev/null
+echo "Profile, 1 or 2 when it is there: $(phone am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE \
+  -n $app/androidx.profileinstaller.ProfileInstallReceiver | sed -n 's/.*result=//p')"
 echo "Compiled: $(phone cmd package compile -f -m speed-profile $app | tr -d '\r' | tail -1)"
 # Only a new start runs that code.
 phone am force-stop $app
@@ -36,8 +36,8 @@ trap 'rm -f "$frames"' EXIT
 echo "Scroll for $seconds seconds"
 phone dumpsys gfxinfo $app reset >/dev/null
 # The phone only remembers the last 120 frames: one second. Reading them stops the app for a moment, so not more often.
-phone "end=\$((\$(date +%s) + $seconds)); while [ \$(date +%s) -lt \$end ]; do sleep 0.7; dumpsys gfxinfo $app framestats; done" |
-  tr -d '\r' | grep -E '^(Uptime:|Flags,|[0-9]+,([0-9-]+,){10})' >"$frames"
+phone "end=\$((\$(date +%s) + $seconds)); while [ \$(date +%s) -lt \$end ]; do sleep 0.7; from=\$EPOCHREALTIME; dumpsys gfxinfo $app framestats; echo \"Reading: \$from \$EPOCHREALTIME\"; done" |
+  tr -d '\r' | grep -E '^(Uptime:|Reading:|Flags,|[0-9]+,([0-9-]+,){10})' >"$frames" || true
 awk -F, '
   # The smallest time that this share of the frames respects, to a tenth of a millisecond.
   function at(name, share,  time, seen) {
@@ -49,21 +49,22 @@ awk -F, '
   function ms(from, to) { return ($col[to] - $col[from]) / 1e6 }
   # When each reading started, on the clock of the frames.
   /^Uptime:/ { split($0, word, " "); read[++reads] = word[2] * 1e6; next }
+  /^Reading:/ { split($0, word, " "); took[reads] = (word[3] - word[2]) * 1e9; next }
   # Their order changes from one Android to the next, so read the names.
   /^Flags,/ { for (i = 1; i <= NF; i++) col[$i] = i; next }
   # 1: the window changed. 8: nothing was drawn. The others count, also 32, which
   # Android does not explain: a Xiaomi gives it to most frames of a list that moves.
   $1 % 2 == 0 && int($1 / 8) % 2 == 0 && $col["FrameCompleted"] > $col["SyncQueued"] {
     # Read again while it was still being drawn, a frame comes twice: its last line is the whole one.
-    # Android gives no number to some: their time tells them apart.
-    line[$col["FrameTimelineVsyncId"] " " $col["IntendedVsync"]] = $0
+    # Two windows can share the rest, never the moment when they were handed over.
+    line[$col["SyncQueued"]] = $0
   }
   END {
     for (id in line) {
       $0 = line[id]
       ours = 0
       for (i = 1; i <= reads; i++)
-        if ($col["IntendedVsync"] < read[i] + 30e6 && $col["FrameCompleted"] > read[i] - 2e6) ours = 1
+        if ($col["IntendedVsync"] < read[i] + took[i] && $col["FrameCompleted"] > read[i] - 2e6) ours = 1
       if (ours) { stopped++; continue }
       count++
       all = ms("IntendedVsync", "FrameCompleted")
@@ -79,7 +80,7 @@ awk -F, '
     printf "%d frames, and %d left out: this script was reading them\n", count, stopped + 0
     say("all", "Whole frame:", " (budget 2)")
     say("late", "  waiting to start:")
-    say("held", "  waiting for the screen:")
+    say("held", "  waiting for its turn:")
     say("work", "  work:")
     say("ui", "    of the UI thread:")
     say("draw", "    of drawing, with GPU:")
