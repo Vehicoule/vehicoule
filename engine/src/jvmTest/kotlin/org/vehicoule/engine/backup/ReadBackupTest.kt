@@ -353,4 +353,19 @@ class ReadBackupTest {
             refuses(manyCatalogues, "oversized catalogues list")
         }
     }
+
+    @Test
+    fun `a format that is a huge table is refused without reading it whole`() = runBlocking {
+        // 4 MB of JSON, 2 million values. The limit lets fifty times more through.
+        val part = "0,".repeat(1 shl 16).encodeToByteArray()
+        val file = gzip { out ->
+            out.write("""{"format":[""".encodeToByteArray())
+            repeat(32) { out.write(part) }
+            out.write("""0],"madeAtMs":1,"items":[]}""".encodeToByteArray())
+        }
+        phone.run {
+            val asked = allocated { assertIs<Answer.Failed>(settings.readBackup(file)) }
+            assertTrue(asked < 64L shl 20, "${file.size} bytes asked for ${asked shr 20} MB")
+        }
+    }
 }

@@ -8,10 +8,13 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.vehicoule.api.Answer
+import org.vehicoule.api.Parent
+import org.vehicoule.api.Source
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.Database
 import org.vehicoule.engine.LocalEngine
 import org.vehicoule.engine.Tags
+import org.vehicoule.engine.itemId
 import org.vehicoule.engine.library.track
 import org.vehicoule.engine.makeList
 import org.vehicoule.engine.merge
@@ -278,5 +281,30 @@ class RestoreTwiceTest {
         phone.assertNothingMore(back)
         phone.assertNothingMore(there)
         other.assertNothingMore(there)
+    }
+
+    @Test
+    fun `restoring twice does not put a file in an album its tags do not name`() = runBlocking {
+        val album = Source("north", "low-tide")
+        val song = online("t1", "Lumière").copy(parent = Parent("Low Tide", itemId(album), album))
+        lateinit var backup: ByteArray
+        phone.run {
+            library.like(song, true)
+            backup = settings.backup()
+        }
+        other.folders.put("/m", "1.mp3", Tags("Lumière", "Ana Ferreira", durationMs = 201_000))
+        other.run {
+            library.addFolder("/m", "Music")
+            val file = tracks().single().id
+            assertEquals(Answer.Ok(Unit), settings.restore(backup))
+            // The song of the backup became the file, which still has no album.
+            assertEquals(
+                listOf(file.value),
+                other.rows("SELECT id FROM item WHERE kind = 'track' AND parent_id IS NULL"),
+            )
+            val once = other.dump()
+            assertEquals(Answer.Ok(Unit), settings.restore(backup))
+            assertSameContent(once, other.dump(), "the second time")
+        }
     }
 }

@@ -62,7 +62,7 @@ internal class JsonBounds {
             }
             return
         }
-        // Only the items become trees, one at a time. A value costs much more than its text.
+        // The items become trees, one at a time. A value costs much more than its text.
         if (inItems && depth > 1 && c in ",[{") require(++values <= MAX_ITEM_VALUES)
         when (c) {
             '"' -> {
@@ -72,7 +72,11 @@ internal class JsonBounds {
             }
             '[',
             '{' -> {
-                if (depth == 1) inItems = key.contentEquals("items")
+                if (depth == 1) {
+                    inItems = key.contentEquals("items")
+                    // A number, but it is read as a tree too, and nothing counts its values.
+                    require(!key.contentEquals("format"))
+                }
                 require(++depth <= MAX_DEPTH)
             }
             ']',
