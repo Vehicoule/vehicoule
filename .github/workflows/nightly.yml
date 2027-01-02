@@ -39,4 +39,4 @@ jobs:
     name: Android
     uses: ./.github/workflows/android.yml
     with:
-      devices: '["android9", "android11", "android12", "android13", "android15", "android16"]'
+      devices: '["android9", "android10", "android11", "android12", "android13", "android15", "android16"]'

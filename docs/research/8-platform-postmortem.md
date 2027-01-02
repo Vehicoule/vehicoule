@@ -96,7 +96,7 @@ Goal: a **single packaged GraalVM CE native-image macOS `.app`** (built with Nuc
 
 1. **libmpv audio:** clicking Play loads a bundled 2 s local WAV through the Kotlin FFM `mpv_stream_cb` (`vehicoule://`) binding with mandatory lockdown options enabled, plays audible sound via CoreAudio, updates position from `mpv_wait_event`, and stops cleanly without hanging or crashing on exit.
 2. **SQLite:** opens a temp `library.db` in WAL mode, inserts 1 track row, closes, reopens, and renders the read-back title in the window.
-3. **QuickJS plugin:** loads one bundled `vehicoule-plugins` artifact (`dist/lrclib.js` or a tiny fixture JS implementing the contract), calls one method with a stubbed `host.fetch` returning canned JSON, and displays the parsed result in the window.
+3. **QuickJS plugin:** loads one bundled `vehicoule-plugins` artifact (or a tiny fixture JS implementing the contract), calls one method with a stubbed `host.fetch` returning canned JSON, and displays the parsed result in the window.
 
 | Criterion | Pass | Fail |
 | --- | --- | --- |
