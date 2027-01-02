@@ -196,6 +196,7 @@ private fun EntryRow(
         modifier =
             modifier
                 .rowMargin()
+                .then(lineHeight())
                 .then(
                     if (held) Modifier.background(ground, MaterialTheme.shapes.large) else Modifier,
                 ),
@@ -208,10 +209,11 @@ private fun EntryRow(
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (length != null && !large) Text(length)
+                if (length != null && !large)
+                    Text(length, style = MaterialTheme.typography.bodySmall)
                 Hinted(stringResource(Res.string.take_out)) {
                     IconButton(onTakeOut, Controls.icon) {
-                        Icon(painterResource(Design.drawable.take_out), it)
+                        Icon(painterResource(Design.drawable.take_out), it, Modifier.size(Small))
                     }
                 }
             }

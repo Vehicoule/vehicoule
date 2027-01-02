@@ -95,7 +95,7 @@ import org.vehicoule.design.res.pane_close
 internal val Edge = 16.dp
 
 /** The size of the play button, half of which is under the cover. */
-internal val Play = 96.dp
+internal val Play = PlaySize.LARGE.container
 
 /**
  * The large player: over everything on a phone, in the pane of a wide window when there is an
@@ -143,7 +143,7 @@ internal fun LargePlayer(
             else
                 min(width * 0.94f, room * 0.5f)
                     .coerceAtLeast(max(strip, least))
-                    .coerceAtMost(room - Play / 2)
+                    .coerceAtMost(room - StepsHeight)
                     .coerceAtLeast(Play)
         // Two large lines would go up to the buttons.
         val low = image < 170.dp * LocalDensity.current.fontScale
@@ -307,7 +307,7 @@ internal fun LargePlayer(
                         }
                         Steps(
                             player,
-                            Modifier.offset(y = image + 4.dp).graphicsLayer {
+                            Modifier.offset(y = image + 12.dp).graphicsLayer {
                                 alpha = late(growth.part)
                             },
                         )

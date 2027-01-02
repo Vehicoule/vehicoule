@@ -116,7 +116,7 @@ internal fun AbovePages(places: Places) = BoxWithConstraints {
     val frame = LocalFrame.current
     // Beside the player of a small window, the longest sections would leave no room for search.
     val small = maxWidth < 440.dp
-    val names = if (small) frame.copy(narrow = true) else frame
+    val names = if (small) frame.copy(narrow = true, tight = true) else frame
     Row(
         Modifier.fillMaxWidth().padding(horizontal = if (small) 16.dp else Side).height(Above),
         Arrangement.spacedBy(if (small) 4.dp else 12.dp),

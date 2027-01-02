@@ -140,15 +140,15 @@ private fun One(it: Universe, on: Boolean, i: Int, onChoose: () -> Unit) {
                 },
             contentPadding = PaddingValues(horizontal = 14.dp),
         ) {
-            Word(it, if (on) name else null, if (on) null else name)
+            Word(it, if (on) name else null, if (on) null else name, !LocalFrame.current.tight)
         }
     }
 }
 
 @Composable
-private fun RowScope.Word(it: Universe, name: String?, spoken: String?) {
+private fun RowScope.Word(it: Universe, name: String?, spoken: String?, room: Boolean) {
     // The word matters more: where there is no room for both, it stays.
-    val both = name == null || !LocalFrame.current.narrow
+    val both = name == null || room
     if (both)
         Icon(
             painterResource(if (name == null) it.icon else it.iconOn),
@@ -188,7 +188,12 @@ private fun Split(places: Places) {
                 shapes = Joined.splitStart,
                 contentPadding = PaddingValues(start = 12.dp, end = 10.dp),
             ) {
-                Word(universe, stringResource(sectionName(places)), null)
+                Word(
+                    universe,
+                    stringResource(sectionName(places)),
+                    null,
+                    !LocalFrame.current.narrow,
+                )
             }
         },
         {

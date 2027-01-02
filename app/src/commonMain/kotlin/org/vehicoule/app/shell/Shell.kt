@@ -194,7 +194,9 @@ internal fun Shell(
     ) {
         // A bar at the bottom is not for a computer.
         val wide = maxWidth >= 600.dp || bar > 0.dp
-        val narrow = maxWidth < 400.dp || LocalDensity.current.fontScale > 1.2f
+        val scale = LocalDensity.current.fontScale
+        val narrow = maxWidth < 400.dp || scale > 1.2f
+        val tight = maxWidth < 360.dp * scale
         // A phone on its side is wide, but the sidebar would take a third of what it shows.
         val roomy = maxWidth >= 840.dp && maxHeight >= 480.dp
         // Elsewhere than on a phone, the page starts under the clock.
@@ -206,7 +208,7 @@ internal fun Shell(
         val dark = image && !wide || large
         LaunchedEffect(dark) { onImage(dark) }
         CompositionLocalProvider(
-            LocalFrame provides Frame(wide, narrow, bar),
+            LocalFrame provides Frame(wide, narrow, tight, bar),
             LocalContentColor provides MaterialTheme.colorScheme.onSurface,
             LocalActions provides actions,
             LocalPictures provides pictures,
