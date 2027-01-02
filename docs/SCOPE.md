@@ -27,7 +27,7 @@ This page says what the app does and what it does not do. Anything missing here 
   - Resume after a cut. On Wi-Fi only, unless a setting allows mobile data.
   - At the storage limit they stop and say so. Nothing is ever erased to make room.
   - A downloaded list stays complete: what is added to it is downloaded, what leaves it loses its file unless something else
-    keeps it.
+    keeps it. Songs already in a folder of the user are not downloaded again.
 - **Settings, licences.**
 - **Backup and restore:** the library, with the plugin and the ID of each item there, the list of plugins and the addresses of
   the catalogues. Not the settings, nor any file.

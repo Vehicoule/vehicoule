@@ -139,6 +139,15 @@ class MergeTest {
     }
 
     @Test
+    fun `a downloaded album keeps its song from a folder under its new name`() = test {
+        val album = Item(ItemId("a"), Universe.MUSIC, Kind.ALBUM, "Bay")
+        want(album, listOf(old), now = 1)
+        keep(new)
+        assertTrue(merge(old.id, new.id))
+        assertEquals(listOf(new.id.value), libraryQueries.downloadedWith("a").executeAsList())
+    }
+
+    @Test
     fun `two items found in the same place both open there, and it leads to the first`() = test {
         val source = Source("north", "t1")
         val first = keep(new.copy(id = itemId(source), source = source))

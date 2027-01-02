@@ -59,6 +59,9 @@ SET owner_id = :new,
     position = position + (SELECT coalesce(max(n.position), -1) + 1 FROM download_reason n WHERE n.owner_id = :new)
 WHERE owner_id = :old;
 
+reasonItems:
+UPDATE OR IGNORE download_reason SET item_id = :new WHERE item_id = :old;
+
 earlier:
 UPDATE merged SET item_id = :new WHERE item_id = :old;
 

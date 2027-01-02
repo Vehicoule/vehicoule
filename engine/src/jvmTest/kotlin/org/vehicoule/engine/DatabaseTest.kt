@@ -167,8 +167,8 @@ class DatabaseTest {
 
     @Test
     fun `an older library becomes the same as a new one and keeps its content`() = runBlocking {
-        assertEquals(10L, Tables.Schema.version)
-        for (version in 1..9) migrate(version)
+        assertEquals(11L, Tables.Schema.version)
+        for (version in 1..10) migrate(version)
     }
 
     /** The sessions and queues once [rows] were kept by version 6. */
@@ -252,6 +252,16 @@ class DatabaseTest {
                     0,
                 )
                 driver.execute(null, "INSERT INTO source VALUES ('north', 't1', '1', 'origin')", 0)
+                driver.execute(
+                    null,
+                    "INSERT INTO download(item_id, status, updated_at_ms) VALUES ('1', 'done', 1)",
+                    0,
+                )
+                driver.execute(
+                    null,
+                    "INSERT INTO download_reason(item_id, owner_id) VALUES ('1', '1')",
+                    0,
+                )
                 driver.execute(null, "INSERT INTO session VALUES (1,'e',65000,0,0,'off')", 0)
                 if (version >= 2) {
                     Tables.Schema.migrate(driver, 1, 2)
@@ -274,6 +284,8 @@ class DatabaseTest {
             assertEquals(null, session.duration_ms)
             assertEquals(null, session.started_at_ms)
             assertEquals("1", sourceQueries.itemOf("north", "t1").executeAsOne())
+            // Without its reason, a download is thrown away.
+            assertEquals("1", downloadsQueries.reasons().executeAsOne().owner_id)
             assertEquals(1, libraryQueries.historyOf("music").executeAsList().size)
         }
         if (version >= 2) {

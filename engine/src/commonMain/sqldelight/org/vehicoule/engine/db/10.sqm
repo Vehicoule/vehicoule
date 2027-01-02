@@ -1,0 +1,12 @@
+-- An album or a list also holds songs that are not downloaded, because a folder has them.
+CREATE TABLE new_download_reason (
+    item_id  TEXT NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+    owner_id TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (item_id, owner_id)
+) WITHOUT ROWID;
+INSERT INTO new_download_reason(item_id, owner_id, position)
+SELECT item_id, owner_id, position FROM download_reason;
+DROP TABLE download_reason;
+ALTER TABLE new_download_reason RENAME TO download_reason;
+CREATE INDEX download_reason_owner ON download_reason(owner_id, position);

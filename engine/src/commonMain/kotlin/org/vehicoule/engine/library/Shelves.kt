@@ -58,9 +58,22 @@ internal fun Tables.readProgress(): Map<ItemId, Float> {
 internal fun Tables.readUnavailable(openers: Set<String>): Set<ItemId> =
     readIds(libraryQueries.unavailableIds(openers))
 
-internal fun Tables.readOnDevice(): Set<ItemId> = readIds(libraryQueries.onDeviceIds())
+/** With the albums whose songs are all there. */
+internal fun Tables.readOnDevice(): Set<ItemId> {
+    val here = readIds(libraryQueries.onDeviceIds())
+    val whole = HashMap<String, Boolean>()
+    libraryQueries.scannedAlbumSongs().execute { cursor ->
+        while (cursor.next().value) {
+            val album = cursor.getString(0)!!
+            whole[album] = whole[album] != false && ItemId(cursor.getString(1)!!) in here
+        }
+        QueryResult.Unit
+    }
+    for ((album, isWhole) in whole) if (isWhole) here += ItemId(album)
+    return here
+}
 
-private fun readIds(query: ExecutableQuery<String>): Set<ItemId> {
+private fun readIds(query: ExecutableQuery<String>): MutableSet<ItemId> {
     val ids = HashSet<ItemId>()
     query.execute { cursor ->
         while (cursor.next().value) ids += ItemId(cursor.getString(0)!!)
