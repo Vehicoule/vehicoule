@@ -1,6 +1,6 @@
 #!/bin/sh
 # Start time, smoothness and memory of the release app, on one phone: `sh scripts/measure.sh <serial>`,
-# then scroll by hand until it says so. It ends with the checks and the measures the app makes itself, which play a few songs.
+# then open a page and scroll by hand when it says so. It ends with the checks and the measures the app makes itself, which play a few songs.
 set -eu
 serial=${1:?give the serial shown by adb devices}
 seconds=${2:-20}
@@ -21,45 +21,69 @@ for _ in 1 2 3 4 5; do
 done
 echo "Start, app closed before: $starts ms"
 sleep 2
-phone dumpsys gfxinfo $app reset >/dev/null
+# The code that the profiles name, compiled as a store does it: installed by cable, it would only be after some nights.
+phone am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE \
+  -n $app/androidx.profileinstaller.ProfileInstallReceiver >/dev/null
+echo "Compiled: $(phone cmd package compile -f -m speed-profile $app | tr -d '\r' | tail -1)"
+# Only a new start runs that code.
+phone am force-stop $app
+phone am start -W -n $app/.android.MainActivity >/dev/null
+
+echo "Open the page to measure, then press Enter here"
+read -r _
 frames=$(mktemp)
 trap 'rm -f "$frames"' EXIT
 echo "Scroll for $seconds seconds"
-end=$(($(date +%s) + seconds))
-# The phone only remembers the last 120 frames.
-while [ "$(date +%s)" -lt "$end" ]; do
-  phone dumpsys gfxinfo $app framestats | grep -E '^[0-9]+,([0-9-]+,){10}' >>"$frames" || true
-done
-# Flags, FrameTimelineVsyncId, IntendedVsync, Vsync, ... : their order changes, so read the names.
-names=$(phone dumpsys gfxinfo $app framestats | grep -m1 '^Flags,')
-sort -u "$frames" | awk -F, -v names="$names" '
-  # The smallest time that this share of the frames respects.
-  function at(list, count, share,  rank) { rank = int(count * share); return list[rank < count * share ? rank + 1 : rank] }
-  function sorted(list, count,  i, j, x) {
-    for (i = 2; i <= count; i++) {
-      x = list[i]
-      for (j = i - 1; j > 0 && list[j] > x; j--) list[j + 1] = list[j]
-      list[j + 1] = x
-    }
+phone dumpsys gfxinfo $app reset >/dev/null
+# The phone only remembers the last 120 frames: one second. Reading them stops the app for a moment, so not more often.
+phone "end=\$((\$(date +%s) + $seconds)); while [ \$(date +%s) -lt \$end ]; do sleep 0.7; dumpsys gfxinfo $app framestats; done" |
+  tr -d '\r' | grep -E '^(Uptime:|Flags,|[0-9]+,([0-9-]+,){10})' >"$frames"
+awk -F, '
+  # The smallest time that this share of the frames respects, to a tenth of a millisecond.
+  function at(name, share,  time, seen) {
+    for (time = 0; seen < count * share; time++) seen += times[name, time]
+    return (time - 1) / 10
   }
-  BEGIN { n = split(names, name, ","); for (i = 1; i <= n; i++) col[name[i]] = i }
-  # Read again while it was still being drawn, a frame comes twice: its last line is the whole one.
+  function add(name, time) { times[name, time < 0 ? 0 : int(time * 10 + 0.5)]++ }
+  function say(name, label, more) { printf "%-26s half %5.1f ms, 99 %% %5.1f ms%s\n", label, at(name, .5), at(name, .99), more }
+  function ms(from, to) { return ($col[to] - $col[from]) / 1e6 }
+  # When each reading started, on the clock of the frames.
+  /^Uptime:/ { split($0, word, " "); read[++reads] = word[2] * 1e6; next }
+  # Their order changes from one Android to the next, so read the names.
+  /^Flags,/ { for (i = 1; i <= NF; i++) col[$i] = i; next }
   # 1: the window changed. 8: nothing was drawn. The others count, also 32, which
   # Android does not explain: a Xiaomi gives it to most frames of a list that moves.
   $1 % 2 == 0 && int($1 / 8) % 2 == 0 && $col["FrameCompleted"] > $col["SyncQueued"] {
-    id = $col["FrameTimelineVsyncId"]
-    if (!(id in place)) place[id] = ++count
-    line = place[id]
-    ui[line] = ($col["SyncQueued"] - $col["HandleInputStart"]) / 1e6
-    all[line] = ($col["FrameCompleted"] - $col["IntendedVsync"]) / 1e6
+    # Read again while it was still being drawn, a frame comes twice: its last line is the whole one.
+    # Android gives no number to some: their time tells them apart.
+    line[$col["FrameTimelineVsyncId"] " " $col["IntendedVsync"]] = $0
   }
   END {
+    for (id in line) {
+      $0 = line[id]
+      ours = 0
+      for (i = 1; i <= reads; i++)
+        if ($col["IntendedVsync"] < read[i] + 30e6 && $col["FrameCompleted"] > read[i] - 2e6) ours = 1
+      if (ours) { stopped++; continue }
+      count++
+      all = ms("IntendedVsync", "FrameCompleted")
+      late = ms("IntendedVsync", "HandleInputStart")
+      held = ms("SyncQueued", "SyncStart") + $col["DequeueBufferDuration"] / 1e6
+      ui = ms("HandleInputStart", "SyncQueued")
+      # 2: an animation that the drawing thread runs alone. Nothing of it is for the UI thread.
+      if (int($1 / 2) % 2 == 1) { late += ui; ui = 0 }
+      add("all", all); add("late", late); add("held", held); add("ui", ui)
+      add("work", all - late - held); add("draw", all - late - held - ui)
+    }
     if (count < 100) { print "Only " count + 0 " frames: scroll more"; exit 1 }
-    sorted(ui, count); sorted(all, count)
-    printf "%d frames\n", count
-    printf "UI thread:   half %.1f ms, 99 %% %.1f ms (budget 2)\n", at(ui, count, .5), at(ui, count, .99)
-    printf "Whole frame: half %.1f ms, 99 %% %.1f ms (budget 8.3)\n", at(all, count, .5), at(all, count, .99)
-  }'
+    printf "%d frames, and %d left out: this script was reading them\n", count, stopped + 0
+    say("all", "Whole frame:", " (budget 2)")
+    say("late", "  waiting to start:")
+    say("held", "  waiting for the screen:")
+    say("work", "  work:")
+    say("ui", "    of the UI thread:")
+    say("draw", "    of drawing, with GPU:")
+  }' "$frames"
 phone dumpsys meminfo $app | awk '$1 == "TOTAL" { printf "Memory: %d MB\n", $2 / 1024; exit }'
 
 # The log of the phone keeps the earlier runs too: each line starts with the number of its run.
