@@ -27,6 +27,7 @@ internal fun Tables.merge(old: ItemId, new: ItemId): Boolean {
         persons(new = to, old = from)
         groups(new = to, old = from)
         reasons(new = to, old = from)
+        reasonItems(new = to, old = from)
         earlier(new = to, old = from)
         codes(new = to, old = from)
     }

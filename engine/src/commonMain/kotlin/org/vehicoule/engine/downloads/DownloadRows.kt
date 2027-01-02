@@ -4,6 +4,11 @@ import kotlin.concurrent.Volatile
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.sync.withLock
 import org.vehicoule.api.Download
 import org.vehicoule.api.DownloadStatus
 import org.vehicoule.api.Item
@@ -130,7 +135,7 @@ internal fun Tables.stored(existing: Map<ItemId, Row>? = null): Stored {
 
 /**
  * [group] is null for an item wanted for itself. Twice adds nothing, nor what joined an album
- * since.
+ * since. What a folder already has of a group is not downloaded: [follow] adds the rest.
  */
 internal fun Tables.want(group: Item?, items: List<Item>, now: Long) {
     val owner = group?.let { keep(it).value }
@@ -140,7 +145,7 @@ internal fun Tables.want(group: Item?, items: List<Item>, now: Long) {
     }
     for ((position, item) in items.withIndex()) {
         val id = keep(item).value
-        downloadsQueries.add(id, now)
+        if (owner == null) downloadsQueries.add(id, now)
         downloadsQueries.addReason(id, owner ?: id, position.toLong())
     }
 }
@@ -160,13 +165,22 @@ internal fun Tables.release(ids: Set<ItemId>) {
  */
 internal fun Tables.follow(now: Long) {
     downloadsQueries.run {
-        addMembers(now)
         addListReasons()
         removeListReasons()
         removeEmptyGroups()
+        removeHeld()
+        addMissing(now)
         removeUnwanted()
     }
 }
+
+/** When to [follow] again. A scan writes files hundreds of times: only its end counts. */
+internal fun Database.groupChanges(): Flow<Unit> =
+    merge(
+            changes("user_list", "user_list_entry", "merged").map {},
+            changes("file").map { scanOrRestore.withLock {} },
+        )
+        .conflate()
 
 internal fun Tables.writeParts(row: Row, parts: List<Part>) {
     downloadsQueries.clearFiles(row.id.value)
@@ -248,25 +262,32 @@ internal fun Row.download(connection: Connection, allowed: Boolean, before: Down
     return Download(phase, shown, size, why)
 }
 
-/** A group still doing work must be pausable even if another member failed. */
+/** What works now says more than what waits for its turn. */
 private fun DownloadStatus.priority() =
     when (this) {
-        DownloadStatus.WAITING_FOR_WIFI -> 0
-        DownloadStatus.WAITING -> 1
-        DownloadStatus.RUNNING -> 2
+        DownloadStatus.RUNNING -> 0
+        DownloadStatus.WAITING_FOR_WIFI -> 1
+        DownloadStatus.WAITING -> 2
         DownloadStatus.PAUSED -> 3
         DownloadStatus.FAILED -> 4
         DownloadStatus.DONE -> 5
     }
 
+/** A member without a download is in a folder of the user. */
 internal fun together(members: List<ItemId>, items: Map<ItemId, Download>): Download {
     var least: Download? = null
     var bytes = 0L
     var total = 0L
     var known = true
+    var done = 0
     for (id in members) {
-        val item = items.getValue(id)
+        val item = items[id]
+        if (item == null) {
+            done++
+            continue
+        }
         if (least == null || item.status.priority() < least.status.priority()) least = item
+        if (item.status == DownloadStatus.DONE) done++
         bytes += item.bytes
         val size = item.totalBytes
         if (size == null) known = false else total += size
@@ -276,6 +297,8 @@ internal fun together(members: List<ItemId>, items: Map<ItemId, Download>): Down
         bytes,
         total.takeIf { known },
         least?.problem,
+        done,
+        members.size,
     )
 }
 

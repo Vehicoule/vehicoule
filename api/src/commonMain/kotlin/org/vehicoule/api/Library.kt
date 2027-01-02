@@ -152,7 +152,10 @@ data class Marks(
     val finished: Set<ItemId> = emptySet(),
     /** Nothing can open them now: file gone, no plugin has them. */
     val unavailable: Set<ItemId> = emptySet(),
-    /** On the device: they open without network. */
+    /**
+     * On the device: they open without network. An album too, when a folder holds all we know of
+     * it.
+     */
     val onDevice: Set<ItemId> = emptySet(),
     /** Between 0 and 1. */
     val progress: Map<ItemId, Float> = emptyMap(),

@@ -23,7 +23,7 @@ import org.vehicoule.engine.plugins.FakeReply
 
 class DownloadCommandsTest {
     @Test
-    fun `waiting and running beat paused and paused beats failed`() = downloadsTest {
+    fun `running beats waiting then paused then failed`() = downloadsTest {
         val songs = listOf(item("lost"), item("busy"), item("next"), item("last"))
         val gate = Gate()
         server.resolve = { if (it == "lost") 404 else 200 }
@@ -31,13 +31,17 @@ class DownloadCommandsTest {
         val list = library.makeList(Universe.MUSIC, "Weather", songs)
         downloads.startList(list)
         status(songs.first().id, DownloadStatus.FAILED)
-        assertEquals(DownloadStatus.WAITING, states[list]?.status)
+        assertEquals(DownloadStatus.RUNNING, states[list]?.status)
         downloads.pause(setOf(songs.last().id))
         status(songs.last().id, DownloadStatus.PAUSED)
         assertEquals(DownloadStatus.RUNNING, states[list]?.status)
         downloads.pause(setOf(list))
         status(songs[1].id, DownloadStatus.PAUSED)
         assertEquals(DownloadStatus.PAUSED, states[list]?.status)
+        downloads.resume(setOf(songs.last().id))
+        network.connection.value = Connection.NONE
+        status(songs.last().id, DownloadStatus.WAITING)
+        assertEquals(DownloadStatus.WAITING, states[list]?.status)
         gate.release()
     }
 
@@ -298,15 +302,15 @@ class DownloadCommandsTest {
                     }
                 val queries = Tables(probe).downloadsQueries
                 queries.covers().executeAsList()
-                queries.addMembers(0L)
                 queries.addListReasons()
+                queries.addMissing(0L)
             }
             assertEquals(3, plans.size)
             for ((sql, steps) in plans) {
                 val text = steps.joinToString("\n")
                 assertFalse("SCAN i" in text, "$sql\n$text")
                 assertFalse("SCAN e" in text, "$sql\n$text")
-                assertFalse("TEMP B-TREE FOR ORDER BY" in text, "$sql\n$text")
+                assertFalse("SCAN f" in text, "$sql\n$text")
             }
         }
 }

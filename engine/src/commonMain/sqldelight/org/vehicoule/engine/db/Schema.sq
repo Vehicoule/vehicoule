@@ -184,9 +184,10 @@ CREATE TABLE download_group (
 CREATE TABLE download_skip (
     entry_id TEXT PRIMARY KEY NOT NULL REFERENCES user_list_entry(id) ON DELETE CASCADE
 ) WITHOUT ROWID;
--- Why a file is kept: the track, an album, a list. None left: the file can go.
+-- Why an item is wanted: for itself, by an album, by a list. None left: its file can go. Without a row in download,
+-- a folder of the user has it.
 CREATE TABLE download_reason (
-    item_id  TEXT NOT NULL REFERENCES download(item_id) ON DELETE CASCADE,
+    item_id  TEXT NOT NULL REFERENCES item(id) ON DELETE CASCADE,
     owner_id TEXT NOT NULL,
     position INTEGER NOT NULL DEFAULT 0,           -- in an album, a playlist or a series. A list has its own order
     PRIMARY KEY (item_id, owner_id)
