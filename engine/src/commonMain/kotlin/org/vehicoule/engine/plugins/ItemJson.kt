@@ -53,7 +53,7 @@ private fun itemJson(item: Item): JsonObject? {
     val source = item.source ?: return null
     return buildJsonObject {
         // Title, creators, duration, codes and parent.
-        wantedJson(item).forEach { (name, value) -> put(name, value) }
+        wantedJson(item, source.plugin).forEach { (name, value) -> put(name, value) }
         put("id", source.id)
         put("universe", item.universe.name.lowercase())
         put("kind", item.kind.name.lowercase())

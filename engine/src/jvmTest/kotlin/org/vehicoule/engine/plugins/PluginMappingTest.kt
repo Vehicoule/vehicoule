@@ -2,10 +2,12 @@ package org.vehicoule.engine.plugins
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import org.vehicoule.api.Answer
 import org.vehicoule.api.Creator
 import org.vehicoule.api.Details
@@ -163,4 +165,50 @@ class PluginMappingTest {
         val lyrics = assertIs<Answer.Ok<List<FoundLyrics>>>(r.lyrics(north, track)).value
         assertTrue(checkNotNull(lyrics.single().synced).contains("Première ligne"))
     }
+
+    @Test
+    fun `more of a row is checked like the ID of a category`() {
+        val plugin = Plugin("sly", "", listOf("sly.example"))
+        for (more in listOf("one\\ntwo", "a".repeat(1_000_000))) {
+            val answer = """{"rows":[{"title":"Row","items":[],"more":"$more"}]}"""
+            val page =
+                checkNotNull(parsePage(Json.parseToJsonElement(answer), plugin, Universe.MUSIC))
+            assertNull(page.rows.single().more, "accepted: ${more.take(10)}, ${more.length}")
+        }
+    }
+
+    @Test
+    fun `a plugin never receives the IDs of another one`() =
+        runBlocking<Unit> {
+            val track = Source("other", "track-9")
+            val artist = Source("other", "artist-9")
+            val album = Source("other", "album-9")
+            val item =
+                Item(
+                    itemId(track),
+                    Universe.MUSIC,
+                    Kind.TRACK,
+                    "Song",
+                    creators = listOf(Creator("Ana", itemId(artist), artist)),
+                    parent = Parent("Album", itemId(album), album),
+                    source = track,
+                )
+            val body =
+                """
+                async search(q) {
+                  return { items: [
+                    { id: "1", universe: "music", kind: "track", title: JSON.stringify(q.like) },
+                  ] };
+                }
+                """
+                    .trimIndent()
+            val plugin = Plugin("mine", makePluginJs("mine", body = body), listOf("mine.example"))
+            val runner = PluginRunner(FakeHttp(), { Locale("en", "US") })
+            val answer =
+                assertIs<Answer.Ok<ItemList>>(
+                    runner.search(plugin, SearchQuery("Song", like = item)),
+                )
+            val received = answer.value.items.single().title
+            assertFalse("artist-9" in received || "album-9" in received, received)
+        }
 }
