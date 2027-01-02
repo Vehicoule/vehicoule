@@ -175,6 +175,39 @@ class ListsTest {
     }
 
     @Test
+    fun aTrackPlayedAloneGoesOnWithItsList() = test { actions ->
+        fun queue() = engine.player.queue.value.entries.map { it.item }
+        actions.play(listOf(tracks[1]), 0)
+        now.value = Now(tracks[1], false, true)
+        actions.toggle(tracks, true)
+        assertEquals(tracks[1], engine.player.state.value.current?.item)
+        assertEquals(tracks.drop(1), queue())
+        // Once: what follows is there.
+        actions.toggle(tracks, false)
+        actions.toggle(tracks, true)
+        assertEquals(tracks.drop(1), queue())
+    }
+
+    @Test
+    fun aTrackPlayedAloneGoesOnWithItsAlbum() = test { actions ->
+        fun queue() = engine.player.queue.value.entries.map { it.item }
+        val track = DemoItems.tracks.first { it.parent != null }
+        val album = DemoItems.albums.first { it.id == track.parent?.id }
+        val whole = engine.library.details(album).first { !it.loading }.content.items
+        actions.play(listOf(track), 0)
+        now.value = Now(track, false, true)
+        actions.toggle(album, emptyList(), true)
+        // Something else was played before the album was known.
+        actions.play(listOf(tracks[1]), 0)
+        advanceUntilIdle()
+        assertEquals(listOf(tracks[1]), queue())
+        actions.play(listOf(track), 0)
+        actions.toggle(album, emptyList(), true)
+        advanceUntilIdle()
+        assertEquals(whole.drop(whole.indexOfFirst { it.id == track.id }), queue())
+    }
+
+    @Test
     fun anEmptyNewListOpensAndADeletedOneCloses() = test { actions ->
         actions.create(Universe.MUSIC, "Mine", emptyList())
         advanceUntilIdle()

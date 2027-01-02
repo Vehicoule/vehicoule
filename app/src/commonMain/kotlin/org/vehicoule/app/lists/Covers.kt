@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Cover
 import org.vehicoule.api.Item
@@ -43,6 +44,8 @@ import org.vehicoule.app.res.more
 import org.vehicoule.app.shell.LocalFrame
 import org.vehicoule.app.shell.margin
 import org.vehicoule.app.shell.onRightClick
+import org.vehicoule.design.res.Res as Design
+import org.vehicoule.design.res.person
 import org.vehicoule.design.trim
 
 /**
@@ -50,8 +53,13 @@ import org.vehicoule.design.trim
  * again when the page moves.
  */
 @Composable
-internal fun Covers(covers: List<Cover>, shape: CornerBasedShape?, modifier: Modifier) {
-    if (covers.size < 4) return Cover(covers.firstOrNull(), shape ?: RectangleShape, modifier)
+internal fun Covers(
+    covers: List<Cover>,
+    shape: CornerBasedShape?,
+    modifier: Modifier,
+    none: DrawableResource? = null,
+) {
+    if (covers.size < 4) return Cover(covers.firstOrNull(), shape ?: RectangleShape, modifier, none)
     val none = CornerSize(0.dp)
     fun quarter(top: Boolean, start: Boolean) =
         shape?.let {
@@ -81,6 +89,9 @@ internal fun Covers(covers: List<Cover>, shape: CornerBasedShape?, modifier: Mod
 @Composable
 internal fun shapeOf(kind: Kind?) =
     if (kind == Kind.PERSON) CircleShape else MaterialTheme.shapes.large
+
+/** What takes the place of a picture there is none of. */
+internal fun iconOf(kind: Kind?) = Design.drawable.person.takeIf { kind == Kind.PERSON }
 
 /** One cover with its words under it, that opens a page. */
 @Composable
@@ -114,7 +125,12 @@ internal fun CoverCard(
             Modifier.fillMaxWidth(),
             horizontalAlignment = if (round) Alignment.CenterHorizontally else Alignment.Start,
         ) {
-            Covers(covers, shapeOf(kind), Modifier.fillMaxWidth().aspectRatio(1f))
+            Covers(
+                covers,
+                shapeOf(kind),
+                Modifier.fillMaxWidth().aspectRatio(1f),
+                iconOf(kind),
+            )
             val align = if (round) TextAlign.Center else TextAlign.Start
             Text(
                 title,

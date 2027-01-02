@@ -74,9 +74,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import org.vehicoule.api.Kind
 import org.vehicoule.api.Library
 import org.vehicoule.app.lists.Covers
 import org.vehicoule.app.lists.LocalActions
+import org.vehicoule.app.lists.iconOf
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.fold
 import org.vehicoule.app.res.pin_page
@@ -180,6 +182,7 @@ internal fun Sidebar(places: Places, library: Library, folded: Boolean, onFold: 
                                 pinned.covers,
                                 if (pinned.round) CircleShape else MaterialTheme.shapes.small,
                                 Modifier.requiredSize(28.dp),
+                                iconOf(Kind.PERSON.takeIf { pinned.round }),
                             )
                         }
                     }

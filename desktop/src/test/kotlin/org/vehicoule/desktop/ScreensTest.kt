@@ -247,6 +247,8 @@ class ScreensTest {
             press("Artists")
             touch("Ana")
             see("Song 3 by Ana")
+            // Nothing says which of the user's own files are popular.
+            assertEquals(0, onAllNodes(hasText("Popular tracks")).fetchSemanticsNodes().size)
             press("Back")
             press("Albums")
             touch("Low Tide")
@@ -256,6 +258,22 @@ class ScreensTest {
             press("Open the player")
             see("Up next")
             seeCover(COLORS[0])
+        }
+
+    @Test
+    fun `in a window, the player stays folded, and an empty Explore leads to the sources`() =
+        on(2400f, 1500f, 52.dp) {
+            press("Library")
+            touch("Low Tide")
+            touch("Song 2 by Ana")
+            press("Fold the player")
+            until("folded") { engine.settings.values.value.playerFolded }
+            until("its other side") {
+                onAllNodes(named("Unfold the player")).fetchSemanticsNodes().isNotEmpty()
+            }
+            press("Explore")
+            press("Add sources")
+            see("Add a plugin")
         }
 
     @Test

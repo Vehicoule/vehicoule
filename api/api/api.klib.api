@@ -1132,7 +1132,7 @@ final class org.vehicoule.api/PluginProblem { // org.vehicoule.api/PluginProblem
 }
 
 final class org.vehicoule.api/Preferences { // org.vehicoule.api/Preferences|null[0]
-    constructor <init>(org.vehicoule.api/Theme = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Long? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., org.vehicoule.api/Universe = ..., kotlin/Boolean = ..., kotlin.collections/List<kotlin/String> = ...) // org.vehicoule.api/Preferences.<init>|<init>(org.vehicoule.api.Theme;kotlin.String?;kotlin.String?;kotlin.Long?;kotlin.Boolean;kotlin.Boolean;org.vehicoule.api.Universe;kotlin.Boolean;kotlin.collections.List<kotlin.String>){}[0]
+    constructor <init>(org.vehicoule.api/Theme = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Long? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., org.vehicoule.api/Universe = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin.collections/List<kotlin/String> = ...) // org.vehicoule.api/Preferences.<init>|<init>(org.vehicoule.api.Theme;kotlin.String?;kotlin.String?;kotlin.Long?;kotlin.Boolean;kotlin.Boolean;org.vehicoule.api.Universe;kotlin.Boolean;kotlin.Boolean;kotlin.collections.List<kotlin.String>){}[0]
 
     final val downloadLimitBytes // org.vehicoule.api/Preferences.downloadLimitBytes|{}downloadLimitBytes[0]
         final fun <get-downloadLimitBytes>(): kotlin/Long? // org.vehicoule.api/Preferences.downloadLimitBytes.<get-downloadLimitBytes>|<get-downloadLimitBytes>(){}[0]
@@ -1140,6 +1140,8 @@ final class org.vehicoule.api/Preferences { // org.vehicoule.api/Preferences|nul
         final fun <get-downloadOnMobileData>(): kotlin/Boolean // org.vehicoule.api/Preferences.downloadOnMobileData.<get-downloadOnMobileData>|<get-downloadOnMobileData>(){}[0]
     final val language // org.vehicoule.api/Preferences.language|{}language[0]
         final fun <get-language>(): kotlin/String? // org.vehicoule.api/Preferences.language.<get-language>|<get-language>(){}[0]
+    final val playerFolded // org.vehicoule.api/Preferences.playerFolded|{}playerFolded[0]
+        final fun <get-playerFolded>(): kotlin/Boolean // org.vehicoule.api/Preferences.playerFolded.<get-playerFolded>|<get-playerFolded>(){}[0]
     final val region // org.vehicoule.api/Preferences.region|{}region[0]
         final fun <get-region>(): kotlin/String? // org.vehicoule.api/Preferences.region.<get-region>|<get-region>(){}[0]
     final val searches // org.vehicoule.api/Preferences.searches|{}searches[0]
@@ -1154,6 +1156,7 @@ final class org.vehicoule.api/Preferences { // org.vehicoule.api/Preferences|nul
         final fun <get-welcomed>(): kotlin/Boolean // org.vehicoule.api/Preferences.welcomed.<get-welcomed>|<get-welcomed>(){}[0]
 
     final fun component1(): org.vehicoule.api/Theme // org.vehicoule.api/Preferences.component1|component1(){}[0]
+    final fun component10(): kotlin.collections/List<kotlin/String> // org.vehicoule.api/Preferences.component10|component10(){}[0]
     final fun component2(): kotlin/String? // org.vehicoule.api/Preferences.component2|component2(){}[0]
     final fun component3(): kotlin/String? // org.vehicoule.api/Preferences.component3|component3(){}[0]
     final fun component4(): kotlin/Long? // org.vehicoule.api/Preferences.component4|component4(){}[0]
@@ -1161,8 +1164,8 @@ final class org.vehicoule.api/Preferences { // org.vehicoule.api/Preferences|nul
     final fun component6(): kotlin/Boolean // org.vehicoule.api/Preferences.component6|component6(){}[0]
     final fun component7(): org.vehicoule.api/Universe // org.vehicoule.api/Preferences.component7|component7(){}[0]
     final fun component8(): kotlin/Boolean // org.vehicoule.api/Preferences.component8|component8(){}[0]
-    final fun component9(): kotlin.collections/List<kotlin/String> // org.vehicoule.api/Preferences.component9|component9(){}[0]
-    final fun copy(org.vehicoule.api/Theme = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Long? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., org.vehicoule.api/Universe = ..., kotlin/Boolean = ..., kotlin.collections/List<kotlin/String> = ...): org.vehicoule.api/Preferences // org.vehicoule.api/Preferences.copy|copy(org.vehicoule.api.Theme;kotlin.String?;kotlin.String?;kotlin.Long?;kotlin.Boolean;kotlin.Boolean;org.vehicoule.api.Universe;kotlin.Boolean;kotlin.collections.List<kotlin.String>){}[0]
+    final fun component9(): kotlin/Boolean // org.vehicoule.api/Preferences.component9|component9(){}[0]
+    final fun copy(org.vehicoule.api/Theme = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Long? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., org.vehicoule.api/Universe = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin.collections/List<kotlin/String> = ...): org.vehicoule.api/Preferences // org.vehicoule.api/Preferences.copy|copy(org.vehicoule.api.Theme;kotlin.String?;kotlin.String?;kotlin.Long?;kotlin.Boolean;kotlin.Boolean;org.vehicoule.api.Universe;kotlin.Boolean;kotlin.Boolean;kotlin.collections.List<kotlin.String>){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // org.vehicoule.api/Preferences.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // org.vehicoule.api/Preferences.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // org.vehicoule.api/Preferences.toString|toString(){}[0]

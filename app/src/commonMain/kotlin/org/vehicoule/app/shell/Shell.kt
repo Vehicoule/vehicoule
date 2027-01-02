@@ -180,7 +180,7 @@ internal fun Shell(
                 engine.library.folders.value.isEmpty(),
         )
     }
-    var playerFolded by rememberSaveable { mutableStateOf(false) }
+    val playerFolded = settings.playerFolded
     val plays by
         remember(engine) { engine.player.state.map { it.shown != null }.distinctUntilChanged() }
             .collectAsState(engine.player.state.value.shown != null)
@@ -271,7 +271,7 @@ internal fun Shell(
                             engine.player,
                             sung,
                             playerFolded,
-                            { playerFolded = !playerFolded },
+                            { actions.set { copy(playerFolded = !playerFolded) } },
                             Modifier.pane(still),
                         )
                 }

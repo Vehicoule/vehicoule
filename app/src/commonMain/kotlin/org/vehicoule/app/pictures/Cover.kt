@@ -17,10 +17,12 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -28,20 +30,30 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
 import org.vehicoule.api.Cover
 import org.vehicoule.design.seen
 
 /**
  * A cover that fills its place. Its corners are cut once, in the picture: nothing is cut again on
- * each frame. A plain grey holds its place until it is read, and when there is none.
+ * each frame. A plain grey holds its place until it is read, and when there is none, with [none] on
+ * it.
  */
 @Composable
-internal fun Cover(cover: Cover?, shape: Shape, modifier: Modifier) {
+internal fun Cover(
+    cover: Cover?,
+    shape: Shape,
+    modifier: Modifier,
+    none: DrawableResource? = null,
+) {
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     val finish = remember(shape, density, direction) { Finish.Cut(shape, density, direction) }
     val shown = rememberShown(cover, finish)
     val ground = MaterialTheme.colorScheme.surfaceContainerHighest
+    val icon = none?.takeIf { cover == null }?.let { painterResource(it) }
+    val ink = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant)
     Spacer(
         modifier.onSizeChanged(shown::fits).drawWithCache {
             val outline =
@@ -53,7 +65,13 @@ internal fun Cover(cover: Cover?, shape: Shape, modifier: Modifier) {
                 val image = shown.image
                 // Its own size but for the moment when its place has just changed.
                 if (image != null) drawImage(image, dstSize = place)
-                else drawOutline(outline.value, ground)
+                else {
+                    drawOutline(outline.value, ground)
+                    if (icon != null)
+                        inset(size.width / 4, size.height / 4) {
+                            with(icon) { draw(size, colorFilter = ink) }
+                        }
+                }
             }
         },
     )
