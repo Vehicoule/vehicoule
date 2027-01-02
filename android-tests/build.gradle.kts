@@ -35,6 +35,7 @@ android {
         // The oldest we support. This image also runs the code of 32-bit ARM phones.
         device("android9on32bits", 28) { require64Bit = false }
         device("android9", 28)
+        device("android10", 29)
         device("android11", 30)
         device("android12", 31)
         device("android13", 33)

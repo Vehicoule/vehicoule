@@ -45,7 +45,7 @@ awk -F, '
     return (time - 1) / 10
   }
   function add(name, time) { times[name, time < 0 ? 0 : int(time * 10 + 0.5)]++ }
-  function say(name, label, more) { printf "%-26s half %5.1f ms, 99 %% %5.1f ms%s\n", label, at(name, .5), at(name, .99), more }
+  function say(name, label) { printf "%-26s half %5.1f ms, 99 %% %5.1f ms\n", label, at(name, .5), at(name, .99) }
   function ms(from, to) { return ($col[to] - $col[from]) / 1e6 }
   # When each reading started, on the clock of the frames.
   /^Uptime:/ { split($0, word, " "); read[++reads] = word[2] * 1e6; next }
@@ -73,12 +73,15 @@ awk -F, '
       ui = ms("HandleInputStart", "SyncQueued")
       # 2: an animation that the drawing thread runs alone. Nothing of it is for the UI thread.
       if (int($1 / 2) % 2 == 1) { late += ui; ui = 0 }
+      if (all < 2) fast++
       add("all", all); add("late", late); add("held", held); add("ui", ui)
       add("work", all - late - held); add("draw", all - late - held - ui)
     }
     if (count < 100) { print "Only " count + 0 " frames: scroll more"; exit 1 }
     printf "%d frames, and %d left out: this script was reading them\n", count, stopped + 0
-    say("all", "Whole frame:", " (budget 2)")
+    say("all", "Whole frame:")
+    # Counted before rounding: 2.04 ms is over.
+    printf "  under 2 ms: %.2f %% (budget 99 %%)\n", 100 * fast / count
     say("late", "  waiting to start:")
     say("held", "  waiting for its turn:")
     say("work", "  work:")

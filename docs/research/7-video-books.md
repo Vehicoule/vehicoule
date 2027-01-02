@@ -27,7 +27,7 @@
 | CBZ + `ComicInfo.xml` + natural sort + img headers | **V4** (`cbz_comic_info.dart`, `cbz_natural_sort.dart`, `cbz_image_header.dart`, 1,033 LOC) | Small, pure, bounded XML/depth/DOCTYPE-rejecting, overflow-free natural sort, magic-byte + pixel limits | V1 `m5-checks` (`07_manga_rtl.cbz`) — KitePDF core test only |
 | CBR / CB7 / MOBI | **None worth porting** | V4 CBR/CB7 wrap `libarchive`/CLI tools + `koni_*` Dart libs; MOBI rejects HUFF/CDIC & DRM | V4 tests/adversarial limits only (IDEA) |
 | Paginated / Webtoon / RTL manga reader views | **V4** (`paginated_reader_view.dart`, `webtoon_reader_view.dart`, 1,683 LOC) | Clean design ideas: 3-slot spread window, two-sliver centered anchor for webtoon | None |
-| Video/Books plugins & contract | **Plugins** (`vehicoule-plugins/contract/contract.d.ts`, `openvideo`, `openbooks`, `opencomics`) | Clean TS contract v1.0, QuickJS-ready (`host.fetch`), strict CC/PD filters, OPDS + IA parsers | None |
+| Video/Books plugins & contract | **Plugins** (the contract, and the test plugins for video, books and comics) | Clean TS contract v1.0, QuickJS-ready (`host.fetch`), strict CC/PD filters, OPDS + IA parsers | None |
 
 Note: V5 (`~/Developer/new/vehicoule-v2`) adds C23 core only for music playback (`core/src/playback/`); `docs/IMPLEMENTATION.md:64` defers video/books to Wave 5. V4 `app/` was not double-counted. Mockups (`~/Developer/new/designs/_work/renders_audit_v11/manifest.json`) define 20 video/books page groups (148 frames across mobile/desktop, Zinc/Graphite, incl. Cinema player, Episodes, Reader typography sheet, Manga overlay) — visual PNGs were not inspected.
 
@@ -52,7 +52,7 @@ Note: V5 (`~/Developer/new/vehicoule-v2`) adds C23 core only for music playback 
 | Magic-byte image header & pixel-bomb validator | **PORT** | `~/Developer/new/vehicoule/app/lib/data/books/paged/cbz_image_header.dart:1-467` | ~467 LOC | `flutter/foundation` | Only lines 1-120 read (PNG/JPEG/WebP + EXIF orientation + overflow-safe `width > maxPixels / height`) |
 | Safe bounded ZIP reader rules | **IDEA** | `~/Developer/new/vehicoule/app/lib/data/books/epub_zip_archive.dart:1-100` | ~100 LOC spec | `package:archive` | Only header/constructor read; copy the *invariants* (ratio + cumulative bytes + symlink/drive/`..`/encrypted rejection) onto JVM/Kotlin `ZipFile` |
 | Paginated 3-slot spread & webtoon centered-anchor concepts | **IDEA** | `~/Developer/new/vehicoule/app/lib/ui/reader/paginated_reader_view.dart:1-100`, `webtoon_reader_view.dart:1-100` | ~200 LOC concept | Flutter widgets/slivers | Compose `HorizontalPager` (RTL via `reverseLayout`) + `LazyColumn` keyed by page index handles this cleanly |
-| `openvideo`, `openbooks`, `opencomics` plugins & contract v1.0 | **COPY** | `~/Developer/new/vehicoule-plugins/{contract/contract.d.ts,plugins/{openvideo,openbooks,opencomics}}` | ~4,936 LOC TS | Bun build tooling (target is QuickJS) | Only `index.ts`/`opds.ts` headers + `manifest.json` + `contract.d.ts` read; `parsers.ts`/`client.ts` **not checked** — verify QuickJS compatibility (no `setTimeout` reliance: `opds.ts:143` guards it) and host `fetch` allowlist |
+| Test plugins for video, books and comics & contract v1.0 | **COPY** | the private plugins repository | ~4,936 LOC TS | Bun build tooling (target is QuickJS) | Only `index.ts`/`opds.ts` headers + `manifest.json` + `contract.d.ts` read; `parsers.ts`/`client.ts` **not checked** — verify QuickJS compatibility (no `setTimeout` reliance: `opds.ts:143` guards it) and host `fetch` allowlist |
 
 ### Deep-Dive: V1 `libmpv` → Compose Bridge on macOS (Nucleus/Tao + GraalVM CE Impact)
 
@@ -130,7 +130,7 @@ Note: V5 (`~/Developer/new/vehicoule-v2`) adds C23 core only for music playback 
 - **V4 book hardening test specs** (port as JUnit tests, not Dart): `app/test/books/archive_limits_test.dart` (truncation, zip bombs, UTF-16 DOCTYPE, depth cap), `app/test/books/cbr_hardening_test.dart` (NFC/NFD dupes, close races, cumulative budget), `app/test/books/cb7_hardening_test.dart`, `app/test/books/epub_parser_test.dart` (not read in full), `app/test/books/synthetic_epub_fixtures.dart`.
 - **V4 video test specs**: `app/test/local_video/local_video_test.dart` (year-in-title cases like `2001 A Space Odyssey (1968)` and `Blade Runner 2049`), `app/test/video/video_skip_and_pip_test.dart`, `app/test/video/video_lifecycle_test.dart` (not read), `app/test/video/video_error_retry_test.dart` (not read).
 - **V3 core unit tests**: `~/Developer/vehicoule-blood/core/{video_catalog_tests,video_tracks_tests,video_snapshot_tests,books_tests,books_snapshot_tests}.blood` — tiny invariant specs for atomic ownership, track namespacing, and snapshot rejection.
-- **Plugin tests**: `~/Developer/new/vehicoule-plugins/tests/{openvideo,openbooks,opencomics}.test.ts` (not read in full).
+- **Plugin tests**: in the private plugins repository (not read in full).
 
 ## 7. Decisions: Now (Music-First) vs Later
 
@@ -138,7 +138,7 @@ Note: V5 (`~/Developer/new/vehicoule-v2`) adds C23 core only for music playback 
 1. **Canonical IDs + `media_kind` + slot-keyed progress table**: Key progress by `(media_id, slot_key)` (e.g., `'default'` for music, `cut_id` for video, `edition_id`/`layout_id` for books) with `position_ms`/`locator_json`/`watched` — avoids V4's `metadataJson` hacks and migration pain. Never use file path or provider ID as canonical ID.
 2. **Media-agnostic playback focus/coexistence rule**: Reserve a single active session slot so video can later pause music while keeping music's selected entry & position intact and **never** auto-resuming music on video EOF.
 3. **Hardened `libmpv` initialization & C/JNI boundary**: Keep desktop `libmpv` locked down (`config=no`, `load-scripts=no`, `access-references=no`, `protocol_whitelist=vehicoule`, tolerate `-5` on LGPL builds) and decide early whether GraalVM CE uses **C/JNI** vs **FFM** (prefer C/JNI so video/PDFium/libarchive fit cleanly).
-4. **Plugin contract v1.0 stays universe-aware**: Keep `universes`, `MediaKind`, `book-content`, and host `fetch` allowlist intact in QuickJS host so `openvideo`/`openbooks`/`opencomics` drop in later without breaking v1 plugins.
+4. **Plugin contract v1.0 stays universe-aware**: Keep `universes`, `MediaKind`, `book-content`, and host `fetch` allowlist intact in QuickJS host so the plugins for video, books and comics drop in later without breaking v1 plugins.
 5. **Local file ownership separated from catalog identity**: Store local paths/SAF URIs/bookmarks in a separate source binding table so cuts, editions, and relinking work cleanly across video & books.
 
 ### Wait (do NOT decide or build now)
