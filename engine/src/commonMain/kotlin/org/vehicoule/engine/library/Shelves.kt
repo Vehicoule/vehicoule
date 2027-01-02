@@ -24,8 +24,6 @@ import org.vehicoule.engine.fold
 import org.vehicoule.engine.items
 import org.vehicoule.engine.known
 
-private const val SuggestedWindowMs = 30L * 86_400_000L
-private const val SuggestedMinItems = 10
 private val EmptyCodes = Codes()
 
 internal fun Tables.readMarks(): Marks {
@@ -87,7 +85,6 @@ internal fun Tables.readShelf(
     universe: Universe,
     kinds: Set<Kind>,
     sort: Sort,
-    nowMs: Long,
 ): List<Item> {
     val uni = universe.name.lowercase()
     val kindNames = kinds.map { it.name.lowercase() }
@@ -115,7 +112,6 @@ internal fun Tables.readShelf(
                 else libraryQueries.mostPlayedRolledUp(uni, kindNames).executeAsList()
             items(ids.map(::ItemId))
         }
-        Shelf.SUGGESTED -> readSuggested(uni, kindNames, nowMs)
     }
 }
 
@@ -212,36 +208,6 @@ private fun Tables.readSortedShelf(
         }
     val hydrated = hydrate(orderedRows, universe)
     return if (sort == Sort.CREATOR) sortByCreator(hydrated, orderedRows) else hydrated
-}
-
-private fun Tables.readSuggested(
-    universe: String,
-    kindNames: List<String>,
-    nowMs: Long,
-): List<Item> {
-    val cutoff = nowMs - SuggestedWindowMs
-    val primary =
-        if (kindNames.isEmpty()) {
-            libraryQueries.suggestedPrimaryDirect(universe, cutoff).executeAsList()
-        } else {
-            libraryQueries.suggestedPrimaryRolledUp(universe, kindNames, cutoff).executeAsList()
-        }
-    val ids =
-        if (primary.size >= SuggestedMinItems) {
-            primary
-        } else {
-            val need = (SuggestedMinItems - primary.size).toLong()
-            val fallback =
-                if (kindNames.isEmpty()) {
-                    libraryQueries.suggestedFallbackDirect(universe, need).executeAsList()
-                } else {
-                    libraryQueries
-                        .suggestedFallbackRolledUp(universe, kindNames, need)
-                        .executeAsList()
-                }
-            primary + fallback
-        }
-    return items(ids.map(::ItemId))
 }
 
 internal fun Tables.readHistory(universe: Universe): List<Played> {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
@@ -140,15 +141,17 @@ internal fun CoverCard(
                 maxLines = 1,
                 style = MaterialTheme.typography.titleSmall,
             )
-            Text(
-                second.orEmpty(),
-                Modifier.padding(bottom = 6.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = align,
-                maxLines = 1,
-                style = MaterialTheme.typography.bodySmall,
-            )
+            // A person has one line. An album without an artist keeps the height of its neighbours.
+            if (second != null || !round)
+                Text(
+                    second.orEmpty(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = align,
+                    maxLines = 1,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            Spacer(Modifier.height(6.dp))
         }
         menu(open) { open = it }
     }

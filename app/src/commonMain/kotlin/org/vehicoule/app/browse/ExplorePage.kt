@@ -68,7 +68,7 @@ internal fun ExplorePage() = UnderBar {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun AddSources() {
+internal fun AddSources() {
     val actions = LocalActions.current
     val open = {
         // One of those that are there may only be turned off.

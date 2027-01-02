@@ -11,6 +11,7 @@ import org.vehicoule.app.browse.CategoriesPage
 import org.vehicoule.app.browse.INSIDE
 import org.vehicoule.app.browse.InsidePage
 import org.vehicoule.app.browse.SearchPage
+import org.vehicoule.app.browse.SuggestedPage
 import org.vehicoule.app.browse.insideOf
 import org.vehicoule.app.lists.ALL
 import org.vehicoule.app.lists.Actions
@@ -25,6 +26,7 @@ import org.vehicoule.app.lists.LIST
 import org.vehicoule.app.lists.ListPage
 import org.vehicoule.app.lists.QUESTIONS
 import org.vehicoule.app.lists.QuestionsPage
+import org.vehicoule.app.lists.SUGGESTED
 import org.vehicoule.app.lists.pageOf
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.books_later
@@ -97,6 +99,7 @@ internal fun OpenPage(places: Places, opened: Opened) {
                 door != null -> DoorPage(door)
                 page.startsWith(SEARCH) -> SearchPage(page, opened.universe)
                 page.startsWith(INSIDE) -> insideOf(page)?.let { InsidePage(it) }
+                page.startsWith(SUGGESTED) -> SuggestedPage("$opened", page)
                 page.startsWith(LIST) -> ListPage("$opened", ItemId(page.removePrefix(LIST)))
                 page.startsWith(EDIT) -> EditPage(ItemId(page.removePrefix(EDIT)))
                 page.startsWith(ALL) -> opened.item?.let { AllTracks(places, it) }

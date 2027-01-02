@@ -10,6 +10,9 @@ import java.util.Locale
 internal actual fun dayOf(ms: Long) =
     Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
 
+internal actual fun startOf(day: Long) =
+    LocalDate.ofEpochDay(day).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
 internal actual fun nameOf(day: Long, near: Boolean): String {
     val language = Locale.getDefault()
     val name =

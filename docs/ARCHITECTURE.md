@@ -73,6 +73,13 @@ source    item -> a file, or a plugin and its ID there
 - Removing or disabling a plugin stops what is still opening through it, and the next is tried. What already plays goes on.
 - **One description format** (kind, title, creators, duration, codes) serves matching, sharing, backup, and sync later.
 
+## Suggestions
+
+Home proposes what the user has, by simple rules, without network and without a model. One light read of the library, then a function that
+only chooses ids. Only what was there, played and liked before today counts, and the order is drawn from the day: nothing moves while one
+listens, and it is different tomorrow. Only the last added albums show at once, and the first day counts everything. What nothing can open is
+left out. A song of the library that plays does not read it again: a small count says that nothing of before today has changed.
+
 ## Matching
 
 Plugins return candidates; only the engine decides. Public codes first, then normalised title, creators and duration.

@@ -46,6 +46,11 @@ class SpeedTest {
             }
         assertEquals(20_000, savedTracks.size)
 
+        val (suggestions, suggestedTime) =
+            measureTimedValue { library.suggestions(Universe.MUSIC, env.clock).first() }
+        assertTrue(suggestions.mixes.isNotEmpty())
+        println("Suggestions out of 20,000 tracks: $suggestedTime")
+
         val ready = CompletableDeferred<Unit>()
         val observer = launch {
             library.shelf(Shelf.SAVED, Universe.MUSIC, setOf(Kind.TRACK), Sort.TITLE).collect {

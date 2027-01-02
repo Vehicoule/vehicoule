@@ -82,10 +82,15 @@ internal class OnlineLibrary(
     }
 
     /** "universe/plugin" of those that can play something. */
-    fun openers(tables: Tables): Set<String> =
+    fun openers(tables: Tables) = able(tables, Ability.OPEN)
+
+    /** Of those that can say what is in an album. */
+    fun describers(tables: Tables) = able(tables, Ability.DETAILS)
+
+    private fun able(tables: Tables, ability: Ability): Set<String> =
         plugins
             .enabled(tables)
-            .filter { Ability.OPEN in it.abilities }
+            .filter { ability in it.abilities }
             .flatMapTo(mutableSetOf()) { info ->
                 info.universes.map { "${it.name.lowercase()}/${info.id}" }
             }

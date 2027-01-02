@@ -4,7 +4,6 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -13,19 +12,13 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.take
-import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.vehicoule.api.Item
 import org.vehicoule.api.Shelf
 import org.vehicoule.api.Universe
 import org.vehicoule.engine.db.Tables
-import org.vehicoule.engine.keep
-import org.vehicoule.engine.recordPlay
 import org.vehicoule.engine.rewrite
 
 class RefreshTest {
@@ -175,23 +168,5 @@ class RefreshTest {
             delay(500)
             assertEquals(listOf("Edited"), shown.map { it.title })
             observer.cancelAndJoin()
-        }
-
-    @Test
-    fun `a favourite comes back after 30 days while the shelf is shown`() =
-        runTest(timeout = 20.seconds) {
-            val song = track("one")
-            env.database.use {
-                keep(song)
-                recordPlay(song.id, env.clock - 30 * DAY_MS, 60_000)
-            }
-            library.like(song, true)
-            val seen =
-                library
-                    .shelf(Shelf.SUGGESTED, Universe.MUSIC)
-                    .onEach { env.clock++ }
-                    .take(2)
-                    .toList()
-            assertEquals(listOf(emptyList(), listOf(song.id)), seen.map { l -> l.map { it.id } })
         }
 }

@@ -287,129 +287,31 @@ GROUP BY item_id
 ORDER BY sum(plays) DESC, max(last_at) DESC, item_id
 LIMIT 100;
 
--- SUGGESTED shelf.
+-- Suggestions: every track that is kept or was played before :day, and every album.
 
-suggestedPrimaryDirect:
-WITH stats(item_id, plays, last_at) AS (
-    SELECT p.item_id, count(*), max(p.started_at_ms)
-    FROM play p
-    JOIN item i ON i.id = p.item_id
-    WHERE i.universe = :universe
-    GROUP BY p.item_id
-)
-SELECT i.id
+suggestable:
+SELECT i.id, i.kind, i.parent_id, c.person_id, i.year, m.saved_at_ms, m.liked_at_ms, p.plays, p.lately, p.last_at,
+    i.kind = 'album' AND EXISTS (
+        SELECT 1 FROM source s WHERE s.item_id = i.id AND i.universe || '/' || s.plugin_id IN :describers
+    ) AS opens
 FROM item i
 LEFT JOIN mark m ON m.item_id = i.id
-LEFT JOIN stats s ON s.item_id = i.id
+LEFT JOIN creator c ON c.item_id = i.id AND c.position = 0
+LEFT JOIN (
+    SELECT item_id, count(*) AS plays, sum(started_at_ms >= :since) AS lately, max(started_at_ms) AS last_at
+    FROM play WHERE started_at_ms < :day GROUP BY item_id
+) p ON p.item_id = i.id
 WHERE i.universe = :universe
-  AND (m.liked_at_ms IS NOT NULL OR coalesce(s.plays, 0) >= 3)
-  AND (s.last_at IS NULL OR s.last_at < :cutoff)
-ORDER BY coalesce(s.plays, 0) DESC, coalesce(s.last_at, 0) DESC, i.sort_title, i.id
-LIMIT 100;
+  AND (i.kind = 'album' OR (i.kind = 'track' AND (m.saved_at_ms IS NOT NULL OR p.plays IS NOT NULL)));
 
-suggestedFallbackDirect:
-SELECT i.id
-FROM item i
-JOIN mark m ON m.item_id = i.id
-WHERE i.universe = :universe
-  AND m.saved_at_ms IS NOT NULL
-  AND m.liked_at_ms IS NULL
-  AND NOT EXISTS (SELECT 1 FROM play p WHERE p.item_id = i.id)
-ORDER BY m.saved_at_ms ASC, i.id
-LIMIT :limit;
-
-suggestedPrimaryRolledUp:
-WITH per_item(item_id, plays, last_at) AS (
-    SELECT item_id, count(*), max(started_at_ms)
-    FROM play
-    GROUP BY item_id
-),
-rolled(item_id, plays, last_at) AS (
-    SELECT p.item_id, p.plays, p.last_at
-    FROM per_item p
-    CROSS JOIN item i ON i.id = p.item_id
-    WHERE i.universe = :universe AND i.kind IN :kinds
-    UNION ALL
-    SELECT parent.id, p.plays, p.last_at
-    FROM per_item p
-    CROSS JOIN item child ON child.id = p.item_id
-    CROSS JOIN item parent ON parent.id = child.parent_id
-    WHERE child.universe = :universe
-      AND child.kind IN ('track', 'episode', 'chapter')
-      AND parent.universe = :universe
-      AND parent.kind IN ('album', 'series', 'book')
-      AND parent.kind IN :kinds
-    UNION ALL
-    SELECT person.id, min(p.plays), min(p.last_at)
-    FROM per_item p
-    CROSS JOIN item child ON child.id = p.item_id
-    CROSS JOIN creator c ON c.item_id = child.id
-    CROSS JOIN item person ON person.id = c.person_id
-    WHERE child.universe = :universe
-      AND child.kind IN ('track', 'episode', 'chapter')
-      AND person.universe = :universe
-      AND person.kind = 'person'
-      AND person.kind IN :kinds
-    GROUP BY p.item_id, person.id
-),
-stats(item_id, plays, last_at) AS (
-    SELECT item_id, sum(plays), max(last_at)
-    FROM rolled
-    GROUP BY item_id
-)
-SELECT i.id
-FROM item i
-LEFT JOIN mark m ON m.item_id = i.id
-LEFT JOIN stats s ON s.item_id = i.id
-WHERE i.universe = :universe
-  AND i.kind IN :kinds
-  AND (m.liked_at_ms IS NOT NULL OR coalesce(s.plays, 0) >= 3)
-  AND (s.last_at IS NULL OR s.last_at < :cutoff)
-ORDER BY coalesce(s.plays, 0) DESC, coalesce(s.last_at, 0) DESC, i.sort_title, i.id
-LIMIT 100;
-
-suggestedFallbackRolledUp:
-WITH per_item(item_id) AS (
-    SELECT DISTINCT item_id
-    FROM play
-),
-effective_play(item_id) AS (
-    SELECT p.item_id
-    FROM per_item p
-    CROSS JOIN item i ON i.id = p.item_id
-    WHERE i.universe = :universe AND i.kind IN :kinds
-    UNION
-    SELECT parent.id
-    FROM per_item p
-    CROSS JOIN item child ON child.id = p.item_id
-    CROSS JOIN item parent ON parent.id = child.parent_id
-    WHERE child.universe = :universe
-      AND child.kind IN ('track', 'episode', 'chapter')
-      AND parent.universe = :universe
-      AND parent.kind IN ('album', 'series', 'book')
-      AND parent.kind IN :kinds
-    UNION
-    SELECT person.id
-    FROM per_item p
-    CROSS JOIN item child ON child.id = p.item_id
-    CROSS JOIN creator c ON c.item_id = child.id
-    CROSS JOIN item person ON person.id = c.person_id
-    WHERE child.universe = :universe
-      AND child.kind IN ('track', 'episode', 'chapter')
-      AND person.universe = :universe
-      AND person.kind = 'person'
-      AND person.kind IN :kinds
-)
-SELECT i.id
-FROM item i
-JOIN mark m ON m.item_id = i.id
-WHERE i.universe = :universe
-  AND i.kind IN :kinds
-  AND m.saved_at_ms IS NOT NULL
-  AND m.liked_at_ms IS NULL
-  AND i.id NOT IN (SELECT item_id FROM effective_play)
-ORDER BY m.saved_at_ms ASC, i.id
-LIMIT :limit;
+-- What the suggestions of a day depend on, without reading the library: a play or a like of that day changes none of it.
+suggestedFrom:
+SELECT
+    (SELECT count(*) FROM play WHERE started_at_ms < :day) AS plays,
+    count(saved_at_ms) AS saved,
+    max(saved_at_ms) AS last_saved,
+    count(CASE WHEN liked_at_ms < :day THEN 1 END) AS liked
+FROM mark;
 
 -- Search. A word may match the whole library: the likes are looked up in their own small index.
 

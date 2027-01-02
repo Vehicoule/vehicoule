@@ -231,70 +231,6 @@ class ShelvesTest {
         }
 
     @Test
-    fun `suggested picks old favourites most played first and fills under ten with oldest never-played saved`() =
-        runBlocking {
-            val oldPlay = env.clock - 40L * DAY_MS
-            val recentPlay = env.clock - 5L * DAY_MS
-
-            val oldTop = track("old-top", "Old Top")
-            val oldThree = track("old-three", "Old Three")
-            val likedNever = track("liked-never", "Liked Never")
-            val oldTwo = track("old-two", "Old Two")
-            val recentLiked = track("recent-liked", "Recent Liked")
-
-            env.database.use {
-                for (item in listOf(oldTop, oldThree, likedNever, oldTwo, recentLiked)) keep(item)
-                repeat(5) { recordPlay(oldTop.id, oldPlay + it * 1_000L, 60_000L) }
-                repeat(3) { recordPlay(oldThree.id, oldPlay + it * 1_000L, 60_000L) }
-                repeat(2) { recordPlay(oldTwo.id, oldPlay + it * 1_000L, 60_000L) }
-                recordPlay(recentLiked.id, recentPlay, 60_000L)
-            }
-            env.library.like(likedNever, true)
-            env.library.save(listOf(likedNever), true)
-            env.library.like(recentLiked, true)
-
-            val savedNever = (1..10).map { track("saved-$it", "Saved $it") }
-            savedNever.forEachIndexed { index, item ->
-                env.clock = 10_000L + index * 1_000L
-                env.library.save(listOf(item), true)
-            }
-            env.clock = 100L * DAY_MS
-
-            assertEquals(
-                listOf(oldTop.id, oldThree.id, likedNever.id) + savedNever.take(7).map { it.id },
-                shelfIds(Shelf.SUGGESTED),
-            )
-
-            // Once 10+ revisit items exist, saved-never-played items are not added.
-            for (i in 1..9) env.library.like(track("extra-$i", "Extra $i"), true)
-            val fullSuggested = shelfIds(Shelf.SUGGESTED)
-            assertEquals(12, fullSuggested.size)
-            assertEquals(
-                emptySet(),
-                fullSuggested.toSet() intersect savedNever.map { it.id }.toSet(),
-            )
-        }
-
-    @Test
-    fun `suggested rolls up plays for album and person kinds`() = runBlocking {
-        val oldPlay = env.clock - 40L * DAY_MS
-        val recentPlay = env.clock - 3L * DAY_MS
-
-        val oldAlbum = album("alb-old", "Old Album")
-        val recentAlbum = album("alb-recent", "Recent Album")
-        val tOld = track("t-old", "T Old", parent = Parent("Old Album", oldAlbum.id))
-        val tRecent = track("t-recent", "T Recent", parent = Parent("Recent Album", recentAlbum.id))
-
-        env.database.use {
-            for (item in listOf(oldAlbum, recentAlbum, tOld, tRecent)) keep(item)
-            repeat(3) { recordPlay(tOld.id, oldPlay + it * 1_000L, 60_000L) }
-            repeat(4) { recordPlay(tRecent.id, recentPlay + it * 1_000L, 60_000L) }
-        }
-
-        assertEquals(listOf(oldAlbum.id), shelfIds(Shelf.SUGGESTED, kinds = setOf(Kind.ALBUM)))
-    }
-
-    @Test
     fun `rolled-up most played counts a play once per person even when credited twice`() =
         runBlocking {
             val ana = person("ana", "Ana")
@@ -315,41 +251,40 @@ class ShelvesTest {
         }
 
     @Test
-    fun `resume, recent, most played and suggested ignore sort and cap at 100 items`() =
-        runBlocking {
-            val oldBase = env.clock - 40L * DAY_MS
-            val tracks =
-                (1..120).map { i ->
-                    track(
-                        "t$i",
-                        "Song ${"%03d".format(200 - i)}",
-                        creators = listOf(Creator("A${200 - i}")),
-                    )
-                }
-            env.database.use {
-                for ((index, item) in tracks.withIndex()) {
-                    keep(item)
-                    val count = if (index < 110) 3 else 4
-                    repeat(count) { p ->
-                        recordPlay(item.id, oldBase + index * 10_000L + p * 100L, 60_000L)
-                    }
-                }
-            }
-            tracks.forEachIndexed { index, item ->
-                env.setProgress(item.id, 30_000L, 0.25, 1_000L + index)
-            }
-
-            for (shelf in listOf(Shelf.RESUME, Shelf.RECENT, Shelf.MOST_PLAYED, Shelf.SUGGESTED)) {
-                val byAdded = shelfIds(shelf, sort = Sort.ADDED)
-                assertEquals(100, byAdded.size, "$shelf size")
-                assertEquals(byAdded, shelfIds(shelf, sort = Sort.TITLE), "$shelf ignores TITLE")
-                assertEquals(
-                    byAdded,
-                    shelfIds(shelf, sort = Sort.CREATOR),
-                    "$shelf ignores CREATOR",
+    fun `resume, recent and most played ignore sort and cap at 100 items`() = runBlocking {
+        val oldBase = env.clock - 40L * DAY_MS
+        val tracks =
+            (1..120).map { i ->
+                track(
+                    "t$i",
+                    "Song ${"%03d".format(200 - i)}",
+                    creators = listOf(Creator("A${200 - i}")),
                 )
             }
+        env.database.use {
+            for ((index, item) in tracks.withIndex()) {
+                keep(item)
+                val count = if (index < 110) 3 else 4
+                repeat(count) { p ->
+                    recordPlay(item.id, oldBase + index * 10_000L + p * 100L, 60_000L)
+                }
+            }
         }
+        tracks.forEachIndexed { index, item ->
+            env.setProgress(item.id, 30_000L, 0.25, 1_000L + index)
+        }
+
+        for (shelf in listOf(Shelf.RESUME, Shelf.RECENT, Shelf.MOST_PLAYED)) {
+            val byAdded = shelfIds(shelf, sort = Sort.ADDED)
+            assertEquals(100, byAdded.size, "$shelf size")
+            assertEquals(byAdded, shelfIds(shelf, sort = Sort.TITLE), "$shelf ignores TITLE")
+            assertEquals(
+                byAdded,
+                shelfIds(shelf, sort = Sort.CREATOR),
+                "$shelf ignores CREATOR",
+            )
+        }
+    }
 
     @Test
     fun `a shelf emits only when its items change and liking a saved song never rebuilds saved`() =

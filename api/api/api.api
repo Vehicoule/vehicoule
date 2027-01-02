@@ -505,6 +505,7 @@ public abstract interface class org/vehicoule/api/Library {
 	public abstract fun shareList-hdlpLnE (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun shelf (Lorg/vehicoule/api/Shelf;Lorg/vehicoule/api/Universe;Ljava/util/Set;Lorg/vehicoule/api/Sort;)Lkotlinx/coroutines/flow/Flow;
 	public static synthetic fun shelf$default (Lorg/vehicoule/api/Library;Lorg/vehicoule/api/Shelf;Lorg/vehicoule/api/Universe;Ljava/util/Set;Lorg/vehicoule/api/Sort;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+	public abstract fun suggestions (Lorg/vehicoule/api/Universe;J)Lkotlinx/coroutines/flow/Flow;
 	public abstract fun textOf (Lorg/vehicoule/api/Item;)Ljava/lang/String;
 }
 
@@ -929,6 +930,23 @@ public final class org/vehicoule/api/Queue {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class org/vehicoule/api/Reason : java/lang/Enum {
+	public static final field ADDED Lorg/vehicoule/api/Reason;
+	public static final field DECADE Lorg/vehicoule/api/Reason;
+	public static final field FORGOTTEN Lorg/vehicoule/api/Reason;
+	public static final field KEPT Lorg/vehicoule/api/Reason;
+	public static final field LIKED Lorg/vehicoule/api/Reason;
+	public static final field NEVER_PLAYED Lorg/vehicoule/api/Reason;
+	public static final field NOW Lorg/vehicoule/api/Reason;
+	public static final field OFTEN Lorg/vehicoule/api/Reason;
+	public static final field PEOPLE Lorg/vehicoule/api/Reason;
+	public static final field PERSON Lorg/vehicoule/api/Reason;
+	public static final field SAME_PEOPLE Lorg/vehicoule/api/Reason;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lorg/vehicoule/api/Reason;
+	public static fun values ()[Lorg/vehicoule/api/Reason;
+}
+
 public final class org/vehicoule/api/Received {
 	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
 	public final fun component1 ()Ljava/lang/String;
@@ -1015,7 +1033,6 @@ public final class org/vehicoule/api/Shelf : java/lang/Enum {
 	public static final field RECENT Lorg/vehicoule/api/Shelf;
 	public static final field RESUME Lorg/vehicoule/api/Shelf;
 	public static final field SAVED Lorg/vehicoule/api/Shelf;
-	public static final field SUGGESTED Lorg/vehicoule/api/Shelf;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lorg/vehicoule/api/Shelf;
 	public static fun values ()[Lorg/vehicoule/api/Shelf;
@@ -1090,6 +1107,41 @@ public final class org/vehicoule/api/Storage {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFreeBytes ()J
 	public final fun getUsedBytes ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Suggestion {
+	public fun <init> (Lorg/vehicoule/api/Reason;Ljava/util/List;Lorg/vehicoule/api/Item;Ljava/lang/Integer;)V
+	public synthetic fun <init> (Lorg/vehicoule/api/Reason;Ljava/util/List;Lorg/vehicoule/api/Item;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lorg/vehicoule/api/Reason;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Lorg/vehicoule/api/Item;
+	public final fun component4 ()Ljava/lang/Integer;
+	public final fun copy (Lorg/vehicoule/api/Reason;Ljava/util/List;Lorg/vehicoule/api/Item;Ljava/lang/Integer;)Lorg/vehicoule/api/Suggestion;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Suggestion;Lorg/vehicoule/api/Reason;Ljava/util/List;Lorg/vehicoule/api/Item;Ljava/lang/Integer;ILjava/lang/Object;)Lorg/vehicoule/api/Suggestion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDecade ()Ljava/lang/Integer;
+	public final fun getFrom ()Lorg/vehicoule/api/Item;
+	public final fun getItems ()Ljava/util/List;
+	public final fun getReason ()Lorg/vehicoule/api/Reason;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/Suggestions {
+	public fun <init> ()V
+	public fun <init> (Lorg/vehicoule/api/Suggestion;Ljava/util/List;Ljava/util/List;)V
+	public synthetic fun <init> (Lorg/vehicoule/api/Suggestion;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lorg/vehicoule/api/Suggestion;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/util/List;
+	public final fun copy (Lorg/vehicoule/api/Suggestion;Ljava/util/List;Ljava/util/List;)Lorg/vehicoule/api/Suggestions;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Suggestions;Lorg/vehicoule/api/Suggestion;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Lorg/vehicoule/api/Suggestions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAlbum ()Lorg/vehicoule/api/Suggestion;
+	public final fun getMixes ()Ljava/util/List;
+	public final fun getRows ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

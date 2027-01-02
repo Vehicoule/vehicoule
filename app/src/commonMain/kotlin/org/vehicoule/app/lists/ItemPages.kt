@@ -2,6 +2,7 @@ package org.vehicoule.app.lists
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +35,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -259,7 +261,7 @@ private fun about(item: Item, tracks: List<Item>) =
         .joinToString()
 
 @Composable
-private fun wholeLength(tracks: List<Item>) =
+internal fun wholeLength(tracks: List<Item>) =
     remember(tracks) { lasting(tracks) }?.let { length(it) }
 
 private class Liking(val on: Boolean, val press: () -> Unit)
@@ -357,7 +359,7 @@ private fun deviceAction(id: ItemId, onMenu: () -> Unit, onDownload: () -> Unit)
 
 /** All that a menu has. On a phone it is above the page already. */
 @Composable
-private fun moreAction(onClick: () -> Unit) =
+internal fun moreAction(onClick: () -> Unit) =
     Action(Design.drawable.more, stringResource(Res.string.more), onClick = onClick).takeIf {
         LocalFrame.current.wide
     }
@@ -457,6 +459,8 @@ internal fun LazyListScope.heading(
     title: @Composable () -> String,
     /** From what comes before. The first one of a page has the room of its title already. */
     top: Dp = Apart,
+    /** Under it, why this part is there. */
+    why: @Composable (() -> String)? = null,
     end: @Composable () -> Unit = {},
 ) =
     item("heading $key") {
@@ -468,11 +472,21 @@ internal fun LazyListScope.heading(
             Arrangement.SpaceBetween,
             Alignment.CenterVertically,
         ) {
-            Text(
-                title(),
-                Modifier.weight(1f).semantics { heading() },
-                style = MaterialTheme.typography.headlineSmall,
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title(),
+                    Modifier.semantics { heading() },
+                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 2,
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+                if (why != null)
+                    Text(
+                        why(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+            }
             end()
         }
     }
@@ -501,7 +515,7 @@ internal fun ItemsRow.name() = title.ifEmpty {
 
 /** Covers that go on beyond the edge of the page. */
 @Composable
-internal fun CoverRow(items: List<Item>) {
+internal fun CoverRow(items: List<Item>, width: Dp = 144.dp) {
     // A source may give the same one twice.
     val once = remember(items) { items.distinctBy { it.id } }
     LazyRow(
@@ -509,7 +523,7 @@ internal fun CoverRow(items: List<Item>) {
         contentPadding = PaddingValues(horizontal = pageMargin()),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        items(once, { it.id.value }) { ItemCard(it, Modifier.width(144.dp)) }
+        items(once, { it.id.value }) { ItemCard(it, Modifier.width(width)) }
     }
 }
 

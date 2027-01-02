@@ -26,11 +26,14 @@ import org.vehicoule.api.Pin
 import org.vehicoule.api.Played
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Question
+import org.vehicoule.api.Reason
 import org.vehicoule.api.Received
 import org.vehicoule.api.Row
 import org.vehicoule.api.Shared
 import org.vehicoule.api.Shelf
 import org.vehicoule.api.Sort
+import org.vehicoule.api.Suggestion
+import org.vehicoule.api.Suggestions
 import org.vehicoule.api.Universe
 import org.vehicoule.api.UserList
 
@@ -111,6 +114,30 @@ internal class DemoLibrary(
                 Sort.TITLE -> shown.sortedBy { it.title }
                 Sort.CREATOR -> shown.sortedBy { it.creators.firstOrNull()?.name }
             }
+        }
+
+    override fun suggestions(universe: Universe, dayMs: Long): Flow<Suggestions> =
+        marks.map { marks ->
+            val albums = DemoItems.albums.filter { it.id in marks.saved }
+            val tracks = DemoItems.tracks.filter { it.id in marks.saved }
+            if (universe != Universe.MUSIC || albums.size < 4) return@map Suggestions()
+            fun from(start: Int) = tracks.drop(start) + tracks.take(start)
+            Suggestions(
+                Suggestion(Reason.NEVER_PLAYED, albums.take(1)),
+                listOf(
+                    Suggestion(Reason.DECADE, from(6).take(25), decade = 2010),
+                    Suggestion(Reason.PERSON, from(18).take(30), from = DemoItems.persons.first()),
+                    Suggestion(Reason.NEVER_PLAYED, from(30).take(22)),
+                    Suggestion(Reason.LIKED, from(42).take(40)),
+                ),
+                listOf(
+                    Suggestion(Reason.SAME_PEOPLE, albums.drop(1).take(5), from = albums[0]),
+                    Suggestion(Reason.NOW, tracks.filter { it.number == 2 }),
+                    Suggestion(Reason.ADDED, albums.takeLast(6)),
+                    Suggestion(Reason.PEOPLE, DemoItems.persons),
+                    Suggestion(Reason.FORGOTTEN, tracks.filter { it.number == 5 }),
+                ),
+            )
         }
 
     override suspend fun search(text: String, universe: Universe, kinds: Set<Kind>, limit: Int) =
