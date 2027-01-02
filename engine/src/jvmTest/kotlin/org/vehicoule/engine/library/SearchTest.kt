@@ -164,6 +164,38 @@ class SearchTest {
     }
 
     @Test
+    fun `liked and played come first among more matches than asked, whatever their titles`() =
+        runBlocking {
+            val tracks = (100..160).map { track("t$it", "Cascade $it") }
+            val liked = listOf(159, 131, 104)
+            val plays = mapOf(160 to 3, 131 to 2, 150 to 2, 120 to 1)
+            env.database.use {
+                for (item in tracks) keep(item)
+                for ((song, times) in plays) repeat(times) {
+                    recordPlay(tracks[song - 100].id, song * 100L + it, 60_000L)
+                }
+            }
+            for (song in liked) env.library.like(tracks[song - 100], true)
+            val order =
+                listOf(131, 104, 159, 160, 150, 120)
+                    .map { tracks[it - 100] }
+                    .let { known ->
+                        (known + (tracks - known.toSet())).map { it.id }
+                    }
+
+            // By the start of a word, then from the middle of one. Fewer than the known ones,
+            // as many, a few more, half of the matches, and all of them.
+            for (text in listOf("cascade", "ascade")) for (limit in
+                listOf(1, 2, 6, 7, 30, 31, 100)) {
+                assertEquals(
+                    order.take(limit),
+                    env.library.search(text, Universe.MUSIC, limit = limit).map { it.id },
+                    "$text, $limit",
+                )
+            }
+        }
+
+    @Test
     fun `falls back to folded title substring when prefix search finds nothing`() = runBlocking {
         val jp = track("jp", "夜の音楽会")
         val zh = track("zh", "北京秋天")
