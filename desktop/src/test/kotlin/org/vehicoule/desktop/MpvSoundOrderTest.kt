@@ -12,8 +12,6 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -64,7 +62,7 @@ class MpvSoundOrderTest {
         val before = threads()
         val song = local(3_000)
         for (playing in listOf(false, true)) repeat(10) { ms ->
-            val sound = MpvSound(CoroutineScope(Dispatchers.Default), audioOutput = "null")
+            val sound = MpvSound(audioOutput = "null")
             if (playing) {
                 sound.load(1, song, 0, play = true)
                 withTimeout(5_000) { sound.events.first { it is SoundEvent.Moved } }
@@ -121,7 +119,7 @@ class MpvSoundOrderTest {
 
     @Test
     fun `a late reader misses nothing`() = runBlocking {
-        MpvSound(CoroutineScope(Dispatchers.Default), audioOutput = "null").use { sound ->
+        MpvSound(audioOutput = "null").use { sound ->
             sound.load(1, Media("/nowhere/song.wav"), 0, play = true)
             delay(500)
             // The events wait for their reader; mpv may be slow to start on a busy computer.

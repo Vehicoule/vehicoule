@@ -12,7 +12,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceException
-import androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -32,48 +31,43 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import org.vehicoule.api.Problem
 import org.vehicoule.engine.HttpFailed
+import org.vehicoule.engine.HttpStatusIoException
+import org.vehicoule.engine.InvalidRangeException
 import org.vehicoule.engine.Media
+import org.vehicoule.engine.ReadFailure
 import org.vehicoule.engine.Sound
 import org.vehicoule.engine.SoundEvent
+import org.vehicoule.engine.readFailure
 
 private const val POSITION_TICK_MS = 500L
 
-internal data class FailureInfo(val problem: Problem, val expired: Boolean = false)
-
 internal fun parseLoadId(mediaId: String?): Long? = mediaId?.toLongOrNull()
 
-internal fun mapPlaybackErrorCode(errorCode: Int): FailureInfo =
+internal fun mapPlaybackErrorCode(errorCode: Int): ReadFailure =
     when (errorCode) {
-        PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> FailureInfo(Problem.NOT_FOUND)
-        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> FailureInfo(Problem.OFFLINE)
-        else -> FailureInfo(Problem.UNAVAILABLE)
+        PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> ReadFailure(Problem.NOT_FOUND)
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> ReadFailure(Problem.OFFLINE)
+        else -> ReadFailure(Problem.UNAVAILABLE)
     }
 
 @OptIn(UnstableApi::class)
-internal fun mapPlaybackError(error: Throwable): FailureInfo {
+internal fun mapPlaybackError(error: Throwable): ReadFailure {
     val chain = generateSequence(error) { it.cause }.toList()
     for (cause in chain) {
+        readFailure(cause)?.let {
+            return it
+        }
         when (cause) {
-            is InvalidResponseCodeException -> return mapHttpStatusError(cause.responseCode)
-            is HttpStatusIoException -> return mapHttpStatusError(cause.status)
-            is InvalidRangeException,
-            is java.io.EOFException -> return FailureInfo(Problem.UNAVAILABLE)
-            is HttpFailed ->
-                return when (cause.reason) {
-                    HttpFailed.Reason.OFFLINE -> FailureInfo(Problem.OFFLINE)
-                    HttpFailed.Reason.BLOCKED -> FailureInfo(Problem.UNAVAILABLE, expired = true)
-                    else -> FailureInfo(Problem.UNAVAILABLE)
-                }
             is DisallowedSchemeException,
             is MalformedURLException,
-            is URISyntaxException -> return FailureInfo(Problem.UNAVAILABLE, expired = true)
+            is URISyntaxException -> return ReadFailure(Problem.UNAVAILABLE, expired = true)
             is FileNotFoundException,
-            is NoSuchFileException -> return FailureInfo(Problem.NOT_FOUND)
+            is NoSuchFileException -> return ReadFailure(Problem.NOT_FOUND)
         }
     }
     return chain
         .firstNotNullOfOrNull { (it as? PlaybackException)?.errorCode }
-        ?.let(::mapPlaybackErrorCode) ?: FailureInfo(Problem.UNAVAILABLE)
+        ?.let(::mapPlaybackErrorCode) ?: ReadFailure(Problem.UNAVAILABLE)
 }
 
 @OptIn(UnstableApi::class)
@@ -81,7 +75,6 @@ internal fun isRetryableLoadError(error: Throwable): Boolean =
     generateSequence(error) { it.cause }
         .none { cause ->
             when (cause) {
-                is InvalidResponseCodeException -> cause.responseCode in 400..499
                 is HttpStatusIoException -> cause.status in 400..499
                 is HttpFailed ->
                     cause.reason == HttpFailed.Reason.OFFLINE ||

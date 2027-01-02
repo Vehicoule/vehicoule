@@ -6,32 +6,28 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import org.vehicoule.api.Problem
 import org.vehicoule.engine.Media
+import org.vehicoule.engine.ReadFailure
 import org.vehicoule.engine.Sound
 import org.vehicoule.engine.SoundEvent
 
 /** Mac sound adapter backed by LGPL libmpv through Java FFM. */
 class MpvSound
 internal constructor(
-    scope: CoroutineScope,
     private val audioOutput: String? = null,
     private val streamWindowSize: Int = MpvStreams.DEFAULT_WINDOW_SIZE,
 ) : Sound, AutoCloseable {
 
-    constructor(scope: CoroutineScope) : this(scope, audioOutput = null)
+    constructor() : this(audioOutput = null)
 
     private val _events = Channel<SoundEvent>(Channel.UNLIMITED)
     override val events: Flow<SoundEvent> = _events.receiveAsFlow()
 
     private val playerId = MpvStreams.newPlayerId()
-    private val streamsJob = SupervisorJob(scope.coroutineContext[Job])
     private val closed = AtomicBoolean(false)
     private val stateLock = Any()
     private var latestLoadSeq = 0L
@@ -96,7 +92,6 @@ internal constructor(
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         MpvStreams.cancelPlayer(playerId)
-        streamsJob.cancel()
         commandExecutor.execute { Mpv.closePlayer(mpvHandle, eventThread, playerId) }
         commandExecutor.shutdown()
         try {
@@ -171,8 +166,7 @@ internal constructor(
         startMs: Long = 0L,
     ): Long? {
         val stream =
-            if (media.http == null) null
-            else MpvStreams.register(playerId, media, streamsJob, streamWindowSize)
+            if (media.http == null) null else MpvStreams.register(playerId, media, streamWindowSize)
         val uri = stream?.uri ?: media.location
         val id = Mpv.loadfile(mpvHandle, uri, mode, startMs)
         if (id != null) entries[id] = TrackEntry(load, seq, stream)
@@ -508,7 +502,7 @@ internal constructor(
                 return
             }
             stopUnknown()
-            val why = failure ?: StreamFailure(Problem.UNAVAILABLE, expired = false)
+            val why = failure ?: ReadFailure(Problem.UNAVAILABLE)
             emit(SoundEvent.Failed(entry.load, why.problem, why.expired))
             tellEndedBefore()
         }

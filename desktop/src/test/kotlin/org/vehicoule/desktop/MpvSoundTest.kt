@@ -10,9 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -268,8 +266,7 @@ class MpvSoundTest {
 
     @Test
     fun newLoadAndCloseWhileReadingUnblockAtOnce() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val sound = MpvSound(scope, audioOutput = "null")
+        val sound = MpvSound(audioOutput = "null")
         val log = EventLog()
         val collector = launch(Dispatchers.Default) { sound.events.collect { log.add(it) } }
         val wav = wavBytes(2_000)
@@ -333,7 +330,6 @@ class MpvSoundTest {
         } finally {
             sound.close()
             collector.cancel()
-            scope.cancel()
         }
     }
 

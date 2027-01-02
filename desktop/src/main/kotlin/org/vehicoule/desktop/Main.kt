@@ -50,7 +50,7 @@ fun main(args: Array<String>) {
             MachineNetwork(scope),
             DiskFolders(File(folder, "covers")),
             DiskFiles(File(folder, "downloads")),
-            MpvSound(scope),
+            MpvSound(),
             DiskFiles(File(folder, "backups")),
             DiskFiles(File(folder, "covers")),
         )

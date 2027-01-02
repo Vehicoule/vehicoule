@@ -9,7 +9,6 @@ import java.lang.foreign.ValueLayout.JAVA_LONG
 import java.lang.invoke.MethodHandles
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
-import kotlinx.coroutines.Job
 import org.vehicoule.engine.Media
 
 /**
@@ -29,13 +28,13 @@ internal object MpvStreams {
     fun register(
         playerId: Long,
         media: Media,
-        parentJob: Job?,
         windowSize: Int = DEFAULT_WINDOW_SIZE,
     ): StreamEntry {
         val http = requireNotNull(media.http) { "Remote media requires Http" }
         val id = nextId.getAndIncrement().toString()
-        return StreamEntry(id, playerId, media.location, media.headers, http, parentJob, windowSize)
-            .also { entries[id] = it }
+        return StreamEntry(id, playerId, media.location, media.headers, http, windowSize).also {
+            entries[id] = it
+        }
     }
 
     fun unregister(entryId: String) {

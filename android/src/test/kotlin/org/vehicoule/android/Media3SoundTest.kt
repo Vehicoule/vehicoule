@@ -19,7 +19,12 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.vehicoule.api.Problem
 import org.vehicoule.engine.HttpFailed
+import org.vehicoule.engine.HttpFailedIoException
+import org.vehicoule.engine.HttpStatusIoException
+import org.vehicoule.engine.InvalidRangeException
+import org.vehicoule.engine.ReadFailure
 import org.vehicoule.engine.SoundEvent
+import org.vehicoule.engine.readFailure
 
 class Media3SoundTest {
 
@@ -61,85 +66,103 @@ class Media3SoundTest {
                         android.os.Bundle.EMPTY,
                         0L,
                     ) {}
-            assertEquals(FailureInfo(Problem.UNAVAILABLE), mapPlaybackError(error))
+            assertEquals(ReadFailure(Problem.UNAVAILABLE), mapPlaybackError(error))
         }
     }
 
     @Test
     fun mapsHttpStatusCodesToProblemAndExpired() {
-        assertEquals(FailureInfo(Problem.UNAVAILABLE, expired = true), mapHttpStatusError(401))
-        assertEquals(FailureInfo(Problem.UNAVAILABLE, expired = true), mapHttpStatusError(403))
-        assertEquals(FailureInfo(Problem.UNAVAILABLE, expired = true), mapHttpStatusError(410))
         assertEquals(
-            FailureInfo(Problem.TOO_MANY_REQUESTS, expired = false),
-            mapHttpStatusError(429),
+            ReadFailure(Problem.UNAVAILABLE, expired = true),
+            readFailure(HttpStatusIoException(401)),
         )
-        assertEquals(FailureInfo(Problem.NOT_FOUND, expired = false), mapHttpStatusError(404))
-        assertEquals(FailureInfo(Problem.UNAVAILABLE, expired = false), mapHttpStatusError(500))
-        assertEquals(FailureInfo(Problem.UNAVAILABLE, expired = false), mapHttpStatusError(503))
+        assertEquals(
+            ReadFailure(Problem.UNAVAILABLE, expired = true),
+            readFailure(HttpStatusIoException(403)),
+        )
+        assertEquals(
+            ReadFailure(Problem.UNAVAILABLE, expired = true),
+            readFailure(HttpStatusIoException(410)),
+        )
+        assertEquals(
+            ReadFailure(Problem.TOO_MANY_REQUESTS, expired = false),
+            readFailure(HttpStatusIoException(429)),
+        )
+        assertEquals(
+            ReadFailure(Problem.NOT_FOUND, expired = false),
+            readFailure(HttpStatusIoException(404)),
+        )
+        assertEquals(
+            ReadFailure(Problem.UNAVAILABLE, expired = false),
+            readFailure(HttpStatusIoException(500)),
+        )
+        assertEquals(
+            ReadFailure(Problem.UNAVAILABLE, expired = false),
+            readFailure(HttpStatusIoException(503)),
+        )
     }
 
     @Test
     fun mapsExceptionChains() {
         assertEquals(
-            FailureInfo(Problem.UNAVAILABLE, expired = true),
-            mapPlaybackError(IOException(HttpStatusIoException(403, emptyMap()))),
+            ReadFailure(Problem.UNAVAILABLE, expired = true),
+            mapPlaybackError(IOException(HttpStatusIoException(403))),
         )
         assertEquals(
-            FailureInfo(Problem.OFFLINE, expired = false),
+            ReadFailure(Problem.OFFLINE, expired = false),
             mapPlaybackError(
                 IOException(HttpFailedIoException(HttpFailed(HttpFailed.Reason.OFFLINE))),
             ),
         )
         assertEquals(
-            FailureInfo(Problem.UNAVAILABLE, expired = true),
+            ReadFailure(Problem.UNAVAILABLE, expired = true),
             mapPlaybackError(HttpFailedIoException(HttpFailed(HttpFailed.Reason.BLOCKED))),
         )
         assertEquals(
-            FailureInfo(Problem.UNAVAILABLE, expired = false),
+            ReadFailure(Problem.UNAVAILABLE, expired = false),
             mapPlaybackError(HttpFailedIoException(HttpFailed(HttpFailed.Reason.TIMEOUT))),
         )
         assertEquals(
-            FailureInfo(Problem.UNAVAILABLE, expired = true),
+            ReadFailure(Problem.UNAVAILABLE, expired = true),
             mapPlaybackError(DisallowedSchemeException("ftp")),
         )
         assertEquals(
-            FailureInfo(Problem.UNAVAILABLE, expired = true),
+            ReadFailure(Problem.UNAVAILABLE, expired = true),
             mapPlaybackError(MalformedURLException("bad")),
         )
         assertEquals(
-            FailureInfo(Problem.NOT_FOUND, expired = false),
+            ReadFailure(Problem.NOT_FOUND, expired = false),
             mapPlaybackError(FileNotFoundException("missing")),
         )
         assertEquals(
-            FailureInfo(Problem.NOT_FOUND, expired = false),
+            ReadFailure(Problem.NOT_FOUND, expired = false),
             mapPlaybackError(NoSuchFileException("gone")),
         )
         assertEquals(
-            FailureInfo(Problem.NOT_FOUND, expired = false),
+            ReadFailure(Problem.NOT_FOUND, expired = false),
             mapPlaybackErrorCode(PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND),
         )
         assertEquals(
-            FailureInfo(Problem.OFFLINE, expired = false),
+            ReadFailure(Problem.OFFLINE, expired = false),
             mapPlaybackErrorCode(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED),
         )
         assertEquals(
-            FailureInfo(Problem.UNAVAILABLE, expired = false),
+            ReadFailure(Problem.UNAVAILABLE, expired = false),
             mapPlaybackErrorCode(PlaybackException.ERROR_CODE_DECODING_FAILED),
         )
         assertEquals(
-            FailureInfo(Problem.UNAVAILABLE, expired = false),
+            ReadFailure(Problem.UNAVAILABLE, expired = false),
             mapPlaybackError(IOException("other")),
         )
     }
 
     @Test
     fun retryPolicyFailsFastOnNonRetryableErrors() {
-        assertFalse(isRetryableLoadError(HttpStatusIoException(401, emptyMap())))
-        assertFalse(isRetryableLoadError(HttpStatusIoException(403, emptyMap())))
-        assertFalse(isRetryableLoadError(HttpStatusIoException(404, emptyMap())))
-        assertFalse(isRetryableLoadError(HttpStatusIoException(410, emptyMap())))
-        assertFalse(isRetryableLoadError(HttpStatusIoException(429, emptyMap())))
+        assertFalse(isRetryableLoadError(HttpStatusIoException(401)))
+        assertFalse(isRetryableLoadError(HttpStatusIoException(403)))
+        assertFalse(isRetryableLoadError(HttpStatusIoException(404)))
+        assertFalse(isRetryableLoadError(HttpStatusIoException(410)))
+        assertFalse(isRetryableLoadError(HttpStatusIoException(429)))
         assertFalse(
             isRetryableLoadError(HttpFailedIoException(HttpFailed(HttpFailed.Reason.OFFLINE))),
         )
@@ -155,7 +178,7 @@ class Media3SoundTest {
             ),
         )
 
-        assertTrue(isRetryableLoadError(HttpStatusIoException(503, emptyMap())))
+        assertTrue(isRetryableLoadError(HttpStatusIoException(503)))
         assertTrue(
             isRetryableLoadError(HttpFailedIoException(HttpFailed(HttpFailed.Reason.TIMEOUT))),
         )
