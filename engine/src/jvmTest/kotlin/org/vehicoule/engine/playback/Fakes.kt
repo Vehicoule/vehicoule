@@ -292,8 +292,13 @@ internal class PlaybackHarness(val baseNowMs: Long = 1_700_000_000_000L) {
 
     suspend fun close() {
         for (scope in scopes) {
+            val dispatcher = scope.coroutineContext[ContinuationInterceptor] as? TestDispatcher
             scope.cancel()
-            scope.coroutineContext.job.join()
+            // Another thread may hand over its turn after the end of the test, when nobody runs it.
+            while (!scope.coroutineContext.job.isCompleted) {
+                dispatcher?.scheduler?.runCurrent()
+                Thread.sleep(1)
+            }
         }
         scopes.clear()
         database.close()

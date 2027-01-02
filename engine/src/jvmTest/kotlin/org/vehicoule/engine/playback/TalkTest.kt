@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.vehicoule.api.Answer
+import org.vehicoule.api.Item
 import org.vehicoule.api.Repeat
 import org.vehicoule.api.Sleep
 import org.vehicoule.api.Status
@@ -49,6 +50,12 @@ class TalkTest {
 
         val player = harness.run { test.player(sound, opener) }
 
+        /** Once the last session is back: that comes from another thread, in real time. */
+        suspend fun play(vararg items: Item) {
+            player.restored()
+            player.play(items.toList())
+        }
+
         /** What sounds during [ms], each stretch without a jump, to the half second. */
         fun listen(ms: Long): String {
             val heard = mutableListOf<Heard>()
@@ -74,7 +81,8 @@ class TalkTest {
     ) {
         for (mpv in listOf(false, true)) runTest {
             val room = Room(this, harness, talk.toMap(), mpv)
-            room.player.play(talk.map { track(it.first, durationMs = LifelikeSound.LENGTH) })
+            val items = talk.map { track(it.first, durationMs = LifelikeSound.LENGTH) }
+            room.play(*items.toTypedArray())
             room.block()
         }
     }
@@ -169,7 +177,7 @@ class TalkTest {
         for (mpv in listOf(false, true)) runTest {
             val talk = mapOf("a" to listOf(Talk(37_000, 40_000)))
             val room = Room(this, harness, talk, mpv)
-            room.player.play(listOf(track("a", durationMs = null), track("b", durationMs = null)))
+            room.play(track("a", durationMs = null), track("b", durationMs = null))
             assertEquals("a 0.0-37.0, b 0.0-3.0", room.listen(40_000))
             assertEquals(listOf("a", "b"), room.opened)
         }
@@ -188,6 +196,7 @@ class TalkTest {
             )
         }
         val player = harness.run { player(sound, opener) }
+        player.restored()
         player.play(listOf(track("a", durationMs = durationMs), track("b")))
         val load = sound.awaitLoads(1).single().load
         sound.emit(SoundEvent.Moved(load, 0, positionMs, true))
@@ -228,7 +237,7 @@ class TalkTest {
         val starts = listOf(0L, 9_450L, 17_400L, 25_350L, 33_300L)
         val talk = starts.map { Talk(it, if (it == 0L) 3_000 else it + 1_500) }
         val room = Room(this, harness, mapOf("a" to talk), mpv = false)
-        room.player.play(listOf(track("a", durationMs = LifelikeSound.LENGTH)))
+        room.play(track("a", durationMs = LifelikeSound.LENGTH))
         room.listen(40_000)
         room.player.flush()
         val played = harness.database.use { playQueries.plays().executeAsList() }.single().played_ms

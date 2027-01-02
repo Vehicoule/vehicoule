@@ -50,10 +50,13 @@ class NetworkCutTest {
     }
 
     private suspend fun TestScope.playing() {
-        if (!::player.isInitialized)
+        if (!::player.isInitialized) {
             player = harness.run {
                 player(sound = sound, opener = opener, connection = network.connection)
             }
+            // That comes from another thread, in real time.
+            player.restored()
+        }
         player.play(listOf(track("a"), track("b")))
         player.state.first { it.status == Status.PLAYING }
     }
