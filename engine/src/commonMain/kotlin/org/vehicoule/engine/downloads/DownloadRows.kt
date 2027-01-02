@@ -130,7 +130,7 @@ internal fun Tables.stored(existing: Map<ItemId, Row>? = null): Stored {
 
 /**
  * [group] is null for an item wanted for itself. Twice adds nothing, nor what joined an album
- * since. A folder may already hold some of a group.
+ * since. What a folder already has of a group is not downloaded: [follow] adds the rest.
  */
 internal fun Tables.want(group: Item?, items: List<Item>, now: Long) {
     val owner = group?.let { keep(it).value }
@@ -140,8 +140,7 @@ internal fun Tables.want(group: Item?, items: List<Item>, now: Long) {
     }
     for ((position, item) in items.withIndex()) {
         val id = keep(item).value
-        if (owner != null && downloadsQueries.isInFolder(id).executeAsOne()) continue
-        downloadsQueries.add(id, now)
+        if (owner == null) downloadsQueries.add(id, now)
         downloadsQueries.addReason(id, owner ?: id, position.toLong())
     }
 }
@@ -161,10 +160,10 @@ internal fun Tables.release(ids: Set<ItemId>) {
  */
 internal fun Tables.follow(now: Long) {
     downloadsQueries.run {
-        addMembers(now)
         addListReasons()
         removeListReasons()
         removeEmptyGroups()
+        addMissing(now)
         removeUnwanted()
     }
 }
@@ -260,6 +259,7 @@ private fun DownloadStatus.priority() =
         DownloadStatus.DONE -> 5
     }
 
+/** A member without a download is in a folder of the user. */
 internal fun together(members: List<ItemId>, items: Map<ItemId, Download>): Download {
     var least: Download? = null
     var bytes = 0L
@@ -267,7 +267,11 @@ internal fun together(members: List<ItemId>, items: Map<ItemId, Download>): Down
     var known = true
     var done = 0
     for (id in members) {
-        val item = items.getValue(id)
+        val item = items[id]
+        if (item == null) {
+            done++
+            continue
+        }
         if (least == null || item.status.priority() < least.status.priority()) least = item
         if (item.status == DownloadStatus.DONE) done++
         bytes += item.bytes

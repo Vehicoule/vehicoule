@@ -44,7 +44,8 @@ data class Download(
      */
     val problem: Problem? = null,
     /**
-     * Of an album or a list: how many of the items to download are whole, and how many there are.
+     * Of an album or a list: how many of its items are here, downloaded or in a folder of the user,
+     * and how many it has.
      */
     val done: Int = 0,
     val count: Int = 0,

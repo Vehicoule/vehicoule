@@ -38,6 +38,10 @@ class DownloadCommandsTest {
         downloads.pause(setOf(list))
         status(songs[1].id, DownloadStatus.PAUSED)
         assertEquals(DownloadStatus.PAUSED, states[list]?.status)
+        downloads.resume(setOf(songs.last().id))
+        network.connection.value = Connection.NONE
+        status(songs.last().id, DownloadStatus.WAITING)
+        assertEquals(DownloadStatus.WAITING, states[list]?.status)
         gate.release()
     }
 
@@ -298,15 +302,15 @@ class DownloadCommandsTest {
                     }
                 val queries = Tables(probe).downloadsQueries
                 queries.covers().executeAsList()
-                queries.addMembers(0L)
                 queries.addListReasons()
+                queries.addMissing(0L)
             }
             assertEquals(3, plans.size)
             for ((sql, steps) in plans) {
                 val text = steps.joinToString("\n")
                 assertFalse("SCAN i" in text, "$sql\n$text")
                 assertFalse("SCAN e" in text, "$sql\n$text")
-                assertFalse("TEMP B-TREE FOR ORDER BY" in text, "$sql\n$text")
+                assertFalse("SCAN f" in text, "$sql\n$text")
             }
         }
 }

@@ -34,7 +34,7 @@ class OwnFilesTest {
         val other = item("rope")
         val list = library.makeList(Universe.MUSIC, "Mixed", listOf(own, other))
         downloads.startList(list)
-        assertEquals(1 to 1, done(list).run { done to count })
+        assertEquals(2 to 2, done(list).run { done to count })
         assertEquals(setOf(other.id, list), states.keys)
         onlyFile(original("rope"))
 
@@ -56,17 +56,56 @@ class OwnFilesTest {
         val other = item("rope")
         library.addToList(list, listOf(other))
         done(other.id)
-        assertEquals(1 to 1, done(list).run { done to count })
+        assertEquals(2 to 2, done(list).run { done to count })
     }
 
     @Test
-    fun `an album only downloads what no folder holds`() = downloadsTest {
+    fun `an album or a playlist only downloads what no folder holds`() {
+        for (kind in listOf(Kind.ALBUM, Kind.PLAYLIST)) downloadsTest {
+            val own = scanned("reed").getValue("reed")
+            linkedSource(own, Source("quay", "reed"))
+            val group = item("shoal", kind)
+            downloads.start(group)
+            assertEquals(3 to 3, done(group.id).run { done to count })
+            contents(listOf(original("rope"), original("sail")))
+
+            folders.remove("music", "reed.ogg")
+            library.scan()
+            restart()
+            done(own.id)
+            assertEquals(3, server.calls.size)
+        }
+    }
+
+    @Test
+    fun `without its plugin, an album or a playlist still shows what a folder holds`() {
+        for (kind in listOf(Kind.ALBUM, Kind.PLAYLIST)) downloadsTest {
+            linkedSource(scanned("reed").getValue("reed"), Source("quay", "reed"))
+            val group = item("shoal", kind)
+            downloads.start(group)
+            done(group.id)
+            engine.plugins.remove("quay")
+            val inside = library.details(group).first { !it.loading }.content.items
+            assertEquals(listOf("reed", "rope", "sail"), inside.map { it.title }.sorted())
+        }
+    }
+
+    @Test
+    fun `an album that folders hold already is done at once`() = downloadsTest {
+        server.members = listOf("reed")
         linkedSource(scanned("reed").getValue("reed"), Source("quay", "reed"))
         val album = item("shoal", Kind.ALBUM)
         downloads.start(album)
-        assertEquals(2 to 2, done(album.id).run { done to count })
-        contents(listOf(original("rope"), original("sail")))
-        assertEquals(listOf("rope", "sail"), server.calls.map { it.key }.sorted())
+        assertEquals(1 to 1, done(album.id).run { done to count })
+        restart()
+        done(album.id)
+        assertEquals(
+            listOf(album.id),
+            library.shelf(Shelf.DOWNLOADED, Universe.MUSIC).first().map { it.id },
+        )
+        downloads.remove(setOf(album.id))
+        gone(setOf(album.id))
+        assertTrue(server.calls.isEmpty())
     }
 
     @Test
