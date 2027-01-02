@@ -22,7 +22,6 @@ import androidx.media3.session.SessionCommands
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
-import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,7 +31,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.vehicoule.api.Player
 import org.vehicoule.api.PlayerState
 import org.vehicoule.api.Queue
@@ -61,7 +59,9 @@ internal suspend fun stopIfStartFailed(
 interface PlaybackHost {
     val sound: Media3Sound
     val player: Player
-    val coversDir: File
+
+    /** A picture, by its address in an item. */
+    suspend fun cover(address: String): ByteArray?
 
     /** Returns once the saved queue is back, or once it is known that there is none. */
     suspend fun restored()
@@ -109,7 +109,6 @@ class PlaybackService : MediaLibraryService() {
 
     private var serviceScope: CoroutineScope? = null
     private var sessionPlayer: SessionPlayer? = null
-    private var coverLoader: LocalCoverBitmapLoader? = null
     private var session: MediaLibrarySession? = null
 
     override fun onCreate() {
@@ -129,11 +128,8 @@ class PlaybackService : MediaLibraryService() {
         )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         serviceScope = scope
-        val player =
-            SessionPlayer(host.sound.requirePlayerOnMain(), host.player, host.coversDir, scope)
+        val player = SessionPlayer(host.sound.requirePlayerOnMain(), host.player, scope)
         sessionPlayer = player
-        val loader = LocalCoverBitmapLoader(host.coversDir)
-        coverLoader = loader
 
         val openApp =
             PendingIntent.getActivity(
@@ -145,7 +141,7 @@ class PlaybackService : MediaLibraryService() {
         session =
             MediaLibrarySession.Builder(this, player, SessionAccess(host, scope))
                 .setSessionActivity(openApp)
-                .setBitmapLoader(CacheBitmapLoader(loader))
+                .setBitmapLoader(CacheBitmapLoader(SessionCovers(scope, host::cover)))
                 .build()
                 .also(::addSession)
     }
@@ -229,8 +225,6 @@ class PlaybackService : MediaLibraryService() {
         session = null
         sessionPlayer?.close()
         sessionPlayer = null
-        coverLoader?.close()
-        coverLoader = null
         // Without the service the system may silence or freeze us: give back audio now.
         (application as? PlaybackHost)?.sound?.releaseAudio()
         super.onDestroy()
@@ -309,8 +303,8 @@ class PlaybackService : MediaLibraryService() {
                         return@launch
                     }
                     val item =
-                        if (isForPlayback) buildSessionMediaItem(entry, host.coversDir)
-                        else withContext(Dispatchers.IO) { withCover(entry, host.coversDir) }
+                        if (isForPlayback) buildSessionMediaItem(entry)
+                        else withCover(entry, host::cover)
                     val startMs = if (ended) 0L else state.clock.now().coerceAtLeast(0L)
                     future.set(MediaSession.MediaItemsWithStartPosition(listOf(item), 0, startMs))
                 } catch (e: CancellationException) {

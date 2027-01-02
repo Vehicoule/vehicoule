@@ -137,6 +137,9 @@ internal class Actions(
             }
     }
 
+    /** In a folder of the user, not brought by a download: there is nothing to ask for. */
+    fun inFolder(id: ItemId) = id in marks.onDevice && id !in onDevice
+
     fun nameOf(plugin: String) =
         plugins.installed.value.find { it.info.id == plugin }?.info?.name ?: plugin
 

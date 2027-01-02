@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.vehicoule.api.Answer
 import org.vehicoule.api.Engine
 import org.vehicoule.api.Player
 import org.vehicoule.app.App as Screens
@@ -64,7 +65,7 @@ class App : Application(), PlaybackHost {
     private val visible = MutableStateFlow(false)
     private var startedActivities = 0
 
-    override val coversDir by lazy { File(filesDir, "covers") }
+    private val coversDir by lazy { File(filesDir, "covers") }
     override val sound by lazy { Media3Sound(this, MainScope()) }
     internal val notificationsGranted = MutableStateFlow(false)
     internal val downloadJobs by lazy { downloadJobPlanner() }
@@ -95,6 +96,9 @@ class App : Application(), PlaybackHost {
         startedActivities += if (started) 1 else -1
         visible.value = startedActivities > 0
     }
+
+    override suspend fun cover(address: String) =
+        (local.library.cover(address) as? Answer.Ok)?.value
 
     override suspend fun restored() = local.restored()
 

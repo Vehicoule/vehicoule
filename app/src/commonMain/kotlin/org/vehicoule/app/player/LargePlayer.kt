@@ -246,15 +246,16 @@ internal fun LargePlayer(
                     // Their own finger goes to the same list.
                     fun moved() = places.cover(growth).bottom - places.cover.bottom
                     Box(
-                        // Read before the list, although it is over it.
-                        Modifier.semantics {
-                                isTraversalGroup = true
-                                traversalIndex = -1f
-                            }
-                            .offset(y = top)
+                        Modifier.offset(y = top)
                             .fillMaxWidth()
                             .height(image + StepsHeight)
                             .graphicsLayer { translationY = moved() }
+                            // Read before the list, although it is over it. After the layer: what
+                            // it would cover without it is left out by TalkBack.
+                            .semantics {
+                                isTraversalGroup = true
+                                traversalIndex = -1f
+                            }
                             .scrollable(
                                 if (reads) lines else list,
                                 Orientation.Vertical,
@@ -315,15 +316,17 @@ internal fun LargePlayer(
                             onFold,
                             { growth.go(false) },
                             { (places.top / places.sheet.top).coerceIn(0f, 1f) },
-                            Modifier.semantics {
-                                    isTraversalGroup = true
-                                    traversalIndex = -1f
-                                }
-                                .graphicsLayer {
+                            Modifier.graphicsLayer {
                                     // Under the clock, even when the cover goes up behind it.
                                     val here = places.cover(growth).top.coerceAtLeast(status.toPx())
                                     translationY = here - places.cover.top - moved()
                                     alpha = late(growth.part)
+                                }
+                                // After the layer: TalkBack leaves out what it finds off the
+                                // screen.
+                                .semantics {
+                                    isTraversalGroup = true
+                                    traversalIndex = -1f
                                 },
                         )
                         PlayButton(

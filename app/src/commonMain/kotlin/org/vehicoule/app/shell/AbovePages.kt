@@ -137,7 +137,7 @@ internal fun AbovePages(places: Places) =
         else SearchButton(places::seek, Modifier.weight(1f))
     }
 
-/** At the end of its place. The shortcut is said when there is room for it. */
+/** At the end of its place. A computer says the shortcut, when there is room for it. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SearchButton(onClick: () -> Unit, modifier: Modifier) =
@@ -170,6 +170,6 @@ private fun SearchButton(onClick: () -> Unit, modifier: Modifier) =
                 Modifier.padding(start = 8.dp).then(if (room) Modifier.weight(1f) else Modifier),
                 maxLines = 1,
             )
-            if (room) Text("⌘ K", Modifier.alpha(0.7f))
+            if (room && LocalFrame.current.bar > 0.dp) Text("⌘ K", Modifier.alpha(0.7f))
         }
     }

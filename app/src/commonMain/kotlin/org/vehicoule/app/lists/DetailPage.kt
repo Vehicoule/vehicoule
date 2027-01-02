@@ -242,10 +242,10 @@ private fun SmallPlay(playing: Boolean, onPlay: (Boolean) -> Unit) =
             Controls.toggle,
             colors =
                 IconButtonDefaults.filledIconToggleButtonColors(
-                    primary,
-                    onPrimary,
-                    primary,
-                    onPrimary,
+                    containerColor = primary,
+                    contentColor = onPrimary,
+                    checkedContainerColor = primary,
+                    checkedContentColor = onPrimary,
                 ),
         ) {
             Icon(

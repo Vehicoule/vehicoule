@@ -58,6 +58,7 @@ import org.vehicoule.app.res.artist_empty
 import org.vehicoule.app.res.artists
 import org.vehicoule.app.res.disc
 import org.vehicoule.app.res.download
+import org.vehicoule.app.res.downloaded
 import org.vehicoule.app.res.edit_list
 import org.vehicoule.app.res.like
 import org.vehicoule.app.res.loading
@@ -81,6 +82,7 @@ import org.vehicoule.design.Controls
 import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.album
 import org.vehicoule.design.res.download
+import org.vehicoule.design.res.downloaded
 import org.vehicoule.design.res.edit
 import org.vehicoule.design.res.error
 import org.vehicoule.design.res.forward
@@ -310,15 +312,34 @@ private fun ItemActions(item: Item, heart: Liking, all: ((List<Item>) -> Unit) -
                         open = Open.LISTS
                     }
                     .takeIf { !person },
-                Action(Design.drawable.download, stringResource(Res.string.download)) {
-                        actions.download(item)
-                    }
+                deviceAction(item.id, { open = Open.MENU }) { actions.download(item) }
                     .takeIf { !person },
                 moreAction { open = Open.MENU },
             ),
         )
         if (open == Open.MENU) ItemMenu(item, open, { open = it })
         else ToList(all, open) { open = it }
+    }
+}
+
+/** Once it is there, the [onMenu] is where it can be removed: never by one touch. */
+@Composable
+private fun deviceAction(id: ItemId, onMenu: () -> Unit, onDownload: () -> Unit): Action? {
+    val actions = LocalActions.current
+    return when {
+        actions.inFolder(id) -> null
+        id in actions.onDevice ->
+            Action(
+                Design.drawable.downloaded,
+                stringResource(Res.string.downloaded),
+                onClick = onMenu,
+            )
+        else ->
+            Action(
+                Design.drawable.download,
+                stringResource(Res.string.download),
+                onClick = onDownload,
+            )
     }
 }
 
@@ -365,9 +386,7 @@ internal fun ListPage(page: String, id: ItemId) {
                         Action(Design.drawable.edit, stringResource(Res.string.edit_list)) {
                             actions.places.open(EDIT + id.value)
                         },
-                        Action(Design.drawable.download, stringResource(Res.string.download)) {
-                            actions.download(list)
-                        },
+                        deviceAction(id, { open = Open.MENU }) { actions.download(list) },
                         moreAction { open = Open.MENU },
                     ),
                 )

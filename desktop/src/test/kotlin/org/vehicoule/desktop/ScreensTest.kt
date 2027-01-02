@@ -271,6 +271,27 @@ class ScreensTest {
         }
 
     @Test
+    fun `on a phone on its side, the tabs have names and nothing of a computer shows`() =
+        on(1830f, 824f, 0.dp) {
+            for (name in listOf("Home", "Explore", "Library")) until(name) {
+                onAllNodes(hasContentDescription(name)).fetchSemanticsNodes().isNotEmpty()
+            }
+            see("Search")
+            assertEquals(0, onAllNodes(hasText("⌘ K")).fetchSemanticsNodes().size)
+        }
+
+    @Test
+    fun `a file of the user has nothing to download`() =
+        on(824f, 1830f, 0.dp) {
+            press("Library")
+            press("Tracks")
+            see("Song 1 by")
+            press("More")
+            see("Add to the queue")
+            assertEquals(0, onAllNodes(named("Download")).fetchSemanticsNodes().size)
+        }
+
+    @Test
     fun `a song whose file has gone says so`() =
         on(824f, 1830f, 0.dp) {
             press("Library")

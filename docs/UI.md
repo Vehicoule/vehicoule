@@ -155,8 +155,8 @@ What each place shows, from the boards. The same parts serve the three universes
   filter albums, tracks, playlists, artists; then one line with the order on the left, and on the right rows or covers, or shuffle for the
   tracks, and a new playlist. Covers are two in a row on a phone, as many as fit elsewhere. The choices of each filter are kept.
 - **Album and playlist, phone:** the cover fills the width up to the top of the screen, title, creator and "2013, 12 tracks, 55 min" on its
-  dark lower part, play half on its edge. Under it, joined: shuffle, heart, add to a playlist, download. A playlist shows its first four
-  covers. **Computer:** the cover alone at the left, on itself blurred and darkened, the words beside it. Its joined buttons end with the
+  dark lower part, play half on its edge. Under it, joined: shuffle, heart, add to a playlist, download. Once it is on the device, the last one
+  says so and opens the menu, where it can be removed. A playlist shows its first four covers. **Computer:** the cover alone at the left, on itself blurred and darkened, the words beside it. Its joined buttons end with the
   menu of the page, which a phone has above it. A long online playlist goes on as one scrolls.
 - **Editing a playlist:** the pencil opens a page with its name in a field, then its tracks with a handle at the start and a button to take
   them out at the end. Each change is written at once, so there is no "Done" as on the board, and leaving loses nothing. A track taken out

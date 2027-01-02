@@ -109,7 +109,7 @@ internal fun ItemMenu(
                                 }
                                 .takeIf { item.kind != Kind.PERSON },
                             deviceChoice(item.id) { actions.download(item) }
-                                .takeIf { item.kind != Kind.PERSON },
+                                ?.takeIf { item.kind != Kind.PERSON },
                             Choice(stringResource(Res.string.radio), Design.drawable.radio) {
                                     actions.radio(item)
                                 }
@@ -317,10 +317,11 @@ internal fun Ask(
         text = { Text(why) },
     )
 
-/** To the device, or off it when it is there. */
+/** To the device, or off it when it was downloaded. None for what is in a folder of the user. */
 @Composable
-internal fun deviceChoice(id: ItemId, onDownload: () -> Unit): Choice {
+internal fun deviceChoice(id: ItemId, onDownload: () -> Unit): Choice? {
     val actions = LocalActions.current
+    if (actions.inFolder(id)) return null
     return if (id in actions.onDevice)
         Choice(stringResource(Res.string.device_remove), Design.drawable.downloaded) {
             actions.removeDownloads(setOf(id))

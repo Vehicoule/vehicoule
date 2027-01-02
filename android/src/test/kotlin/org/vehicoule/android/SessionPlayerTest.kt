@@ -1,54 +1,16 @@
 package org.vehicoule.android
 
 import androidx.media3.common.Player as Media3Player
-import java.io.File
-import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import org.vehicoule.api.Cover
 import org.vehicoule.api.Creator
 import org.vehicoule.api.Repeat
 import org.vehicoule.api.Status
 
 class SessionPlayerTest {
-
-    @Test
-    fun resolvesLocalCoversAndRefusesNetworkAndTraversal() {
-        val root = Files.createTempDirectory("vehicoule-covers-test").toFile()
-        try {
-            val coversDir = File(root, "covers").apply { mkdirs() }
-            val coverFile =
-                File(coversDir, "album42.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
-            File(root, "outside.jpg").writeBytes(byteArrayOf(4, 5, 6))
-
-            assertEquals(
-                coverFile.canonicalFile,
-                resolveCoverFile(Cover("cover:album42"), coversDir),
-            )
-            assertNull(resolveCoverFile(Cover("cover:missing"), coversDir))
-            assertNull(resolveCoverFile(Cover("https://example.test/cover.jpg"), coversDir))
-            assertNull(resolveCoverFile(Cover("http://example.test/cover.jpg"), coversDir))
-            assertNull(resolveCoverFile(Cover("cover:../outside"), coversDir))
-            assertNull(resolveCoverFile(Cover("cover:sub/file"), coversDir))
-            assertNull(resolveCoverFile(Cover("cover:"), coversDir))
-            assertNull(resolveCoverFile(null, coversDir))
-
-            assertEquals(
-                coverFile.canonicalFile,
-                resolveCoverFile(
-                    Cover("https://example.test/large.jpg", small = "cover:album42"),
-                    coversDir,
-                ),
-            )
-            assertTrue(isFileInsideDir(coverFile, coversDir))
-            assertFalse(isFileInsideDir(File(root, "outside.jpg"), coversDir))
-        } finally {
-            root.deleteRecursively()
-        }
-    }
 
     @Test
     fun formatsCreators() {
