@@ -194,7 +194,9 @@ private suspend fun saveFile(name: String, bytes: ByteArray): Boolean {
 
 /** What was there stays until the new one is whole: it may be the only backup. */
 internal fun replace(file: File, bytes: ByteArray) {
-    val whole = File.createTempFile(".vehicoule", null, file.absoluteFile.parentFile)
+    // For this user only, as it may hold all of a library.
+    val whole =
+        Files.createTempFile(file.absoluteFile.parentFile.toPath(), ".vehicoule", null).toFile()
     try {
         whole.outputStream().use {
             it.write(bytes)

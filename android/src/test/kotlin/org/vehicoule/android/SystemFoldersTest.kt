@@ -37,7 +37,7 @@ class SystemFoldersTest {
         assertEquals(2004, yearOf("20040506"))
         assertNull(yearOf("20230415T101112.000Z"))
         assertNull(yearOf("19040101T000000.000Z"))
-        assertNull(yearOf("unknown"))
+        for (bad in listOf("unknown", "", "0000", "15/04/2023", "3 May")) assertNull(yearOf(bad))
     }
 
     /** Android walks each domain from its own folder and compares whole paths. */

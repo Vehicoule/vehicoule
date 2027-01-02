@@ -81,11 +81,13 @@ class DesktopLinkTest {
             replace(file, "new".toByteArray())
             assertEquals("new", file.readText())
             assertEquals(listOf(file), folder.listFiles()?.toList())
-            folder.setWritable(false)
-            assertFailsWith<IOException> { replace(file, "other".toByteArray()) }
-            assertEquals("new", file.readText())
+            // The move is refused, on every system.
+            val full = File(folder, "full").apply { mkdirs() }
+            val inside = File(full, "old").apply { writeText("old") }
+            assertFailsWith<IOException> { replace(full, "other".toByteArray()) }
+            assertEquals("old", inside.readText())
+            assertEquals(setOf(file, full), folder.listFiles()?.toSet())
         } finally {
-            folder.setWritable(true)
             folder.deleteRecursively()
         }
     }

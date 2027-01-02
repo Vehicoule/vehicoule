@@ -81,9 +81,12 @@ internal suspend fun watchPlayback(context: Context) {
             .getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "vehicoule:loading")
     awake.setReferenceCounted(false)
+    var loading = false
     (context as PlaybackHost).player.state.collect {
-        if (it.status != Status.LOADING) awake.release()
-        else if (!awake.isHeld) awake.acquire(LOADING_MS)
+        if (loading != (it.status == Status.LOADING)) {
+            loading = !loading
+            if (loading) awake.acquire(LOADING_MS) else awake.release()
+        }
         if (mapPlayWhenReady(it.status)) PlaybackService.start(context)
     }
 }
