@@ -934,6 +934,7 @@ public final class org/vehicoule/api/Reason : java/lang/Enum {
 	public static final field ADDED Lorg/vehicoule/api/Reason;
 	public static final field DECADE Lorg/vehicoule/api/Reason;
 	public static final field FORGOTTEN Lorg/vehicoule/api/Reason;
+	public static final field KEPT Lorg/vehicoule/api/Reason;
 	public static final field LIKED Lorg/vehicoule/api/Reason;
 	public static final field NEVER_PLAYED Lorg/vehicoule/api/Reason;
 	public static final field NOW Lorg/vehicoule/api/Reason;

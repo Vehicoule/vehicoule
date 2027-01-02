@@ -87,6 +87,7 @@ final enum class org.vehicoule.api/Reason : kotlin/Enum<org.vehicoule.api/Reason
     enum entry ADDED // org.vehicoule.api/Reason.ADDED|null[0]
     enum entry DECADE // org.vehicoule.api/Reason.DECADE|null[0]
     enum entry FORGOTTEN // org.vehicoule.api/Reason.FORGOTTEN|null[0]
+    enum entry KEPT // org.vehicoule.api/Reason.KEPT|null[0]
     enum entry LIKED // org.vehicoule.api/Reason.LIKED|null[0]
     enum entry NEVER_PLAYED // org.vehicoule.api/Reason.NEVER_PLAYED|null[0]
     enum entry NOW // org.vehicoule.api/Reason.NOW|null[0]

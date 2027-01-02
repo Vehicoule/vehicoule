@@ -90,6 +90,7 @@ class ScreensTest {
                 setField(FieldKey.ARTIST, artist)
                 setField(FieldKey.ALBUM_ARTIST, artist)
                 setField(FieldKey.TRACK, "$number")
+                setField(FieldKey.YEAR, "1994")
                 setField(
                     StandardArtwork().apply {
                         binaryData = cover
@@ -241,7 +242,7 @@ class ScreensTest {
     @Test
     fun `on a phone, from a folder to the player`() =
         on(824f, 1830f, 0.dp) {
-            see("Low Tide")
+            see("You have not played it yet")
             press("Library")
             seeCover(COLORS[0])
             seeCover(COLORS[1])
@@ -267,7 +268,7 @@ class ScreensTest {
         on(824f, 1830f, 0.dp) {
             see("You have not played it yet")
             press("Never played")
-            see("Made again each day")
+            see("A new one every day")
             press("Add to a playlist")
             press("New playlist")
             onAllNodes(hasSetTextAction()).onFirst().performTextInput("Discover")

@@ -33,7 +33,8 @@ class SuggestedTest {
         liked: Boolean = false,
     ) =
         List(count) {
-            Owned("$album-$it", album, person, year, savedMs = 1, liked, plays, lastMs)
+            val lately = if (lastMs >= ago(90)) plays else 0
+            Owned("$album-$it", album, person, year, savedMs = 1, liked, plays, lately, lastMs)
         }
 
     private fun album(id: String, person: String, savedMs: Long? = 1, year: Int? = null) =
@@ -51,20 +52,59 @@ class SuggestedTest {
     }
 
     @Test
-    fun `the album is one that was loved, else one never played, else one played often`() {
+    fun `the album is one to hear again or to discover, else one played often, else any`() {
         val old = album("old", "a")
         val new = album("new", "b")
         val often = album("often", "c")
         val oldSongs = songs(2, "a", "old", plays = 2, lastMs = ago(31))
         val oftenSongs = songs(2, "c", "often", plays = 2, lastMs = ago(1))
-        fun of(tracks: List<Owned>, vararg albums: Owned) =
-            choose(tracks, albums.toList(), today).album?.let { it.reason to it.ids.single() }
+        val onceSongs = songs(2, "c", "often", plays = 1, lastMs = ago(1))
+        fun of(tracks: List<Owned>, vararg albums: Owned, day: Long = today) =
+            choose(tracks, albums.toList(), day).album?.let { it.reason to it.ids.single() }
         assertEquals(
-            Reason.FORGOTTEN to "old",
-            of(oldSongs + oftenSongs, often, new, old),
+            setOf(Reason.FORGOTTEN to "old", Reason.NEVER_PLAYED to "new"),
+            (0..9)
+                .map { of(oldSongs + oftenSongs, often, new, old, day = today + it * DAY_MS) }
+                .toSet(),
         )
+        assertEquals(Reason.FORGOTTEN to "old", of(oldSongs + oftenSongs, often, old))
         assertEquals(Reason.NEVER_PLAYED to "new", of(oftenSongs, often, new))
         assertEquals(Reason.OFTEN to "often", of(oftenSongs, often))
+        assertEquals(Reason.KEPT to "often", of(onceSongs, often))
+    }
+
+    @Test
+    fun `an album without a known track is there only if something can open it`() {
+        val lost = Owned("lost", savedMs = 1, gone = true)
+        assertNull(choose(emptyList(), listOf(lost), today).album)
+        val known = Owned("known", savedMs = 1)
+        assertEquals(listOf("known"), choose(emptyList(), listOf(lost, known), today).album?.ids)
+    }
+
+    @Test
+    fun `what comes today waits for tomorrow, except among the last added and the first day`() {
+        val old = songs(7, "a", liked = true)
+        val now = Owned("now", "a-album", "a", savedMs = today + 1, liked = true)
+        val albums = listOf(album("x", "b"), album("y", "b"), album("new", "b", today + 1))
+        val choices = choose(old + now, albums, today)
+        assertEquals(0, choices.mixes.size)
+        assertEquals("new", choices.row(Reason.ADDED)?.ids?.first())
+        assertEquals(listOf("new"), choose(listOf(now), albums.takeLast(1), today).album?.ids)
+    }
+
+    @Test
+    fun `two neighbours look different when it is possible`() {
+        val tracks =
+            listOf("a", "b", "c").flatMap {
+                songs(1, it, "$it-heard", plays = 1, lastMs = ago(2))
+            }
+        val albums =
+            listOf("a", "b", "c").flatMap { by -> (1..4).map { album("$by$it", by) } } +
+                album("a-heard", "a")
+        assertEquals(
+            listOf(Reason.SAME_PEOPLE, Reason.PEOPLE, Reason.ADDED),
+            choose(tracks, albums, today).rows.map { it.reason },
+        )
     }
 
     @Test
@@ -87,7 +127,10 @@ class SuggestedTest {
     fun `mixes go around a person, a decade, the likes and what was never played`() {
         val heard = songs(8, "a", plays = 1, lastMs = ago(2), liked = true)
         val never = songs(9, "b", "nineties")
-        val choices = choose(heard + never, listOf(album("nineties", "b", year = 1994)), today)
+        val wrong = songs(8, "c", "wrong", year = 9, plays = 1, lastMs = ago(300))
+        val albums = listOf(album("nineties", "b", year = 1994))
+        val choices = choose(heard + never, albums, today)
+        assertEquals(1, choose(never + wrong, albums, today).mix(Reason.DECADE).size)
         assertEquals("a", choices.mix(Reason.PERSON).single().from)
         assertEquals(heard.map { it.id }.toSet(), choices.mix(Reason.LIKED).single().ids.toSet())
         assertEquals(1990, choices.mix(Reason.DECADE).single().decade)
@@ -98,6 +141,12 @@ class SuggestedTest {
     @Test
     fun `a mix takes eight tracks at least and fifty at most`() {
         assertEquals(0, choose(songs(7, "a", liked = true), emptyList(), today).mixes.size)
+        // One alone does not make a carousel.
+        val one =
+            songs(8, "a", liked = true, plays = 1, lastMs = ago(2)).map {
+                Owned(it.id, savedMs = 1, liked = true, plays = 1, lastMs = it.lastMs)
+            }
+        assertEquals(0, choose(one, emptyList(), today).mixes.size)
         val many = choose(songs(80, "a", liked = true), emptyList(), today)
         assertEquals(50, many.mix(Reason.LIKED).single().ids.toSet().size)
     }
@@ -144,10 +193,12 @@ class SuggestedTest {
         val tracks =
             songs(1, "before", plays = 50, lastMs = ago(200)) +
                 songs(1, "some", plays = 2, lastMs = ago(3)) +
+                // Played much, but once only these last months.
+                Owned("tired", person = "tired", plays = 99, lately = 1, lastMs = ago(3)) +
                 songs(1, "most", plays = 9, lastMs = ago(3)) +
                 songs(1, "never")
         val people = choose(tracks, emptyList(), today).row(Reason.PEOPLE)
-        assertEquals(listOf("most", "some", "before"), people?.ids)
+        assertEquals(listOf("most", "some", "tired", "before"), people?.ids)
     }
 
     @Test

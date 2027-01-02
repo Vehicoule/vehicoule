@@ -25,6 +25,8 @@ enum class Reason {
     FORGOTTEN,
     OFTEN,
     NEVER_PLAYED,
+    /** An album, when there is nothing more to say of it. */
+    KEPT,
 
     // Mixes.
     PERSON,

@@ -133,8 +133,8 @@ internal class DemoLibrary(
                 listOf(
                     Suggestion(Reason.SAME_PEOPLE, albums.drop(1).take(5), from = albums[0]),
                     Suggestion(Reason.NOW, tracks.filter { it.number == 2 }),
-                    Suggestion(Reason.PEOPLE, DemoItems.persons),
                     Suggestion(Reason.ADDED, albums.takeLast(6)),
+                    Suggestion(Reason.PEOPLE, DemoItems.persons),
                     Suggestion(Reason.FORGOTTEN, tracks.filter { it.number == 5 }),
                 ),
             )

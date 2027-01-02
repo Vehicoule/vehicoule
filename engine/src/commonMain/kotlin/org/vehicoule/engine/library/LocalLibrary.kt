@@ -110,16 +110,26 @@ internal class LocalLibrary(
         marksRead.await()
         emitAll(
             combine(
-                    database.changes("item", "creator", "code", "mark", "play"),
+                    database.changes("item", "creator", "code", "plugin", "plugin_version"),
+                    // Each song that is played writes there, and changes nothing before tomorrow.
+                    database
+                        .changes("mark", "play")
+                        .map {
+                            database.read { libraryQueries.suggestedFrom(dayMs).executeAsOne() }
+                        }
+                        .distinctUntilChanged(),
                     marks.map { it.unavailable }.distinctUntilChanged(),
-                ) { _, unavailable ->
-                    unavailable
+                ) { _, _, _ ->
                 }
                 .conflate()
-                .transform { unavailable ->
-                    emit(database.read { readSuggestions(universe, dayMs, unavailable) })
+                .transform {
+                    emit(
+                        database.read {
+                            readSuggestions(universe, dayMs, online?.openers(this).orEmpty())
+                        },
+                    )
                     // A scan writes hundreds of times in a row, and this reads the whole library.
-                    if (database.scanOrRestore.isLocked) delay(5.seconds)
+                    delay(if (database.scanOrRestore.isLocked) 5.seconds else 1.seconds)
                 }
                 .distinctUntilChanged(),
         )

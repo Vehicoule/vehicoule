@@ -19,6 +19,12 @@ private const val LINES = 4
 private const val MIX_MAX = 50
 private const val ROW_MAX = 12
 
+/** Of the persons played most, those a mix may be around. */
+private const val PEOPLE_MAX = 20
+
+/** An older one is a mistake in a file. */
+private val Years = 1900..2100
+
 /** A track, or an album with what was done with its tracks. */
 internal class Owned(
     val id: String,
@@ -29,10 +35,14 @@ internal class Owned(
     val savedMs: Long? = null,
     val liked: Boolean = false,
     val plays: Int = 0,
+    /** Of these, those of the last three months. */
+    val lately: Int = 0,
     /** 0: never. */
     val lastMs: Long = 0,
     /** Nothing can open it now. */
     val gone: Boolean = false,
+    /** When the user first had something of it. */
+    val sinceMs: Long? = savedMs,
 ) {
     val loved
         get() = liked || plays >= 3
@@ -47,10 +57,19 @@ internal class Chosen(
 
 internal class Choices(val album: Chosen?, val mixes: List<Chosen>, val rows: List<Chosen>)
 
-/** What [Suggestions] shows on the day that began at [dayMs]. The same answer all day long. */
+/**
+ * What [Suggestions] shows on the day that began at [dayMs]. The same answer all day long: what
+ * comes into the library waits for the next one, except among what was added last. The very first
+ * day, all of it came today.
+ */
 internal fun choose(tracks: List<Owned>, albums: List<Owned>, dayMs: Long): Choices {
-    val day = Day(tracks.filter { !it.gone }, albumsOf(tracks, albums), dayMs)
-    return Choices(day.album(), day.mixes(), day.rows())
+    val all = albumsOf(tracks, albums)
+    val first = (tracks + all).none { it.sinceMs != null && it.sinceMs < dayMs }
+    fun List<Owned>.before() = filter {
+        it.plays > 0 || it.sinceMs != null && (first || it.sinceMs < dayMs)
+    }
+    val day = Day(tracks.filter { !it.gone }.before(), all.before(), all, dayMs)
+    return Choices(day.album, day.mixes(), day.rows())
 }
 
 /** Those the user keeps, or has tracks of, and can play. They were heard when their tracks were. */
@@ -58,30 +77,35 @@ private fun albumsOf(tracks: List<Owned>, albums: List<Owned>): List<Owned> {
     val inside = tracks.groupBy { it.album }
     return albums.mapNotNull { album ->
         val own = inside[album.id].orEmpty()
-        if (if (own.isEmpty()) album.savedMs == null else own.all { it.gone })
+        if (if (own.isEmpty()) album.savedMs == null || album.gone else own.all { it.gone })
             return@mapNotNull null
+        val saved = own.mapNotNull { it.savedMs }
         Owned(
             album.id,
             person = album.person,
             year = album.year,
-            savedMs = album.savedMs ?: own.mapNotNull { it.savedMs }.maxOrNull(),
+            savedMs = album.savedMs ?: saved.maxOrNull(),
             liked = album.liked,
             plays = own.sumOf { it.plays },
             lastMs = own.maxOfOrNull { it.lastMs } ?: 0,
+            sinceMs = (saved + listOfNotNull(album.savedMs)).minOrNull(),
         )
     }
 }
 
-private class Day(val tracks: List<Owned>, val albums: List<Owned>, val dayMs: Long) {
+private class Day(
+    val tracks: List<Owned>,
+    val albums: List<Owned>,
+    /** With those of today. */
+    val allAlbums: List<Owned>,
+    val dayMs: Long,
+) {
     private val byPerson = tracks.filter { it.person != null }.groupBy { it.person!! }
 
     /** The most played first, those of the last months before the others. */
     private val people =
         byPerson.entries
-            .map { (id, own) ->
-                val lately = own.filter { it.lastMs >= dayMs - 90 * DAY }.sumOf { it.plays }
-                Triple(id, lately, own.sumOf { it.plays })
-            }
+            .map { (id, own) -> Triple(id, own.sumOf { it.lately }, own.sumOf { it.plays }) }
             .filter { it.third > 0 }
             .sortedWith(compareBy({ -it.second }, { -it.third }, { it.first }))
             .map { it.first }
@@ -98,20 +122,36 @@ private class Day(val tracks: List<Owned>, val albums: List<Owned>, val dayMs: L
 
     private fun List<Owned>.ids(most: Int) = take(most).map { it.id }
 
-    private fun row(reason: Reason, from: List<Owned>, least: Int, about: String? = null) =
-        if (from.size < least) null else Chosen(reason, from.ids(ROW_MAX), about)
+    private fun row(
+        reason: Reason,
+        from: List<Owned>,
+        least: Int,
+        most: Int,
+        about: String? = null,
+    ) = if (from.size < least) null else Chosen(reason, from.ids(most), about)
 
-    fun album(): Chosen? {
+    /** Covers. The album above is not among them, unless there would be too few. */
+    private fun covers(reason: Reason, from: List<Owned>, about: String? = null): Chosen? {
+        val others = from.filter { it.id != album?.ids?.single() }
+        return row(reason, others.takeIf { it.size >= ROW } ?: from, ROW, ROW_MAX, about)
+    }
+
+    /** What to hear again one day, what to discover another. Else one they play, else any. */
+    val album: Chosen? = run {
         fun one(reason: Reason, from: List<Owned>) =
             from.minWithOrNull(compareBy({ turn(it.id) }, { it.id }))?.let {
                 Chosen(reason, listOf(it.id))
             }
-        return one(
-            Reason.FORGOTTEN,
-            albums.filter { it.loved && it.plays > 0 && it.lastMs < dayMs - 30 * DAY },
-        )
-            ?: one(Reason.NEVER_PLAYED, albums.filter { it.plays == 0 })
+        listOfNotNull(
+                one(
+                    Reason.FORGOTTEN,
+                    albums.filter { it.loved && it.plays > 0 && it.lastMs < dayMs - 30 * DAY },
+                ),
+                one(Reason.NEVER_PLAYED, albums.filter { it.plays == 0 }),
+            )
+            .minByOrNull { turn(it.reason.name) }
             ?: one(Reason.OFTEN, albums.filter { it.plays >= 3 })
+            ?: one(Reason.KEPT, albums)
     }
 
     fun mixes(): List<Chosen> {
@@ -122,11 +162,13 @@ private class Day(val tracks: List<Owned>, val albums: List<Owned>, val dayMs: L
         val years = albums.associate { it.id to it.year }
         val decades =
             kept
-                .groupBy { track -> (track.year ?: years[track.album])?.let { it / 10 * 10 } }
+                .groupBy { track ->
+                    (track.year ?: years[track.album])?.takeIf { it in Years }?.let { it / 10 * 10 }
+                }
                 .filterKeys { it != null }
         val all =
             people
-                .take(8)
+                .take(PEOPLE_MAX)
                 .mapNotNull { mix(Reason.PERSON, byPerson.getValue(it), person = it) }
                 .sortedBy { turn(it.from!!) }
                 .take(3) +
@@ -138,27 +180,53 @@ private class Day(val tracks: List<Owned>, val albums: List<Owned>, val dayMs: L
                     mix(Reason.LIKED, tracks.filter { it.liked }),
                     mix(Reason.NEVER_PLAYED, kept.filter { it.plays == 0 }),
                 )
+        // One card alone does not make a carousel.
+        if (all.size < 2) return emptyList()
         return all.sortedBy { turn("${it.reason} ${it.from} ${it.decade}") }
     }
 
-    fun rows(): List<Chosen> =
-        listOfNotNull(
-            samePeople(),
-            row(Reason.NOW, now(), LINES),
-            if (people.size < ROW) null else Chosen(Reason.PEOPLE, people.take(ROW_MAX)),
-            row(
-                Reason.ADDED,
-                albums
-                    .filter { it.savedMs != null }
-                    .sortedWith(compareBy({ -it.savedMs!! }, { it.id })),
-                ROW,
-            ),
-            row(
-                Reason.FORGOTTEN,
-                tracks.filter { it.loved && it.plays > 0 && it.lastMs < dayMs - 182 * DAY }.drawn(),
-                LINES,
-            ),
-        )
+    /** In this order, except that two neighbours look different as long as it is possible. */
+    fun rows(): List<Chosen> {
+        val left =
+            listOfNotNull(
+                    samePeople(),
+                    row(Reason.NOW, now(), LINES, MIX_MAX),
+                    covers(
+                        Reason.ADDED,
+                        allAlbums
+                            .filter { it.savedMs != null }
+                            .sortedWith(compareBy({ -it.savedMs!! }, { it.id })),
+                    ),
+                    if (people.size < ROW) null else Chosen(Reason.PEOPLE, people.take(ROW_MAX)),
+                    row(
+                        Reason.FORGOTTEN,
+                        tracks
+                            .filter {
+                                it.loved && it.plays > 0 && it.lastMs < dayMs - 182 * DAY
+                            }
+                            .drawn(),
+                        LINES,
+                        MIX_MAX,
+                    ),
+                )
+                .toMutableList()
+        return buildList {
+            while (left.isNotEmpty()) {
+                val next = left.indexOfFirst { it.look != lastOrNull()?.look }.coerceAtLeast(0)
+                add(left.removeAt(next))
+            }
+        }
+    }
+
+    /** Lines, round pictures or covers. */
+    private val Chosen.look
+        get() =
+            when (reason) {
+                Reason.NOW,
+                Reason.FORGOTTEN -> 0
+                Reason.PEOPLE -> 1
+                else -> 2
+            }
 
     private fun samePeople(): Chosen? {
         val theirs = albums.filter { it.person != null }.groupBy { it.person }
@@ -167,7 +235,7 @@ private class Day(val tracks: List<Owned>, val albums: List<Owned>, val dayMs: L
             .sortedWith(compareBy({ -it.lastMs }, { it.id }))
             .firstNotNullOfOrNull { heard ->
                 val others = theirs.getValue(heard.person).filter { it.id != heard.id }
-                row(Reason.SAME_PEOPLE, others.drawn(), ROW, heard.id)
+                covers(Reason.SAME_PEOPLE, others.drawn(), heard.id)
             }
     }
 
@@ -177,8 +245,10 @@ private class Day(val tracks: List<Owned>, val albums: List<Owned>, val dayMs: L
             byPerson.values
                 .filter { own -> own.any { it.lastMs >= dayMs - 30 * DAY } }
                 .sortedWith(compareBy({ own -> -own.maxOf { it.lastMs } }, { it.first().id }))
+                .map { own -> own.filter { it.lastMs < dayMs - 7 * DAY } }
+                .filter { it.isNotEmpty() }
                 .take(ROW_MAX)
-                .map { own -> own.filter { it.lastMs < dayMs - 7 * DAY }.drawn().take(ROW_MAX) }
+                .map { it.drawn().take(ROW_MAX) }
         return (0 until ROW_MAX).flatMap { i -> each.mapNotNull { it.getOrNull(i) } }
     }
 }
@@ -186,12 +256,14 @@ private class Day(val tracks: List<Owned>, val albums: List<Owned>, val dayMs: L
 internal fun Tables.readSuggestions(
     universe: Universe,
     dayMs: Long,
-    unavailable: Set<ItemId>,
+    openers: Set<String>,
 ): Suggestions {
+    // Read with the rest: a file that goes is never shown for a moment.
+    val unavailable = readUnavailable(openers)
     val tracks = ArrayList<Owned>()
     val albums = ArrayList<Owned>()
     libraryQueries
-        .suggestable(dayMs, universe.name.lowercase()) {
+        .suggestable(openers, dayMs - 90 * DAY, dayMs, universe.name.lowercase()) {
             id,
             kind,
             album,
@@ -200,7 +272,9 @@ internal fun Tables.readSuggestions(
             saved,
             liked,
             plays,
-            last ->
+            lately,
+            last,
+            opens ->
             val one =
                 Owned(
                     id,
@@ -210,8 +284,9 @@ internal fun Tables.readSuggestions(
                     saved,
                     liked != null && liked < dayMs,
                     plays?.toInt() ?: 0,
+                    lately?.toInt() ?: 0,
                     last ?: 0,
-                    gone = ItemId(id) in unavailable,
+                    gone = if (kind == "album") !opens else ItemId(id) in unavailable,
                 )
             if (kind == "album") albums += one else tracks += one
         }

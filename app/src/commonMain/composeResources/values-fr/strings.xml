@@ -126,8 +126,8 @@
     </plurals>
     <string name="suggestion">Suggestion</string>
     <string name="mixes">Tes mix</string>
-    <string name="mixes_why">Refaits chaque jour</string>
-    <string name="mix_why">Refait chaque jour</string>
+    <string name="mixes_why">De nouveaux chaque jour</string>
+    <string name="mix_why">Un nouveau chaque jour</string>
     <string name="mix_person">Mix %1$s</string>
     <string name="mix_decade">Années %1$s</string>
     <string name="never_played">Jamais écoutés</string>
@@ -136,10 +136,11 @@
     <string name="forgotten_why">Pas écoutés depuis six mois</string>
     <string name="forgotten_album">Pas écouté depuis un mois</string>
     <string name="played_often">Tu l’écoutes souvent</string>
+    <string name="kept_album">Dans ta bibliothèque</string>
     <string name="same_people">Parce que tu as écouté %1$s</string>
     <string name="same_people_why">Albums du même artiste</string>
     <string name="listen_now">À écouter maintenant</string>
-    <string name="listen_now_why">Par les artistes que tu viens d’écouter</string>
+    <string name="listen_now_why">Par les artistes que tu écoutes en ce moment</string>
     <string name="your_artists">Tes artistes</string>
     <string name="your_artists_why">Ceux que tu écoutes le plus</string>
     <string name="added_lately">Ajoutés récemment</string>

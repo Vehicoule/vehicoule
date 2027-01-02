@@ -359,7 +359,7 @@ private fun deviceAction(id: ItemId, onMenu: () -> Unit, onDownload: () -> Unit)
 
 /** All that a menu has. On a phone it is above the page already. */
 @Composable
-private fun moreAction(onClick: () -> Unit) =
+internal fun moreAction(onClick: () -> Unit) =
     Action(Design.drawable.more, stringResource(Res.string.more), onClick = onClick).takeIf {
         LocalFrame.current.wide
     }
@@ -515,7 +515,7 @@ internal fun ItemsRow.name() = title.ifEmpty {
 
 /** Covers that go on beyond the edge of the page. */
 @Composable
-internal fun CoverRow(items: List<Item>) {
+internal fun CoverRow(items: List<Item>, width: Dp = 144.dp) {
     // A source may give the same one twice.
     val once = remember(items) { items.distinctBy { it.id } }
     LazyRow(
@@ -523,7 +523,7 @@ internal fun CoverRow(items: List<Item>) {
         contentPadding = PaddingValues(horizontal = pageMargin()),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        items(once, { it.id.value }) { ItemCard(it, Modifier.width(144.dp)) }
+        items(once, { it.id.value }) { ItemCard(it, Modifier.width(width)) }
     }
 }
 

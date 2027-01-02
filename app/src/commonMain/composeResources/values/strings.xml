@@ -126,8 +126,8 @@
     </plurals>
     <string name="suggestion">Suggestion</string>
     <string name="mixes">Your mixes</string>
-    <string name="mixes_why">Made again each day</string>
-    <string name="mix_why">Made again each day</string>
+    <string name="mixes_why">New ones every day</string>
+    <string name="mix_why">A new one every day</string>
     <string name="mix_person">%1$s mix</string>
     <string name="mix_decade">The %1$ss</string>
     <string name="never_played">Never played</string>
@@ -136,13 +136,14 @@
     <string name="forgotten_why">Not played for six months</string>
     <string name="forgotten_album">Not played for a month</string>
     <string name="played_often">You play it often</string>
+    <string name="kept_album">From your library</string>
     <string name="same_people">Because you played %1$s</string>
     <string name="same_people_why">Albums by the same artist</string>
-    <string name="listen_now">Play now</string>
-    <string name="listen_now_why">By the artists you played lately</string>
+    <string name="listen_now">Listen now</string>
+    <string name="listen_now_why">By the artists you have been playing</string>
     <string name="your_artists">Your artists</string>
     <string name="your_artists_why">The ones you play most</string>
-    <string name="added_lately">Just added</string>
+    <string name="added_lately">Recently added</string>
     <string name="added_lately_why">Your latest albums</string>
     <string name="playlists_why">The ones you made</string>
     <string name="home_end">That is all from your library.</string>

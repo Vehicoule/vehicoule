@@ -34,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,6 +81,7 @@ import org.vehicoule.app.res.suggestion
 import org.vehicoule.app.settings.Alone
 import org.vehicoule.app.settings.DoorsIn
 import org.vehicoule.app.settings.MORE_PLUGINS
+import org.vehicoule.app.shell.LocalFrame
 import org.vehicoule.app.shell.PageList
 import org.vehicoule.app.shell.Tab
 import org.vehicoule.app.shell.UnderBar
@@ -109,8 +109,15 @@ internal fun HomePage() {
     val first = suggestions?.album?.items?.firstOrNull()
 
     val folders by actions.library.folders.collectAsState()
-    val known = suggestions != null && played != null
-    val empty = known && first == null && played.isNullOrEmpty()
+    val known = suggestions != null && played != null && lists != null
+    val filled = lists.orEmpty().filter { it.count > 0 }
+    val empty =
+        known &&
+            first == null &&
+            played.isNullOrEmpty() &&
+            suggestions.mixes.isEmpty() &&
+            suggestions.rows.isEmpty() &&
+            filled.isEmpty()
     val reading = folders.filter { it.state == FolderState.SCANNING }
     // The very first time only: the folders are read again at each start.
     var filling by rememberSaveable { mutableStateOf(false) }
@@ -133,7 +140,6 @@ internal fun HomePage() {
             mixes(suggestions.mixes)
             for (row in suggestions.rows) suggested(row)
         }
-        val filled = lists.orEmpty().filter { it.count > 0 }
         if (filled.isNotEmpty()) {
             heading(
                 "playlists",
@@ -146,7 +152,7 @@ internal fun HomePage() {
             nothing(Design.drawable.music) { stringResource(Res.string.home_empty) }
             item("doors in") { DoorsIn { places.open(MORE_PLUGINS) } }
         }
-        rowsOf(browsed, first = !image && !filling && last.isEmpty())
+        rowsOf(browsed, first = !image && !filling && empty)
         if (!empty && browsed.nothingThere) item("end") { End() }
     }
 
@@ -244,7 +250,7 @@ private const val DOORS = 4
 @Composable
 private fun Last(played: List<Item>) {
     val actions = LocalActions.current
-    val columns = if (LocalDensity.current.fontScale > 1.3f) 1 else 2
+    val columns = if (LocalFrame.current.tight) 1 else 2
     val shown = played.take(DOORS)
     Column(
         Modifier.block(),
@@ -257,12 +263,15 @@ private fun Last(played: List<Item>) {
             ) {
                 items.forEachIndexed { i, item ->
                     val at = line * columns + i
-                    LastDoor(
-                        item,
-                        corners(at, shown.size, columns),
-                        { actions.play(played, at) },
-                        Modifier.weight(1f).fillMaxHeight(),
-                    )
+                    // An open menu stays with its track when another one comes before it.
+                    key(item.id) {
+                        LastDoor(
+                            item,
+                            corners(at, shown.size, columns),
+                            { actions.play(played, at) },
+                            Modifier.weight(1f).fillMaxHeight(),
+                        )
+                    }
                 }
                 repeat(columns - items.size) { Spacer(Modifier.weight(1f)) }
             }

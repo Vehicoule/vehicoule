@@ -1,12 +1,14 @@
 package org.vehicoule.app.lists
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlin.time.Clock
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Played
 import org.vehicoule.app.res.Res
@@ -27,15 +29,20 @@ internal expect fun timeOf(ms: Long): String
 
 private fun today() = dayOf(Clock.System.now().toEpochMilliseconds())
 
-/** Changes when the app is seen again on another day. */
+/** When today began. Changes at midnight, or when the app is seen again elsewhere or later. */
 @Composable
 internal fun rememberToday(): Long {
-    var day by remember { mutableLongStateOf(today()) }
+    var start by remember { mutableLongStateOf(startOf(today())) }
     LifecycleResumeEffect(Unit) {
-        day = today()
+        start = startOf(today())
         onPauseOrDispose {}
     }
-    return day
+    LaunchedEffect(start) {
+        // Not always 24 hours later.
+        delay(startOf(today() + 1) - Clock.System.now().toEpochMilliseconds())
+        start = startOf(today())
+    }
+    return start
 }
 
 /** Newest first, as they come. */

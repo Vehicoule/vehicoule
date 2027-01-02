@@ -1,5 +1,6 @@
 package org.vehicoule.app.browse
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,10 +52,10 @@ import org.vehicoule.app.lists.SeeAll
 import org.vehicoule.app.lists.TracksMenu
 import org.vehicoule.app.lists.heading
 import org.vehicoule.app.lists.loading
+import org.vehicoule.app.lists.moreAction
 import org.vehicoule.app.lists.playing
 import org.vehicoule.app.lists.rememberSeen
 import org.vehicoule.app.lists.rememberToday
-import org.vehicoule.app.lists.startOf
 import org.vehicoule.app.lists.trackCount
 import org.vehicoule.app.lists.tracks
 import org.vehicoule.app.lists.wholeLength
@@ -66,6 +68,7 @@ import org.vehicoule.app.res.added_lately_why
 import org.vehicoule.app.res.forgotten
 import org.vehicoule.app.res.forgotten_album
 import org.vehicoule.app.res.forgotten_why
+import org.vehicoule.app.res.kept_album
 import org.vehicoule.app.res.liked_tracks
 import org.vehicoule.app.res.listen_now
 import org.vehicoule.app.res.listen_now_why
@@ -94,17 +97,23 @@ import org.vehicoule.design.res.shuffle
 /** What the library puts forward today. Null until it is known. */
 @Composable
 internal fun rememberSuggestions(): Suggestions? {
-    val library = LocalActions.current.library
-    val day = rememberToday()
+    val now = suggestionsOf(rememberToday())
     // What was there stays until the new day is known.
-    return rememberSeen("suggestions", turn = day.toInt()) {
-            library.suggestions(Universe.MUSIC, startOf(day))
-        }
-        .value
+    var last by remember { mutableStateOf<Suggestions?>(null) }
+    if (now != null) SideEffect { last = now }
+    return now ?: last
 }
 
-private val Suggestion.page
-    get() = "$SUGGESTED$reason ${from?.id?.value ?: decade ?: ""}"
+/** Those of the day that began then. */
+@Composable
+private fun suggestionsOf(dayMs: Long): Suggestions? {
+    val library = LocalActions.current.library
+    return rememberSeen("suggestions $dayMs") { library.suggestions(Universe.MUSIC, dayMs) }.value
+}
+
+/** With its day, whose suggestions can be made again: the page is the same after a night. */
+private fun Suggestion.page(dayMs: Long) =
+    "$SUGGESTED$dayMs $reason ${from?.id?.value ?: decade ?: ""}"
 
 @Composable
 private fun Suggestion.title() =
@@ -118,7 +127,9 @@ private fun Suggestion.title() =
         Reason.PEOPLE -> stringResource(Res.string.your_artists)
         Reason.ADDED -> stringResource(Res.string.added_lately)
         Reason.FORGOTTEN -> stringResource(Res.string.forgotten)
-        Reason.OFTEN -> stringResource(Res.string.played_often)
+        // Only an album, which has its own words.
+        Reason.OFTEN,
+        Reason.KEPT -> ""
     }
 
 /** Why it is there. */
@@ -142,6 +153,7 @@ internal fun whyAlbum(reason: Reason) =
         when (reason) {
             Reason.FORGOTTEN -> Res.string.forgotten_album
             Reason.OFTEN -> Res.string.played_often
+            Reason.KEPT -> Res.string.kept_album
             else -> Res.string.never_played_album
         },
     )
@@ -162,10 +174,16 @@ internal fun LazyListScope.suggested(row: Suggestion) {
     val lines = row.items.all { it.kind == Kind.TRACK }
     heading(key, { row.title() }, why = { row.why() }) {
         val places = LocalActions.current.places
-        if (lines && row.items.size > LINES) SeeAll { places.open(row.page) }
+        val day = rememberToday()
+        if (lines && row.items.size > LINES) SeeAll { places.open(row.page(day)) }
     }
-    if (lines) tracks(row.items.take(LINES), key = { "$key $it" }, all = row.items)
-    else item(key, "covers") { CoverRow(row.items) }
+    if (lines)
+        tracks(row.items.take(LINES), key = { "$key ${row.items[it].id.value}" }, all = row.items)
+    else
+        item(key, "covers") {
+            // People are smaller: one sees more of them, and no other row looks like theirs.
+            if (row.reason == Reason.PEOPLE) CoverRow(row.items, 104.dp) else CoverRow(row.items)
+        }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -180,56 +198,65 @@ private fun Mixes(all: List<Suggestion>) {
                 (own.find { it !in used } ?: own.firstOrNull())?.also { used += it }
             }
         }
+    val day = rememberToday()
+    // Larger text needs more room.
+    val larger = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
     HorizontalMultiBrowseCarousel(
         rememberCarouselState { all.size },
-        preferredItemWidth = 216.dp,
-        // Larger text needs more room under it.
-        Modifier.fillMaxWidth().height(196.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)),
+        preferredItemWidth = 216.dp * larger,
+        Modifier.fillMaxWidth().height(196.dp * larger),
         itemSpacing = 8.dp,
         contentPadding = PaddingValues(horizontal = pageMargin()),
     ) {
-        MixCard(all[it], covers[it])
+        MixCard(all[it], covers[it], day)
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CarouselItemScope.MixCard(mix: Suggestion, cover: Cover?) {
+private fun CarouselItemScope.MixCard(mix: Suggestion, cover: Cover?, dayMs: Long) {
     val places = LocalActions.current.places
     val info = carouselItemDrawInfo
     Box(
         Modifier.fillMaxSize().maskClip(MaterialTheme.shapes.large).clickable(role = Role.Button) {
-            places.open(mix.page)
+            places.open(mix.page(dayMs))
         },
         Alignment.BottomStart,
     ) {
-        Cover(
-            cover,
-            RectangleShape,
-            Modifier.matchParentSize().drawWithContent {
-                drawContent()
-                drawRect(TileShade)
-            },
-        )
+        val colors = MaterialTheme.colorScheme
+        val ink = if (cover == null) colors.onPrimary else Color.White
+        // In ink without a picture, as the categories are.
+        if (cover == null) Box(Modifier.matchParentSize().background(colors.primary))
+        else
+            Cover(
+                cover,
+                RectangleShape,
+                Modifier.matchParentSize().drawWithContent {
+                    drawContent()
+                    drawRect(TileShade)
+                },
+            )
         Column(
             // A narrow card has no room for words: they go while it closes.
             Modifier.graphicsLayer {
                     translationX = info.maskRect.left
-                    val room = info.maxSize * 0.3f
+                    // Nothing is measured yet the first time.
+                    val room = (info.maxSize * 0.3f).coerceAtLeast(1f)
                     alpha = (1 - (info.maxSize - info.size) / room).coerceIn(0f, 1f)
                 }
                 .padding(16.dp),
         ) {
             Text(
                 mix.title(),
-                color = Color.White,
+                color = ink,
                 overflow = TextOverflow.Ellipsis,
                 maxLines = 2,
                 style = MaterialTheme.typography.titleLarge,
             )
             Text(
                 trackCount(mix.items.size),
-                color = Color.White.copy(alpha = 0.85f),
+                color = ink.copy(alpha = 0.85f),
+                overflow = TextOverflow.Ellipsis,
                 maxLines = 1,
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -241,11 +268,16 @@ private fun CarouselItemScope.MixCard(mix: Suggestion, cover: Cover?) {
 @Composable
 internal fun SuggestedPage(opened: String, page: String) {
     val actions = LocalActions.current
-    val suggestions = rememberSuggestions()
-    // The next day does not change it while it is open.
-    var known by remember { mutableStateOf<Suggestion?>(null) }
-    val mix = known ?: suggestions?.let { all -> (all.mixes + all.rows).find { it.page == page } }
-    LaunchedEffect(mix) { known = mix }
+    val day = remember(page) { page.removePrefix(SUGGESTED).substringBefore(' ').toLong() }
+    val suggestions = suggestionsOf(day)
+    // It stays while it is open, even when a heart taken away leaves too little for a mix.
+    var known by remember(page) { mutableStateOf<Suggestion?>(null) }
+    val found =
+        remember(suggestions, page) {
+            suggestions?.let { all -> (all.mixes + all.rows).find { it.page(day) == page } }
+        }
+    if (found != null) SideEffect { known = found }
+    val mix = found ?: known
     if (mix == null) {
         LaunchedEffect(opened) { actions.places.showImage(opened, false) }
         return OpenedPage(actions.places, "") {
@@ -268,7 +300,7 @@ internal fun SuggestedPage(opened: String, page: String) {
         {
             Box {
                 ActionGroup(
-                    listOf(
+                    listOfNotNull(
                         Action(Design.drawable.shuffle, stringResource(Res.string.shuffle)) {
                             actions.play(mix.items, null)
                         },
@@ -278,6 +310,7 @@ internal fun SuggestedPage(opened: String, page: String) {
                         ) {
                             open = Open.LISTS
                         },
+                        moreAction { open = Open.MENU },
                     ),
                 )
                 TracksMenu(mix.items, open) { open = it }

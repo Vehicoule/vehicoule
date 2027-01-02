@@ -290,16 +290,28 @@ LIMIT 100;
 -- Suggestions: every track that is kept or was played before :day, and every album.
 
 suggestable:
-SELECT i.id, i.kind, i.parent_id, c.person_id, i.year, m.saved_at_ms, m.liked_at_ms, p.plays, p.last_at
+SELECT i.id, i.kind, i.parent_id, c.person_id, i.year, m.saved_at_ms, m.liked_at_ms, p.plays, p.lately, p.last_at,
+    i.kind = 'album' AND EXISTS (
+        SELECT 1 FROM source s WHERE s.item_id = i.id AND i.universe || '/' || s.plugin_id IN :openers
+    ) AS opens
 FROM item i
 LEFT JOIN mark m ON m.item_id = i.id
 LEFT JOIN creator c ON c.item_id = i.id AND c.position = 0
 LEFT JOIN (
-    SELECT item_id, count(*) AS plays, max(started_at_ms) AS last_at
+    SELECT item_id, count(*) AS plays, sum(started_at_ms >= :since) AS lately, max(started_at_ms) AS last_at
     FROM play WHERE started_at_ms < :day GROUP BY item_id
 ) p ON p.item_id = i.id
 WHERE i.universe = :universe
   AND (i.kind = 'album' OR (i.kind = 'track' AND (m.saved_at_ms IS NOT NULL OR p.plays IS NOT NULL)));
+
+-- What the suggestions of a day depend on, without reading the library: a play or a like of that day changes none of it.
+suggestedFrom:
+SELECT
+    (SELECT count(*) FROM play WHERE started_at_ms < :day) AS plays,
+    count(saved_at_ms) AS saved,
+    max(saved_at_ms) AS last_saved,
+    count(CASE WHEN liked_at_ms < :day THEN 1 END) AS liked
+FROM mark;
 
 -- Search. A word may match the whole library: the likes are looked up in their own small index.
 
