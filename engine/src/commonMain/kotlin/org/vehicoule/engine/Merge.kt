@@ -30,6 +30,7 @@ internal fun Tables.merge(old: ItemId, new: ItemId): Boolean {
         reasonItems(new = to, old = from)
         earlier(new = to, old = from)
         codes(new = to, old = from)
+        lyrics(new = to, old = from)
     }
     itemQueries.delete(from)
     mergeQueries.remember(old = from, new = to)

@@ -91,6 +91,7 @@ import org.vehicoule.app.lists.LibraryPage
 import org.vehicoule.app.lists.LocalActions
 import org.vehicoule.app.pictures.LocalPictures
 import org.vehicoule.app.pictures.Pictures
+import org.vehicoule.app.player.CorrectLyrics
 import org.vehicoule.app.player.FoldedWidth
 import org.vehicoule.app.player.LargePlayerPlace
 import org.vehicoule.app.player.LyricsPage
@@ -251,11 +252,15 @@ internal fun Shell(
                                     .pane(last = roomy || !plays, end = !roomy || !plays)
                             else Modifier.weight(1f).consumeBars(),
                         ) {
-                            Pages(places)
-                            if (wide)
-                                CompositionLocalProvider(LocalOverImage provides image) {
-                                    AbovePages(places)
-                                }
+                            // Nor is it under the lyrics.
+                            val under = roomy && sung?.on == true
+                            Box(if (under) Modifier.clearAndSetSemantics {} else Modifier) {
+                                Pages(places)
+                                if (wide)
+                                    CompositionLocalProvider(LocalOverImage provides image) {
+                                        AbovePages(places)
+                                    }
+                            }
                             if (roomy) Reading(places, sung, engine.player)
                             if (!large) Said(saying, Modifier.align(Alignment.BottomCenter))
                         }
@@ -279,6 +284,8 @@ internal fun Shell(
                 if (!wide) Bar(places)
             }
             if (!roomy) LargePlayerPlace(growth, engine.player, sung) { Said(saying, it) }
+            // Elsewhere, it is beside them.
+            if (sung?.corrects == true && !roomy) CorrectLyrics(sung)
         }
     }
 }
@@ -309,10 +316,9 @@ private fun Reading(places: Places, sung: Sung?, player: Player) {
     LaunchedEffect(places) {
         snapshotFlow { places.moves }.drop(1).collect { sung.onChange(false) }
     }
-    Over(places) { sung.onChange(false) }
-    NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None)) {
-        sung.onChange(false)
-    }
+    val close = { if (sung.corrects) sung.onCorrect(false) else sung.onChange(false) }
+    Over(places, close)
+    NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None)) { close() }
 }
 
 @Composable

@@ -553,11 +553,14 @@ public final class org/vehicoule/api/Lyrics$Plain : org/vehicoule/api/Lyrics {
 }
 
 public final class org/vehicoule/api/Lyrics$Synced : org/vehicoule/api/Lyrics {
-	public fun <init> (Ljava/util/List;)V
+	public fun <init> (Ljava/util/List;J)V
+	public synthetic fun <init> (Ljava/util/List;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/util/List;
-	public final fun copy (Ljava/util/List;)Lorg/vehicoule/api/Lyrics$Synced;
-	public static synthetic fun copy$default (Lorg/vehicoule/api/Lyrics$Synced;Ljava/util/List;ILjava/lang/Object;)Lorg/vehicoule/api/Lyrics$Synced;
+	public final fun component2 ()J
+	public final fun copy (Ljava/util/List;J)Lorg/vehicoule/api/Lyrics$Synced;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Lyrics$Synced;Ljava/util/List;JILjava/lang/Object;)Lorg/vehicoule/api/Lyrics$Synced;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLaterMs ()J
 	public final fun getLines ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -572,6 +575,28 @@ public final class org/vehicoule/api/Lyrics$Word {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getStartMs ()J
 	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/LyricsVersion {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/Long;ZLjava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/Long;ZLjava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/lang/Long;
+	public final fun component4 ()Z
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Ljava/lang/Long;ZLjava/lang/String;Z)Lorg/vehicoule/api/LyricsVersion;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/LyricsVersion;Ljava/lang/String;Ljava/util/List;Ljava/lang/Long;ZLjava/lang/String;ZILjava/lang/Object;)Lorg/vehicoule/api/LyricsVersion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCreators ()Ljava/util/List;
+	public final fun getCurrent ()Z
+	public final fun getDurationMs ()Ljava/lang/Long;
+	public final fun getSynced ()Z
+	public final fun getText ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -614,11 +639,15 @@ public final class org/vehicoule/api/Next {
 }
 
 public abstract interface class org/vehicoule/api/Online {
+	public abstract fun chooseLyrics (Lorg/vehicoule/api/Item;Lorg/vehicoule/api/LyricsVersion;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getConnected ()Lkotlinx/coroutines/flow/StateFlow;
 	public abstract fun lyrics (Lorg/vehicoule/api/Item;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun lyricsVersions (Lorg/vehicoule/api/Item;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun more-aj4tbd0 (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun morePage-aj4tbd0 (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun moveLyrics (Lorg/vehicoule/api/Item;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun page (Lorg/vehicoule/api/Place;)Lkotlinx/coroutines/flow/Flow;
+	public abstract fun readLyrics (Lorg/vehicoule/api/Item;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun search (Ljava/lang/String;Lorg/vehicoule/api/Universe;Ljava/util/Set;)Lkotlinx/coroutines/flow/Flow;
 	public static synthetic fun search$default (Lorg/vehicoule/api/Online;Ljava/lang/String;Lorg/vehicoule/api/Universe;Ljava/util/Set;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 }
@@ -861,10 +890,11 @@ public abstract interface class org/vehicoule/api/Plugins {
 
 public final class org/vehicoule/api/Preferences {
 	public fun <init> ()V
-	public fun <init> (Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZZLorg/vehicoule/api/Universe;ZZLjava/util/List;)V
-	public synthetic fun <init> (Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZZLorg/vehicoule/api/Universe;ZZLjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZZLorg/vehicoule/api/Universe;ZZLorg/vehicoule/api/TextSize;Ljava/util/List;)V
+	public synthetic fun <init> (Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZZLorg/vehicoule/api/Universe;ZZLorg/vehicoule/api/TextSize;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lorg/vehicoule/api/Theme;
-	public final fun component10 ()Ljava/util/List;
+	public final fun component10 ()Lorg/vehicoule/api/TextSize;
+	public final fun component11 ()Ljava/util/List;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Ljava/lang/Long;
@@ -873,12 +903,13 @@ public final class org/vehicoule/api/Preferences {
 	public final fun component7 ()Lorg/vehicoule/api/Universe;
 	public final fun component8 ()Z
 	public final fun component9 ()Z
-	public final fun copy (Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZZLorg/vehicoule/api/Universe;ZZLjava/util/List;)Lorg/vehicoule/api/Preferences;
-	public static synthetic fun copy$default (Lorg/vehicoule/api/Preferences;Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZZLorg/vehicoule/api/Universe;ZZLjava/util/List;ILjava/lang/Object;)Lorg/vehicoule/api/Preferences;
+	public final fun copy (Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZZLorg/vehicoule/api/Universe;ZZLorg/vehicoule/api/TextSize;Ljava/util/List;)Lorg/vehicoule/api/Preferences;
+	public static synthetic fun copy$default (Lorg/vehicoule/api/Preferences;Lorg/vehicoule/api/Theme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZZLorg/vehicoule/api/Universe;ZZLorg/vehicoule/api/TextSize;Ljava/util/List;ILjava/lang/Object;)Lorg/vehicoule/api/Preferences;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDownloadLimitBytes ()Ljava/lang/Long;
 	public final fun getDownloadOnMobileData ()Z
 	public final fun getLanguage ()Ljava/lang/String;
+	public final fun getLyricsSize ()Lorg/vehicoule/api/TextSize;
 	public final fun getPlayerFolded ()Z
 	public final fun getRegion ()Ljava/lang/String;
 	public final fun getSearches ()Ljava/util/List;
@@ -1144,6 +1175,15 @@ public final class org/vehicoule/api/Suggestions {
 	public final fun getRows ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vehicoule/api/TextSize : java/lang/Enum {
+	public static final field LARGE Lorg/vehicoule/api/TextSize;
+	public static final field MEDIUM Lorg/vehicoule/api/TextSize;
+	public static final field SMALL Lorg/vehicoule/api/TextSize;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lorg/vehicoule/api/TextSize;
+	public static fun values ()[Lorg/vehicoule/api/TextSize;
 }
 
 public final class org/vehicoule/api/Theme : java/lang/Enum {

@@ -108,7 +108,9 @@ internal fun Progress(
     state: PlayerState,
     player: Player,
     sung: Sung?,
-    modifier: Modifier = Modifier.padding(horizontal = Edge),
+    /** The lyrics are over it: what corrects them takes the place of how the queue goes on. */
+    reads: Boolean,
+    modifier: Modifier,
 ) =
     Column(modifier) {
         val length = state.durationMs?.takeIf { it > 0 }
@@ -141,6 +143,10 @@ internal fun Progress(
         ) {
             if (sung != null) LyricsButton(sung)
             Spacer(Modifier.weight(1f))
+            if (reads && sung != null) {
+                LyricsTools(sung)
+                return@Row
+            }
             Toggle(0, Design.drawable.shuffle, stringResource(Res.string.shuffle), state.shuffled) {
                 player.shuffle(it)
             }

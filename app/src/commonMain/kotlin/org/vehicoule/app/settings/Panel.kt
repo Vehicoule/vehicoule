@@ -33,6 +33,7 @@ internal class Act(val name: String, val onClick: () -> Unit)
 /**
  * Something to read, and what can be done about it: a sheet on a phone, a dialog on a computer.
  * [main] is the filled button. Each of them closes it first: what is shown may go away with it.
+ * [clear]: always a sheet, and what is above it is not darkened.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -41,9 +42,10 @@ internal fun Panel(
     onClose: () -> Unit,
     main: Act?,
     others: List<Act>,
+    clear: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    if (LocalFrame.current.wide) {
+    if (LocalFrame.current.wide && !clear) {
         fun button(act: Act) = {
             onClose()
             act.onClick()
@@ -63,7 +65,7 @@ internal fun Panel(
             text = { Column(Modifier.verticalScroll(rememberScrollState())) { content() } },
         )
     }
-    Sheet(onClose, title) { close ->
+    Sheet(onClose, title, clear) { close ->
         fun button(act: Act) = { close(act.onClick) }
         Column(
             Modifier.padding(horizontal = 16.dp),

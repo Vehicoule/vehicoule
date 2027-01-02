@@ -167,8 +167,8 @@ class DatabaseTest {
 
     @Test
     fun `an older library becomes the same as a new one and keeps its content`() = runBlocking {
-        assertEquals(11L, Tables.Schema.version)
-        for (version in 1..10) migrate(version)
+        assertEquals(12L, Tables.Schema.version)
+        for (version in 1..11) migrate(version)
     }
 
     /** The sessions and queues once [rows] were kept by version 6. */

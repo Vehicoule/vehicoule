@@ -120,7 +120,8 @@ SELECT
     OR EXISTS (SELECT 1 FROM pin WHERE item_id = :id)
     OR EXISTS (SELECT 1 FROM play WHERE item_id = :id)
     OR EXISTS (SELECT 1 FROM progress WHERE item_id = :id)
-    OR EXISTS (SELECT 1 FROM queue_entry WHERE item_id = :id);
+    OR EXISTS (SELECT 1 FROM queue_entry WHERE item_id = :id)
+    OR EXISTS (SELECT 1 FROM lyrics WHERE item_id = :id AND chosen = 1);
 
 hasChildItems:
 SELECT EXISTS (SELECT 1 FROM item WHERE parent_id = :id);

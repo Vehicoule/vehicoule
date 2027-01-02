@@ -12,14 +12,18 @@ private val lineTime = Regex(" *\\[(\\d{1,4}):([0-5]?\\d)(?:\\.(\\d{1,3}))?\\]")
 private val wordTime = Regex("<(\\d{1,4}):([0-5]?\\d)(?:\\.(\\d{1,3}))?>")
 private val offsetTag = Regex("^\\s*\\[offset: *([+-]?\\d{1,9}) *\\]", RegexOption.IGNORE_CASE)
 
-/** Parses LRC text into timed lines, or returns null when no valid line remains. */
-internal fun parseLrc(text: String): Lyrics.Synced? {
+/**
+ * Parses LRC text into timed lines, or returns null when no valid line remains. They come [laterMs]
+ * after what the text says, its own offset included: nothing is before the start of the song.
+ */
+internal fun parseLrc(text: String, laterMs: Long = 0): Lyrics.Synced? {
     if (text.length > MaxBytes || text.encodeToByteArray().size > MaxBytes) return null
     val source = text.removePrefix("\ufeff").lineSequence()
-    val offset =
+    val sooner =
         source
             .firstNotNullOfOrNull { offsetTag.find(it)?.groupValues?.get(1)?.toLongOrNull() }
             ?.takeIf { it in -MaxOffsetMs..MaxOffsetMs } ?: 0L
+    val offset = laterMs - sooner
     val lines = mutableListOf<Lyrics.Line>()
     var words = 0
     var bytes = 0
@@ -41,18 +45,51 @@ internal fun parseLrc(text: String): Lyrics.Synced? {
             words += timed.size
             if (bytes > MaxBytes || lines.size == MaxLines || words > MaxWords) break@reading
             // The words are timed for the earliest place of the line: they move with it.
-            val move = time - base - offset
+            val move = time - base + offset
             lines +=
                 Lyrics.Line(
-                    (time - offset).coerceAtLeast(0),
+                    (time + offset).coerceAtLeast(0),
                     said,
                     timed.map { it.copy(startMs = (it.startMs + move).coerceAtLeast(0)) },
                 )
         }
     }
     if (lines.all { it.text.isEmpty() }) return null
-    return Lyrics.Synced(lines.sortedBy { it.startMs })
+    return Lyrics.Synced(lines.sortedBy { it.startMs }, laterMs)
 }
+
+/** A text file, whatever wrote it. Null for what is not one. */
+internal fun readText(file: ByteArray): String? {
+    fun starts(vararg bytes: Int) =
+        file.size >= bytes.size && bytes.indices.all { file[it] == bytes[it].toByte() }
+    fun wide(high: Int) =
+        CharArray(file.size / 2 - 1) {
+                val at = (it + 1) * 2
+                val first = file[at + high].toInt() and 0xff
+                (first shl 8 or (file[at + 1 - high].toInt() and 0xff)).toChar()
+            }
+            .concatToString()
+    if (file.size > MaxBytes) return null
+    val text =
+        when {
+            starts(0xff, 0xfe) -> wide(high = 1)
+            starts(0xfe, 0xff) -> wide(high = 0)
+            else ->
+                try {
+                    file.decodeToString(throwOnInvalidSequence = true)
+                } catch (_: CharacterCodingException) {
+                    // Older than UTF-8: every byte is a letter.
+                    CharArray(file.size) { (file[it].toInt() and 0xff).toChar() }.concatToString()
+                }
+        }
+    return text.removePrefix("\ufeff").takeIf { '\u0000' !in it }
+}
+
+private val tag = Regex("^\\s*\\[[A-Za-z#]+:[^\\]]*\\]\\s*$")
+
+/** An LRC file says who sings at its top, also when its lines have no times. */
+internal fun withoutTags(text: String): String =
+    text.lineSequence().filterNot(tag::matches).joinToString("\n").trim()
 
 /** The text without its times, and its words when they have some. */
 private fun timedWords(text: String, lineStart: Long): Pair<String, List<Lyrics.Word>> {

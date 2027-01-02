@@ -110,6 +110,13 @@ internal fun rememberWholeCover(cover: Cover?, size: IntSize): () -> ImageBitmap
     return remember(shown) { { shown.image } }
 }
 
+/** The same, [Finish.Blurred]. */
+@Composable
+internal fun rememberBlurredCover(cover: Cover?): () -> ImageBitmap? {
+    val shown = rememberShown(cover, Finish.Blurred, Blur)
+    return remember(shown) { { shown.image } }
+}
+
 @Composable
 private fun rememberShown(cover: Cover?, finish: Finish, size: IntSize = IntSize.Zero): Shown {
     val pictures = LocalPictures.current

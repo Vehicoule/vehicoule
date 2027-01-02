@@ -256,7 +256,9 @@ CREATE TABLE lyrics (
     synced        TEXT,
     plain         TEXT,
     instrumental  INTEGER NOT NULL DEFAULT 0,
-    fetched_at_ms INTEGER NOT NULL                 -- all empty: looked for, not found
+    fetched_at_ms INTEGER NOT NULL,                -- all empty: looked for, not found
+    later_ms      INTEGER NOT NULL DEFAULT 0,      -- added to every time
+    chosen        INTEGER NOT NULL DEFAULT 0       -- corrected by the user: this row is not to be erased
 );
 CREATE TABLE page (
     plugin_id     TEXT    NOT NULL,

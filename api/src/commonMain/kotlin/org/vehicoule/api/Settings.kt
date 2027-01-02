@@ -37,6 +37,7 @@ data class Preferences(
     val universe: Universe = Universe.MUSIC,
     val sidebarFolded: Boolean = false,
     val playerFolded: Boolean = false,
+    val lyricsSize: TextSize = TextSize.MEDIUM,
     /** Last searches, the newest first. */
     val searches: List<String> = emptyList(),
 )
@@ -45,6 +46,12 @@ enum class Theme {
     SYSTEM,
     LIGHT,
     DARK,
+}
+
+enum class TextSize {
+    SMALL,
+    MEDIUM,
+    LARGE,
 }
 
 data class BackupSummary(

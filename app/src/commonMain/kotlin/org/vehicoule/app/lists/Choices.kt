@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
@@ -80,12 +81,20 @@ internal class Choice(
     val onClick: () -> Unit,
 )
 
-/** A sheet on the phone, a menu on a computer, on the edge of what opened it. */
+/**
+ * A sheet on the phone, a menu on a computer, on the edge of what opened it. [clear]: what is above
+ * the sheet is not darkened.
+ */
 @Composable
-internal fun Choices(groups: List<List<Choice>>, onClose: () -> Unit, title: String? = null) =
+internal fun Choices(
+    groups: List<List<Choice>>,
+    onClose: () -> Unit,
+    title: String? = null,
+    clear: Boolean = false,
+) =
     if (LocalFrame.current.wide) ChoicesMenu(groups, onClose)
     else
-        Sheet(onClose, title) { close ->
+        Sheet(onClose, title, clear) { close ->
             for ((i, group) in groups.withIndex()) {
                 Column(
                     Modifier.padding(top = if (i == 0) 0.dp else 12.dp),
@@ -101,6 +110,7 @@ internal fun Choices(groups: List<List<Choice>>, onClose: () -> Unit, title: Str
 internal fun Sheet(
     onClose: () -> Unit,
     title: String?,
+    clear: Boolean = false,
     content: @Composable (close: (then: () -> Unit) -> Unit) -> Unit,
 ) {
     val sheet = rememberBottomSheetState(SheetValue.Hidden)
@@ -116,7 +126,8 @@ internal fun Sheet(
                 }
             }
     }
-    ModalBottomSheet(onClose, sheetState = sheet) {
+    val scrim = if (clear) Color.Transparent else BottomSheetDefaults.ScrimColor
+    ModalBottomSheet(onClose, sheetState = sheet, scrimColor = scrim) {
         Column(
             Modifier.verticalScroll(rememberScrollState())
                 .padding(start = 8.dp, end = 8.dp, bottom = 16.dp),

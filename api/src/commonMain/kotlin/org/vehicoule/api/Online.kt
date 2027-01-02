@@ -18,6 +18,20 @@ interface Online {
     suspend fun morePage(next: Next): Answer<Page>
 
     suspend fun lyrics(item: Item): Answer<Lyrics>
+
+    /** All that the plugins know under that name, the likeliest first. */
+    suspend fun lyricsVersions(item: Item): Answer<List<LyricsVersion>>
+
+    /** What the user corrects stays: no plugin replaces it. */
+    suspend fun chooseLyrics(item: Item, version: LyricsVersion): Answer<Lyrics>
+
+    /**
+     * From a file of the user, with times or not. Not found when there is nothing to read in it.
+     */
+    suspend fun readLyrics(item: Item, file: ByteArray): Answer<Lyrics>
+
+    /** All the lines come that much [laterMs] than their text says, or earlier. */
+    suspend fun moveLyrics(item: Item, laterMs: Long): Answer<Lyrics>
 }
 
 sealed interface Place {
@@ -71,7 +85,8 @@ data class Page(
 data class Category(val place: Place.Inside, val cover: Cover? = null)
 
 sealed interface Lyrics {
-    data class Synced(val lines: List<Line>) : Lyrics
+    /** The [lines] have already moved by [laterMs]. */
+    data class Synced(val lines: List<Line>, val laterMs: Long = 0) : Lyrics
 
     data class Plain(val text: String) : Lyrics
 
@@ -81,3 +96,14 @@ sealed interface Lyrics {
 
     data class Word(val startMs: Long, val text: String)
 }
+
+/** [text] is what its plugin gave, times included when it is [synced]. */
+data class LyricsVersion(
+    val title: String,
+    val creators: List<String>,
+    val durationMs: Long?,
+    val synced: Boolean,
+    val text: String,
+    /** The one that is shown now. */
+    val current: Boolean = false,
+)

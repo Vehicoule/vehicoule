@@ -69,5 +69,11 @@ codes:
 INSERT OR IGNORE INTO code(item_id, name, value)
 SELECT :new, name, value FROM code WHERE item_id = :old;
 
+-- Found ones can be found again. Those the user corrected cannot.
+lyrics:
+UPDATE OR REPLACE lyrics SET item_id = :new
+WHERE item_id = :old AND chosen = 1
+    AND NOT EXISTS (SELECT 1 FROM lyrics n WHERE n.item_id = :new AND n.chosen = 1);
+
 remember:
 INSERT INTO merged(id, item_id) VALUES (:old, :new);

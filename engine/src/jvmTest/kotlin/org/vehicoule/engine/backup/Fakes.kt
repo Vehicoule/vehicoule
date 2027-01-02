@@ -156,7 +156,10 @@ internal suspend fun Phone.fill(): Filled {
             "'secret-label', 'secret-etag', 5, 'secret-sha')",
         second.id.value,
     )
-    sql("INSERT INTO lyrics VALUES (?, 'secret-synced', 'secret-plain', 0, 1)", first.id.value)
+    sql(
+        "INSERT INTO lyrics VALUES (?, 'secret-synced', 'secret-plain', 0, 1, 0, 0)",
+        first.id.value,
+    )
     sql("INSERT INTO page VALUES ('north', 'secret-place', 'secret-content', 1)")
     sql(
         "INSERT INTO item(id, universe, kind, title, sort_title) " +

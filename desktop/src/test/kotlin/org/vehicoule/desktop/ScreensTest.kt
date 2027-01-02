@@ -261,6 +261,10 @@ class ScreensTest {
             press("Open the player")
             see("Up next")
             seeCover(COLORS[0])
+            press("Next")
+            until("the next one") {
+                engine.player.state.value.current?.item?.title == "Song 3 by Ana"
+            }
         }
 
     @Test

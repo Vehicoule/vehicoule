@@ -96,10 +96,11 @@ forgetPages:
 DELETE FROM page WHERE plugin_id = ?;
 
 lyricsOf:
-SELECT synced, plain, instrumental, fetched_at_ms FROM lyrics WHERE item_id = ?;
+SELECT synced, plain, instrumental, fetched_at_ms, later_ms, chosen FROM lyrics WHERE item_id = ?;
 
 putLyrics:
-INSERT OR REPLACE INTO lyrics(item_id, synced, plain, instrumental, fetched_at_ms) VALUES (?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO lyrics(item_id, synced, plain, instrumental, fetched_at_ms, later_ms, chosen)
+VALUES (?, ?, ?, ?, ?, ?, ?);
 
 forgetNoLyrics:
 DELETE FROM lyrics WHERE synced IS NULL AND plain IS NULL AND instrumental = 0;
