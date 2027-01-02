@@ -175,30 +175,30 @@ class ListsTest {
     }
 
     @Test
-    fun aTrackPlayedAloneGoesOnWithItsList() = test { actions ->
-        fun queue() = engine.player.queue.value.entries.map { it.item }
-        actions.play(listOf(tracks[1]), 0)
-        now.value = Now(tracks[1], false, true)
-        actions.toggle(tracks, true)
-        assertEquals(tracks[1], engine.player.state.value.current?.item)
-        assertEquals(tracks.drop(1), queue())
-        // Once: what follows is there.
-        actions.toggle(tracks, false)
-        actions.toggle(tracks, true)
-        assertEquals(tracks.drop(1), queue())
-    }
-
-    @Test
-    fun aTrackPlayedAloneGoesOnWithItsAlbum() = test { actions ->
-        val track = DemoItems.tracks.first { it.parent != null }
-        val album = DemoItems.albums.first { it.id == track.parent?.id }
-        val whole = engine.library.details(album).first { !it.loading }.content.items
-        actions.play(listOf(track), 0)
-        now.value = Now(track, false, true)
-        // Nothing of it is known by the page yet.
-        actions.toggle(album, emptyList(), true)
-        val queue = engine.player.queue.value.entries.map { it.item }
-        assertEquals(whole.drop(whole.indexOfFirst { it.id == track.id }), queue)
+    fun aTrackPlayedAloneGoesOnWithItsListOrItsAlbum() = test { actions ->
+        val player = engine.player
+        val album = DemoItems.albums.first()
+        val inside = DemoItems.tracks.filter { it.parent?.id == album.id }
+        val plays =
+            listOf<(Boolean) -> Unit>(
+                { actions.toggle(inside, it) },
+                // Nothing of it is known by the page yet.
+                { actions.toggle(album, emptyList(), it) },
+            )
+        for (toggle in plays) {
+            actions.play(listOf(inside[2]), 0)
+            val entry = player.state.value.current
+            now.value = Now(inside[2], true, true)
+            // Once: the second time, what follows is there.
+            repeat(2) {
+                toggle(false)
+                assertEquals(Status.PAUSED, player.state.value.status)
+                toggle(true)
+                assertEquals(Status.PLAYING, player.state.value.status)
+                assertEquals(entry, player.state.value.current)
+                assertEquals(inside.drop(2), player.queue.value.entries.map { it.item })
+            }
+        }
     }
 
     @Test

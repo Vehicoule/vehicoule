@@ -168,8 +168,8 @@ What each place shows, from the boards. The same parts serve the three universes
   can be put back from the snackbar. Held near an edge, a row makes the list go on. A screen reader moves a row up or down,
   and a keyboard does with Alt and an arrow on the handle.
 - **Person:** always round, on their own picture blurred, on the phone too. The heart follows. First tracks, then albums. Without a
-  picture, the official icon of a person is on the grey, everywhere. The tracks are "Popular" when a source gave some of them, and
-  only "Tracks" when they are all in folders of the user.
+  picture, the official icon of a person is on the grey, everywhere. The tracks are "Popular" when a source gave them, and only
+  "Tracks" when the library did: nothing says then which ones are.
 - **When it scrolls:** the large image goes away. Once it has passed the controls, the band behind them is back, with the title
   and a small play button on the phone. Nothing folds.
 - **Menu of a track:** play next, add to the queue, add to a playlist, download, start a radio, go to the album, go to the artist,
@@ -225,7 +225,7 @@ What each place shows, from the boards. The same parts serve the three universes
   the page starts with its title.
 - **Explore** answers "what is there?". The categories as full-image tiles, in ink without an image, eight at first, or the
   full lines nearest to it, and an arrow to all of them. Then the rows of the plugins: charts, new releases. When no source
-  gives anything, it says so, with a button to add sources.
+  gives anything, it says so, with a button to add sources, or to those there are.
 - **A row:** tracks are lines, four at most when the row goes on; anything else is covers that go on beyond the edge. An arrow opens the
   whole of it. No carousel: nothing says what a source puts forward.
 - **A category, or the whole of a row:** its title, its own categories, then its rows. A single row shows all it holds, and goes on.

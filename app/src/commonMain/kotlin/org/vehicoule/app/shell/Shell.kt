@@ -180,7 +180,7 @@ internal fun Shell(
                 engine.library.folders.value.isEmpty(),
         )
     }
-    val playerFolded = settings.playerFolded
+    val paneFolded = settings.playerFolded
     val plays by
         remember(engine) { engine.player.state.map { it.shown != null }.distinctUntilChanged() }
             .collectAsState(engine.player.state.value.shown != null)
@@ -200,8 +200,7 @@ internal fun Shell(
         // Elsewhere than on a phone, the page starts under the clock.
         val large = growth.large && !roomy
         // The page keeps enough room between the two sides.
-        val pane =
-            if (!roomy || !plays) 0.dp else 8.dp + if (playerFolded) FoldedWidth else PaneWidth
+        val pane = if (!roomy || !plays) 0.dp else 8.dp + if (paneFolded) FoldedWidth else PaneWidth
         val unfolds = roomy && maxWidth - pane - 8.dp >= 720.dp
         LaunchedEffect(roomy) { if (roomy) growth.close() }
         val dark = image && !wide || large
@@ -270,7 +269,7 @@ internal fun Shell(
                         PlayerPane(
                             engine.player,
                             sung,
-                            playerFolded,
+                            paneFolded,
                             { actions.set { copy(playerFolded = !playerFolded) } },
                             Modifier.pane(still),
                         )

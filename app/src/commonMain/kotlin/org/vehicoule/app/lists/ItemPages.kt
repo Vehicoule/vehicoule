@@ -149,7 +149,7 @@ internal fun ItemPage(page: String, asked: Item) {
         when {
             tracks.isNotEmpty() || goesOn -> {
                 if (person)
-                    heading("top", { tracksOf(tracks, goesOn) }) {
+                    heading("top", { tracksOf(tracks) }) {
                         if (tracks.size > FIRST || goesOn) SeeAll(toAll)
                     }
                 // The same track may be there twice.
@@ -177,13 +177,12 @@ internal fun ItemPage(page: String, asked: Item) {
     }
 }
 
-/** Nothing says which ones are popular among the files of the user. */
+/** Only a source says which ones are popular. */
 @Composable
-private fun tracksOf(tracks: List<Item>, goesOn: Boolean): String {
-    val actions = LocalActions.current
-    val own = !goesOn && tracks.all { actions.inFolder(it.id) }
-    return stringResource(if (own) Res.string.tracks else Res.string.top_tracks)
-}
+private fun tracksOf(tracks: List<Item>) =
+    stringResource(
+        if (tracks.any { it.source != null }) Res.string.top_tracks else Res.string.tracks,
+    )
 
 /** What is known of an item, and a way to ask its sources for what is missing. */
 private class KnownItem(val details: Details, val again: () -> Unit)

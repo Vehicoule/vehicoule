@@ -30,6 +30,7 @@ import org.vehicoule.app.res.explore_empty
 import org.vehicoule.app.res.nothing_here
 import org.vehicoule.app.res.welcome_sources
 import org.vehicoule.app.settings.MORE_PLUGINS
+import org.vehicoule.app.settings.SOURCES
 import org.vehicoule.app.shell.OpenedPage
 import org.vehicoule.app.shell.PageList
 import org.vehicoule.app.shell.UnderBar
@@ -57,7 +58,7 @@ internal fun ExplorePage() = UnderBar {
                 categories(page.categories.take(shown), columns)
             }
             if (browsed.nothingThere)
-                nothing(Design.drawable.exploreIcon, { AddSources { places.open(MORE_PLUGINS) } }) {
+                nothing(Design.drawable.exploreIcon, { AddSources() }) {
                     stringResource(Res.string.explore_empty)
                 }
             rowsOf(browsed, first = page.categories.isEmpty())
@@ -67,8 +68,15 @@ internal fun ExplorePage() = UnderBar {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun AddSources(onClick: () -> Unit) =
-    Button(onClick, Controls.button()) { Text(stringResource(Res.string.welcome_sources)) }
+private fun AddSources() {
+    val actions = LocalActions.current
+    val open = {
+        // One of those that are there may only be turned off.
+        val none = actions.plugins.installed.value.isEmpty()
+        actions.places.open(if (none) MORE_PLUGINS else SOURCES)
+    }
+    Button(open, Controls.button()) { Text(stringResource(Res.string.welcome_sources)) }
+}
 
 /** All the categories of Explore. */
 @Composable
