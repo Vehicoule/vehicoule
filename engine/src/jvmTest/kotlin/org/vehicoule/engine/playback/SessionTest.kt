@@ -82,7 +82,7 @@ class SessionTest {
             // Track change writes new entry_id at once.
             val entryB = player.queue.value.entries[1].id
             player.next()
-            val loadB = sound.awaitLoads(2).last().load
+            val loadB = sound.awaitSkip().load
             sound.emit(SoundEvent.Moved(loadB, 0, 12_000, true))
             player.state.first { it.current?.item?.id == b.id && it.clock.positionMs == 12_000L }
             val afterChange = harness.awaitSession { it?.entryId == entryB.value }

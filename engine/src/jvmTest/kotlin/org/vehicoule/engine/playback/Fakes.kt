@@ -53,6 +53,8 @@ internal sealed interface SoundCall {
 
     data class Prepare(val load: Long, val media: Media?) : SoundCall
 
+    data class Skip(val load: Long) : SoundCall
+
     data object Play : SoundCall
 
     data object Pause : SoundCall
@@ -108,6 +110,15 @@ internal class FakeSound(var autoStart: Boolean = false) : Sound {
         record(SoundCall.Prepare(load, media))
     }
 
+    override fun skip(load: Long) {
+        record(SoundCall.Skip(load))
+        currentLoad = load
+        currentSeek = 0
+        currentPos = 0
+        currentPlaying = true
+        if (autoStart) emit(SoundEvent.Moved(load, 0, 0, true))
+    }
+
     override fun play() {
         record(SoundCall.Play)
         currentPlaying = true
@@ -140,6 +151,9 @@ internal class FakeSound(var autoStart: Boolean = false) : Sound {
 
     suspend fun awaitLoads(count: Int): List<SoundCall.Load> =
         _calls.map { it.filterIsInstance<SoundCall.Load>() }.first { it.size >= count }
+
+    suspend fun awaitSkip(): SoundCall.Skip =
+        _calls.map { it.filterIsInstance<SoundCall.Skip>() }.first { it.isNotEmpty() }.last()
 
     suspend fun awaitPrepares(count: Int): List<SoundCall.Prepare> =
         _calls.map { it.filterIsInstance<SoundCall.Prepare>() }.first { it.size >= count }

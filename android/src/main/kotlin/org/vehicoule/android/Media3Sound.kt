@@ -12,7 +12,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceException
-import androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -32,48 +31,43 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import org.vehicoule.api.Problem
 import org.vehicoule.engine.HttpFailed
+import org.vehicoule.engine.HttpStatusIoException
+import org.vehicoule.engine.InvalidRangeException
 import org.vehicoule.engine.Media
+import org.vehicoule.engine.ReadFailure
 import org.vehicoule.engine.Sound
 import org.vehicoule.engine.SoundEvent
+import org.vehicoule.engine.readFailure
 
 private const val POSITION_TICK_MS = 500L
 
-internal data class FailureInfo(val problem: Problem, val expired: Boolean = false)
-
 internal fun parseLoadId(mediaId: String?): Long? = mediaId?.toLongOrNull()
 
-internal fun mapPlaybackErrorCode(errorCode: Int): FailureInfo =
+internal fun mapPlaybackErrorCode(errorCode: Int): ReadFailure =
     when (errorCode) {
-        PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> FailureInfo(Problem.NOT_FOUND)
-        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> FailureInfo(Problem.OFFLINE)
-        else -> FailureInfo(Problem.UNAVAILABLE)
+        PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> ReadFailure(Problem.NOT_FOUND)
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> ReadFailure(Problem.OFFLINE)
+        else -> ReadFailure(Problem.UNAVAILABLE)
     }
 
 @OptIn(UnstableApi::class)
-internal fun mapPlaybackError(error: Throwable): FailureInfo {
+internal fun mapPlaybackError(error: Throwable): ReadFailure {
     val chain = generateSequence(error) { it.cause }.toList()
     for (cause in chain) {
+        readFailure(cause)?.let {
+            return it
+        }
         when (cause) {
-            is InvalidResponseCodeException -> return mapHttpStatusError(cause.responseCode)
-            is HttpStatusIoException -> return mapHttpStatusError(cause.status)
-            is InvalidRangeException,
-            is java.io.EOFException -> return FailureInfo(Problem.UNAVAILABLE)
-            is HttpFailed ->
-                return when (cause.reason) {
-                    HttpFailed.Reason.OFFLINE -> FailureInfo(Problem.OFFLINE)
-                    HttpFailed.Reason.BLOCKED -> FailureInfo(Problem.UNAVAILABLE, expired = true)
-                    else -> FailureInfo(Problem.UNAVAILABLE)
-                }
             is DisallowedSchemeException,
             is MalformedURLException,
-            is URISyntaxException -> return FailureInfo(Problem.UNAVAILABLE, expired = true)
+            is URISyntaxException -> return ReadFailure(Problem.UNAVAILABLE, expired = true)
             is FileNotFoundException,
-            is NoSuchFileException -> return FailureInfo(Problem.NOT_FOUND)
+            is NoSuchFileException -> return ReadFailure(Problem.NOT_FOUND)
         }
     }
     return chain
         .firstNotNullOfOrNull { (it as? PlaybackException)?.errorCode }
-        ?.let(::mapPlaybackErrorCode) ?: FailureInfo(Problem.UNAVAILABLE)
+        ?.let(::mapPlaybackErrorCode) ?: ReadFailure(Problem.UNAVAILABLE)
 }
 
 @OptIn(UnstableApi::class)
@@ -81,7 +75,6 @@ internal fun isRetryableLoadError(error: Throwable): Boolean =
     generateSequence(error) { it.cause }
         .none { cause ->
             when (cause) {
-                is InvalidResponseCodeException -> cause.responseCode in 400..499
                 is HttpStatusIoException -> cause.status in 400..499
                 is HttpFailed ->
                     cause.reason == HttpFailed.Reason.OFFLINE ||
@@ -191,6 +184,7 @@ class Media3Sound(context: Context, private val scope: CoroutineScope) : Sound {
             registry.clear()
             track.reset(load)
             player.setMediaItem(buildMediaItem(load, media), startMs.coerceAtLeast(0L))
+            player.holdWifi()
             player.playWhenReady = play && PlaybackService.start(appContext)
             if (!shouldPrepare(player.playWhenReady, released)) return@trySend
             released = false
@@ -205,6 +199,34 @@ class Media3Sound(context: Context, private val scope: CoroutineScope) : Sound {
             if (media == null || track.load == null || player.mediaItemCount == 0) return@trySend
             track.prepared = load
             player.addMediaItem(buildMediaItem(load, media))
+            player.holdWifi()
+        }
+    }
+
+    override fun skip(load: Long) {
+        commands.trySend {
+            val player = requirePlayerOnMain()
+            if (track.load != load) {
+                if (track.prepared != load || !player.hasNextMediaItem()) {
+                    // Or the track before would sound until this one is opened again.
+                    player.pause()
+                    return@trySend track.send(
+                        SoundEvent.Failed(load, Problem.UNAVAILABLE, expired = false),
+                    )
+                }
+                stopTicker()
+                track.load?.let(registry::unregister)
+                // Keeps what is read of it already. What it says is still about the track before.
+                player.seekToNextMediaItem()
+                player.removeMediaItems(0, player.currentMediaItemIndex)
+                player.holdWifi()
+                track.reset(load)
+                track.duration(load, player.duration)
+            }
+            player.playWhenReady = PlaybackService.start(appContext)
+            if (!shouldPrepare(player.playWhenReady, released)) return@trySend
+            released = false
+            if (player.playbackState == Player.STATE_IDLE) player.prepare()
         }
     }
 
@@ -259,12 +281,17 @@ class Media3Sound(context: Context, private val scope: CoroutineScope) : Sound {
         return builder.build()
     }
 
+    /** With the screen off. A file on the phone only needs the processor. */
+    private fun ExoPlayer.holdWifi() =
+        setWakeMode(if (registry.isEmpty) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NETWORK)
+
     private fun clearPrepared(player: ExoPlayer) {
         track.prepared?.let(registry::unregister)
         track.prepared = null
         val next = player.currentMediaItemIndex + 1
         if (next in 1 until player.mediaItemCount)
             player.removeMediaItems(next, player.mediaItemCount)
+        player.holdWifi()
     }
 
     private fun Player.reportPosition(load: Long, position: Long = currentPosition) =
@@ -296,6 +323,7 @@ class Media3Sound(context: Context, private val scope: CoroutineScope) : Sound {
             track.load?.let(registry::unregister)
             val index = player.currentMediaItemIndex
             if (index > 0) player.removeMediaItems(0, index)
+            player.holdWifi()
             track.reset(nextLoad, playing = player.isPlaying)
 
             track.send(SoundEvent.Started(nextLoad))

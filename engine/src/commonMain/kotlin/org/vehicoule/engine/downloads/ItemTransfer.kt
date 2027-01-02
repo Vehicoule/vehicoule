@@ -77,7 +77,7 @@ internal class ItemTransfer(private val owner: LocalDownloads, private val row: 
         var renewed = 0
         while (true) {
             // What failed or expired has its own wait.
-            if (renewed == 0 && row.tries == 0) owner.pace.awaitTurn()
+            if (renewed == 0 && row.tries == 0) owner.awaitTurn()
             val (opened, http) = open(item, fresh = renewed > 0 || row.tries > 0)
             val chosen = checkNotNull(toDownload(item, opened))
             val parts = owner.plan(row, chosen, opened.talkIn(item))

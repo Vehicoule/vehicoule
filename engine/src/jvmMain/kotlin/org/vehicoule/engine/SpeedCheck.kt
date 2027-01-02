@@ -139,6 +139,8 @@ private object Silence : Sound {
 
     override fun prepare(load: Long, media: Media?) = Unit
 
+    override fun skip(load: Long) = Unit
+
     override fun play() = Unit
 
     override fun pause() = Unit

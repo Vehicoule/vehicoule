@@ -6,32 +6,28 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import org.vehicoule.api.Problem
 import org.vehicoule.engine.Media
+import org.vehicoule.engine.ReadFailure
 import org.vehicoule.engine.Sound
 import org.vehicoule.engine.SoundEvent
 
 /** Mac sound adapter backed by LGPL libmpv through Java FFM. */
 class MpvSound
 internal constructor(
-    scope: CoroutineScope,
     private val audioOutput: String? = null,
     private val streamWindowSize: Int = MpvStreams.DEFAULT_WINDOW_SIZE,
 ) : Sound, AutoCloseable {
 
-    constructor(scope: CoroutineScope) : this(scope, audioOutput = null)
+    constructor() : this(audioOutput = null)
 
     private val _events = Channel<SoundEvent>(Channel.UNLIMITED)
     override val events: Flow<SoundEvent> = _events.receiveAsFlow()
 
     private val playerId = MpvStreams.newPlayerId()
-    private val streamsJob = SupervisorJob(scope.coroutineContext[Job])
     private val closed = AtomicBoolean(false)
     private val stateLock = Any()
     private var latestLoadSeq = 0L
@@ -48,7 +44,7 @@ internal constructor(
     /** Set while the prepared one is being opened: the end of the track before, not told yet. */
     private var endedBefore: SoundEvent.Ended? = null
 
-    private val commandExecutor = Executors.newSingleThreadExecutor {
+    internal val commandExecutor = Executors.newSingleThreadExecutor {
         thread(false, true, name = "mpv-cmd") { it.run() }
     }
     // Only for the command thread, which creates mpv and destroys it.
@@ -69,6 +65,16 @@ internal constructor(
         enqueue { prepareTrack(seq, load, media) }
     }
 
+    override fun skip(load: Long) {
+        locked {
+            waitingSeek = null
+            endedBefore = null
+            // Unblocks mpv if the track before waits for the network.
+            entries.values.forEach { if (it.load != load) it.stream?.cancel() }
+        }
+        enqueue { skipTo(load) }
+    }
+
     override fun play() = enqueue { Mpv.setPaused(mpvHandle, false) }
 
     override fun pause() = enqueue { Mpv.setPaused(mpvHandle, true) }
@@ -86,7 +92,6 @@ internal constructor(
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         MpvStreams.cancelPlayer(playerId)
-        streamsJob.cancel()
         commandExecutor.execute { Mpv.closePlayer(mpvHandle, eventThread, playerId) }
         commandExecutor.shutdown()
         try {
@@ -161,8 +166,7 @@ internal constructor(
         startMs: Long = 0L,
     ): Long? {
         val stream =
-            if (media.http == null) null
-            else MpvStreams.register(playerId, media, streamsJob, streamWindowSize)
+            if (media.http == null) null else MpvStreams.register(playerId, media, streamWindowSize)
         val uri = stream?.uri ?: media.location
         val id = Mpv.loadfile(mpvHandle, uri, mode, startMs)
         if (id != null) entries[id] = TrackEntry(load, seq, stream)
@@ -211,6 +215,22 @@ internal constructor(
             id == null
         }
         if (refused) emit(SoundEvent.Failed(load, rejected ?: Problem.UNAVAILABLE, expired = false))
+    }
+
+    private fun skipTo(load: Long) {
+        val prepared = locked {
+            // The track before may have ended since, and a seek is now for this one.
+            endedBefore = null
+            (entries[preparedEntryId]?.load == load).also {
+                if (it) resetTrackLocked(preparedEntryId)
+                if (it) preparedEntryId = -1L
+            }
+        }
+        // Nothing follows it: mpv ignores this when it went there by itself.
+        if (prepared) Mpv.command(mpvHandle, "playlist-next")
+        if (locked { entries[currentEntryId]?.load == load }) return Mpv.setPaused(mpvHandle, false)
+        stopNative()
+        emit(SoundEvent.Failed(load, Problem.UNAVAILABLE, expired = false))
     }
 
     private fun dispatchSeek() {
@@ -484,7 +504,7 @@ internal constructor(
                 return
             }
             stopUnknown()
-            val why = failure ?: StreamFailure(Problem.UNAVAILABLE, expired = false)
+            val why = failure ?: ReadFailure(Problem.UNAVAILABLE)
             emit(SoundEvent.Failed(entry.load, why.problem, why.expired))
             tellEndedBefore()
         }

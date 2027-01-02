@@ -12,6 +12,8 @@ import org.vehicoule.engine.Opener
 import org.vehicoule.engine.Playable
 import org.vehicoule.engine.Sound
 
+internal class Ready(val load: Long, val playable: Playable)
+
 /**
  * Prepares the next entry in advance for gapless playback, deferring expiring addresses until the
  * last 60 s (unless they outlive the current track) and backing off for 10 s after any failure.
@@ -60,6 +62,16 @@ internal class NextPreparer(
         preparedEntryId = null
         preparedPlayable = null
         if (hadPrepared) runSound { sound.prepare(nextLoadId(), null) }
+    }
+
+    /** What is known of it already, to play it now. Its load is 0 when the sound has none. */
+    fun take(entryId: EntryId): Ready? {
+        val playable = preparedPlayable?.takeIf { preparedEntryId == entryId } ?: return null
+        if (playable.expiresAtMs.let { it != null && it <= now() }) return null
+        val ready = Ready(preparedLoad, playable)
+        preparedLoad = 0L
+        clear()
+        return ready
     }
 
     fun takeStarted(load: Long): Pair<EntryId, Playable?>? {

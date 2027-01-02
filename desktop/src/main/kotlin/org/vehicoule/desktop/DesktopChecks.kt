@@ -4,9 +4,7 @@ import dev.nucleusframework.media.control.MediaControlService
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.time.TimeSource
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
@@ -36,7 +34,7 @@ internal fun desktopChecks(folder: File): Map<String, suspend () -> String> =
         "Sound" to
             {
                 withSong(folder) { song ->
-                    val sound = MpvSound(CoroutineScope(Dispatchers.Default), audioOutput = "null")
+                    val sound = MpvSound(audioOutput = "null")
                     sound.use {
                         coroutineScope {
                             val playing =

@@ -10,12 +10,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
@@ -37,7 +35,8 @@ internal class ScriptTooLong : Exception()
  * A fresh JavaScript engine that reaches nothing but the functions given with [function].
  *
  * A built-in that loops in C hears no interrupt. The caller then leaves without it, and
- * [onStopping] reports whether the deadline expired. [onStopped] says whether the thread was lost.
+ * [onStopping] reports whether the deadline expired. [onStopped] says whether the thread was lost,
+ * and says so again when one that was only cancelled ends after all.
  */
 internal suspend fun <T> withScript(
     limits: Limits = Limits(),
@@ -61,6 +60,7 @@ internal suspend fun <T> withScript(
     // [Script.limited] ends first, unless the script is stuck.
     val stuck = scope.launch {
         withTimeoutOrNull(limits.totalMs) { timeUp.await() }
+        timeUp.complete(Unit)
         delay(STUCK_MS)
     }
     try {
@@ -71,11 +71,17 @@ internal suspend fun <T> withScript(
     } finally {
         stuck.cancel()
         if (!run.isCompleted) {
-            onStopping(currentCoroutineContext().isActive)
+            // Also when the caller leaves between the limit and [STUCK_MS].
+            val timedOut = timeUp.isCompleted
+            onStopping(timedOut)
             run.cancel()
             scope.launch {
                 withTimeoutOrNull(STUCK_MS) { run.join() }
-                onStopped(!run.isCompleted)
+                val lost = !run.isCompleted
+                onStopped(lost)
+                if (!lost || timedOut) return@launch
+                run.join()
+                onStopped(false)
             }
         }
     }

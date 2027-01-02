@@ -142,11 +142,12 @@ internal class Transport(
         fresh: Boolean = false,
         resetRetries: Boolean = true,
         resetTracker: Boolean = true,
+        ready: Ready? = null,
     ) {
         val cur = host.playQueue.currentEntry ?: return
         cancelOpen()
         // What is shown is not what sounds any more.
-        if (activeLoad != 0L) runSound { sound.pause() }
+        if (activeLoad != 0L && ready == null) runSound { sound.pause() }
         resetLoad()
         expectedSeek = 0L
         wantPlay = play
@@ -161,6 +162,7 @@ internal class Transport(
         if (resetTracker) durationMs = cur.item.durationMs
         status = if (play) Status.LOADING else Status.PAUSED
         setClock(openingStartMs, 0f)
+        if (ready != null) return loadMedia(ready.playable, openingStartMs, play, ready.load)
         host.publish()
 
         val token = ++openToken
@@ -199,9 +201,10 @@ internal class Transport(
         }
     }
 
-    private fun loadMedia(playable: Playable, fromMs: Long, play: Boolean) {
+    /** [prepared]: the load under which the sound has it already, or 0. */
+    private fun loadMedia(playable: Playable, fromMs: Long, play: Boolean, prepared: Long = 0L) {
         val startMs = talk.opened(playable.talk, fromMs)
-        val load = nextLoadId()
+        val load = if (prepared != 0L) prepared else nextLoadId()
         activeLoad = load
         currentExpiresAtMs = playable.expiresAtMs
         expectedSeek = 0L
@@ -211,7 +214,11 @@ internal class Transport(
         status = if (play) Status.LOADING else Status.PAUSED
         setClock(startMs, 0f)
         host.publish()
-        if (!runSound { sound.load(load, playable.media, startMs, play) }) {
+        val accepted = runSound {
+            if (prepared != 0L) sound.skip(load)
+            else sound.load(load, playable.media, startMs, play)
+        }
+        if (!accepted) {
             resetLoad()
             failures.report(Problem.UNAVAILABLE, host.playQueue.currentEntry)
             status = Status.PAUSED

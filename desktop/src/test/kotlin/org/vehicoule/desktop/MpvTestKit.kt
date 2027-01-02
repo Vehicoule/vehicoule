@@ -8,9 +8,7 @@ import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.PI
 import kotlin.math.sin
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -25,8 +23,7 @@ internal fun withPlayer(
     windowSize: Int = MpvStreams.DEFAULT_WINDOW_SIZE,
     block: suspend (MpvSound, EventLog) -> Unit,
 ) = runBlocking {
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val sound = MpvSound(scope, audioOutput = "null", streamWindowSize = windowSize)
+    val sound = MpvSound(audioOutput = "null", streamWindowSize = windowSize)
     val log = EventLog()
     val collector = launch(Dispatchers.Default) { sound.events.collect { log.add(it) } }
     try {
@@ -36,7 +33,6 @@ internal fun withPlayer(
     } finally {
         sound.close()
         collector.cancel()
-        scope.cancel()
     }
 }
 

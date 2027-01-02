@@ -5,6 +5,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.yield
 import org.vehicoule.api.DownloadStatus
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Source
@@ -79,6 +83,29 @@ class RetryPolicyTest {
         assertEquals(attempts, times.drop(1).map { it - times[1] })
         onlyFile(original(song.title))
     }
+
+    @Test
+    fun `a server that asks for fewer requests is not asked for the next song at once`() =
+        downloadsTest {
+            val songs = List(4) { item("song$it") }
+            server.respond = {
+                Response(original(it.key), error = if (it === server.calls.first()) 429 else null)
+            }
+            songs.forEach(downloads::start)
+            fun refused() =
+                server.calls.firstOrNull()?.let { call ->
+                    states[songs.first { it.title == call.key }.id]?.status
+                }
+            // The clock jumps as soon as nothing is left to do here, even while a song opens on
+            // another thread. Yielding holds it.
+            while (refused() != DownloadStatus.WAITING) yield()
+            // Not even the one that had its place already, and only waited for its turn.
+            delay(BUSY_MS / 2)
+            val end = TimeSource.Monotonic.markNow() + 500.milliseconds
+            while (end.hasNotPassedNow()) yield()
+            assertEquals(1, server.opens.size, "${server.opens}")
+            songs.forEach { done(it.id) }
+        }
 
     private suspend fun DownloadFixture.twoSources() =
         item().also { song ->

@@ -64,7 +64,7 @@ internal class LocalDownloads(
 
     /** Two songs often share one. */
     val covers = Mutex()
-    val pace = Pace(now)
+    private val pace = Pace(now)
 
     private val updates = Channel<Unit>(Channel.CONFLATED)
     private val turns = Channel<suspend () -> Unit>(Channel.UNLIMITED)
@@ -78,6 +78,8 @@ internal class LocalDownloads(
     private val opening = LinkedHashMap<ItemId, Pair<Item, Job>>()
     private var preferences = Preferences()
     private var otherBytes = 0L
+    /** While it runs, nothing new starts: a server just asked for fewer requests. */
+    private var rest: Job? = null
 
     // Started below: what it runs asks for `owner` itself.
     private val owner: Job =
@@ -289,7 +291,7 @@ internal class LocalDownloads(
             val stopped = rows.values.filter { it.job != null }
             stop(stopped)
             mark(stopped, DownloadStatus.WAITING)
-        } else {
+        } else if (rest == null) {
             val places = AT_ONCE - rows.values.count { it.job != null }
             val next =
                 rows.values
@@ -321,7 +323,18 @@ internal class LocalDownloads(
             problem == Problem.NO_SPACE -> noSpace(row)
             // The network went first: not a try.
             !allowed() -> mark(listOf(row), DownloadStatus.WAITING)
-            problem == Problem.TOO_MANY_REQUESTS -> retry(row, maxOf(BUSY_MS, failure.retryMs ?: 0))
+            problem == Problem.TOO_MANY_REQUESTS -> {
+                retry(row, maxOf(BUSY_MS, failure.retryMs ?: 0))
+                // The next ones are often on the same server.
+                rest?.cancel()
+                rest = children.launch {
+                    delay(BUSY_MS)
+                    inTurn {
+                        rest = null
+                        settle()
+                    }
+                }
+            }
             failure.final || ++row.tries > waits.size ->
                 // The device is not offline here: only the other side is.
                 mark(
@@ -430,6 +443,15 @@ internal class LocalDownloads(
         val items = unopened.values.mapNotNull { it.first } + opening.values.map { it.first }
         unshelved.value = items.distinctBy { it.id }
         space.value = Storage(otherBytes + rows.values.sumOf { it.bytes }, files.freeBytes())
+    }
+
+    /** One that has its place waits too when a server asks for fewer requests meanwhile. */
+    suspend fun awaitTurn() {
+        do {
+            pace.awaitTurn()
+            val resting = inTurn { rest }
+            resting?.join()
+        } while (resting != null)
     }
 
     suspend fun item(row: Row): Item = database.use { items(listOf(row.id)).single() }

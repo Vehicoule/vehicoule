@@ -70,6 +70,44 @@ class NextAndProblemsTest {
     }
 
     @Test
+    fun `next plays the prepared track without opening it again, and survives its loss`() =
+        runTest {
+            val sound = FakeSound()
+            val opened = mutableListOf<String>()
+            val opener = FakeOpener { id, _ ->
+                opened += id.value
+                Answer.Ok(Playable(Media("file:///${id.value}.ogg")))
+            }
+            val player = harness.run { player(sound = sound, opener = opener) }
+            player.play(listOf(track("a"), track("b"), track("c")))
+            val loadA = sound.awaitLoads(1).single().load
+            sound.emit(SoundEvent.Moved(loadA, 0, 9_000, true))
+            val prepB = sound.awaitPrepares(1).last()
+
+            player.next()
+            assertEquals(prepB.load, sound.awaitSkip().load)
+            assertEquals(ItemId("b"), player.state.value.current?.item?.id)
+            assertEquals(listOf("a", "b"), opened)
+            assertEquals(1, sound.prepares.size)
+            // It went there by itself at the same moment.
+            sound.emit(SoundEvent.Started(prepB.load))
+            sound.emit(SoundEvent.Moved(loadA, 0, 9_500, true))
+            sound.emit(SoundEvent.Moved(prepB.load, 0, 200, true))
+            player.state.first { it.clock.positionMs == 200L && it.status == Status.PLAYING }
+            assertEquals(ItemId("b"), player.state.value.current?.item?.id)
+
+            // The next one is lost just before: it is opened again.
+            val prepC = sound.calls.first { sound.prepares.last().load > prepB.load }
+            assertTrue(prepC.isNotEmpty())
+            val loadC = sound.prepares.last().load
+            player.next()
+            sound.calls.first { it.last() == SoundCall.Skip(loadC) }
+            sound.emit(SoundEvent.Failed(loadC, Problem.UNAVAILABLE, expired = false))
+            assertEquals("file:///c.ogg", sound.awaitLoads(2).last().media.location)
+            assertEquals(Status.LOADING, player.state.value.status)
+        }
+
+    @Test
     fun `editing queue, repeat or sleep re-prepares the new next track or null`() = runTest {
         val sound = FakeSound()
         val player = harness.run { player(sound = sound) }

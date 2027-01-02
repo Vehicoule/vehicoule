@@ -13,11 +13,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Job
 import org.vehicoule.api.Problem
 import org.vehicoule.engine.Http
 import org.vehicoule.engine.HttpFailed
 import org.vehicoule.engine.Media
+import org.vehicoule.engine.ReadFailure
 import org.vehicoule.engine.Reply
 import org.vehicoule.engine.Request
 
@@ -46,7 +46,7 @@ class MpvStreamsTest {
                     assertEquals((offset % 251).toByte(), buffer.get(JAVA_BYTE, 0))
                 }
             }
-            assertEquals(listOf<String?>("bytes=0-", "bytes=0-"), ranges)
+            assertEquals(listOf<String?>("bytes=0-", "bytes=7-"), ranges)
         }
     }
 
@@ -64,7 +64,7 @@ class MpvStreamsTest {
                 assertEquals(-1L, session.read(buffer, 10))
             }
             assertEquals(30L, session.size())
-            assertEquals(StreamFailure(Problem.UNAVAILABLE, expired = false), entry.failure())
+            assertEquals(ReadFailure(Problem.UNAVAILABLE, expired = false), entry.failure())
         }
     }
 
@@ -85,7 +85,7 @@ class MpvStreamsTest {
                     ),
                 http = http,
             )
-        val entry = MpvStreams.register(playerId, media, Job())
+        val entry = MpvStreams.register(playerId, media)
         try {
             val session = StreamSession(entry)
             assertTrue(session.openInitial())
@@ -111,7 +111,6 @@ class MpvStreamsTest {
             MpvStreams.register(
                 playerId,
                 Media("https://example.invalid/big.wav", http = http),
-                Job(),
                 windowSize = 8 * 1024,
             )
         try {
@@ -151,14 +150,14 @@ class MpvStreamsTest {
                 assertEquals(2, requests.size)
                 assertEquals("bytes=0-", requests[1].headers["Range"])
 
-                // Seek forward outside window (40000): opens a new Range request at 40000.
-                assertEquals(40_000L, session.seek(40_000L))
+                // Seek forward outside window (40960): opens a new Range request at 40960.
+                assertEquals(40_960L, session.seek(40_960L))
                 val n3 = session.read(buf, 1024L).toInt()
                 assertEquals(1024, n3)
                 val slice3 = ByteArray(n3) { buf.get(JAVA_BYTE, it.toLong()) }
-                assertContentEquals(data.copyOfRange(40_000, 41_024), slice3)
+                assertContentEquals(data.copyOfRange(40_960, 41_984), slice3)
                 assertEquals(3, requests.size)
-                assertEquals("bytes=40000-", requests[2].headers["Range"])
+                assertEquals("bytes=40960-", requests[2].headers["Range"])
             }
             session.close()
         } finally {
@@ -170,12 +169,12 @@ class MpvStreamsTest {
     fun mapsHttpStatusesAndOfflineErrors() {
         val cases =
             listOf(
-                401 to StreamFailure(Problem.UNAVAILABLE, expired = true),
-                403 to StreamFailure(Problem.UNAVAILABLE, expired = true),
-                410 to StreamFailure(Problem.UNAVAILABLE, expired = true),
-                404 to StreamFailure(Problem.NOT_FOUND, expired = false),
-                429 to StreamFailure(Problem.TOO_MANY_REQUESTS, expired = false),
-                500 to StreamFailure(Problem.UNAVAILABLE, expired = false),
+                401 to ReadFailure(Problem.UNAVAILABLE, expired = true),
+                403 to ReadFailure(Problem.UNAVAILABLE, expired = true),
+                410 to ReadFailure(Problem.UNAVAILABLE, expired = true),
+                404 to ReadFailure(Problem.NOT_FOUND, expired = false),
+                429 to ReadFailure(Problem.TOO_MANY_REQUESTS, expired = false),
+                500 to ReadFailure(Problem.UNAVAILABLE, expired = false),
             )
         for ((status, expected) in cases) {
             val playerId = MpvStreams.newPlayerId()
@@ -193,7 +192,6 @@ class MpvStreamsTest {
                 MpvStreams.register(
                     playerId,
                     Media("https://example.invalid/s$status", http = http),
-                    Job(),
                 )
             try {
                 val session = StreamSession(entry)
@@ -207,9 +205,9 @@ class MpvStreamsTest {
 
         val failures =
             listOf(
-                HttpFailed.Reason.OFFLINE to StreamFailure(Problem.OFFLINE, expired = false),
-                HttpFailed.Reason.BLOCKED to StreamFailure(Problem.UNAVAILABLE, expired = true),
-                HttpFailed.Reason.TIMEOUT to StreamFailure(Problem.UNAVAILABLE, expired = false),
+                HttpFailed.Reason.OFFLINE to ReadFailure(Problem.OFFLINE, expired = false),
+                HttpFailed.Reason.BLOCKED to ReadFailure(Problem.UNAVAILABLE, expired = true),
+                HttpFailed.Reason.TIMEOUT to ReadFailure(Problem.UNAVAILABLE, expired = false),
             )
         for ((reason, expected) in failures) {
             withStream(fakeHttp { throw HttpFailed(reason) }) { entry, session ->
@@ -226,7 +224,7 @@ class MpvStreamsTest {
         val playerId = MpvStreams.newPlayerId()
         try {
             val media = Media("https://example.invalid/song", http = http)
-            val entry = MpvStreams.register(playerId, media, Job())
+            val entry = MpvStreams.register(playerId, media)
             StreamSession(entry).use { block(entry, it) }
         } finally {
             MpvStreams.removePlayer(playerId)
@@ -329,7 +327,7 @@ class MpvStreamsTest {
                 assertEquals(5, session.read(buffer, 16))
                 assertEquals(-1, session.read(buffer, 16))
             }
-            assertEquals(StreamFailure(Problem.UNAVAILABLE, expired = false), entry.failure())
+            assertEquals(ReadFailure(Problem.UNAVAILABLE, expired = false), entry.failure())
         }
     }
 
@@ -370,7 +368,6 @@ class MpvStreamsTest {
             MpvStreams.register(
                 playerId,
                 Media("https://example.invalid/hang", http = http),
-                Job(),
             )
         try {
             val session = StreamSession(entry)

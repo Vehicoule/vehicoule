@@ -334,7 +334,7 @@ internal class QueuePlayer(
     private fun switchTo(index: Int) {
         transport.finalizeTrack(naturalEnd = false)
         transport.failures.resetConsecutive()
-        advanceTo(index)
+        moveTo(index, preparer.take(playQueue.entries[index].id))
     }
 
     /** What was found goes last. */
@@ -463,9 +463,11 @@ internal class QueuePlayer(
         persistSession(includeProgress = false)
     }
 
-    override fun advanceTo(index: Int) {
+    override fun advanceTo(index: Int) = moveTo(index, null)
+
+    private fun moveTo(index: Int, ready: Ready?) {
         playQueue = playQueue.copy(current = index)
-        transport.beginOpen()
+        transport.beginOpen(ready = ready)
         persistSession(includeProgress = false)
         radioFeed.maybeRefill(playQueue.remaining)
     }
