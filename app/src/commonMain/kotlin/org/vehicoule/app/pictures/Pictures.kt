@@ -12,6 +12,7 @@ import coil3.PlatformContext
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.request.CachePolicy
+import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.transformations
@@ -42,6 +43,8 @@ internal constructor(
     read: suspend (address: String) -> Answer<ByteArray>,
     private val connected: StateFlow<Boolean>,
     disk: DiskCache? = null,
+    /** The screens only need to know that there is none. */
+    private val failed: (Throwable) -> Unit = {},
 ) {
     private val memory = MemoryCache.Builder().maxSizeBytes(MEMORY).build()
     private val loader =
@@ -97,7 +100,11 @@ internal constructor(
                 // Kept under our own name, or nobody could find it without waiting.
                 .memoryCachePolicy(CachePolicy.DISABLED)
         if (picture.finish != Finish.Whole) request.transformations(Finishing(picture))
-        val image = (loader.execute(request.build()) as? SuccessResult)?.image ?: return null
+        val image =
+            when (val result = loader.execute(request.build())) {
+                is SuccessResult -> result.image
+                is ErrorResult -> return null.also { failed(result.throwable) }
+            }
         memory[picture.key] = MemoryCache.Value(image)
         return image.toBitmap().forCompose()
     }
