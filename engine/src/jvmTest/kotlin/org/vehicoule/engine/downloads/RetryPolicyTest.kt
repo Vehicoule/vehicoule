@@ -80,6 +80,19 @@ class RetryPolicyTest {
         onlyFile(original(song.title))
     }
 
+    @Test
+    fun `a server that asks for fewer requests is not asked for the next song at once`() =
+        downloadsTest {
+            val songs = List(4) { item("song$it") }
+            server.respond = {
+                Response(original(it.key), error = if (it.number <= AT_ONCE) 429 else null)
+            }
+            songs.forEach(downloads::start)
+            songs.forEach { done(it.id) }
+            val times = server.calls.map { it.at }.sorted()
+            assertTrue(times[AT_ONCE] - times[AT_ONCE - 1] >= BUSY_MS, "$times")
+        }
+
     private suspend fun DownloadFixture.twoSources() =
         item().also { song ->
             install(server.plugin("jetty"))

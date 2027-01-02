@@ -78,6 +78,8 @@ internal class LocalDownloads(
     private val opening = LinkedHashMap<ItemId, Pair<Item, Job>>()
     private var preferences = Preferences()
     private var otherBytes = 0L
+    /** While it runs, nothing new starts: a server just asked for fewer requests. */
+    private var rest: Job? = null
 
     // Started below: what it runs asks for `owner` itself.
     private val owner: Job =
@@ -289,7 +291,7 @@ internal class LocalDownloads(
             val stopped = rows.values.filter { it.job != null }
             stop(stopped)
             mark(stopped, DownloadStatus.WAITING)
-        } else {
+        } else if (rest == null) {
             val places = AT_ONCE - rows.values.count { it.job != null }
             val next =
                 rows.values
@@ -321,7 +323,18 @@ internal class LocalDownloads(
             problem == Problem.NO_SPACE -> noSpace(row)
             // The network went first: not a try.
             !allowed() -> mark(listOf(row), DownloadStatus.WAITING)
-            problem == Problem.TOO_MANY_REQUESTS -> retry(row, maxOf(BUSY_MS, failure.retryMs ?: 0))
+            problem == Problem.TOO_MANY_REQUESTS -> {
+                retry(row, maxOf(BUSY_MS, failure.retryMs ?: 0))
+                // The next ones are often on the same server.
+                rest?.cancel()
+                rest = children.launch {
+                    delay(BUSY_MS)
+                    later {
+                        rest = null
+                        settle()
+                    }
+                }
+            }
             failure.final || ++row.tries > waits.size ->
                 // The device is not offline here: only the other side is.
                 mark(
