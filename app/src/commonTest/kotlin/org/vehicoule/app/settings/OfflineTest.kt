@@ -42,6 +42,9 @@ class OfflineTest {
         assertEquals(0.5f, part(10, 20))
         assertEquals(1f, part(30, 20))
         assertEquals(0f, (null as Download?).part())
+        // The size of an album is not known before its last track has begun.
+        val album = Download(DownloadStatus.RUNNING, 90, done = 3, count = 12)
+        assertEquals(0.25f, album.part())
     }
 
     @Test

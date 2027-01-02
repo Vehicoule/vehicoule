@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -111,10 +112,14 @@ internal fun aboveColors(on: Boolean = false) =
 /** Above every page of a computer: where it goes, then what is shown, then search. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun AbovePages(places: Places) =
+internal fun AbovePages(places: Places) = BoxWithConstraints {
+    val frame = LocalFrame.current
+    // Beside the player of a small window, the longest sections would leave no room for search.
+    val small = maxWidth < 440.dp
+    val names = if (small) frame.copy(narrow = true) else frame
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = Side).height(Above),
-        Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxWidth().padding(horizontal = if (small) 16.dp else Side).height(Above),
+        Arrangement.spacedBy(if (small) 4.dp else 12.dp),
         Alignment.CenterVertically,
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(Joined.space)) {
@@ -125,7 +130,7 @@ internal fun AbovePages(places: Places) =
                 places.forward()
             }
         }
-        Universes(places)
+        CompositionLocalProvider(LocalFrame provides names) { Universes(places) }
         val page = places.pages.lastOrNull()?.page
         if (page?.startsWith(SEARCH) == true)
             Box(Modifier.weight(1f), Alignment.CenterEnd) {
@@ -136,8 +141,9 @@ internal fun AbovePages(places: Places) =
             }
         else SearchButton(places::seek, Modifier.weight(1f))
     }
+}
 
-/** At the end of its place. The shortcut is said when there is room for it. */
+/** At the end of its place. A computer says the shortcut, when there is room for it. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SearchButton(onClick: () -> Unit, modifier: Modifier) =
@@ -170,6 +176,6 @@ private fun SearchButton(onClick: () -> Unit, modifier: Modifier) =
                 Modifier.padding(start = 8.dp).then(if (room) Modifier.weight(1f) else Modifier),
                 maxLines = 1,
             )
-            if (room) Text("⌘ K", Modifier.alpha(0.7f))
+            if (room && LocalFrame.current.bar > 0.dp) Text("⌘ K", Modifier.alpha(0.7f))
         }
     }

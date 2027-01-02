@@ -6,7 +6,6 @@ import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Item
 import org.vehicoule.api.Problem
 import org.vehicoule.app.res.Res
-import org.vehicoule.app.res.album_count
 import org.vehicoule.app.res.gigabytes
 import org.vehicoule.app.res.hours
 import org.vehicoule.app.res.item_count
@@ -32,6 +31,9 @@ internal fun time(ms: Long): String {
     else "$hours:${two(minutes)}:${two(seconds % 60)}"
 }
 
+/** To the nearest second: a file and its player often differ by a few milliseconds. */
+internal fun wholeTime(ms: Long) = time(ms + 500)
+
 /** Null when one of them does not say how long it is: the sum would be wrong. */
 internal fun lasting(items: List<Item>): Long? =
     items.sumOf { it.durationMs ?: return null }.takeIf { it > 0 }
@@ -47,10 +49,6 @@ internal fun length(ms: Long): String {
 @Composable
 internal fun trackCount(count: Int) =
     pluralStringResource(Res.plurals.track_count, count, grouped(count))
-
-@Composable
-internal fun albumCount(count: Int) =
-    pluralStringResource(Res.plurals.album_count, count, grouped(count))
 
 @Composable
 internal fun itemCount(count: Int) =
@@ -85,7 +83,7 @@ internal fun tenths(bytes: Long, unit: Long): Pair<Long, Long> {
 
 /** 20,000 in English, 20 000 in French. */
 @Composable
-private fun grouped(count: Int): String {
+internal fun grouped(count: Int): String {
     val mark = stringResource(Res.string.thousands)
     return "$count".reversed().chunked(3).joinToString(mark.reversed()).reversed()
 }

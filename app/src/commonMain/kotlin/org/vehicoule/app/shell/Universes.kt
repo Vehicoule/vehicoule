@@ -120,26 +120,28 @@ internal fun Universes(places: Places, modifier: Modifier = Modifier) =
 @Composable
 private fun One(it: Universe, on: Boolean, i: Int, onChoose: () -> Unit) {
     val name = stringResource(it.title)
-    ToggleButton(
-        on,
-        { onChoose() },
-        // Only one is on at a time.
-        Modifier.semantics { role = Role.RadioButton },
-        shapes = Joined.toggle(i, Universe.entries.size),
-        colors =
-            with(MaterialTheme.colorScheme) {
-                if (LocalOverImage.current)
-                    ToggleButtonDefaults.colors(
-                        containerColor = Color.Black,
-                        contentColor = Color.White,
-                        checkedContainerColor = Color.White,
-                        checkedContentColor = Color.Black,
-                    )
-                else ToggleButtonDefaults.colors(containerColor = quiet())
-            },
-        contentPadding = PaddingValues(horizontal = 14.dp),
-    ) {
-        Word(it, if (on) name else null, if (on) null else name)
+    Named(name, !on, under = true) { _ ->
+        ToggleButton(
+            on,
+            { onChoose() },
+            // Only one is on at a time.
+            Modifier.semantics { role = Role.RadioButton },
+            shapes = Joined.toggle(i, Universe.entries.size),
+            colors =
+                with(MaterialTheme.colorScheme) {
+                    if (LocalOverImage.current)
+                        ToggleButtonDefaults.colors(
+                            containerColor = Color.Black,
+                            contentColor = Color.White,
+                            checkedContainerColor = Color.White,
+                            checkedContentColor = Color.Black,
+                        )
+                    else ToggleButtonDefaults.colors(containerColor = quiet())
+                },
+            contentPadding = PaddingValues(horizontal = 14.dp),
+        ) {
+            Word(it, if (on) name else null, if (on) null else name)
+        }
     }
 }
 
@@ -190,19 +192,22 @@ private fun Split(places: Places) {
             }
         },
         {
-            SplitButtonDefaults.TrailingButton(
-                open,
-                { open = it },
-                shapes = Joined.splitEnd,
-                contentPadding = PaddingValues(horizontal = 6.dp),
-            ) {
-                Icon(
-                    painterResource(Design.drawable.open),
-                    stringResource(Res.string.sections),
-                    Modifier.size(SplitButtonDefaults.TrailingIconSize).graphicsLayer {
-                        rotationZ = turn
-                    },
-                )
+            val sections = stringResource(Res.string.sections)
+            Named(sections, under = true) {
+                SplitButtonDefaults.TrailingButton(
+                    open,
+                    { open = it },
+                    shapes = Joined.splitEnd,
+                    contentPadding = PaddingValues(horizontal = 6.dp),
+                ) {
+                    Icon(
+                        painterResource(Design.drawable.open),
+                        sections,
+                        Modifier.size(SplitButtonDefaults.TrailingIconSize).graphicsLayer {
+                            rotationZ = turn
+                        },
+                    )
+                }
             }
             // On the edge of the arrow that opens it.
             Sections(places, open) { open = false }

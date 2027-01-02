@@ -84,6 +84,8 @@ internal fun DetailPage(
     onPlay: (Boolean) -> Unit,
     actions: @Composable () -> Unit,
     menu: @Composable (Open?, (Open?) -> Unit) -> Unit,
+    /** Whether there is something to play. */
+    playable: Boolean = true,
     content: LazyListScope.() -> Unit,
 ) =
     ImagePage(
@@ -92,7 +94,8 @@ internal fun DetailPage(
         playing,
         onPlay,
         actions,
-        { past -> Bar(headline.title, past, playing, onPlay, menu) },
+        { past -> Bar(headline.title, past, playing, onPlay, playable, menu) },
+        playable,
         content,
     )
 
@@ -108,6 +111,7 @@ internal fun ImagePage(
     onPlay: (Boolean) -> Unit,
     actions: @Composable (() -> Unit)? = null,
     bar: @Composable (past: Boolean) -> Unit = {},
+    playable: Boolean = true,
     content: LazyListScope.() -> Unit,
 ) {
     val frame = LocalFrame.current
@@ -126,13 +130,26 @@ internal fun ImagePage(
         // A square on a phone: the whole cover is seen.
         val height =
             if (frame.wide) top + 256.dp else (maxWidth + 8.dp).coerceAtMost(maxHeight * 0.6f)
+        val large = frame.wide && maxWidth >= 600.dp
         LazyColumn(
             Modifier.fillMaxSize(),
             list,
             PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
-            item("head") { Head(headline, playing, onPlay, height, top, { edge = it }, actions) }
+            item("head") {
+                Head(
+                    headline,
+                    playing,
+                    onPlay,
+                    height,
+                    top,
+                    { edge = it },
+                    actions,
+                    large,
+                    playable,
+                )
+            }
             content()
         }
         Band(top, passed)
@@ -198,6 +215,7 @@ private fun Bar(
     past: Boolean,
     playing: Boolean,
     onPlay: (Boolean) -> Unit,
+    playable: Boolean,
     menu: @Composable (Open?, (Open?) -> Unit) -> Unit,
 ) {
     val places = LocalActions.current.places
@@ -214,7 +232,7 @@ private fun Bar(
             },
             navigationIcon = { BackButton { places.close() } },
             actions = {
-                if (past) SmallPlay(playing, onPlay)
+                if (past) SmallPlay(playing, onPlay, playable)
                 Row(
                     Modifier.padding(start = 8.dp, end = 12.dp),
                     Arrangement.spacedBy(Joined.space),
@@ -234,18 +252,19 @@ private fun Bar(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SmallPlay(playing: Boolean, onPlay: (Boolean) -> Unit) =
+private fun SmallPlay(playing: Boolean, onPlay: (Boolean) -> Unit, enabled: Boolean) =
     with(MaterialTheme.colorScheme) {
         FilledIconToggleButton(
             playing,
             onPlay,
             Controls.toggle,
+            enabled = enabled,
             colors =
                 IconButtonDefaults.filledIconToggleButtonColors(
-                    primary,
-                    onPrimary,
-                    primary,
-                    onPrimary,
+                    containerColor = primary,
+                    contentColor = onPrimary,
+                    checkedContainerColor = primary,
+                    checkedContentColor = onPrimary,
                 ),
         ) {
             Icon(

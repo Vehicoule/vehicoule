@@ -85,7 +85,7 @@ internal fun MorePluginsPage() {
                 offered = plugin
             }
         }
-        if (available == null || sources.looking && new.isEmpty()) loading()
+        if (available == null || sources.looking) loading()
         else {
             if (available.problems.isNotEmpty())
                 item("silent") { Silent(available.problems, sources::look) }
@@ -165,7 +165,7 @@ internal fun Silent(problems: Map<String, Problem>, onAgain: () -> Unit) {
                 problems.size,
                 problems.keys.joinToString { catalogues.nameOf(it) },
             ),
-        onAgain,
+        again = onAgain,
     )
 }
 
@@ -185,9 +185,13 @@ private fun CatalogueRow(at: At, catalogue: Catalogue) {
     val sources = LocalActions.current.sources
     var open by remember { mutableStateOf(false) }
     Box {
-        SettingRow(at, catalogue.name, catalogue.url, Design.drawable.globe) {
-            open = !catalogue.ours
-        }
+        SettingRow(
+            at,
+            catalogue.name,
+            catalogue.url,
+            Design.drawable.globe,
+            onClick = { open = true }.takeIf { !catalogue.ours },
+        )
         if (open)
             Choices(
                 listOf(

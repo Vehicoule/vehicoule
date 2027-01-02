@@ -43,7 +43,11 @@ internal class Search(
     private val scope: CoroutineScope,
     words: String = "",
     asked: String? = null,
+    /** All it shows until other words are written. */
+    private var only: Kind? = null,
 ) : Coming {
+    private val first = words
+
     val field = TextFieldState(words)
 
     val words
@@ -57,7 +61,7 @@ internal class Search(
         private set
 
     /** Only this one is shown. Null is everything. */
-    var kind by mutableStateOf<Kind?>(null)
+    var kind by mutableStateOf(only)
         private set
 
     private var mine by mutableStateOf<Mine?>(null)
@@ -93,13 +97,9 @@ internal class Search(
     val upToDate
         get() = mine?.words == words
 
-    /** What the sources found. Until they answer for one kind, those of it already there. */
+    /** What the sources found. */
     val theirs: List<Item>
-        get() {
-            val own = answer?.list?.items.orEmpty()
-            val all = answers[null]?.list?.items.orEmpty().ofKind()
-            return if (loading && own.size < all.size) all else own
-        }
+        get() = answer?.list?.items.orEmpty()
 
     private fun List<Item>.ofKind() = if (kind == null) this else filter { it.kind == kind }
 
@@ -154,22 +154,27 @@ internal class Search(
         close()
         answers.clear()
         asked = null
-        kind = null
+        if (words != first) only = null
+        kind = only
         stopped = null
     }
 
     private fun ask() {
         val words = asked ?: return
         val kind = kind
-        val before = answers[kind]?.list
-        answers[kind] = Found(before ?: Found().list, loading = true)
+        // Of one kind, those of it already there are the first ones.
+        val before = answers[kind]?.list ?: ItemList(answers[null]?.list?.items.orEmpty().ofKind())
+        answers[kind] = Found(before, loading = true)
         jobs[kind]?.cancel()
         ends[kind] = Ends()
         jobs[kind] = scope.launch {
             online.search(words, universe, setOfNotNull(kind)).collect {
-                // Asked again, the sources answer one by one: what is there stays meanwhile.
-                if (!it.loading || it.list.items.size >= before?.items.orEmpty().size)
-                    answers[kind] = it.copy(list = it.list.copy(items = it.list.items.once()))
+                // Asked again, the sources answer one by one: what is there stays meanwhile, and
+                // for good when one of them does not answer.
+                val kept = before.takeIf { _ -> it.loading || it.problems.isNotEmpty() }
+                val items = kept?.items.orEmpty() + it.list.items
+                val list = ItemList(items.once(), it.list.next ?: kept?.next)
+                answers[kind] = it.copy(list = list)
             }
             answers[kind]?.let { answers[kind] = it.copy(loading = false) }
         }

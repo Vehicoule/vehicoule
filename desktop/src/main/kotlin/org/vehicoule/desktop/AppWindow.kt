@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowState
-import androidx.compose.ui.window.rememberWindowState
 import dev.nucleusframework.application.DecoratedWindow
 import dev.nucleusframework.application.NucleusApplicationScope
 import dev.nucleusframework.window.TitleBarPlacement
@@ -45,8 +44,8 @@ private val Bar = 52.dp
 @Composable
 internal fun NucleusApplicationScope.AppWindow(
     onClose: () -> Unit,
-    state: WindowState = rememberWindowState(),
-    onKey: (KeyEvent) -> Boolean = { false },
+    state: WindowState,
+    onKey: (KeyEvent) -> Boolean,
     content: @Composable (bar: Dp) -> Unit,
 ) =
     DecoratedWindow(

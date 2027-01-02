@@ -35,6 +35,7 @@ import org.vehicoule.app.res.restore
 import org.vehicoule.app.res.restore_ask
 import org.vehicoule.app.res.restore_why
 import org.vehicoule.app.shell.OpenedPage
+import org.vehicoule.app.shell.block
 import org.vehicoule.design.Controls
 import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.globe

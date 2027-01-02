@@ -42,8 +42,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -58,7 +56,9 @@ import org.vehicoule.api.Lyrics
 import org.vehicoule.api.Online
 import org.vehicoule.api.Player
 import org.vehicoule.api.Problem
+import org.vehicoule.app.browse.Less
 import org.vehicoule.app.lists.loading
+import org.vehicoule.app.lists.playingNow
 import org.vehicoule.app.lists.words
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.instrumental
@@ -81,6 +81,7 @@ import org.vehicoule.design.res.lyrics
 internal class Sung(
     val on: Boolean,
     val found: Answer<Lyrics>?,
+    val again: () -> Unit,
     val onChange: (Boolean) -> Unit,
 )
 
@@ -93,13 +94,14 @@ internal fun rememberSung(
     onChange: (Boolean) -> Unit,
 ): Sung {
     var found by remember(item?.id) { mutableStateOf<Answer<Lyrics>?>(null) }
-    LaunchedEffect(item?.id, on) {
+    var turn by remember { mutableIntStateOf(0) }
+    LaunchedEffect(item?.id, on, turn) {
         if (!on || item == null || found is Answer.Ok) return@LaunchedEffect
         found = null
         found = online.lyrics(item)
     }
     val change by rememberUpdatedState(onChange)
-    return remember(on, found) { Sung(on, found) { change(it) } }
+    return remember(on, found) { Sung(on, found, { turn++ }) { change(it) } }
 }
 
 /**
@@ -108,7 +110,7 @@ internal fun rememberSung(
  */
 @Composable
 internal fun SungLines(
-    found: Answer<Lyrics>?,
+    sung: Sung,
     clock: Clock,
     player: Player,
     list: LazyListState,
@@ -119,6 +121,7 @@ internal fun SungLines(
     foot: Dp = 16.dp,
     head: (@Composable () -> Unit)? = null,
 ) {
+    val found = sung.found
     val lyrics = (found as? Answer.Ok)?.value
     val lines = (lyrics as? Lyrics.Synced)?.lines.orEmpty()
     val now = rememberLine(lines, clock)
@@ -133,11 +136,10 @@ internal fun SungLines(
         if (head != null) item("head") { head() }
         when {
             found == null -> loading()
+            found is Answer.Failed && found.problem == Problem.NOT_FOUND ->
+                nothing(Design.drawable.lyrics) { stringResource(Res.string.lyrics_none) }
             found is Answer.Failed ->
-                nothing(Design.drawable.lyrics) {
-                    if (found.problem == Problem.NOT_FOUND) stringResource(Res.string.lyrics_none)
-                    else words(found.problem)
-                }
+                item("why") { Less(words(found.problem), Modifier, sung.again) }
             lyrics is Lyrics.Plain ->
                 item("all") {
                     val ink = MaterialTheme.colorScheme.onSurface
@@ -181,7 +183,7 @@ private fun Line(text: String, on: Boolean, style: TextStyle, onClick: () -> Uni
                     drawRoundRect(quiet, cornerRadius = CornerRadius(12.dp.toPx()), alpha = 0.3f)
             }
             .clickable(touch, indication = null, onClick = onClick)
-            .semantics { selected = on }
+            .playingNow(on)
             .padding(vertical = 10.dp),
         style = style,
         // Read when drawing.
@@ -273,7 +275,7 @@ internal fun LyricsPage(sung: Sung, player: Player, modifier: Modifier) =
             val state by player.state.collectAsState()
             Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
                 SungLines(
-                    sung.found,
+                    sung,
                     state.clock,
                     player,
                     rememberLazyListState(),

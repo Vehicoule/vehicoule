@@ -26,6 +26,7 @@ import org.vehicoule.app.demo.DemoEngine
 import org.vehicoule.app.demo.DemoItems
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.kept
+import org.vehicoule.app.res.kept_list
 import org.vehicoule.app.res.link_copied
 import org.vehicoule.app.res.not_a_link
 import org.vehicoule.app.shell.Places
@@ -140,7 +141,7 @@ class InboxTest {
         val lists = engine.library.lists(Universe.MUSIC).first()
         assertEquals(listOf("Sunday" to 3, "One" to 1), lists.map { it.title to it.count })
         assertTrue(DemoItems.albums[0].id in engine.library.marks.value.saved)
-        assertEquals(List(3) { Res.string.kept }, said)
+        assertEquals(listOf(Res.string.kept_list, Res.string.kept_list, Res.string.kept), said)
     }
 
     @Test

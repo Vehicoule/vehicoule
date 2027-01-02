@@ -46,12 +46,15 @@ internal val Pin.title
             is Pin.OfList -> list.title
         }
 
-internal val Pin.cover
+internal val Pin.covers
     get() =
         when (this) {
-            is Pin.OfItem -> item.cover
-            is Pin.OfList -> list.covers.firstOrNull()
+            is Pin.OfItem -> listOfNotNull(item.cover)
+            is Pin.OfList -> list.covers
         }
+
+internal val Pin.round
+    get() = this is Pin.OfItem && item.kind == Kind.PERSON
 
 internal fun Actions.unpin(pin: Pin) =
     when (pin) {

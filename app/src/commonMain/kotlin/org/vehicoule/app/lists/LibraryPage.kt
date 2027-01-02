@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -35,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +53,7 @@ import org.vehicoule.api.Sort
 import org.vehicoule.api.Universe
 import org.vehicoule.api.UserList
 import org.vehicoule.app.pictures.Cover
+import org.vehicoule.app.pictures.TileShade
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.albums
 import org.vehicoule.app.res.artists
@@ -77,8 +76,8 @@ import org.vehicoule.app.settings.Alone
 import org.vehicoule.app.settings.SettingRow
 import org.vehicoule.app.shell.Named
 import org.vehicoule.app.shell.PageList
+import org.vehicoule.app.shell.block
 import org.vehicoule.app.shell.blockColors
-import org.vehicoule.app.shell.margin
 import org.vehicoule.app.shell.nothing
 import org.vehicoule.app.shell.pageMargin
 import org.vehicoule.design.Controls
@@ -116,28 +115,23 @@ internal fun LibraryPage() {
     val kept by rememberSeen("kept $filter $sort") { actions.library.kept(filter, sort) }
     val questions by actions.library.questions.collectAsState()
     BoxWithConstraints {
-        val columns = (maxWidth / 176.dp).toInt().coerceAtLeast(2)
+        val columns = coverColumns(maxWidth)
         PageList(places, stringResource(Res.string.library)) {
             if (questions.isNotEmpty())
                 item("questions") {
-                    // As wide as the doors under it.
-                    Box(
-                        Modifier.widthIn(max = DoorsWidth + pageMargin() * 2)
-                            .padding(bottom = 16.dp),
+                    SettingRow(
+                        Alone,
+                        pluralStringResource(
+                            Res.plurals.questions_count,
+                            questions.size,
+                            questions.size,
+                        ),
+                        stringResource(Res.string.questions_why),
+                        Design.drawable.help,
+                        leads = true,
+                        Modifier.padding(bottom = 16.dp),
                     ) {
-                        SettingRow(
-                            Alone,
-                            pluralStringResource(
-                                Res.plurals.questions_count,
-                                questions.size,
-                                questions.size,
-                            ),
-                            stringResource(Res.string.questions_why),
-                            Design.drawable.help,
-                            leads = true,
-                        ) {
-                            places.open(QUESTIONS)
-                        }
+                        places.open(QUESTIONS)
                     }
                 }
             item("doors") { Doors() }
@@ -146,7 +140,7 @@ internal fun LibraryPage() {
                     Filter.entries.map { it.title },
                     chosen,
                     { chosen = it },
-                    Modifier.margin().padding(top = 16.dp),
+                    Modifier.block().padding(top = 16.dp),
                 )
             }
             item("order") {
@@ -246,7 +240,7 @@ private fun Order(
                 Box {
                     var open by remember { mutableStateOf<Open?>(null) }
                     Small(Design.drawable.add, Res.string.new_playlist) { open = Open.NEW }
-                    ToList({ it(emptyList()) }, open) { open = it }
+                    ToList(actions.places.universe, { it(emptyList()) }, open) { open = it }
                 }
         }
     }
@@ -299,8 +293,6 @@ private fun Small(icon: DrawableResource, name: StringResource, onClick: () -> U
         IconButton(onClick, Controls.icon) { Icon(painterResource(icon), it) }
     }
 
-private val DoorsWidth = 560.dp
-
 /** The likes as a tall image, beside three joined doors. */
 @Composable
 private fun Doors() {
@@ -319,7 +311,7 @@ private fun Doors() {
                 }
             }
         }
-    val place = Modifier.margin().widthIn(max = DoorsWidth)
+    val place = Modifier.block()
     // Side by side, large text would be cut in the middle of its words.
     if (LocalDensity.current.fontScale > 1.3f)
         Column(place, Arrangement.spacedBy(8.dp)) {
@@ -370,7 +362,7 @@ private fun Liked(tracks: List<Item>?, modifier: Modifier, onClick: () -> Unit) 
                     MaterialTheme.shapes.large,
                     Modifier.matchParentSize().drawWithContent {
                         drawContent()
-                        drawRect(Shade)
+                        drawRect(TileShade)
                     },
                 )
             Surface(
@@ -394,6 +386,3 @@ private fun Liked(tracks: List<Item>?, modifier: Modifier, onClick: () -> Unit) 
         }
     }
 }
-
-private val Shade =
-    Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))

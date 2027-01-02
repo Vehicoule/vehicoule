@@ -22,10 +22,10 @@ import org.vehicoule.app.res.as_device
 import org.vehicoule.app.res.backup
 import org.vehicoule.app.res.backup_never
 import org.vehicoule.app.res.content
+import org.vehicoule.app.res.downloads
 import org.vehicoule.app.res.folder_count
 import org.vehicoule.app.res.language
 import org.vehicoule.app.res.language_device
-import org.vehicoule.app.res.offline
 import org.vehicoule.app.res.plugin_count
 import org.vehicoule.app.res.room_limit
 import org.vehicoule.app.res.room_used
@@ -40,7 +40,7 @@ import org.vehicoule.app.res.theme_light
 import org.vehicoule.app.res.theme_light_short
 import org.vehicoule.app.res.your_data
 import org.vehicoule.app.shell.OpenedPage
-import org.vehicoule.app.shell.margin
+import org.vehicoule.app.shell.block
 import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.appearance
 import org.vehicoule.design.res.backup
@@ -81,7 +81,11 @@ private fun SettingsPage() {
     OpenedPage(actions.places, stringResource(Res.string.settings)) {
         item("appearance") {
             val theme = stringResource(values.theme.phrase)
-            val language = languageName(values.language)
+            val language =
+                languageName(values.language).let {
+                    // The name of a language keeps its capital, a phrase in the middle has none.
+                    if (values.language == null) it.replaceFirstChar(Char::lowercase) else it
+                }
             val same = values.theme == Theme.SYSTEM && values.language == null
             Leading(
                 Alone,
@@ -110,7 +114,7 @@ private fun SettingsPage() {
             val limit = values.downloadLimitBytes
             Leading(
                 At(1, 2),
-                stringResource(Res.string.offline),
+                stringResource(Res.string.downloads),
                 listOfNotNull(
                         stringResource(Res.string.room_used, size(storage.usedBytes)),
                         limit?.let { stringResource(Res.string.room_limit, size(it)) },
@@ -180,9 +184,7 @@ private fun AppearancePage() {
                 ),
                 values.theme.ordinal,
                 { actions.set { copy(theme = Theme.entries[it]) } },
-                Modifier.margin(),
-                // As wide as the rows under it.
-                BlockWidth,
+                Modifier.block(),
             )
         }
         group("language", { stringResource(Res.string.language) })

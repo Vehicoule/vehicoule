@@ -11,6 +11,7 @@ import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import org.vehicoule.design.SeekBar
@@ -61,12 +62,16 @@ class SeekBarTest {
         bar().performSemanticsAction(SemanticsActions.SetProgress) {
             val _ = it(0.95f)
         }
-        // The player does not go there, and stops and goes on meanwhile. The wait is in real time.
-        repeat(6) {
+        mainClock.advanceTimeBy(50)
+        assertEquals(0.95f, shown(), 0.001f)
+        // The player does not go there, and stops and goes on meanwhile. The wait is in real time:
+        // if it began again each time, it would never end.
+        val end = System.nanoTime() + 10_000_000_000
+        do {
             Thread.sleep(200)
             playing = !playing
             mainClock.advanceTimeBy(50)
-        }
+        } while (abs(shown() - 0.5f) > 0.001f && System.nanoTime() < end)
         assertEquals(0.5f, shown(), 0.001f)
     }
 }

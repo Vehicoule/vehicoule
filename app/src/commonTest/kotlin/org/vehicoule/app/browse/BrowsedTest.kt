@@ -121,6 +121,71 @@ class BrowsedTest {
     }
 
     @Test
+    fun `what a source gave stays when it does not answer again`() = runTest {
+        val silent = PluginProblem("other", Problem.PLUGIN_FAILED)
+        val online =
+            Made(
+                mutableListOf(
+                    Page(listOf(row("A", items[0]), row("B", items[1])), problems = listOf(silent)),
+                    Page(listOf(row("A", items[0])), problems = listOf(silent)),
+                    Page(listOf(row("A", items[0]))),
+                ),
+                mutableListOf(),
+            )
+        val browsed = Browsed(online, Place.Home(Universe.MUSIC), backgroundScope)
+        runCurrent()
+        browsed.again()
+        runCurrent()
+        assertEquals(listOf("A", "B"), browsed.page.rows.map { it.title })
+        assertEquals(listOf(silent), browsed.problems)
+        // Once they all answered, the page is what they say.
+        browsed.again()
+        runCurrent()
+        assertEquals(listOf("A"), browsed.page.rows.map { it.title })
+    }
+
+    @Test
+    fun `one source comes back while another one goes`() = runTest {
+        val silent = PluginProblem("other", Problem.PLUGIN_FAILED)
+        val online =
+            Made(
+                mutableListOf(
+                    Page(listOf(row("A", items[0]), row("B", items[1])), problems = listOf(silent)),
+                    Page(listOf(row("A", items[2]), row("C", items[3])), problems = listOf(silent)),
+                ),
+                mutableListOf(),
+            )
+        val browsed = Browsed(online, Place.Home(Universe.MUSIC), backgroundScope)
+        runCurrent()
+        browsed.again()
+        runCurrent()
+        assertEquals(listOf("A", "B", "C"), browsed.page.rows.map { it.title })
+        assertEquals(listOf(items[0], items[2]), browsed.page.rows[0].items)
+    }
+
+    @Test
+    fun `two sources may have a row of the same name`() = runTest {
+        val silent = PluginProblem("other", Problem.PLUGIN_FAILED)
+        fun of(source: String, item: Item) =
+            Row("Top", listOf(item), Place.Inside(Universe.MUSIC, "Top", Source(source, "1")))
+        val one = of("one", items[0])
+        val two = of("two", items[1])
+        val online =
+            Made(
+                mutableListOf(
+                    Page(listOf(two), problems = listOf(silent)),
+                    Page(listOf(one, two), problems = listOf(silent)),
+                ),
+                mutableListOf(),
+            )
+        val browsed = Browsed(online, Place.Home(Universe.MUSIC), backgroundScope)
+        runCurrent()
+        browsed.again()
+        runCurrent()
+        assertEquals(listOf(two, one), browsed.page.rows)
+    }
+
+    @Test
     fun `categories stay while the sources are asked again`() = runTest {
         val silent = PluginProblem("other", Problem.PLUGIN_FAILED)
         val place = Place.Inside(Universe.MUSIC, "Jazz", Source("a plugin", "1"))
@@ -139,11 +204,11 @@ class BrowsedTest {
         answers.emit(Page(loading = true))
         runCurrent()
         assertEquals(whole.categories, browsed.page.categories)
-        // As many, but of another source.
+        // Another source comes first: it is added, and nothing goes away.
         val other = Category(place.copy(source = Source("other", "1")))
         answers.emit(Page(categories = listOf(other), loading = true))
         runCurrent()
-        assertEquals(whole.categories, browsed.page.categories)
+        assertEquals(whole.categories + other, browsed.page.categories)
         answers.emit(Page(categories = whole.categories + other, loading = true))
         runCurrent()
         assertEquals(2, browsed.page.categories.size)

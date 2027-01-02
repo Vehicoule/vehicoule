@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
@@ -59,6 +61,8 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -71,8 +75,8 @@ import androidx.compose.ui.unit.lerp
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.vehicoule.api.Library
+import org.vehicoule.app.lists.Covers
 import org.vehicoule.app.lists.LocalActions
-import org.vehicoule.app.pictures.Cover
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.fold
 import org.vehicoule.app.res.pin_page
@@ -122,10 +126,12 @@ internal fun Sidebar(places: Places, library: Library, folded: Boolean, onFold: 
             MaterialTheme.motionScheme.defaultSpatialSpec(),
         )
     WideNavigationRail(
-        Modifier.width { lerp(Folded, Open, open.value) }.clipToBounds(),
+        // Beside what the camera of a phone on its side takes, not with it.
+        Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
+            .width { lerp(Folded, Open, open.value) }
+            .clipToBounds(),
         colors = WideNavigationRailDefaults.colors(containerColor = Color.Transparent),
-        windowInsets =
-            WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical),
+        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical),
         contentPadding =
             PaddingValues(
                 top = if (LocalFrame.current.bar > 0.dp) 52.dp else 8.dp,
@@ -170,9 +176,9 @@ internal fun Sidebar(places: Places, library: Library, folded: Boolean, onFold: 
                             },
                         ) {
                             // Larger than an icon, in the room of one: the names stay in line.
-                            Cover(
-                                pinned.cover,
-                                MaterialTheme.shapes.small,
+                            Covers(
+                                pinned.covers,
+                                if (pinned.round) CircleShape else MaterialTheme.shapes.small,
                                 Modifier.requiredSize(28.dp),
                             )
                         }
@@ -256,13 +262,15 @@ private fun Line(
                         name,
                         // Its own width does not change, or its end would be cut again and again.
                         Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
-                            .width(NameWidth),
+                            .width(NameWidth)
+                            .then(if (folded) Modifier.clearAndSetSemantics {} else Modifier),
                         overflow = TextOverflow.Ellipsis,
                         maxLines = 1,
                     )
                 }
             },
-            modifier = modifier,
+            // Folded, the name has no width left: a screen reader would not find it.
+            modifier = if (folded) modifier.semantics { contentDescription = name } else modifier,
             railExpanded = true,
             indicatorPadding = remember(open) { MarkPadding(open) },
         )
@@ -334,6 +342,11 @@ internal fun Named(
     ) {
         content(name)
     }
+
+/** The same for what each row has: only where there is a pointer, a finger knows them already. */
+@Composable
+internal fun Hinted(name: String, content: @Composable (String) -> Unit) =
+    if (LocalFrame.current.wide) Named(name, under = true, content = content) else content(name)
 
 @Composable
 internal fun Modifier.onRightClick(what: () -> Unit): Modifier {

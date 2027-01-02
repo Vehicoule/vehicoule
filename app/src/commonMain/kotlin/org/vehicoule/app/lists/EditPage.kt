@@ -4,10 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -50,9 +48,10 @@ import org.vehicoule.app.res.edit_list
 import org.vehicoule.app.res.playlist_empty
 import org.vehicoule.app.res.playlist_gone
 import org.vehicoule.app.res.take_out
+import org.vehicoule.app.shell.Hinted
 import org.vehicoule.app.shell.LocalFrame
 import org.vehicoule.app.shell.OpenedPage
-import org.vehicoule.app.shell.margin
+import org.vehicoule.app.shell.block
 import org.vehicoule.app.shell.nothing
 import org.vehicoule.app.shell.rowMargin
 import org.vehicoule.design.Controls
@@ -155,7 +154,7 @@ private fun ListName(list: UserList) {
     // Back may be touched while the keyboard is still there.
     DisposableEffect(Unit) { onDispose { save() } }
     Row(
-        Modifier.margin().widthIn(max = 560.dp).fillMaxWidth().padding(bottom = 12.dp),
+        Modifier.block().padding(bottom = 12.dp),
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
@@ -186,6 +185,13 @@ private fun EntryRow(
 ) {
     val held = moving.held == moving.key(entry)
     val ground = MaterialTheme.colorScheme.surfaceContainer
+    val large = LocalDensity.current.fontScale > 1.3f
+    val length = entry.item.durationMs?.let(::wholeTime)
+    // Beside large text there is no room for the length, as in the other rows.
+    val second =
+        listOfNotNull(length.takeIf { large }, entry.item.by)
+            .takeIf { it.isNotEmpty() }
+            ?.joinToString(" · ")
     ListItem(
         modifier =
             modifier
@@ -201,15 +207,17 @@ private fun EntryRow(
             }
         },
         trailingContent = {
-            IconButton(onTakeOut, Controls.icon) {
-                Icon(
-                    painterResource(Design.drawable.take_out),
-                    stringResource(Res.string.take_out),
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (length != null && !large) Text(length)
+                Hinted(stringResource(Res.string.take_out)) {
+                    IconButton(onTakeOut, Controls.icon) {
+                        Icon(painterResource(Design.drawable.take_out), it)
+                    }
+                }
             }
         },
         supportingContent =
-            entry.item.by?.let {
+            second?.let {
                 { Text(it, overflow = TextOverflow.Ellipsis, maxLines = 1) }
             },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -218,7 +226,7 @@ private fun EntryRow(
         Text(
             entry.item.title,
             overflow = TextOverflow.Ellipsis,
-            maxLines = if (LocalDensity.current.fontScale > 1.3f) 2 else 1,
+            maxLines = if (large) 2 else 1,
             style = MaterialTheme.typography.bodyLargeEmphasized,
         )
     }

@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsProperties.Heading
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -18,8 +19,12 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -50,8 +55,10 @@ import org.jaudiotagger.tag.id3.ID3v24Tag
 import org.jaudiotagger.tag.images.StandardArtwork
 import org.jetbrains.skia.EncodedImageFormat
 import org.vehicoule.api.Answer
+import org.vehicoule.api.Kind
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Shared
+import org.vehicoule.api.Shelf
 import org.vehicoule.api.Theme
 import org.vehicoule.api.Universe
 import org.vehicoule.app.App
@@ -271,6 +278,57 @@ class ScreensTest {
         }
 
     @Test
+    fun `in a narrow window, the player leaves room for the title of an album`() =
+        on(1800f, 1280f, 52.dp) {
+            press("Library")
+            touch("Zero Hour")
+            press("Play")
+            see("Up next")
+            val lines = mutableListOf<TextLayoutResult>()
+            onAllNodes(hasText("Zero Hour") and SemanticsMatcher.keyIsDefined(Heading))
+                .onFirst()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+                    val _ = it(lines)
+                }
+            assertEquals(1, lines.single().lineCount)
+        }
+
+    @Test
+    fun `in the smallest window with the player, the longest section leaves room for search`() =
+        on(1680f, 1280f, 52.dp) {
+            press("Library")
+            touch("Zero Hour")
+            press("Play")
+            see("Up next")
+            press("Books")
+            press("Sections")
+            press("Novels")
+            val search = onAllNodes(hasContentDescription("Search")).onFirst().fetchSemanticsNode()
+            assertEquals(96, search.size.width)
+        }
+
+    @Test
+    fun `on a phone on its side, the tabs have names and nothing of a computer shows`() =
+        on(1830f, 824f, 0.dp) {
+            for (name in listOf("Home", "Explore", "Library")) until(name) {
+                onAllNodes(hasContentDescription(name)).fetchSemanticsNodes().isNotEmpty()
+            }
+            see("Search")
+            assertEquals(0, onAllNodes(hasText("⌘ K")).fetchSemanticsNodes().size)
+        }
+
+    @Test
+    fun `a file of the user has nothing to download`() =
+        on(824f, 1830f, 0.dp) {
+            press("Library")
+            press("Tracks")
+            see("Song 1 by")
+            press("More")
+            see("Add to the queue")
+            assertEquals(0, onAllNodes(named("Download")).fetchSemanticsNodes().size)
+        }
+
+    @Test
     fun `a song whose file has gone says so`() =
         on(824f, 1830f, 0.dp) {
             press("Library")
@@ -280,6 +338,32 @@ class ScreensTest {
             touch("Song 2 by Ana")
             see("did not play")
         }
+
+    @Test
+    fun `on a phone, a finger pushes a track out of a playlist`() {
+        on(824f, 1830f, 0.dp) {
+            val tracks = runBlocking {
+                engine.library.shelf(Shelf.SAVED, Universe.MUSIC, setOf(Kind.TRACK)).first {
+                    it.size == 12
+                }
+            }
+            val _ = runBlocking {
+                engine.library.createList(Universe.MUSIC, "Sunday", tracks.take(2))
+            }
+            press("Library")
+            press("Playlists")
+            touch("Sunday")
+            see(tracks[1].title)
+            onAllNodes(hasText(tracks[0].title)).onFirst().performTouchInput { swipeLeft() }
+            until("one track left") {
+                onAllNodes(hasText(tracks[0].title)).fetchSemanticsNodes().isEmpty()
+            }
+            see(tracks[1].title)
+            // It can be put back.
+            press("Undo")
+            see(tracks[0].title)
+        }
+    }
 
     @Test
     fun `a playlist of the user is found by its name`() {
@@ -456,7 +540,7 @@ class ScreensTest {
             see("Sunday")
             incoming.offer(Incoming.Link(links[1]))
             settle()
-            touch("Add to my playlists")
+            touch("Add to your playlists")
             see("Monday")
             settle()
             // The page under the sheet has one too.

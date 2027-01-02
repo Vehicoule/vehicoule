@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -70,6 +71,12 @@ private val Beyond = 8.dp
 
 /** Titles, covers and blocks. A list has no margin of its own: large images fill its width. */
 @Composable internal fun Modifier.margin() = padding(horizontal = pageMargin())
+
+/** Wider, a computer would put a switch too far from its name. */
+internal val BlockWidth = 720.dp
+
+/** What stands on a page as a block: doors, joined buttons, rows that set something. */
+@Composable internal fun Modifier.block() = margin().widthIn(max = BlockWidth).fillMaxWidth()
 
 @Composable internal fun Modifier.rowMargin() = padding(horizontal = pageMargin() - Beyond)
 
@@ -164,13 +171,14 @@ internal fun Modifier.sheet() =
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun BackButton(onBack: () -> Unit) =
-    FilledTonalIconButton(
-        onBack,
-        Controls.icon,
-        Modifier.padding(start = 8.dp, end = 4.dp),
-        colors = aboveColors(),
+    Named(
+        stringResource(Res.string.back),
+        under = true,
+        modifier = Modifier.padding(start = 8.dp, end = 4.dp),
     ) {
-        Icon(painterResource(Design.drawable.back), stringResource(Res.string.back))
+        FilledTonalIconButton(onBack, Controls.icon, colors = aboveColors()) {
+            Icon(painterResource(Design.drawable.back), it)
+        }
     }
 
 /** What a page says when it has nothing to show. */

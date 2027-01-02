@@ -42,7 +42,7 @@ import org.vehicoule.api.Preferences
 import org.vehicoule.api.Problem
 import org.vehicoule.api.Received
 import org.vehicoule.api.Shared
-import org.vehicoule.api.Status
+import org.vehicoule.api.Universe
 import org.vehicoule.api.UserList
 import org.vehicoule.app.Latest
 import org.vehicoule.app.Pickers
@@ -51,10 +51,13 @@ import org.vehicoule.app.browse.Ends
 import org.vehicoule.app.browse.Search
 import org.vehicoule.app.browse.Searches
 import org.vehicoule.app.browse.rememberSearches
+import org.vehicoule.app.player.playing
+import org.vehicoule.app.player.shown
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.added_to_list
 import org.vehicoule.app.res.download_started
 import org.vehicoule.app.res.kept
+import org.vehicoule.app.res.kept_list
 import org.vehicoule.app.res.link_copied
 import org.vehicoule.app.res.not_done
 import org.vehicoule.app.res.queued_last
@@ -67,8 +70,10 @@ import org.vehicoule.app.settings.wordsOf
 import org.vehicoule.app.shell.Places
 import org.vehicoule.app.shell.newSearch
 
-/** What plays, for the rows that show it. */
-internal data class Now(val item: Item, val playing: Boolean) {
+/** What plays, for the rows that show it: once stopped it is not [shown], and can go on. */
+internal data class Now(val item: Item, val playing: Boolean, val shown: Boolean) {
+    fun shows(id: ItemId) = shown && item.id == id
+
     /** Whether it is of this album or by this person. Their own list may not be known yet. */
     fun isOf(inside: Item) =
         item.parent?.id == inside.id || item.creators.any { it.person == inside.id }
@@ -137,6 +142,9 @@ internal class Actions(
             }
     }
 
+    /** In a folder of the user, not brought by a download: there is nothing to ask for. */
+    fun inFolder(id: ItemId) = id in marks.onDevice && id !in onDevice
+
     fun nameOf(plugin: String) =
         plugins.installed.value.find { it.info.id == plugin }?.info?.name ?: plugin
 
@@ -155,12 +163,12 @@ internal class Actions(
             Search(library, online, places.universe, scope, words, asked)
         }
 
-    /** The same words in the library alone, in a page of their own. */
+    /** The same words and kind in the library alone, in a page of their own. */
     fun search(same: Search) {
         val page = newSearch()
         val _ =
             searches.of(page) { _, _ ->
-                Search(library, online, places.universe, scope, same.words)
+                Search(library, online, places.universe, scope, same.words, only = same.kind)
             }
         places.open(page)
     }
@@ -206,13 +214,18 @@ internal class Actions(
         player.playRadio(item)
     }
 
-    fun download(item: Item) = start { downloads.start(item) }
+    fun download(item: Item) = start(item.id) { downloads.start(item) }
 
-    fun download(list: UserList) = start { downloads.startList(list.id) }
+    fun download(list: UserList) = start(list.id) { downloads.startList(list.id) }
 
-    private fun start(download: suspend () -> Unit) {
+    /** What was paused, or went wrong, goes on. */
+    private fun start(id: ItemId, download: () -> Unit) {
         onDownload()
-        scope.launch { download() }
+        when (downloads.states.value[id]?.status) {
+            DownloadStatus.PAUSED,
+            DownloadStatus.FAILED -> downloads.resume(setOf(id))
+            else -> download()
+        }
         said(Res.string.download_started)
     }
 
@@ -233,8 +246,7 @@ internal class Actions(
         }
 
     /** A new list opens when it is made empty: there is something to do in it. */
-    fun create(title: String, items: List<Item>) {
-        val universe = places.universe
+    fun create(universe: Universe, title: String, items: List<Item>) {
         change(if (items.isEmpty()) null else Res.string.added_to_list) {
             val made = library.createList(universe, title, items)
             if (made is Answer.Ok && items.isEmpty()) places.open(pageOf(made.value))
@@ -323,7 +335,7 @@ internal class Actions(
     fun keep(received: Received) {
         val item = received.items.first()
         val name = received.title?.ifBlank { null } ?: item.title
-        ask(Res.string.kept) {
+        ask(if (received.isList) Res.string.kept_list else Res.string.kept) {
             when {
                 received.isList -> library.createList(item.universe, name, received.items)
                 item.kind == Kind.PERSON -> library.like(item, true)
@@ -470,5 +482,5 @@ internal fun playing(items: List<Item>, inside: Item? = null): Boolean {
 
 private fun nowOf(state: PlayerState) =
     state.current?.let {
-        Now(it.item, state.status == Status.PLAYING || state.status == Status.LOADING)
+        Now(it.item, state.playing, state.shown != null)
     }

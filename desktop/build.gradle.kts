@@ -51,8 +51,20 @@ nucleus.application {
     }
     nativeDistributions {
         packageName = "Vehicoule"
+        // The About page reads the same file.
+        packageVersion =
+            providers
+                .fileContents(
+                    rootProject.layout.projectDirectory.file(
+                        "app/src/commonMain/composeResources/files/version.txt",
+                    ),
+                )
+                .asText
+                .get()
+                .trim()
         protocol("org.vehicoule", "vehicoule")
         macOS {
+            bundleID = "org.vehicoule"
             fileAssociation(
                 mimeType = "application/x-vehicoule",
                 extension = "vehicoule",

@@ -3,9 +3,14 @@ package org.vehicoule.android
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
 import org.vehicoule.api.Entry
 import org.vehicoule.api.EntryId
 import org.vehicoule.api.Item
@@ -16,7 +21,24 @@ import org.vehicoule.api.Queue
 import org.vehicoule.api.Status
 import org.vehicoule.api.Universe
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class PlaybackServiceTest {
+
+    @Test
+    fun aCoverThatFailsIsWaitedForAndNotForEver() = runTest {
+        var asked = 0
+        val cover = byteArrayOf(1)
+        assertSame(cover, patiently { cover.takeIf { ++asked == 3 } })
+        assertEquals(15_000, currentTime)
+        asked = 0
+        assertNull(
+            patiently {
+                asked++
+                null
+            },
+        )
+        assertEquals(12, asked)
+    }
 
     @Test
     fun headsetStartNeedsNotificationEvenBeforePlaybackIsVisible() {

@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -44,11 +45,11 @@ import org.vehicoule.api.Details
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
 import org.vehicoule.api.Kind
-import org.vehicoule.api.Problem
 import org.vehicoule.api.Row as ItemsRow
 import org.vehicoule.api.personOf
+import org.vehicoule.app.browse.Less
 import org.vehicoule.app.browse.endOf
-import org.vehicoule.app.browse.pageOf
+import org.vehicoule.app.browse.sourceRow
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.add_to_playlist
 import org.vehicoule.app.res.album_empty
@@ -58,10 +59,12 @@ import org.vehicoule.app.res.artist_empty
 import org.vehicoule.app.res.artists
 import org.vehicoule.app.res.disc
 import org.vehicoule.app.res.download
+import org.vehicoule.app.res.downloaded
 import org.vehicoule.app.res.edit_list
 import org.vehicoule.app.res.like
 import org.vehicoule.app.res.loading
 import org.vehicoule.app.res.more
+import org.vehicoule.app.res.nothing_here
 import org.vehicoule.app.res.playlist_empty
 import org.vehicoule.app.res.playlist_gone
 import org.vehicoule.app.res.playlists
@@ -74,15 +77,14 @@ import org.vehicoule.app.shell.LocalFrame
 import org.vehicoule.app.shell.Named
 import org.vehicoule.app.shell.OpenedPage
 import org.vehicoule.app.shell.Places
-import org.vehicoule.app.shell.margin
 import org.vehicoule.app.shell.nothing
 import org.vehicoule.app.shell.pageMargin
 import org.vehicoule.design.Controls
 import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.album
 import org.vehicoule.design.res.download
+import org.vehicoule.design.res.downloaded
 import org.vehicoule.design.res.edit
-import org.vehicoule.design.res.error
 import org.vehicoule.design.res.forward
 import org.vehicoule.design.res.heart
 import org.vehicoule.design.res.heart_on
@@ -103,7 +105,8 @@ private const val SAID = 3_000L
 internal fun ItemPage(page: String, asked: Item) {
     val actions = LocalActions.current
     val places = actions.places
-    val details = rememberDetails(asked)
+    val known = rememberDetails(asked)
+    val details = known.details
     val item = details.item
     LaunchedEffect(details) { if (!details.loading) places.know(page, item) }
     val rest = rememberRest(item.id, details)
@@ -130,17 +133,20 @@ internal fun ItemPage(page: String, asked: Item) {
         )
     // Here, and not with its button: that one goes when the list is scrolled.
     val heart = heartOf(item, partial = details.loading && item.cover == null)
+    // Empty for good: everything answered.
+    val playable = tracks.isNotEmpty() || goesOn || details.loading || details.problem != null
     val toAll = { places.open("$ALL${item.id.value}", item) }
     DetailPage(
         page,
         headline,
         playing(tracks, item),
         { on -> actions.toggle(item, tracks, on) },
-        { ItemActions(item, heart, all) },
+        { ItemActions(item, heart, playable, all) },
         { open, onOpen -> ItemMenu(item, open, onOpen) },
+        playable,
     ) {
         when {
-            shown.isNotEmpty() || goesOn -> {
+            tracks.isNotEmpty() || goesOn -> {
                 if (person)
                     heading("top", { stringResource(Res.string.top_tracks) }) {
                         if (tracks.size > FIRST || goesOn) SeeAll(toAll)
@@ -149,76 +155,71 @@ internal fun ItemPage(page: String, asked: Item) {
                 if (person) tracks(shown, key = { "first $it" }, all = tracks, inside = inside)
                 else discs(discs, inside)
             }
-            details.loading -> {}
-            else -> {
-                val problem = details.problem
-                if (details.rows.isNotEmpty()) {
-                    // They say enough, and why there is no more comes under them.
-                } else if (problem != null) nothing(Design.drawable.error) { words(problem) }
-                else
-                    nothing(if (person) Design.drawable.person else Design.drawable.album) {
-                        stringResource(
-                            if (person) Res.string.artist_empty else Res.string.album_empty,
-                        )
-                    }
-            }
+            // What comes, or why it does not, is said under what is there.
+            playable || details.rows.isNotEmpty() -> {}
+            else ->
+                when (item.kind) {
+                    Kind.PERSON ->
+                        nothing(Design.drawable.person) { stringResource(Res.string.artist_empty) }
+                    Kind.PLAYLIST ->
+                        nothing(Design.drawable.playlist) {
+                            stringResource(Res.string.nothing_here)
+                        }
+                    else ->
+                        nothing(Design.drawable.album) { stringResource(Res.string.album_empty) }
+                }
         }
-        if (!person && rest != null) endOf(rest)
-        for ((i, row) in details.rows.withIndex()) if (row.items.isNotEmpty()) {
-            heading("row $i", { row.name() }) {
-                row.more?.let { more -> SeeAll { places.open(pageOf(more)) } }
-            }
-            if (row.items.all { it.kind == Kind.TRACK }) tracks(row.items, key = { "row $i $it" })
-            else item("cards $i") { CoverRow(row.items) }
-        }
-        if (details.loading) loading()
-        // What the device knows is above. This is why there is no more of it.
-        else if (shown.isNotEmpty() || details.rows.isNotEmpty()) details.problem?.let { less(it) }
+        if (!person && rest != null && !details.loading) endOf(rest)
+        for ((i, row) in details.rows.withIndex()) if (row.items.isNotEmpty())
+            sourceRow("row $i", row)
+        endOf(known)
     }
 }
 
+/** What is known of an item, and a way to ask its sources for what is missing. */
+private class KnownItem(val details: Details, val again: () -> Unit)
+
 /** What the device knows comes first: it does not take the place of all that was there before. */
 @Composable
-private fun rememberDetails(item: Item): Details {
+private fun rememberDetails(item: Item): KnownItem {
     val actions = LocalActions.current
+    var turn by remember(item.id) { mutableIntStateOf(0) }
     val seen by
         rememberSeen(
             // Other sources say something else.
             "details ${actions.turn} ${item.id.value}",
-            { before: Details, now ->
-                val less =
-                    now.content.items.size < before.content.items.size ||
-                        now.rows.size < before.rows.size
-                when {
-                    !less || (!now.loading && now.problem == null) -> now
-                    now.loading || !before.loading -> before
-                    else -> before.copy(loading = false, problem = now.problem)
-                }
-            },
+            { before, now -> now.after(before) },
+            turn,
         ) {
             actions.library.details(item)
         }
-    return seen ?: Details(item, loading = true)
+    return KnownItem(seen ?: Details(item, loading = true)) { turn++ }
+}
+
+internal fun Details.after(before: Details): Details {
+    val less = content.items.size < before.content.items.size || rows.size < before.rows.size
+    return when {
+        !less || (!loading && problem == null) -> this
+        !loading -> before.copy(loading = false, problem = problem)
+        // Asked again after a failure, it says that it is on its way.
+        before.problem != null -> before.copy(loading = true, problem = null)
+        else -> before
+    }
 }
 
 /** All the tracks of a person. */
 @Composable
 internal fun AllTracks(places: Places, item: Item) {
-    val details = rememberDetails(item)
+    val known = rememberDetails(item)
+    val details = known.details
     val rest = rememberRest(item.id, details)
     OpenedPage(places, item.title) {
         val tracks = rest?.list?.items ?: details.content.items
-        val problem = details.problem
         tracks(tracks, key = { "$it" }, inside = item.takeIf { rest?.next != null })
-        when {
-            details.loading -> loading()
-            rest != null -> endOf(rest)
-            problem == null ->
-                if (tracks.isEmpty())
-                    nothing(Design.drawable.person) { stringResource(Res.string.artist_empty) }
-            tracks.isEmpty() -> nothing(Design.drawable.error) { words(problem) }
-            else -> less(problem)
-        }
+        if (rest != null && !details.loading) endOf(rest)
+        if (tracks.isEmpty() && !details.loading && details.problem == null)
+            nothing(Design.drawable.person) { stringResource(Res.string.artist_empty) }
+        endOf(known)
     }
 }
 
@@ -233,16 +234,12 @@ private fun LazyListScope.discs(discs: Map<Int, List<Item>>, whole: Item?) {
     }
 }
 
-/** Under what is there, why the rest is not. */
-private fun LazyListScope.less(problem: Problem) =
-    item("less") {
-        Text(
-            words(problem),
-            Modifier.margin().padding(vertical = 16.dp),
-            MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-    }
+/** Under what is there: more of it comes, or why it does not. */
+private fun LazyListScope.endOf(known: KnownItem) {
+    val problem = known.details.problem
+    if (known.details.loading) loading()
+    else if (problem != null) item("why") { Less(words(problem), again = known.again) }
+}
 
 @Composable
 private fun about(item: Item, tracks: List<Item>) =
@@ -290,35 +287,63 @@ private fun heartOf(item: Item, partial: Boolean): Liking {
 }
 
 @Composable
-private fun ItemActions(item: Item, heart: Liking, all: ((List<Item>) -> Unit) -> Unit) {
+private fun ItemActions(
+    item: Item,
+    heart: Liking,
+    playable: Boolean,
+    all: ((List<Item>) -> Unit) -> Unit,
+) {
     val actions = LocalActions.current
     val person = item.kind == Kind.PERSON
     var open by remember { mutableStateOf<Open?>(null) }
     Box {
         ActionGroup(
             listOfNotNull(
-                Action(Design.drawable.shuffle, stringResource(Res.string.shuffle)) {
+                Action(
+                    Design.drawable.shuffle,
+                    stringResource(Res.string.shuffle),
+                    enabled = playable,
+                ) {
                     actions.shuffle(item)
                 },
                 Action(
                     if (heart.on) Design.drawable.heart_on else Design.drawable.heart,
                     stringResource(Res.string.like),
                     heart.on,
-                    heart.press,
+                    onClick = heart.press,
                 ),
                 Action(Design.drawable.playlist_add, stringResource(Res.string.add_to_playlist)) {
                         open = Open.LISTS
                     }
                     .takeIf { !person },
-                Action(Design.drawable.download, stringResource(Res.string.download)) {
-                        actions.download(item)
-                    }
+                deviceAction(item.id, { open = Open.MENU }) { actions.download(item) }
                     .takeIf { !person },
                 moreAction { open = Open.MENU },
             ),
         )
         if (open == Open.MENU) ItemMenu(item, open, { open = it })
-        else ToList(all, open) { open = it }
+        else ToList(item.universe, all, open) { open = it }
+    }
+}
+
+/** Once it is there, the [onMenu] is where it can be removed: never by one touch. */
+@Composable
+private fun deviceAction(id: ItemId, onMenu: () -> Unit, onDownload: () -> Unit): Action? {
+    val actions = LocalActions.current
+    return when {
+        actions.inFolder(id) -> null
+        id in actions.onDevice ->
+            Action(
+                Design.drawable.downloaded,
+                stringResource(Res.string.downloaded),
+                onClick = onMenu,
+            )
+        else ->
+            Action(
+                Design.drawable.download,
+                stringResource(Res.string.download),
+                onClick = onDownload,
+            )
     }
 }
 
@@ -335,8 +360,11 @@ internal fun ListPage(page: String, id: ItemId) {
     val actions = LocalActions.current
     val shown = rememberUserList(id)
     val list = shown.list ?: return NoList(page, loading = !shown.gone)
-    val entries by rememberSeen("entries ${id.value}") { actions.library.entries(id) }
+    // Read once, here: the list below would be of another moment than its tracks.
+    val entries = rememberSeen("entries ${id.value}") { actions.library.entries(id) }.value
     val tracks = remember(entries) { entries.orEmpty().map { it.item } }
+    // Not while it is read: nothing blinks.
+    val playable = entries?.isEmpty() != true
     var open by remember { mutableStateOf<Open?>(null) }
     val headline =
         Headline(
@@ -359,15 +387,17 @@ internal fun ListPage(page: String, id: ItemId) {
             Box {
                 ActionGroup(
                     listOfNotNull(
-                        Action(Design.drawable.shuffle, stringResource(Res.string.shuffle)) {
+                        Action(
+                            Design.drawable.shuffle,
+                            stringResource(Res.string.shuffle),
+                            enabled = playable,
+                        ) {
                             actions.play(tracks, null)
                         },
                         Action(Design.drawable.edit, stringResource(Res.string.edit_list)) {
                             actions.places.open(EDIT + id.value)
                         },
-                        Action(Design.drawable.download, stringResource(Res.string.download)) {
-                            actions.download(list)
-                        },
+                        deviceAction(id, { open = Open.MENU }) { actions.download(list) },
                         moreAction { open = Open.MENU },
                     ),
                 )
@@ -375,6 +405,7 @@ internal fun ListPage(page: String, id: ItemId) {
             }
         },
         { menu, onOpen -> ListMenu(list, menu, onOpen) },
+        playable,
     ) {
         val all = entries ?: return@DetailPage loading()
         if (all.isEmpty())
@@ -409,12 +440,15 @@ private fun NoList(page: String, loading: Boolean) {
     }
 }
 
+/** Between a part of a page and the title of the next one. */
+internal val Apart = 20.dp
+
 /** A title over a part of a page. */
 internal fun LazyListScope.heading(
     key: String,
     title: @Composable () -> String,
     /** From what comes before. The first one of a page has the room of its title already. */
-    top: Dp = 20.dp,
+    top: Dp = Apart,
     end: @Composable () -> Unit = {},
 ) =
     item("heading $key") {
@@ -471,26 +505,28 @@ internal fun CoverRow(items: List<Item>) {
     }
 }
 
+internal fun LazyListScope.loading() = item("loading") { Loading() }
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-internal fun LazyListScope.loading() =
-    item("loading") {
-        // Most of it is there at once: nothing blinks for so little.
-        var late by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) {
-            delay(300)
-            late = true
-        }
-        Box(Modifier.fillMaxWidth().padding(72.dp).height(48.dp), Alignment.Center) {
-            if (late) {
-                val what = stringResource(Res.string.loading)
-                LoadingIndicator(
-                    Modifier.semantics {
-                        contentDescription = what
-                        liveRegion = LiveRegionMode.Polite
-                    },
-                )
-            }
+@Composable
+internal fun Loading() {
+    // Most of it is there at once: nothing blinks for so little.
+    var late by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(300)
+        late = true
+    }
+    Box(Modifier.fillMaxWidth().padding(72.dp).height(48.dp), Alignment.Center) {
+        if (late) {
+            val what = stringResource(Res.string.loading)
+            LoadingIndicator(
+                Modifier.semantics {
+                    contentDescription = what
+                    liveRegion = LiveRegionMode.Polite
+                },
+            )
         }
     }
+}
 
 internal const val ALL = "all "

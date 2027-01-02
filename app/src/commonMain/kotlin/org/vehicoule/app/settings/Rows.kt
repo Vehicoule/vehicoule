@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
@@ -26,8 +27,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
+import org.vehicoule.app.shell.BlockWidth
+import org.vehicoule.app.shell.block
 import org.vehicoule.app.shell.blockColors
-import org.vehicoule.app.shell.margin
 import org.vehicoule.app.shell.pageMargin
 import org.vehicoule.design.res.Res as Design
 import org.vehicoule.design.res.check
@@ -61,11 +63,6 @@ internal fun LazyListScope.group(
         }
     }
 
-/** Wider, a computer would put a switch too far from its name. */
-internal val BlockWidth = 720.dp
-
-@Composable internal fun Modifier.block() = margin().widthIn(max = BlockWidth).fillMaxWidth()
-
 /** Where a row stands among those it is joined to. */
 internal class At(val index: Int, val count: Int) {
     val shapes
@@ -77,7 +74,7 @@ internal class At(val index: Int, val count: Int) {
 /** One alone. */
 internal val Alone = At(0, 1)
 
-/** Does something, or opens a page when it [leads] there. */
+/** Does something, or opens a page when it [leads] there. Without [onClick] it only says it. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SettingRow(
@@ -89,19 +86,31 @@ internal fun SettingRow(
     modifier: Modifier = Modifier,
     start: @Composable (() -> Unit)? = icon?.let { { RowIcon(it) } },
     end: @Composable (() -> Unit)? = if (leads) ({ Quiet(Design.drawable.chevron) }) else null,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
 ) =
-    SegmentedListItem(
-        onClick,
-        at.shapes,
-        modifier.block(),
-        leadingContent = start,
-        trailingContent = end,
-        supportingContent = detail?.let { { Text(it) } },
-        colors = blockColors(),
-    ) {
-        Name(name)
-    }
+    if (onClick == null)
+        ListItem(
+            modifier = modifier.block(),
+            shapes = at.shapes,
+            leadingContent = start,
+            trailingContent = end,
+            supportingContent = detail?.let { { Text(it) } },
+            colors = blockColors(),
+        ) {
+            Name(name)
+        }
+    else
+        SegmentedListItem(
+            onClick,
+            at.shapes,
+            modifier.block(),
+            leadingContent = start,
+            trailingContent = end,
+            supportingContent = detail?.let { { Text(it) } },
+            colors = blockColors(),
+        ) {
+            Name(name)
+        }
 
 /** One of several, of which a single one is [chosen]. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

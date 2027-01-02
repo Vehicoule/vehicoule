@@ -70,6 +70,9 @@ class ListsTest {
     fun timesAreShort() {
         assertEquals("0:05", time(5_000))
         assertEquals("5:08", time(308_999))
+        // Two of them a few milliseconds apart are the same length.
+        assertEquals("0:35", wholeTime(34_990))
+        assertEquals("0:35", wholeTime(35_030))
         assertEquals("1:02:03", time(3_723_000))
     }
 
@@ -161,7 +164,7 @@ class ListsTest {
         actions.play(tracks, 1)
         actions.toggle(tracks, false)
         assertEquals(Status.PAUSED, engine.player.state.value.status)
-        now.value = Now(tracks[1], false)
+        now.value = Now(tracks[1], false, true)
         actions.toggle(tracks, true)
         assertEquals(tracks[1], engine.player.state.value.current?.item)
         assertEquals(Status.PLAYING, engine.player.state.value.status)
@@ -173,7 +176,7 @@ class ListsTest {
 
     @Test
     fun anEmptyNewListOpensAndADeletedOneCloses() = test { actions ->
-        actions.create("Mine", emptyList())
+        actions.create(Universe.MUSIC, "Mine", emptyList())
         advanceUntilIdle()
         val list = engine.library.lists(Universe.MUSIC).first().single { it.title == "Mine" }
         assertEquals(pageOf(list.id), places.pages.single().page)
@@ -244,7 +247,7 @@ class ListsTest {
         actions.toggle(album, inside.take(1), true)
         assertEquals(inside, engine.player.queue.value.entries.map { it.item })
         actions.play(tracks, 1)
-        now.value = Now(tracks[1], true)
+        now.value = Now(tracks[1], true, true)
         actions.toggle(album, tracks, true)
         assertEquals(tracks, engine.player.queue.value.entries.map { it.item })
         // The album of the one that is paused is not read again from its start.

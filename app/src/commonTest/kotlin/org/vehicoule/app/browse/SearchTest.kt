@@ -63,13 +63,14 @@ class SearchTest {
     private inner class Sources : Online by DemoOnline() {
         val asked = mutableListOf<String>()
         var problems = emptyList<PluginProblem>()
+        var found = listOf(albums[0], tracks[0])
         var after: Answer<ItemList> = Answer.Failed(Problem.OFFLINE)
 
         override fun search(text: String, universe: Universe, kinds: Set<Kind>): Flow<Found> =
             flow {
                 asked += text + kinds.joinToString("") { " $it" }
                 delay(50)
-                val items = if (kinds.isEmpty()) listOf(albums[0], tracks[0]) else tracks.take(3)
+                val items = if (kinds.isEmpty()) found else tracks.take(3)
                 emit(Found(ItemList(items, Next("1")), problems = problems))
             }
 
@@ -199,6 +200,50 @@ class SearchTest {
         search.choose(null)
         search.choose(Kind.TRACK)
         assertEquals(listOf("swing", "swing TRACK"), sources.asked)
+    }
+
+    @Test
+    fun `all of one kind stays that kind until other words are written`() = runTest {
+        val search =
+            Search(library, sources, Universe.MUSIC, backgroundScope, "one", only = Kind.TRACK)
+        backgroundScope.launch { search.follow() }
+        after(200)
+        // The library only has an album for these words.
+        assertEquals(emptyList(), search.yours)
+        assertEquals(emptyList(), search.lists)
+        type(search, "four")
+        after(200)
+        assertEquals(listOf(albums[4]), search.yours)
+        // Nothing on the page says that there was a kind: the first words do not bring it back.
+        type(search, "one")
+        assertNull(search.kind)
+    }
+
+    @Test
+    fun `one source comes back while another one goes`() = runTest {
+        sources.problems = listOf(PluginProblem("other", Problem.PLUGIN_FAILED))
+        val search = search()
+        type(search, "swing")
+        search.submit()
+        after(60)
+        sources.found = listOf(tracks[1])
+        search.again()
+        after(60)
+        assertEquals(listOf(albums[0], tracks[0], tracks[1]), search.theirs)
+        assertEquals(1, search.problems.size)
+    }
+
+    @Test
+    fun `what was found of a kind stays when its source does not answer for it`() = runTest {
+        sources.problems = listOf(PluginProblem("other", Problem.PLUGIN_FAILED))
+        sources.found = listOf(albums[0], tracks[5])
+        val search = search()
+        type(search, "swing")
+        search.submit()
+        after(60)
+        search.choose(Kind.TRACK)
+        after(60)
+        assertEquals(listOf(tracks[5]) + tracks.take(3), search.theirs)
     }
 
     @Test

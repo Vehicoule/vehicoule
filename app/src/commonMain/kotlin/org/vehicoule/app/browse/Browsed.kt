@@ -14,6 +14,7 @@ import org.vehicoule.api.Page
 import org.vehicoule.api.Place
 import org.vehicoule.api.PluginProblem
 import org.vehicoule.api.Problem
+import org.vehicoule.api.Row
 
 /** What comes little by little from the plugins, as the end of its page is reached. */
 internal interface Coming {
@@ -79,11 +80,13 @@ internal class Browsed(
     private fun ask() {
         job?.cancel()
         ends = Ends()
+        val before = page
         job = scope.launch {
             page = page.copy(loading = true, problems = emptyList())
             online.page(place).collect {
-                // Asked again, the sources answer one by one: what is there stays meanwhile.
-                if (!it.loading || it.has(page)) page = it
+                // Asked again, the sources answer one by one: what is there stays meanwhile, and
+                // for good when one of them does not answer.
+                page = if (!it.loading && it.problems.isEmpty()) it else before.with(it)
             }
             page = page.copy(loading = false)
         }
@@ -113,14 +116,29 @@ internal class Browsed(
     }
 }
 
-/** Whether nothing of [before] would go away. */
-private fun Page.has(before: Page): Boolean {
-    // Two rows may have the same title, or none.
-    fun Page.names() = rows.map { it.title to it.items.firstOrNull()?.kind }
-    val left = names().toMutableList()
-    return before.names().all(left::remove) &&
-        categories.map { it.place.source }.containsAll(before.categories.map { it.place.source })
+/** What [now] brings is added: nothing of what was there goes away. */
+private fun Page.with(now: Page): Page {
+    val new = now.rows.toMutableList()
+    val kept = rows.map { row ->
+        val same = new.find(row::isStill) ?: return@map row
+        new -= same
+        same.copy(items = (row.items + same.items).distinctBy { it.id })
+    }
+    return now.copy(
+        rows = kept + new,
+        categories = (categories + now.categories).distinctBy { it.place.source },
+        next = now.next ?: next,
+    )
 }
+
+/**
+ * As for a row that goes on, in [Page.plus]: without a title, it is named after what it holds. Two
+ * sources may use the same words, and lead to their own pages.
+ */
+private fun Row.isStill(other: Row) =
+    title == other.title &&
+        (more == null || other.more == null || more == other.more) &&
+        (title.isNotEmpty() || items.firstOrNull()?.kind == other.items.firstOrNull()?.kind)
 
 /**
  * Nothing to show, and nothing more to come, though everything answered. Otherwise the page says

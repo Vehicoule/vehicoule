@@ -14,53 +14,32 @@ import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
 import com.google.common.util.concurrent.SettableFuture
-import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
-import java.util.concurrent.Executors
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
-import org.vehicoule.api.Cover
 import org.vehicoule.api.Creator
 import org.vehicoule.api.Entry
 import org.vehicoule.api.Player
 import org.vehicoule.api.Repeat
 import org.vehicoule.api.Status
 
-private const val COVER_PREFIX = "cover:"
 private const val MAX_COVER_DECODE_EDGE = 1024
 private const val MAX_COVER_SOURCE_EDGE = 8192
 
-internal fun coverNameOf(address: String?): String? {
-    if (address == null || !address.startsWith(COVER_PREFIX)) return null
-    val name = address.substring(COVER_PREFIX.length)
-    if (name.isEmpty()) return null
-    if ('/' in name || '\\' in name || '\u0000' in name || ".." in name) return null
-    return name
-}
-
-/** Resolves `cover:<name>` to `<name>.jpg` inside [coversDir]. Never resolves network URLs. */
-internal fun resolveCoverFile(cover: Cover?, coversDir: File): File? {
-    val name = coverNameOf(cover?.large) ?: coverNameOf(cover?.small) ?: return null
-    val file = File(coversDir, "$name.jpg")
-    val canonicalDir = runCatching { coversDir.canonicalFile }.getOrNull() ?: return null
-    val canonicalFile = runCatching { file.canonicalFile }.getOrNull() ?: return null
-    if (canonicalFile.parentFile != canonicalDir) return null
-    return if (canonicalFile.isFile) canonicalFile else null
-}
-
-internal fun isFileInsideDir(file: File, dir: File): Boolean {
-    val canonicalDir = runCatching { dir.canonicalFile }.getOrNull() ?: return false
-    val canonicalFile = runCatching { file.canonicalFile }.getOrNull() ?: return false
-    val dirPath = canonicalDir.path.trimEnd(File.separatorChar) + File.separatorChar
-    return canonicalFile.path.startsWith(dirPath) && canonicalFile.isFile
-}
+/** In bytes: what goes to another process in one piece has to stay well under 1 MB. */
+private const val MAX_SENT_COVER = 500_000
 
 internal fun formatCreators(creators: List<Creator>): String? =
     creators.mapNotNull { it.name.takeIf(String::isNotBlank) }.joinToString(", ").ifEmpty { null }
@@ -128,36 +107,34 @@ internal fun computeSampleSize(width: Int, height: Int, maxEdge: Int = MAX_COVER
     return sample
 }
 
-internal fun buildSessionMetadata(entry: Entry, coversDir: File): MediaMetadata {
+internal fun buildSessionMetadata(entry: Entry): MediaMetadata {
     val item = entry.item
-    val builder =
-        MediaMetadata.Builder()
-            .setIsBrowsable(false)
-            .setIsPlayable(true)
-            .setTitle(item.title)
-            .setArtist(formatCreators(item.creators))
-            .setAlbumTitle(item.parent?.title)
-    resolveCoverFile(item.cover, coversDir)?.let { file ->
-        builder.setArtworkUri(Uri.fromFile(file))
-    }
-    return builder.build()
+    return MediaMetadata.Builder()
+        .setIsBrowsable(false)
+        .setIsPlayable(true)
+        .setTitle(item.title)
+        .setArtist(formatCreators(item.creators))
+        .setAlbumTitle(item.parent?.title)
+        // [SessionCovers] reads it. Whoever the session lets in sees it, as they see the title.
+        .setArtworkUri(item.cover?.large?.let(Uri::parse))
+        .build()
 }
 
-internal fun buildSessionMediaItem(entry: Entry, coversDir: File): MediaItem =
+internal fun buildSessionMediaItem(entry: Entry): MediaItem =
     MediaItem.Builder()
         .setMediaId(entry.id.value)
-        .setMediaMetadata(buildSessionMetadata(entry, coversDir))
+        .setMediaMetadata(buildSessionMetadata(entry))
         .build()
 
-/** The system's card after a restart cannot read our files: the picture goes with the item. */
-internal fun withCover(entry: Entry, coversDir: File): MediaItem {
-    val item = buildSessionMediaItem(entry, coversDir)
+/** The system's card after a restart has no one to read the cover: it goes with the item. */
+internal suspend fun withCover(
+    entry: Entry,
+    cover: suspend (address: String) -> ByteArray?,
+): MediaItem {
+    val item = buildSessionMediaItem(entry)
     val bytes =
-        try {
-            resolveCoverFile(entry.item.cover, coversDir)?.readBytes()
-        } catch (_: IOException) {
-            null
-        } ?: return item
+        entry.item.cover?.large?.let { cover(it) }?.takeIf { it.size <= MAX_SENT_COVER }
+            ?: return item
     val metadata =
         item.mediaMetadata
             .buildUpon()
@@ -175,7 +152,6 @@ class SessionPlayer
 private constructor(
     private val detachable: DetachablePlayer,
     private val engine: Player,
-    private val coversDir: File,
     private val scope: CoroutineScope,
     private val ownsScope: Boolean,
 ) : ForwardingSimpleBasePlayer(detachable) {
@@ -183,12 +159,10 @@ private constructor(
     constructor(
         exo: Media3Player,
         engine: Player,
-        coversDir: File,
         scope: CoroutineScope? = null,
     ) : this(
         detachable = DetachablePlayer(exo),
         engine = engine,
-        coversDir = coversDir,
         scope = scope ?: CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
         ownsScope = scope == null,
     )
@@ -238,7 +212,7 @@ private constructor(
                 .setContentPositionMs { engine.state.value.clock.now().coerceAtLeast(0L) }
 
         if (current != null) {
-            val metadata = buildSessionMetadata(current, coversDir)
+            val metadata = buildSessionMetadata(current)
             val mediaItem =
                 MediaItem.Builder().setMediaId(current.id.value).setMediaMetadata(metadata).build()
             val durationMs = engineState.durationMs ?: current.item.durationMs
@@ -323,80 +297,74 @@ private constructor(
     }
 }
 
-/**
- * Decodes local cover files inside [coversDir] only, refusing `http(s):` or any path outside
- * [coversDir] so MediaSession never performs network I/O outside our `Http`.
- */
-@OptIn(UnstableApi::class)
-internal class LocalCoverBitmapLoader(private val coversDir: File) : BitmapLoader {
-    private val executor = Executors.newSingleThreadExecutor { task ->
-        Thread(task, "vehicoule-session-cover").apply { isDaemon = true }
+/** For ten minutes, as what plays waits for the network. */
+internal suspend fun patiently(read: suspend () -> ByteArray?): ByteArray? {
+    var pause = 5.seconds
+    repeat(12) {
+        read()?.let {
+            return it
+        }
+        delay(pause)
+        pause = minOf(pause * 2, 1.minutes)
     }
+    return null
+}
 
+/** The covers of the system's card, read by the app itself: [read] only asks allowed hosts. */
+@OptIn(UnstableApi::class)
+internal class SessionCovers(
+    private val scope: CoroutineScope,
+    private val read: suspend (address: String) -> ByteArray?,
+) : BitmapLoader {
     override fun supportsMimeType(mimeType: String): Boolean = isSupportedImageMimeType(mimeType)
 
-    override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> = submitDecode {
-        decodeBoundedBytes(data)
-    }
+    override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> = later { decode(data) }
 
+    private var asked: Uri? = null
+    private var cover: ListenableFuture<Bitmap>? = null
+
+    /**
+     * Media3 remembers one that failed for as long as the tracks have the same: this one waits for
+     * it instead. The card and the notification each ask, and share it.
+     */
+    @Synchronized
     override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> {
-        if (!uri.scheme.equals("file", ignoreCase = true)) {
-            return Futures.immediateFailedFuture(
-                UnsupportedOperationException("Only local cover files are loaded"),
-            )
+        cover?.let { if (uri == asked) return it }
+        val _ = cover?.cancel(false)
+        asked = uri
+        return later {
+            decode(patiently { read("$uri") } ?: throw FileNotFoundException("No cover"))
         }
-        val path =
-            uri.path
-                ?: return Futures.immediateFailedFuture(FileNotFoundException("Missing cover path"))
-        val file = File(path)
-        if (!isFileInsideDir(file, coversDir)) {
-            return Futures.immediateFailedFuture(FileNotFoundException("Cover not found"))
-        }
-        return submitDecode { decodeBoundedFile(file) }
+            .also { cover = it }
     }
 
-    fun close() {
-        executor.shutdownNow()
-    }
-
-    private fun submitDecode(block: () -> Bitmap): ListenableFuture<Bitmap> {
+    private fun later(block: suspend () -> Bitmap): ListenableFuture<Bitmap> {
         val future = SettableFuture.create<Bitmap>()
-        try {
-            executor.execute {
+        val job =
+            scope.launch(Dispatchers.Default) {
                 try {
                     future.set(block())
-                } catch (e: Throwable) {
+                } catch (e: CancellationException) {
+                    future.cancel(false)
+                    throw e
+                } catch (e: Exception) {
                     future.setException(e)
                 }
             }
-        } catch (e: RuntimeException) {
-            future.setException(e)
-        }
+        future.addListener({ if (future.isCancelled) job.cancel() }, MoreExecutors.directExecutor())
         return future
     }
 
-    private fun decodeBoundedBytes(data: ByteArray): Bitmap {
+    private fun decode(data: ByteArray): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
-        val options = optionsForBounds(bounds)
+        val width = bounds.outWidth
+        val height = bounds.outHeight
+        if (minOf(width, height) <= 0 || maxOf(width, height) > MAX_COVER_SOURCE_EDGE)
+            throw IOException("Unsupported cover dimensions: ${width}x$height")
+        val options =
+            BitmapFactory.Options().apply { inSampleSize = computeSampleSize(width, height) }
         return BitmapFactory.decodeByteArray(data, 0, data.size, options)
             ?: throw IOException("Could not decode cover image")
-    }
-
-    private fun decodeBoundedFile(file: File): Bitmap {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.path, bounds)
-        val options = optionsForBounds(bounds)
-        return BitmapFactory.decodeFile(file.path, options)
-            ?: throw IOException("Could not decode cover file")
-    }
-
-    private fun optionsForBounds(bounds: BitmapFactory.Options): BitmapFactory.Options {
-        val w = bounds.outWidth
-        val h = bounds.outHeight
-        if (w <= 0 || h <= 0 || w > MAX_COVER_SOURCE_EDGE || h > MAX_COVER_SOURCE_EDGE) {
-            throw IOException("Unsupported cover dimensions: ${w}x${h}")
-        }
-        return BitmapFactory.Options().apply { inSampleSize = computeSampleSize(w, h) }
     }
 }
