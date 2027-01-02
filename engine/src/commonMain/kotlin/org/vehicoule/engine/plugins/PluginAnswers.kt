@@ -41,7 +41,7 @@ private const val MAX_YEAR = 9_999
 private const val MAX_ID = 1_000
 private const val MAX_NEXT = 50_000
 
-internal fun searchQueryJson(query: SearchQuery): JsonObject = buildJsonObject {
+internal fun searchQueryJson(query: SearchQuery, plugin: String): JsonObject = buildJsonObject {
     put("text", query.text)
     if (query.kinds.isNotEmpty()) {
         put(
@@ -49,7 +49,7 @@ internal fun searchQueryJson(query: SearchQuery): JsonObject = buildJsonObject {
             buildJsonArray { query.kinds.forEach { add(JsonPrimitive(it.name.lowercase())) } },
         )
     }
-    query.like?.let { put("like", wantedJson(it)) }
+    query.like?.let { put("like", wantedJson(it, plugin)) }
     query.next?.let { put("next", it.value) }
 }
 
@@ -71,7 +71,8 @@ internal fun refQueryJson(id: String, kind: Kind, next: Next? = null): JsonObjec
         next?.let { put("next", it.value) }
     }
 
-internal fun wantedJson(item: Item): JsonObject = buildJsonObject {
+/** An ID belongs to the plugin that chose it: [plugin] gets no other. */
+internal fun wantedJson(item: Item, plugin: String): JsonObject = buildJsonObject {
     put("title", item.title)
     if (item.creators.isNotEmpty()) {
         put(
@@ -81,7 +82,7 @@ internal fun wantedJson(item: Item): JsonObject = buildJsonObject {
                     add(
                         buildJsonObject {
                             put("name", creator.name)
-                            creator.source?.let { put("id", it.id) }
+                            creator.source?.let { if (it.plugin == plugin) put("id", it.id) }
                         },
                     )
                 }
@@ -98,7 +99,7 @@ internal fun wantedJson(item: Item): JsonObject = buildJsonObject {
             "parent",
             buildJsonObject {
                 put("title", parent.title)
-                parent.source?.let { put("id", it.id) }
+                parent.source?.let { if (it.plugin == plugin) put("id", it.id) }
             },
         )
     }
@@ -214,13 +215,7 @@ private fun parseRows(array: JsonArray, plugin: Plugin, universe: Universe): Lis
         val title =
             obj["title"].asJsonString()?.let(::cleanText)?.takeIf { it.isNotEmpty() } ?: continue
         val itemsArray = obj["items"] as? JsonArray ?: continue
-        val more =
-            obj["more"]
-                .asJsonString()
-                ?.takeIf { it.isNotEmpty() }
-                ?.let {
-                    Place.Inside(universe, title, Source(plugin.id, it))
-                }
+        val more = obj["more"].asId()?.let { Place.Inside(universe, title, Source(plugin.id, it)) }
         out += Row(title = title, items = parseItems(itemsArray, plugin), more = more)
     }
     return out

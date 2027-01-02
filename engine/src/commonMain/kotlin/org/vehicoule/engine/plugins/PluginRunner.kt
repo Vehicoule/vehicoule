@@ -198,7 +198,7 @@ internal class PluginRunner(
                             },
                         ) {
                             limited {
-                                js.evaluate<Any?>(code)
+                                js.evaluate<Any?>(withoutValue(code))
                                 js.evaluate<String>(READ_MANIFEST_JS)
                             }
                         }
@@ -220,7 +220,7 @@ internal class PluginRunner(
         background: Boolean = false,
         isWanted: () -> Boolean = { true },
     ): Answer<ItemList> =
-        call(plugin, "search", searchQueryJson(query), background, isWanted) { json ->
+        call(plugin, "search", searchQueryJson(query, plugin.id), background, isWanted) { json ->
             parseItemList(json, plugin)?.let { Answer.Ok(it) }
                 ?: Answer.Failed(Problem.PLUGIN_FAILED)
         }
@@ -277,7 +277,7 @@ internal class PluginRunner(
         track: Item,
         background: Boolean = false,
     ): Answer<List<FoundLyrics>> =
-        call(plugin, "lyrics", wantedJson(track), background) { json ->
+        call(plugin, "lyrics", wantedJson(track, plugin.id), background) { json ->
             parseLyrics(json)?.let { Answer.Ok(it) } ?: Answer.Failed(Problem.PLUGIN_FAILED)
         }
 
@@ -365,7 +365,7 @@ internal class PluginRunner(
                         },
                     ) {
                         limited {
-                            js.evaluate<Any?>(plugin.code)
+                            js.evaluate<Any?>(withoutValue(plugin.code))
                             function(BRIDGE_FETCH) { args ->
                                 val reqJson = args.firstOrNull() as? String ?: ""
                                 requestsScope.async { bridge.handle(reqJson) }.await()

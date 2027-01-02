@@ -10,16 +10,19 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.vehicoule.api.Item
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Status
 import org.vehicoule.api.Universe
+import org.vehicoule.engine.SoundEvent
 import org.vehicoule.engine.whileFull
 import org.vehicoule.engine.whileUnreadable
 
@@ -276,5 +279,35 @@ class DatabaseTroubleTest {
         stop()
         launch()
         shows("b c d e a", "b", Status.PAUSED)
+    }
+
+    @Test
+    fun `a song heard while the disk is full is in the history once there is room`() = runTest {
+        val sound = FakeSound()
+        val player = harness.run { player(sound = sound) }
+        player.restored()
+        player.play(listOf(track("a"), track("b")))
+        val load = sound.awaitLoads(1).single().load
+        sound.emit(SoundEvent.Moved(load, 0, 0, true))
+        player.state.first { it.status == Status.PLAYING }
+        player.flush()
+
+        harness.database.whileFull {
+            for (i in 1..18) {
+                advanceTimeBy(2_000)
+                sound.emit(SoundEvent.Moved(load, 0, i * 2_000L, true))
+                runCurrent()
+            }
+            player.next()
+            player.flush()
+        }
+        // There is room again, and the queue is written.
+        player.pause()
+        player.flush()
+        assertEquals("b", harness.readQueueEntries()[1].itemId)
+        assertEquals(player.state.value.current?.id?.value, harness.readSession()?.entryId)
+
+        val plays = harness.database.use { playQueries.plays().executeAsList() }
+        assertEquals(listOf("a"), plays.map { it.item_id }, "36 s were heard")
     }
 }

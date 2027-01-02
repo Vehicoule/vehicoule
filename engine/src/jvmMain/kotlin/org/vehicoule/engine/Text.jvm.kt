@@ -97,7 +97,12 @@ internal actual fun gunzip(bytes: ByteArray, maxBytes: Int): BackupSnapshot? {
                 return n
             }
         }
-    return stream.use { exchangeJson.decodeFromStream<BackupSnapshot>(it) }
+    return try {
+        stream.use { exchangeJson.decodeFromStream<BackupSnapshot>(it) }
+    } catch (_: OutOfMemoryError) {
+        // Within the limits, and still too much for this device: refused, rather than closed.
+        null
+    }
 }
 
 private fun joinChunks(chunks: List<ByteArray>, total: Int): ByteArray {

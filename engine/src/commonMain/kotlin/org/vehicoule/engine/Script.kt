@@ -2,6 +2,7 @@ package org.vehicoule.engine
 
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.binding.asyncFunction
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -11,6 +12,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
@@ -27,6 +29,9 @@ internal class Limits(
     /** From start to end, waiting included. */
     val totalMs: Long = 30_000,
 )
+
+/** The script threw what only the app or the system may throw. */
+internal class ScriptFailed(cause: Throwable) : Exception(cause)
 
 /** The script went over [Limits.computeMs] or [Limits.totalMs]. */
 internal class ScriptTooLong : Exception()
@@ -112,7 +117,16 @@ internal class Script(
     suspend inline fun <reified T> run(code: String): T = limited { js.evaluate<T>(code) }
 
     suspend fun <T> limited(evaluate: suspend () -> T): T = coroutineScope {
-        val result = async { evaluate() }
+        val result = async {
+            try {
+                evaluate()
+            } catch (e: Throwable) {
+                // A script chooses the class of what it throws: an [Error] would close the app, and
+                // a cancellation would end the caller without a word.
+                ensureActive()
+                throw if (e is Exception && e !is CancellationException) e else ScriptFailed(e)
+            }
+        }
         fun stop() {
             result.cancel(TooLong())
             timeUp.complete(Unit)

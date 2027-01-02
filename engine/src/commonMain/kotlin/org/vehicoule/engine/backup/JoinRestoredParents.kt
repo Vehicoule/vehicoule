@@ -3,7 +3,6 @@ package org.vehicoule.engine.backup
 import org.vehicoule.api.ItemId
 import org.vehicoule.engine.Database
 import org.vehicoule.engine.db.Tables
-import org.vehicoule.engine.library.recomputeAlbum
 import org.vehicoule.engine.merge
 import org.vehicoule.engine.online.plain
 
@@ -16,7 +15,7 @@ private data class ParentKey(
     val artists: List<String>,
 )
 
-private class ParentJoin(val restoredId: ItemId, val localId: ItemId, val isAlbum: Boolean)
+private class ParentJoin(val restoredId: ItemId, val localId: ItemId)
 
 internal fun Tables.joinRestoredParents() {
     for (join in findParentJoins()) {
@@ -79,18 +78,11 @@ private fun Tables.findParentJoins(): List<ParentJoin> {
         }
     }
 
-    // Merge artists before albums so any download-flipped album keeps the final person_id.
-    val persons = ArrayList<ParentJoin>()
-    val albums = ArrayList<ParentJoin>()
-    for ((key, restoredIds) in restoredByKey) {
-        val restoredId = restoredIds.singleOrNull() ?: continue
-        val localId = localByKey[key]?.singleOrNull() ?: continue
-        if (restoredId == localId) continue
-        val isAlbum = key.kind == "album"
-        (if (isAlbum) albums else persons) +=
-            ParentJoin(ItemId(restoredId), ItemId(localId), isAlbum)
+    return restoredByKey.mapNotNull { (key, restoredIds) ->
+        val restoredId = restoredIds.singleOrNull() ?: return@mapNotNull null
+        val localId = localByKey[key]?.singleOrNull() ?: return@mapNotNull null
+        if (restoredId == localId) null else ParentJoin(ItemId(restoredId), ItemId(localId))
     }
-    return persons + albums
 }
 
 private fun parentKey(
@@ -116,25 +108,6 @@ private fun Tables.applyParentJoin(join: ParentJoin) {
     if (!itemQueries.exists(restored).executeAsOne() || !itemQueries.exists(local).executeAsOne()) {
         return
     }
-    // Same rule as tracks: a downloaded item keeps its ID because its files live under it.
-    if (mergeQueries.hasDownload(restored).executeAsOne()) {
-        if (mergeQueries.hasDownload(local).executeAsOne()) return
-        val creators =
-            if (join.isAlbum) creditQueries.creatorsOf(listOf(local)).executeAsList()
-            else emptyList()
-        backupQueries.moveRefused(new = restored, old = local)
-        if (merge(old = join.localId, new = join.restoredId)) {
-            backupQueries.deleteRestored(restored)
-            if (join.isAlbum) {
-                creditQueries.clearCreators(restored)
-                creators.forEachIndexed { i, c ->
-                    creditQueries.addCreator(restored, i.toLong(), c.name, c.person_id)
-                }
-                recomputeAlbum(restored)
-            }
-        }
-    } else {
-        backupQueries.moveRefused(new = local, old = restored)
-        merge(old = join.restoredId, new = join.localId)
-    }
+    backupQueries.moveRefused(new = local, old = restored)
+    merge(old = join.restoredId, new = join.localId)
 }

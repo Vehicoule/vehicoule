@@ -29,6 +29,12 @@ internal const val MAX_RETURN_BYTES = 2 * 1024 * 1024
 internal const val MAX_FETCH_BYTES_PER_CALL = 16 * 1024 * 1024
 private const val DEFAULT_FETCH_TIMEOUT_MS = 15_000L
 
+/**
+ * The last value of a script is copied into the memory of the app, out of every limit, and an array
+ * seen twice is copied twice: `a = [a, a]` forty times fills it.
+ */
+internal fun withoutValue(code: String): String = "$code\n;0"
+
 internal val READ_MANIFEST_JS =
     """
     (() => {
@@ -46,13 +52,14 @@ internal val READ_MANIFEST_JS =
     """
         .trimIndent()
 
+/** Only plain text crosses to the app, whatever built-in function the plugin replaced. */
 internal fun invokePluginJs(method: String, arg: JsonObject, locale: Locale): String {
     val methodJson = JsonPrimitive(method).toString()
     val argJson = JsonPrimitive(arg.toString()).toString()
     val langJson = JsonPrimitive(locale.language).toString()
     val regionJson = JsonPrimitive(locale.region).toString()
     return """
-        await (async () => {
+        "" + (await (async () => {
           const _f = globalThis.$BRIDGE_FETCH;
           const _l = globalThis.$BRIDGE_LOG;
           delete globalThis.$BRIDGE_FETCH;
@@ -71,7 +78,7 @@ internal fun invokePluginJs(method: String, arg: JsonObject, locale: Locale): St
                 if (options.body !== undefined) req.body = options.body;
                 if (options.timeoutMs !== undefined) req.timeoutMs = options.timeoutMs;
               }
-              const raw = await _f(JSON.stringify(req));
+              const raw = await _f("" + JSON.stringify(req));
               const res = JSON.parse(raw);
               if (!res.ok) {
                 const err = new Error(res.code);
@@ -81,7 +88,7 @@ internal fun invokePluginJs(method: String, arg: JsonObject, locale: Locale): St
               return { status: res.status, headers: res.headers, body: res.body };
             },
             log: (level, message) => {
-              _l(String(level), String(message));
+              _l("" + level, "" + message);
             },
           });
           try {
@@ -99,7 +106,7 @@ internal fun invokePluginJs(method: String, arg: JsonObject, locale: Locale): St
               : undefined;
             return "E:" + JSON.stringify(retry === undefined ? { code } : { code, retryAfterMs: retry });
           }
-        })()
+        })())
     """
         .trimIndent()
 }

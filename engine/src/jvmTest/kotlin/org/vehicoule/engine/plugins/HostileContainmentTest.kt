@@ -298,4 +298,45 @@ class HostileContainmentTest {
                 }
             }
         }
+
+    private val runner = PluginRunner(FakeHttp(), { Locale("en", "US") })
+    private val names =
+        listOf("java.lang.OutOfMemoryError", "java.util.concurrent.CancellationException")
+
+    private fun throwing(name: String) =
+        makePluginJs("sly") + "\nconst e = new Error('x'); e.name = '$name'; throw e;"
+
+    @Test
+    fun `code that throws a Java error while it is read is only not a plugin`() =
+        runBlocking<Unit> {
+            for (name in names) {
+                val given: Any? = runCatching { runner.manifest(throwing(name)) }.getOrElse { it }
+                assertEquals(null, given, name)
+            }
+        }
+
+    @Test
+    fun `code that throws a Java error when it is asked has failed`() =
+        runBlocking<Unit> {
+            for (name in names) {
+                val plugin = Plugin("sly", throwing(name), listOf("sly.example"))
+                val given: Any? = runCatching {
+                    runner.search(plugin, SearchQuery("x"))
+                }
+                    .getOrElse { it }
+                assertEquals<Any?>(Answer.Failed(Problem.PLUGIN_FAILED), given, name)
+            }
+        }
+
+    @Test
+    fun `the value that the code ends with is never read`() =
+        runBlocking<Unit> {
+            // Reading the only element says so, without filling the memory of the test.
+            val last = "Object.defineProperty([0], 0, { get() { throw new Error('read'); } });"
+            val runner = PluginRunner(FakeHttp(), { Locale("en", "US") })
+            assertNotNull(
+                runner.manifest(makePluginJs("sly") + "\n" + last),
+                "the last value of the code was turned into Kotlin",
+            )
+        }
 }
