@@ -268,6 +268,16 @@ class ScreensTest {
         }
 
     @Test
+    fun `an album put in a folder while the app was closed is there when it opens`() {
+        val cover = makeImageBytes(900, 900, EncodedImageFormat.PNG, COLORS[0].toArgb())
+        song(File(base, "music"), "Late Train", "Mira", 1, cover)
+        on(824f, 1830f, 0.dp) {
+            press("Library")
+            see("Late Train")
+        }
+    }
+
+    @Test
     fun `on a phone, a mix of Home becomes a playlist`() =
         on(824f, 1830f, 0.dp) {
             see("You have not played it yet")

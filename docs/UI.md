@@ -265,7 +265,7 @@ names each group. What a row opens is said by an arrow at its end, what it chang
 - **Sources** has two groups, and an action at the end of each title: look for updates, scan again.
   - **Plugins**, in the order they are asked, moved by their handle when there are several. A row: name, what it says of itself or what is
     wrong with it, a switch. Touched, it opens its sheet. The last row leads to those that can be added.
-  - **Folders**, with their number of tracks, or how far the scan is, or that access was lost. Touched, a menu: choose it again, or remove it. The
+  - **Folders**, with their number of tracks, or how far the scan is, or that access was lost. They are read again each time the app opens. Touched, a menu: choose it again, or remove it. The
     last row adds one.
 - **Add a plugin:** what the catalogues offer, asked for when this page opens and not before, then the catalogues, one more by its address, and a
   plugin from a file.

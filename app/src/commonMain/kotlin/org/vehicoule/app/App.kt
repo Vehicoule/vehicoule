@@ -47,6 +47,8 @@ fun App(
     LaunchedEffect(engine) {
         engine.ready()
         ready = true
+        // What was added to the folders, moved or erased since the last time.
+        val _ = engine.library.scan()
     }
     val settings by engine.settings.values.collectAsState()
     val dark =
