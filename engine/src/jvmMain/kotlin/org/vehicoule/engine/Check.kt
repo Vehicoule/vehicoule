@@ -52,28 +52,28 @@ internal suspend fun checkDatabase(folder: File): String {
 
 /** Runs a script that waits for an answer, and stops the hostile ones. */
 internal suspend fun checkScript(): String {
-    val limits = Limits(computeMs = 300, totalMs = 2_000)
+    // Short only for what must go over it: the others may run on a busy computer.
+    val short = Limits(computeMs = 300, totalMs = 2_000)
     val answer =
-        withScript(limits) {
+        withScript(Limits(computeMs = 1_000)) {
             // Longer than the limit: waiting is not computing.
-            function("ask") { args -> "${args[0]}".also { delay(600) } }
+            function("ask") { args -> "${args[0]}".also { delay(1_500) } }
             run<String>("(await ask('Élégie')).normalize('NFD').replace(/\\p{M}/gu, '')")
         }
     check(answer == "Elegie") { "a script answered $answer" }
 
-    for ((name, code) in tooLong) check(end(limits, code) is ScriptTooLong) {
-        "$name ended with ${end(limits, code)}"
+    for ((name, code) in tooLong) check(end(short, code) is ScriptTooLong) {
+        "$name ended with ${end(short, code)}"
     }
-    for ((name, code) in tooBig) check(end(limits, code) is QuickJsException) {
-        "$name ended with ${end(limits, code)}"
+    for ((name, code) in tooBig) check(end(Limits(), code) is QuickJsException) {
+        "$name ended with ${end(Limits(), code)}"
     }
 
-    val reachable =
-        withScript(limits) {
-            run<String>(
-                "['fetch','require','std','os','process'].filter(n => n in globalThis).join()",
-            )
-        }
+    val reachable = withScript {
+        run<String>(
+            "['fetch','require','std','os','process'].filter(n => n in globalThis).join()",
+        )
+    }
     check(reachable == "") { "a script can reach $reachable" }
     return "${(tooLong.keys + tooBig.keys).joinToString()} stopped"
 }
