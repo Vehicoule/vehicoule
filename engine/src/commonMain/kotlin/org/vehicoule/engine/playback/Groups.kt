@@ -141,7 +141,8 @@ internal class WholeGroup(
 
     /**
      * What comes after the song [after] among [items] is added to it, and all of them when it is
-     * not there. What plays needs none of it: the page it was asked from says what is missing.
+     * not there, once that is sure. What plays needs none of it: the page it was asked from says
+     * what is missing.
      */
     suspend fun follow(items: List<Item>, after: ItemId) {
         cancel()
@@ -149,6 +150,7 @@ internal class WholeGroup(
         job = scope.launch {
             val before = ArrayList<Item>()
             var found = false
+            var isWhole = true
             fun add(page: List<Item>) {
                 val at = if (found) -1 else page.indexOfFirst { it.id == after }
                 if (at >= 0) found = true
@@ -159,11 +161,9 @@ internal class WholeGroup(
             add(songs)
             for (item in items.drop(songs.size)) {
                 if (item.kind in playable) add(listOf(item))
-                else {
-                    val _ = inside.readSafely(item) { add(it) }
-                }
+                else if (inside.readSafely(item) { add(it) } != null) isWhole = false
             }
-            if (!found && before.isNotEmpty()) turn { append(before) }
+            if (!found && isWhole && before.isNotEmpty()) turn { append(before) }
         }
     }
 }

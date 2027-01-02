@@ -162,7 +162,8 @@ What each place shows, from the boards. The same parts serve the three universes
   pushed towards the start goes out of it, and can be put back. A playlist shows its first four covers. **Computer:** the cover alone at the left, on itself blurred and darkened, the words beside it. In a page under 600 dp it is smaller, and the words are above the button. Its joined buttons end with the
   menu of the page, which a phone has above it. A long online playlist goes on as one scrolls.
 - **Play on an album, a playlist or a person:** when one of its tracks is the one in the player, it goes on from where it was. If it was
-  played alone, what comes after it here follows.
+  played alone, what comes after it here follows. A long online playlist only knows the tracks it has read: of another one, it starts
+  from the top.
 - **Editing a playlist:** the pencil opens a page with its name in a field, then its tracks with a handle at the start and a button to take
   them out at the end. Each change is written at once, so there is no "Done" as on the board, and leaving loses nothing. A track taken out
   can be put back from the snackbar. Held near an edge, a row makes the list go on. A screen reader moves a row up or down,

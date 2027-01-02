@@ -124,6 +124,37 @@ class FollowTest {
     }
 
     @Test
+    fun `it stays out of what was asked for just before`() = runTest {
+        start("a")
+        player.play(songs("new"))
+        player.resume(songs("a", "b"))
+        runCurrent()
+        assertEquals("new", shown)
+    }
+
+    @Test
+    fun `what may come before it does not follow`() = runTest {
+        start("c")
+        player.resume(album)
+        page("a", "b")
+        inside.end("x", Problem.OFFLINE)
+        runCurrent()
+        assertEquals("c", shown)
+    }
+
+    @Test
+    fun `what was read after it stays when the rest fails, also twice the same`() = runTest {
+        start("c")
+        player.resume(album)
+        page("c", "d")
+        page("c")
+        inside.end("x", Problem.OFFLINE)
+        runCurrent()
+        assertEquals("c d c", shown)
+        assertNull(player.state.value.problem)
+    }
+
+    @Test
     fun `an album that is on its way is not there twice`() = runTest {
         start()
         player.playAll(album.single())
