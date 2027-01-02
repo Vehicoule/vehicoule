@@ -182,10 +182,10 @@ internal class Actions(
     /** All of [inside], from one of its tracks: what no page has read yet follows too. */
     fun play(inside: Item, from: Item) = player.playAll(inside, from.id)
 
-    /** Plays [items], or goes on with the one of them that was playing. */
+    /** Plays [items], or goes on with the one of them that was playing, then with the others. */
     fun toggle(items: List<Item>, on: Boolean) {
         if (!on) player.pause()
-        else if (items.any { it.id == now?.item?.id }) goOn { it(items) } else play(items, 0)
+        else if (items.any { it.id == now?.item?.id }) player.resume(items) else play(items, 0)
     }
 
     /** All of [inside], also what is not among the [known] ones yet. */
@@ -193,22 +193,8 @@ internal class Actions(
         when {
             !on -> player.pause()
             now?.isOf(inside) == true || known.any { it.id == now?.item?.id } ->
-                goOn { with(inside, it) }
+                player.resume(listOf(inside))
             else -> player.playAll(inside)
-        }
-    }
-
-    /** What was played alone goes on with what comes after it in the [list] it is part of. */
-    private fun goOn(list: (what: (List<Item>) -> Unit) -> Unit) {
-        val alone = player.queue.value.entries.singleOrNull()
-        player.resume()
-        if (alone == null) return
-        list { items ->
-            // All of them when it is not there itself: it is another one of the same person.
-            val after = items.drop(items.indexOfFirst { it.id == alone.item.id } + 1)
-            // The list may take a moment, and something else play by then.
-            val still = player.queue.value.entries.singleOrNull()?.id == alone.id
-            if (still && after.isNotEmpty()) player.addLast(after)
         }
     }
 

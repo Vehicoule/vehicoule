@@ -281,6 +281,7 @@ abstract interface org.vehicoule.api/Player { // org.vehicoule.api/Player|null[0
     abstract fun remove(org.vehicoule.api/EntryId) // org.vehicoule.api/Player.remove|remove(org.vehicoule.api.EntryId){}[0]
     abstract fun repeat(org.vehicoule.api/Repeat) // org.vehicoule.api/Player.repeat|repeat(org.vehicoule.api.Repeat){}[0]
     abstract fun resume() // org.vehicoule.api/Player.resume|resume(){}[0]
+    abstract fun resume(kotlin.collections/List<org.vehicoule.api/Item>) // org.vehicoule.api/Player.resume|resume(kotlin.collections.List<org.vehicoule.api.Item>){}[0]
     abstract fun resume(org.vehicoule.api/Universe) // org.vehicoule.api/Player.resume|resume(org.vehicoule.api.Universe){}[0]
     abstract fun seek(kotlin/Long) // org.vehicoule.api/Player.seek|seek(kotlin.Long){}[0]
     abstract fun shuffle(kotlin/Boolean) // org.vehicoule.api/Player.shuffle|shuffle(kotlin.Boolean){}[0]

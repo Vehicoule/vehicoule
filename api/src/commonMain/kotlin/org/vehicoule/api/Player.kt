@@ -28,6 +28,12 @@ interface Player {
 
     fun resume()
 
+    /**
+     * Goes on with what was played. Played alone, what comes after it among these [items] follows;
+     * an album, a playlist or a person brings all it holds.
+     */
+    fun resume(items: List<Item>)
+
     /** Goes on with the queue of [universe], kept aside when another one played. */
     fun resume(universe: Universe)
 

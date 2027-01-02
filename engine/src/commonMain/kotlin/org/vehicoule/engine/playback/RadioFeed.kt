@@ -26,7 +26,9 @@ internal class RadioFeed(
     private val onResult: (token: Long, answer: Answer<ItemList>) -> Unit,
 ) {
     private var token = 0L
-    private var active = false
+    var active = false
+        private set
+
     private var seed: ItemId? = null
     private var next: Next? = null
     private var inFlight = false

@@ -8,6 +8,7 @@ import org.vehicoule.api.Entry
 import org.vehicoule.api.EntryId
 import org.vehicoule.api.Item
 import org.vehicoule.api.ItemId
+import org.vehicoule.api.Kind
 import org.vehicoule.api.Player
 import org.vehicoule.api.PlayerState
 import org.vehicoule.api.Queue
@@ -32,10 +33,7 @@ internal class DemoPlayer : Player {
     }
 
     override fun playAll(inside: Item, startAt: ItemId?, shuffled: Boolean) {
-        val tracks =
-            DemoItems.tracks.filter { track ->
-                track.parent?.id == inside.id || track.creators.any { it.person == inside.id }
-            }
+        val tracks = inside(inside)
         play(tracks, tracks.indexOfFirst { it.id == startAt }.coerceAtLeast(0), shuffled)
     }
 
@@ -45,6 +43,13 @@ internal class DemoPlayer : Player {
         play(listOf(item) + DemoItems.tracks.filter { it.id != item.id }.take(10), 0, false)
 
     override fun resume() = move(speed = 1f)
+
+    override fun resume(items: List<Item>) {
+        resume()
+        val alone = queue.value.entries.singleOrNull()?.item ?: return
+        val all = items.flatMap { if (it.kind == Kind.TRACK) listOf(it) else inside(it) }
+        addLast(all.drop(all.indexOfFirst { it.id == alone.id } + 1))
+    }
 
     override fun resume(universe: Universe) = resume()
 
@@ -86,6 +91,11 @@ internal class DemoPlayer : Player {
     override fun repeat(mode: Repeat) = state.update { it.copy(repeat = mode) }
 
     override fun sleep(timer: Sleep?) = state.update { it.copy(sleep = timer) }
+
+    private fun inside(group: Item) =
+        DemoItems.tracks.filter { track ->
+            track.parent?.id == group.id || track.creators.any { it.person == group.id }
+        }
 
     private fun entry(item: Item) = Entry(EntryId("entry-${entries++}"), item)
 

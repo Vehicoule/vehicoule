@@ -762,6 +762,7 @@ public abstract interface class org/vehicoule/api/Player {
 	public abstract fun remove-eDFlbsI (Ljava/lang/String;)V
 	public abstract fun repeat (Lorg/vehicoule/api/Repeat;)V
 	public abstract fun resume ()V
+	public abstract fun resume (Ljava/util/List;)V
 	public abstract fun resume (Lorg/vehicoule/api/Universe;)V
 	public abstract fun seek (J)V
 	public abstract fun shuffle (Z)V

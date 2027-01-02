@@ -53,7 +53,7 @@ internal fun Cover(
     val shown = rememberShown(cover, finish)
     val ground = MaterialTheme.colorScheme.surfaceContainerHighest
     val icon = none?.takeIf { cover == null }?.let { painterResource(it) }
-    val ink = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant)
+    val ink = MaterialTheme.colorScheme.onSurfaceVariant
     Spacer(
         modifier.onSizeChanged(shown::fits).drawWithCache {
             val outline =
@@ -69,7 +69,7 @@ internal fun Cover(
                     drawOutline(outline.value, ground)
                     if (icon != null)
                         inset(size.width / 4, size.height / 4) {
-                            with(icon) { draw(size, colorFilter = ink) }
+                            with(icon) { draw(size, colorFilter = ColorFilter.tint(ink)) }
                         }
                 }
             }
