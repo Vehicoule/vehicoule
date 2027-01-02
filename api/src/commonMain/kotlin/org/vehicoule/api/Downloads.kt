@@ -43,6 +43,11 @@ data class Download(
      * end of the disk paused it.
      */
     val problem: Problem? = null,
+    /**
+     * Of an album or a list: how many of the items to download are whole, and how many there are.
+     */
+    val done: Int = 0,
+    val count: Int = 0,
 )
 
 enum class DownloadStatus {

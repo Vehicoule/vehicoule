@@ -23,7 +23,7 @@ import org.vehicoule.engine.plugins.FakeReply
 
 class DownloadCommandsTest {
     @Test
-    fun `waiting and running beat paused and paused beats failed`() = downloadsTest {
+    fun `running beats waiting then paused then failed`() = downloadsTest {
         val songs = listOf(item("lost"), item("busy"), item("next"), item("last"))
         val gate = Gate()
         server.resolve = { if (it == "lost") 404 else 200 }
@@ -31,7 +31,7 @@ class DownloadCommandsTest {
         val list = library.makeList(Universe.MUSIC, "Weather", songs)
         downloads.startList(list)
         status(songs.first().id, DownloadStatus.FAILED)
-        assertEquals(DownloadStatus.WAITING, states[list]?.status)
+        assertEquals(DownloadStatus.RUNNING, states[list]?.status)
         downloads.pause(setOf(songs.last().id))
         status(songs.last().id, DownloadStatus.PAUSED)
         assertEquals(DownloadStatus.RUNNING, states[list]?.status)

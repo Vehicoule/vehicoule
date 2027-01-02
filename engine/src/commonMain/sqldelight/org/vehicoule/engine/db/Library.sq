@@ -30,12 +30,18 @@ WHERE i.kind IN ('track', 'film', 'episode', 'book', 'chapter')
   );
 
 onDeviceIds:
-SELECT f.item_id
-FROM file f
-JOIN folder fo ON fo.location = f.folder
-WHERE f.missing = 0 AND fo.problem IS NULL
+SELECT item_id FROM file
+WHERE missing = 0 AND folder IN (SELECT location FROM folder WHERE problem IS NULL)
 UNION
 SELECT item_id FROM download WHERE status = 'done';
+
+-- Of the albums that only folders know: a plugin may know more of them than what is here.
+scannedAlbumSongs:
+SELECT parent_id, id FROM item
+WHERE kind = 'track' AND parent_id IN (
+    SELECT k.item_id FROM folder_item k
+    WHERE NOT EXISTS (SELECT 1 FROM source s WHERE s.item_id = k.item_id)
+);
 
 markSaved:
 INSERT INTO mark(item_id, saved_at_ms) VALUES (:id, :at)

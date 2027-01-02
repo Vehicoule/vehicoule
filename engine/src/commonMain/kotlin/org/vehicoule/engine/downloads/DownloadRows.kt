@@ -130,7 +130,7 @@ internal fun Tables.stored(existing: Map<ItemId, Row>? = null): Stored {
 
 /**
  * [group] is null for an item wanted for itself. Twice adds nothing, nor what joined an album
- * since.
+ * since. A folder may already hold some of a group.
  */
 internal fun Tables.want(group: Item?, items: List<Item>, now: Long) {
     val owner = group?.let { keep(it).value }
@@ -140,6 +140,7 @@ internal fun Tables.want(group: Item?, items: List<Item>, now: Long) {
     }
     for ((position, item) in items.withIndex()) {
         val id = keep(item).value
+        if (owner != null && downloadsQueries.isInFolder(id).executeAsOne()) continue
         downloadsQueries.add(id, now)
         downloadsQueries.addReason(id, owner ?: id, position.toLong())
     }
@@ -248,12 +249,12 @@ internal fun Row.download(connection: Connection, allowed: Boolean, before: Down
     return Download(phase, shown, size, why)
 }
 
-/** A group still doing work must be pausable even if another member failed. */
+/** What works now says more than what waits for its turn. */
 private fun DownloadStatus.priority() =
     when (this) {
-        DownloadStatus.WAITING_FOR_WIFI -> 0
-        DownloadStatus.WAITING -> 1
-        DownloadStatus.RUNNING -> 2
+        DownloadStatus.RUNNING -> 0
+        DownloadStatus.WAITING_FOR_WIFI -> 1
+        DownloadStatus.WAITING -> 2
         DownloadStatus.PAUSED -> 3
         DownloadStatus.FAILED -> 4
         DownloadStatus.DONE -> 5
@@ -264,9 +265,11 @@ internal fun together(members: List<ItemId>, items: Map<ItemId, Download>): Down
     var bytes = 0L
     var total = 0L
     var known = true
+    var done = 0
     for (id in members) {
         val item = items.getValue(id)
         if (least == null || item.status.priority() < least.status.priority()) least = item
+        if (item.status == DownloadStatus.DONE) done++
         bytes += item.bytes
         val size = item.totalBytes
         if (size == null) known = false else total += size
@@ -276,6 +279,8 @@ internal fun together(members: List<ItemId>, items: Map<ItemId, Download>): Down
         bytes,
         total.takeIf { known },
         least?.problem,
+        done,
+        members.size,
     )
 }
 

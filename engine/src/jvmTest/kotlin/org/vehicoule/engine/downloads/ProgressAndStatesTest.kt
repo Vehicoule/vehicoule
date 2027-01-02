@@ -35,9 +35,11 @@ class ProgressAndStatesTest {
         for (song in active) gates.getValue(song.title).reached.await()
         assertEquals(2, server.calls.size)
         assertEquals(3, songs.count { states[it.id]?.status == DownloadStatus.WAITING })
-        status(list, DownloadStatus.WAITING)
+        val group = status(list, DownloadStatus.RUNNING)
+        assertEquals(0 to 5, group.done to group.count)
         gates.getValue(active.first().title).release()
         done(active.first().id)
+        downloads.states.first { it[list]?.done == 1 }
         downloads.states.first { map ->
             songs.count { map[it.id]?.status == DownloadStatus.RUNNING } >= 2
         }
@@ -160,6 +162,7 @@ class ProgressAndStatesTest {
         gate.release()
         downloads.resume(setOf(b.id))
         val finished = done(list)
+        assertEquals(2 to 2, finished.done to finished.count)
         assertEquals(2 * size, finished.bytes)
         assertEquals(finished.bytes, finished.totalBytes)
         storage(2 * size)
