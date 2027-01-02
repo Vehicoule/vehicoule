@@ -181,7 +181,8 @@ The phone and the Mac open that file with the app; the Mac app declares the type
   answers down to the speed of playback. Without a strong ETag or a date, it is asked for again whole.
 - Five tries, further and further apart. A timeout counts. Losing the network waits without resetting the delay.
 - A group shows running work first, then waiting, paused, failed or done, and how many of its items are here: their sizes are only known once
-  each has started. What a folder of the user holds belongs to the group without being downloaded, until that file goes. Removing a song skips its list entries until they go.
+  each has started. What a folder of the user holds belongs to the group without being downloaded, until that file goes:
+  a folder that cannot be read now may come back. Removing a song skips its list entries until they go.
 - Separate picture and sound stay two files: both players can play them together. Segmented streams keep their segments.
   No joining, so no extra native library.
 - A cover is a file named after its address: the image loader looks there first. Those only seen online stay in the cache folder of the

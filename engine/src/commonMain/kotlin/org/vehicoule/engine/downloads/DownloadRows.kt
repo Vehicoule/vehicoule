@@ -4,6 +4,11 @@ import kotlin.concurrent.Volatile
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.sync.withLock
 import org.vehicoule.api.Download
 import org.vehicoule.api.DownloadStatus
 import org.vehicoule.api.Item
@@ -163,10 +168,19 @@ internal fun Tables.follow(now: Long) {
         addListReasons()
         removeListReasons()
         removeEmptyGroups()
+        removeHeld()
         addMissing(now)
         removeUnwanted()
     }
 }
+
+/** When to [follow] again. A scan writes files hundreds of times: only its end counts. */
+internal fun Database.groupChanges(): Flow<Unit> =
+    merge(
+            changes("user_list", "user_list_entry", "merged").map {},
+            changes("file").map { scanOrRestore.withLock {} },
+        )
+        .conflate()
 
 internal fun Tables.writeParts(row: Row, parts: List<Part>) {
     downloadsQueries.clearFiles(row.id.value)

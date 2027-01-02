@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
+import org.vehicoule.api.DownloadStatus
 import org.vehicoule.api.Item
 import org.vehicoule.api.Kind
 import org.vehicoule.api.Shelf
@@ -40,7 +41,6 @@ class OwnFilesTest {
 
         folders.remove("music", "reed.ogg")
         library.scan()
-        restart()
         done(own.id)
         assertEquals(2 to 2, done(list).run { done to count })
         contents(listOf(original("reed"), original("rope")))
@@ -71,7 +71,6 @@ class OwnFilesTest {
 
             folders.remove("music", "reed.ogg")
             library.scan()
-            restart()
             done(own.id)
             assertEquals(3, server.calls.size)
         }
@@ -106,6 +105,56 @@ class OwnFilesTest {
         downloads.remove(setOf(album.id))
         gone(setOf(album.id))
         assertTrue(server.calls.isEmpty())
+    }
+
+    @Test
+    fun `a folder that cannot be read for a while changes nothing`() = downloadsTest {
+        val own = scanned("reed").getValue("reed")
+        linkedSource(own, Source("quay", "reed"))
+        val list = library.makeList(Universe.MUSIC, "Own", listOf(own))
+        downloads.startList(list)
+        done(list)
+        folders.lost += "music"
+        library.scan()
+        restart()
+        done(list)
+        drainCommands()
+        assertEquals(setOf(list), states.keys)
+        assertTrue(server.calls.isEmpty())
+    }
+
+    @Test
+    fun `a file that comes back ends a failed download, unless it was asked for alone`() =
+        downloadsTest {
+            val own = scanned("reed").getValue("reed")
+            val list = library.makeList(Universe.MUSIC, "Own", listOf(own))
+            downloads.startList(list)
+            done(list)
+            for (alone in listOf(false, true)) {
+                if (alone) downloads.start(own)
+                folders.remove("music", "reed.ogg")
+                library.scan()
+                status(own.id, DownloadStatus.FAILED)
+                status(list, DownloadStatus.FAILED)
+                folders.put("music", "reed.ogg", Tags("reed", "Bay Glass", "Harbour"))
+                library.scan()
+                if (alone) {
+                    drainCommands()
+                    status(own.id, DownloadStatus.FAILED)
+                } else {
+                    done(list)
+                    assertEquals(setOf(list), states.keys)
+                }
+            }
+        }
+
+    @Test
+    fun `an album whose folder is removed leaves with it`() = downloadsTest {
+        val album = scanned("reed").getValue("Harbour")
+        downloads.start(album)
+        done(album.id)
+        library.removeFolder("music")
+        gone(setOf(album.id))
     }
 
     @Test

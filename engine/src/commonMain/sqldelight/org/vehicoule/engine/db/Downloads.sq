@@ -73,17 +73,24 @@ CROSS JOIN item i ON i.id = e.item_id
 WHERE i.kind NOT IN ('album', 'playlist', 'series', 'season', 'person')
   AND NOT EXISTS (SELECT 1 FROM download_skip s WHERE s.entry_id = e.id);
 
--- Wanted, and in no folder.
+-- The file came back, or its folder did not say yet that it had it. What was asked for alone stays.
+removeHeld:
+DELETE FROM download
+WHERE status != 'done'
+  AND EXISTS (SELECT 1 FROM file f WHERE f.item_id = download.item_id AND f.missing = 0 AND f.folder IS NOT NULL)
+  AND NOT EXISTS (
+    SELECT 1 FROM download_reason r WHERE r.item_id = download.item_id AND r.owner_id = download.item_id
+  );
+
+-- Wanted, and in no folder. One that cannot be read now may come back: its songs are not downloaded meanwhile.
 addMissing:
 INSERT OR IGNORE INTO download(item_id, status, updated_at_ms)
 SELECT r.item_id, 'waiting', :now
 FROM download_reason r
 LEFT JOIN user_list_entry e ON e.item_id = r.item_id AND e.list_id = r.owner_id
+  AND NOT EXISTS (SELECT 1 FROM download_skip s WHERE s.entry_id = e.id)
 WHERE NOT EXISTS (SELECT 1 FROM download d WHERE d.item_id = r.item_id)
-  AND NOT EXISTS (
-    SELECT 1 FROM file f JOIN folder fo ON fo.location = f.folder
-    WHERE f.item_id = r.item_id AND f.missing = 0 AND fo.problem IS NULL
-  )
+  AND NOT EXISTS (SELECT 1 FROM file f WHERE f.item_id = r.item_id AND f.missing = 0 AND f.folder IS NOT NULL)
 ORDER BY r.owner_id, r.position, e.position;
 
 -- A second copy keeps the reason only when it too was requested.

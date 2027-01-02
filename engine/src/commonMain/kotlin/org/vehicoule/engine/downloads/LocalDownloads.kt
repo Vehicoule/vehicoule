@@ -100,10 +100,9 @@ internal class LocalDownloads(
                     database.watch("setting") { preferences() }.collect { inTurn { obey(it) } }
                 }
                 launch {
-                    var change = 0
-                    database
-                        .watch("user_list", "user_list_entry", "merged") { ++change }
-                        .collect { inTurn { if (groups.isNotEmpty()) rewrite {} } }
+                    database.groupChanges().collect {
+                        inTurn { if (groups.isNotEmpty()) rewrite {} }
+                    }
                 }
                 for (turn in turns) quietly { turn() }
             }
