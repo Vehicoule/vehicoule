@@ -252,11 +252,15 @@ internal fun Shell(
                                     .pane(last = roomy || !plays, end = !roomy || !plays)
                             else Modifier.weight(1f).consumeBars(),
                         ) {
-                            Pages(places)
-                            if (wide)
-                                CompositionLocalProvider(LocalOverImage provides image) {
-                                    AbovePages(places)
-                                }
+                            // Nor is it under the lyrics.
+                            val under = roomy && sung?.on == true
+                            Box(if (under) Modifier.clearAndSetSemantics {} else Modifier) {
+                                Pages(places)
+                                if (wide)
+                                    CompositionLocalProvider(LocalOverImage provides image) {
+                                        AbovePages(places)
+                                    }
+                            }
                             if (roomy) Reading(places, sung, engine.player)
                             if (!large) Said(saying, Modifier.align(Alignment.BottomCenter))
                         }

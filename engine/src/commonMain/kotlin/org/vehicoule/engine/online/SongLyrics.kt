@@ -159,7 +159,8 @@ internal class SongLyrics(
     suspend fun move(item: Item, laterMs: Long): Answer<Lyrics> {
         // Only the lyrics of what is in the library are kept: those on screen may not be yet.
         if (item.kind == Kind.TRACK) unlessFull { database.use { keep(item) } }
-        val _ = of(item)
+        val found = of(item)
+        if (found is Answer.Failed) return found
         return correct(item) { kept ->
             kept?.synced?.let {
                 Text(synced = it, laterMs = laterMs.coerceIn(-MaxLaterMs, MaxLaterMs))

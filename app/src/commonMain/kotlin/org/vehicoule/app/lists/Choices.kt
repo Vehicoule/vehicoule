@@ -81,12 +81,20 @@ internal class Choice(
     val onClick: () -> Unit,
 )
 
-/** A sheet on the phone, a menu on a computer, on the edge of what opened it. */
+/**
+ * A sheet on the phone, a menu on a computer, on the edge of what opened it. [clear]: what is above
+ * the sheet is not darkened.
+ */
 @Composable
-internal fun Choices(groups: List<List<Choice>>, onClose: () -> Unit, title: String? = null) =
+internal fun Choices(
+    groups: List<List<Choice>>,
+    onClose: () -> Unit,
+    title: String? = null,
+    clear: Boolean = false,
+) =
     if (LocalFrame.current.wide) ChoicesMenu(groups, onClose)
     else
-        Sheet(onClose, title) { close ->
+        Sheet(onClose, title, clear) { close ->
             for ((i, group) in groups.withIndex()) {
                 Column(
                     Modifier.padding(top = if (i == 0) 0.dp else 12.dp),

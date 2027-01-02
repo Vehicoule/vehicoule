@@ -34,6 +34,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -80,7 +82,6 @@ import org.vehicoule.app.res.size_medium
 import org.vehicoule.app.res.size_small
 import org.vehicoule.app.settings.Act
 import org.vehicoule.app.settings.Panel
-import org.vehicoule.app.shell.LocalFrame
 import org.vehicoule.app.shell.Named
 import org.vehicoule.design.Controls
 import org.vehicoule.design.Joined
@@ -145,6 +146,7 @@ private fun SizeTool() {
                 ),
                 { open = false },
                 name,
+                clear = true,
             )
     }
 }
@@ -183,13 +185,17 @@ internal fun Look(sung: Sung) {
         Button({ sung.onCorrect(true) }, Joined.button(0, 2)) {
             Text(stringResource(Res.string.lyrics_look))
         }
-        Button({ corrections.open(item, sung.onFound) }, Joined.button(1, 2)) {
+        FilledTonalButton(
+            { corrections.open(item) { sung.onFound(it, true) } },
+            Joined.button(1, 2),
+            colors = Quiet.button,
+        ) {
             Text(stringResource(Res.string.lyrics_file))
         }
     }
 }
 
-/** On a phone. The sheet leaves the lines above it in full light. */
+/** On a phone, or in a small window. The sheet leaves the lines above it in full light. */
 @Composable
 internal fun CorrectLyrics(sung: Sung) {
     val item = sung.item ?: return
@@ -200,12 +206,12 @@ internal fun CorrectLyrics(sung: Sung) {
         null,
         listOf(
             Act(stringResource(Res.string.lyrics_file_lrc)) {
-                corrections.open(item, sung.onFound)
+                corrections.open(item) { sung.onFound(it, true) }
             },
         ),
         clear = true,
     ) {
-        Corrected(sung, item)
+        Corrected(sung, item, MaterialTheme.colorScheme.surfaceContainer)
     }
 }
 
@@ -215,6 +221,7 @@ internal fun CorrectLyrics(sung: Sung) {
 internal fun CorrectBeside(sung: Sung, modifier: Modifier) {
     val item = sung.item ?: return
     val corrections = LocalActions.current.corrections
+    val raised = MaterialTheme.colorScheme.surface
     Surface(
         modifier,
         MaterialTheme.shapes.extraLarge,
@@ -230,12 +237,12 @@ internal fun CorrectBeside(sung: Sung, modifier: Modifier) {
                 Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleLarge,
             )
-            Corrected(sung, item)
+            Corrected(sung, item, raised)
             FilledTonalButton(
-                { corrections.open(item, sung.onFound) },
+                { corrections.open(item) { sung.onFound(it, true) } },
                 Controls.button(),
                 Modifier.fillMaxWidth(),
-                colors = Quiet.button.copy(containerColor = raised()),
+                colors = Quiet.button.copy(containerColor = raised),
             ) {
                 Text(stringResource(Res.string.lyrics_file_lrc))
             }
@@ -243,34 +250,37 @@ internal fun CorrectBeside(sung: Sung, modifier: Modifier) {
     }
 }
 
-/** A dialog, and what is beside the lines, are as grey as quiet buttons. */
+/**
+ * Moves the lines in time, and offers the other versions. What can be touched is [raised]: what is
+ * beside the lines is as grey as quiet buttons.
+ */
 @Composable
-private fun raised() =
-    with(MaterialTheme.colorScheme) { if (LocalFrame.current.wide) surface else surfaceContainer }
-
-/** Moves the lines in time, and offers the other versions. */
-@Composable
-private fun Corrected(sung: Sung, item: Item) {
+private fun Corrected(sung: Sung, item: Item, raised: Color) {
     val corrections = LocalActions.current.corrections
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (sung.lyrics is Lyrics.Synced)
-            Moved(sung.laterMs) {
+            Moved(sung.laterMs, raised) {
                 sung.onLater(it)
                 corrections.move(item, it, sung.onMoved)
             }
-        Versions(item) { corrections.choose(item, it, sung.onFound) }
+        Versions(item, sung.own, raised) {
+            corrections.choose(item, it) { lyrics -> sung.onFound(lyrics, false) }
+        }
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Moved(laterMs: Long, onChange: (Long) -> Unit) =
-    Row(
+private fun Moved(laterMs: Long, raised: Color, onChange: (Long) -> Unit) =
+    FlowRow(
         Modifier.fillMaxWidth(),
         Arrangement.spacedBy(16.dp),
+        Arrangement.spacedBy(8.dp),
         Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
+        // Large text has no room for both in one line.
+        val large = LocalDensity.current.fontScale > 1.3f
+        Column(if (large) Modifier.fillMaxWidth() else Modifier.weight(1f)) {
             Text(
                 stringResource(Res.string.lyrics_moved),
                 style = MaterialTheme.typography.titleSmall,
@@ -282,7 +292,7 @@ private fun Moved(laterMs: Long, onChange: (Long) -> Unit) =
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val colors = Quiet.icon.copy(containerColor = raised())
+            val colors = Quiet.icon.copy(containerColor = raised)
             Tool(0, 1, Design.drawable.minus, stringResource(Res.string.lyrics_sooner), colors) {
                 onChange((laterMs - HALF).coerceAtLeast(-MOST))
             }
@@ -311,7 +321,12 @@ private const val HALF = 500L
 private const val MOST = 60_000L
 
 @Composable
-private fun Versions(item: Item, onChoose: (LyricsVersion) -> Unit) {
+private fun Versions(
+    item: Item,
+    own: Boolean,
+    raised: Color,
+    onChoose: (LyricsVersion) -> Unit,
+) {
     val corrections = LocalActions.current.corrections
     var versions by remember(item.id) { mutableStateOf<Answer<List<LyricsVersion>>?>(null) }
     var chosen by remember(item.id) { mutableStateOf<LyricsVersion?>(null) }
@@ -340,7 +355,8 @@ private fun Versions(item: Item, onChoose: (LyricsVersion) -> Unit) {
                 for ((i, version) in found.value.withIndex()) Version(
                     version,
                     item,
-                    chosen?.let { it == version } ?: version.current,
+                    !own && (chosen?.let { it == version } ?: version.current),
+                    raised,
                     ListItemDefaults.segmentedShapes(i, found.value.size),
                 ) {
                     chosen = version
@@ -356,6 +372,7 @@ private fun Version(
     version: LyricsVersion,
     item: Item,
     chosen: Boolean,
+    raised: Color,
     shapes: ListItemShapes,
     onClick: () -> Unit,
 ) {
@@ -374,7 +391,7 @@ private fun Version(
         supportingContent = {
             Text(listOfNotNull(by, version.durationMs?.let { wholeTime(it) }, timed).joinToString())
         },
-        colors = ListItemDefaults.segmentedColors(containerColor = raised()),
+        colors = ListItemDefaults.segmentedColors(containerColor = raised),
     ) {
         Text(version.title)
     }

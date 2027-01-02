@@ -72,8 +72,10 @@ internal class Sung(
     val onLater: (Long) -> Unit,
     /** That is done. */
     val onMoved: (Lyrics) -> Unit,
-    /** The user took others. */
-    val onFound: (Lyrics) -> Unit,
+    /** They come from a file of the user: none of the versions is theirs. */
+    val own: Boolean,
+    /** The user took others, their own or another version. */
+    val onFound: (lyrics: Lyrics, own: Boolean) -> Unit,
 ) {
     val lyrics
         get() = (found as? Answer.Ok)?.value
@@ -90,6 +92,7 @@ internal fun rememberSung(
     var found by remember(item?.id) { mutableStateOf<Answer<Lyrics>?>(null) }
     var corrects by remember(item?.id) { mutableStateOf(false) }
     var later by remember(item?.id) { mutableStateOf<Long?>(null) }
+    var own by remember(item?.id) { mutableStateOf(false) }
     var turn by remember { mutableIntStateOf(0) }
     LaunchedEffect(item?.id, on, turn) {
         if (!on || item == null || found is Answer.Ok) return@LaunchedEffect
@@ -99,7 +102,7 @@ internal fun rememberSung(
         if (found == null) found = answer
     }
     val change by rememberUpdatedState(onChange)
-    return remember(item, on, found, corrects, later) {
+    return remember(item, on, found, corrects, later, own) {
         Sung(
             item,
             on,
@@ -111,8 +114,10 @@ internal fun rememberSung(
             later ?: ((found as? Answer.Ok)?.value as? Lyrics.Synced)?.laterMs ?: 0,
             { later = it },
             { found = Answer.Ok(it) },
-            {
-                found = Answer.Ok(it)
+            own,
+            { lyrics, file ->
+                found = Answer.Ok(lyrics)
+                own = file
                 later = null
             },
         )

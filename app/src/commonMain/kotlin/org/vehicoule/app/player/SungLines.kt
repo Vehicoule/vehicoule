@@ -55,6 +55,7 @@ import org.vehicoule.app.lists.playingNow
 import org.vehicoule.app.lists.words
 import org.vehicoule.app.res.Res
 import org.vehicoule.app.res.instrumental
+import org.vehicoule.app.res.lyrics_from
 import org.vehicoule.app.res.lyrics_none
 import org.vehicoule.app.res.lyrics_plain
 import org.vehicoule.app.shell.nothing
@@ -81,7 +82,8 @@ internal fun SungLines(
     val lines = (lyrics as? Lyrics.Synced)?.lines.orEmpty()
     val verses = remember(lyrics) { (lyrics as? Lyrics.Plain)?.verses().orEmpty() }
     val now = rememberPassed(remember(lines) { lines.map { it.startMs } }, clock)
-    Follow(list, lines, now, style)
+    val following = remember(lines) { Following() }
+    if (lines.isNotEmpty()) Follow(following, list, now, style)
     // Another song starts at its top, and so does a text that nothing follows.
     if (lines.isEmpty()) LaunchedEffect(list, lyrics) { list.scrollToItem(0) }
     LazyColumn(modifier, list, edges) {
@@ -98,6 +100,7 @@ internal fun SungLines(
                     Text(
                         stringResource(Res.string.lyrics_plain),
                         Modifier.padding(vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
@@ -112,7 +115,10 @@ internal fun SungLines(
         }
         items(lines.size, { "line $it" }, { "line" }) { i ->
             val on by remember(now) { derivedStateOf { now.intValue == i } }
-            Line(lines[i], on, clock, style) { player.seek(lines[i].startMs) }
+            Line(lines[i], on, clock, style) {
+                player.seek(lines[i].startMs)
+                following.left = false
+            }
         }
         // The last line can come as high as the others.
         if (lines.isNotEmpty()) item("end") { Spacer(Modifier.fillParentMaxHeight(1f - SUNG)) }
@@ -134,6 +140,7 @@ private fun Line(
             MaterialTheme.motionScheme.defaultEffectsSpec(),
         )
     val ink = MaterialTheme.colorScheme.onSurface
+    val from = stringResource(Res.string.lyrics_from)
     val touch = remember { MutableInteractionSource() }
     val focused by touch.collectIsFocusedAsState()
     val ends = remember(line) { line.ends() }
@@ -149,7 +156,7 @@ private fun Line(
                 if (focused)
                     drawRoundRect(ink, cornerRadius = CornerRadius(12.dp.toPx()), alpha = 0.2f)
             }
-            .clickable(touch, indication = null, onClick = onClick)
+            .clickable(touch, indication = null, onClickLabel = from, onClick = onClick)
             .playingNow(on)
             .padding(vertical = 10.dp)
             .drawWithContent {
@@ -234,9 +241,7 @@ private class Following {
 }
 
 @Composable
-private fun Follow(list: LazyListState, lines: List<Lyrics.Line>, now: IntState, style: TextStyle) {
-    if (lines.isEmpty()) return
-    val following = remember(lines) { Following() }
+private fun Follow(following: Following, list: LazyListState, now: IntState, style: TextStyle) {
     LaunchedEffect(following) {
         snapshotFlow { list.isScrollInProgress && !following.moves }
             .collectLatest { moves ->
