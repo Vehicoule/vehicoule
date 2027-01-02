@@ -207,10 +207,13 @@ class Media3Sound(context: Context, private val scope: CoroutineScope) : Sound {
         commands.trySend {
             val player = requirePlayerOnMain()
             if (track.load != load) {
-                if (track.prepared != load || !player.hasNextMediaItem())
+                if (track.prepared != load || !player.hasNextMediaItem()) {
+                    // Or the track before would sound until this one is opened again.
+                    player.pause()
                     return@trySend track.send(
                         SoundEvent.Failed(load, Problem.UNAVAILABLE, expired = false),
                     )
+                }
                 stopTicker()
                 track.load?.let(registry::unregister)
                 // Keeps what is read of it already. What it says is still about the track before.
@@ -288,6 +291,7 @@ class Media3Sound(context: Context, private val scope: CoroutineScope) : Sound {
         val next = player.currentMediaItemIndex + 1
         if (next in 1 until player.mediaItemCount)
             player.removeMediaItems(next, player.mediaItemCount)
+        player.holdWifi()
     }
 
     private fun Player.reportPosition(load: Long, position: Long = currentPosition) =

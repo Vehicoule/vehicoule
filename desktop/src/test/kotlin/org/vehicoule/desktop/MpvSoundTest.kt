@@ -12,6 +12,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.vehicoule.api.Problem
@@ -331,6 +332,33 @@ class MpvSoundTest {
             sound.close()
             collector.cancel()
         }
+    }
+
+    @Test
+    fun aSeekAfterNextIsForThatOneEvenIfTheTrackBeforeEndedMeanwhile() = withPlayer { sound, log ->
+        val gate = CompletableDeferred<Unit>()
+        val song = RangeHttp(wavBytes(3_000))
+        val slow = fakeHttp {
+            gate.await()
+            song.send(it)
+        }
+        sound.load(1, Media(tempWav(1_500).absolutePath), 0, play = false)
+        sound.prepare(2, Media("https://example.invalid/song.wav", http = slow))
+        sound.play()
+        log.await<SoundEvent.Moved> { it.load == 1L && it.playing }
+        // The track ends while the command waits for its turn.
+        val busy = CountDownLatch(1)
+        sound.commandExecutor.execute { busy.await() }
+        sound.skip(2)
+        delay(2_000)
+        busy.countDown()
+        delay(200)
+        sound.seek(1, 2_000)
+        delay(200)
+        gate.complete(Unit)
+        val moved = log.await<SoundEvent.Moved> { it.load == 2L && it.seek == 1L }
+        assertTrue(moved.positionMs in 1_900L..2_100L, "$moved")
+        assertTrue(log.all().none { it is SoundEvent.Ended && it.load == 1L })
     }
 
     @Test

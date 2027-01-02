@@ -64,7 +64,7 @@ internal class LocalDownloads(
 
     /** Two songs often share one. */
     val covers = Mutex()
-    val pace = Pace(now)
+    private val pace = Pace(now)
 
     private val updates = Channel<Unit>(Channel.CONFLATED)
     private val turns = Channel<suspend () -> Unit>(Channel.UNLIMITED)
@@ -329,7 +329,7 @@ internal class LocalDownloads(
                 rest?.cancel()
                 rest = children.launch {
                     delay(BUSY_MS)
-                    later {
+                    inTurn {
                         rest = null
                         settle()
                     }
@@ -443,6 +443,15 @@ internal class LocalDownloads(
         val items = unopened.values.mapNotNull { it.first } + opening.values.map { it.first }
         unshelved.value = items.distinctBy { it.id }
         space.value = Storage(otherBytes + rows.values.sumOf { it.bytes }, files.freeBytes())
+    }
+
+    /** One that has its place waits too when a server asks for fewer requests meanwhile. */
+    suspend fun awaitTurn() {
+        do {
+            pace.awaitTurn()
+            val resting = inTurn { rest }
+            resting?.join()
+        } while (resting != null)
     }
 
     suspend fun item(row: Row): Item = database.use { items(listOf(row.id)).single() }

@@ -10,12 +10,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
@@ -62,6 +60,7 @@ internal suspend fun <T> withScript(
     // [Script.limited] ends first, unless the script is stuck.
     val stuck = scope.launch {
         withTimeoutOrNull(limits.totalMs) { timeUp.await() }
+        timeUp.complete(Unit)
         delay(STUCK_MS)
     }
     try {
@@ -72,7 +71,8 @@ internal suspend fun <T> withScript(
     } finally {
         stuck.cancel()
         if (!run.isCompleted) {
-            val timedOut = currentCoroutineContext().isActive
+            // Also when the caller leaves between the limit and [STUCK_MS].
+            val timedOut = timeUp.isCompleted
             onStopping(timedOut)
             run.cancel()
             scope.launch {

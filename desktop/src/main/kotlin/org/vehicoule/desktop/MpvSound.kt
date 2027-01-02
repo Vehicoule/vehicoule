@@ -44,7 +44,7 @@ internal constructor(
     /** Set while the prepared one is being opened: the end of the track before, not told yet. */
     private var endedBefore: SoundEvent.Ended? = null
 
-    private val commandExecutor = Executors.newSingleThreadExecutor {
+    internal val commandExecutor = Executors.newSingleThreadExecutor {
         thread(false, true, name = "mpv-cmd") { it.run() }
     }
     // Only for the command thread, which creates mpv and destroys it.
@@ -219,6 +219,8 @@ internal constructor(
 
     private fun skipTo(load: Long) {
         val prepared = locked {
+            // The track before may have ended since, and a seek is now for this one.
+            endedBefore = null
             (entries[preparedEntryId]?.load == load).also {
                 if (it) resetTrackLocked(preparedEntryId)
                 if (it) preparedEntryId = -1L

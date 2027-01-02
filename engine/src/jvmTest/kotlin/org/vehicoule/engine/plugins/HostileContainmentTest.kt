@@ -136,6 +136,24 @@ class HostileContainmentTest {
         }
 
     @Test
+    fun `one that went over its time stays out, even cancelled before we gave up on it`() =
+        runBlocking<Unit> {
+            // Ends by itself after the 500 ms, and well before the end of this test.
+            val slow = "Array.prototype.includes.call({ length: 150000000 }, 1)"
+            val runner = PluginRunner(FakeHttp(), { Locale("en", "US") }, limits)
+            val body = "if (q.text === 'x') $slow; return { items: [] };"
+            val search = plugin("slow", body)
+            val first = apart { runner.search(search, SearchQuery("x")) }
+            delay(limits.computeMs + 250)
+            first.cancelAndJoin()
+            delay(5_000)
+            assertEquals(
+                Answer.Failed(Problem.PLUGIN_FAILED),
+                runner.search(search, SearchQuery("y")),
+            )
+        }
+
+    @Test
     fun `cancelling leaves at once even when the script hears no interrupt`() =
         runBlocking<Unit> {
             val runner = PluginRunner(FakeHttp(), { Locale("en", "US") }, Limits())
