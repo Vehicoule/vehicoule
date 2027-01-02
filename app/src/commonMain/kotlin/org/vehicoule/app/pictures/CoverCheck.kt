@@ -13,10 +13,12 @@ import org.vehicoule.app.res.Res
 /** In the released app, where unused code is removed, and on the Mac, where it is native. */
 internal suspend fun checkCover(context: PlatformContext): String {
     val bytes = Res.readBytes("files/covers/berry.jpg")
-    val pictures = Pictures(context, { Answer.Ok(bytes) }, MutableStateFlow(true))
+    var why: Throwable? = null
+    val pictures =
+        Pictures(context, { Answer.Ok(bytes) }, MutableStateFlow(true), failed = { why = it })
     val round = Finish.Cut(CircleShape, Density(1f), LayoutDirection.Ltr)
     val picture = Picture("cover:check", IntSize(96, 96), round)
-    val seen = checkNotNull(pictures.read(picture)) { "not read" }.toPixelMap()
+    val seen = checkNotNull(pictures.read(picture)) { "not read: $why" }.toPixelMap()
     check(seen.width == 96 && seen.height == 96) { "${seen.width} x ${seen.height}" }
     check(seen[0, 0].alpha == 0f && seen[48, 48].alpha == 1f) { "not cut" }
     checkNotNull(pictures.kept(picture)) { "not kept" }
