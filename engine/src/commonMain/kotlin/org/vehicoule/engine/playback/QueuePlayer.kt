@@ -32,6 +32,7 @@ import org.vehicoule.engine.Connection
 import org.vehicoule.engine.Database
 import org.vehicoule.engine.Opener
 import org.vehicoule.engine.Sound
+import org.vehicoule.engine.online.playable
 
 /**
  * The queue and its rules, above whatever makes the sound. All the work happens in [scope], one
@@ -173,7 +174,10 @@ internal class QueuePlayer(
 
     override fun playAll(inside: Item, startAt: ItemId?, shuffled: Boolean) {
         val isSeen = state.value.current != null
-        command { wholeGroup.start(inside, startAt, shuffled, isSeen && isPaused()) }
+        command {
+            forgetProblem()
+            wholeGroup.start(inside, startAt, shuffled, isSeen && isPaused())
+        }
     }
 
     // In turn: what is asked afterwards waits for the list.
@@ -185,6 +189,8 @@ internal class QueuePlayer(
     }
 
     override fun playRadio(item: Item) = turns.add {
+        // It starts from a song: an album would take the place of the queue, and not sound.
+        if (item.kind !in playable) return@add
         stopFeeding()
         replaceAndPlay(listOf(item), startAt = 0, shuffled = false)
         radioFeed.start(item.id, playQueue.remaining)
@@ -221,9 +227,21 @@ internal class QueuePlayer(
         persistSession(includeProgress = false)
     }
 
+    /**
+     * What the user asks gets its own answer, even the same one again. One about what failed before
+     * the current entry stays.
+     */
+    private fun forgetProblem() {
+        val failed = transport.failures.failed
+        if (failed != null && failed.id != playQueue.currentEntry?.id) return
+        transport.failures.report(null)
+        publish()
+    }
+
     private fun isPaused() = playQueue.currentEntry != null && !transport.wantPlay
 
     private suspend fun playOn() {
+        forgetProblem()
         wholeGroup.goOn(isPaused())
         if (transport.status == Status.ENDED && playQueue.entries.isNotEmpty()) {
             playQueue = playQueue.copy(current = 0)
@@ -265,6 +283,7 @@ internal class QueuePlayer(
     override fun addLast(items: List<Item>) = add(items, next = false)
 
     private fun add(items: List<Item>, next: Boolean) = command {
+        forgetProblem()
         val (later, now) = items.partition { it.universe == wholeGroup.opens }
         additions.add(now, next)
         if (later.isNotEmpty()) wholeGroup.hold { additions.add(later, next) }

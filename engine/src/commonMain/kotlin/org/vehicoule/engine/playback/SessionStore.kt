@@ -23,6 +23,7 @@ import org.vehicoule.api.Universe
 import org.vehicoule.engine.Database
 import org.vehicoule.engine.db.Tables
 import org.vehicoule.engine.historyGeneration
+import org.vehicoule.engine.isDiskFull
 import org.vehicoule.engine.items
 import org.vehicoule.engine.keep
 import org.vehicoule.engine.recordPlay
@@ -88,6 +89,9 @@ internal class SessionStore(private val database: Database, private val scope: C
 
     /** Newer than the database, which refused them. Tried again with each write. */
     @Volatile private var unwritten = emptyMap<Universe, SessionSnapshot>()
+
+    /** What was heard while the disk was full. Nothing else would say it again. */
+    private var unsaved = emptyList<SideWrite>()
 
     /** Here rather than read again, so that playing never waits for the database. */
     private val repeats = MutableStateFlow(emptyMap<Universe, Repeat>())
@@ -262,7 +266,8 @@ internal class SessionStore(private val database: Database, private val scope: C
     private suspend fun processBatch(first: Msg) {
         // In the order they were used.
         val sessions = LinkedHashMap<Universe, SessionSnapshot>()
-        val sides = mutableListOf<SideWrite>()
+        val sides = unsaved.toMutableList()
+        unsaved = emptyList()
         val flushes = mutableListOf<CompletableDeferred<Unit>>()
 
         fun absorb(msg: Msg) {
@@ -351,6 +356,7 @@ internal class SessionStore(private val database: Database, private val scope: C
             return true
         } catch (e: Exception) {
             if (e is CancellationException) throw e
+            if (e.isDiskFull()) unsaved += sides
             return false
         }
     }
