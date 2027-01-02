@@ -155,6 +155,8 @@ internal class MediaRegistry {
     }
 
     private val entries = ConcurrentHashMap<Long, Entry>()
+    val isEmpty
+        get() = entries.isEmpty()
 
     fun register(load: Long, media: Media) = cancel(entries.put(load, Entry(media)))
 

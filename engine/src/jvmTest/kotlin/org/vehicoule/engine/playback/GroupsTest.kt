@@ -75,7 +75,8 @@ class GroupsTest {
         end("x")
         assertEquals("a b c d", shown)
         assertEquals("b", current)
-        assertEquals(before + 1, sound.loads.size)
+        assertEquals(before, sound.loads.size)
+        assertEquals(1, sound.calls.value.count { it is SoundCall.Skip })
         assertNull(player.state.value.problem)
     }
 

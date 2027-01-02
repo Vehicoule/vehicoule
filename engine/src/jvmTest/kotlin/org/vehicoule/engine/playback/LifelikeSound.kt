@@ -80,7 +80,24 @@ internal class LifelikeSound(
         }
     }
 
-    override fun play() = ask {
+    override fun skip(load: Long) = ask {
+        val next = prepared
+        when (load) {
+            next?.load -> {
+                current = next
+                prepared = null
+                wantsPlay = true
+                seek = 0
+                buffer(0, 5)
+            }
+            current?.load -> resumeNow()
+            else -> tell(SoundEvent.Failed(load, Problem.UNAVAILABLE, expired = false))
+        }
+    }
+
+    override fun play() = ask { resumeNow() }
+
+    private fun resumeNow() {
         if (current != null && !audible) {
             wantsPlay = true
             if (ready) sounds()

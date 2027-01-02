@@ -83,6 +83,5 @@ internal fun buildAudioExoPlayer(context: Context, registry: MediaRegistry): Exo
         .setLooper(Looper.getMainLooper())
         .setAudioAttributes(attrs, /* handleAudioFocus= */ true)
         .setHandleAudioBecomingNoisy(true)
-        .setWakeMode(C.WAKE_MODE_NETWORK)
         .build()
 }

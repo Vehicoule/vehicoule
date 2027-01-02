@@ -211,6 +211,54 @@ class MpvSoundOrderTest {
     }
 
     @Test
+    fun `next plays at once what is prepared, even from a slow server`() =
+        withPlayer { sound, log ->
+            sound.load(1, slow(30_000), 0, play = true)
+            sound.prepare(2, slow(700))
+            log.await<SoundEvent.Moved> { it.load == 1L && it.playing }
+            // Once the first is read to its end, mpv opens the second.
+            withTimeout(5_000) { while (sound.countsForTest().last() < 2) delay(10) }
+            delay(1_000)
+            val start = TimeSource.Monotonic.markNow()
+            sound.skip(2)
+            log.await<SoundEvent.Moved> { it.load == 2L && it.playing }
+            assertTrue(start.elapsedNow() < 250.milliseconds, "after ${start.elapsedNow()}")
+            log.await<SoundEvent.Ended> { it.load == 2L }
+            assertTrue(log.all().none { it is SoundEvent.Started || it is SoundEvent.Failed })
+            assertTrue(log.of(1).none { it is SoundEvent.Ended })
+        }
+
+    @Test
+    fun `next wakes a paused player, whenever the track ends by itself`() =
+        withPlayer { sound, log ->
+            val long = local(5_000)
+            for (n in 1L..16L) {
+                val next = 2 * n + 1
+                sound.load(2 * n, local(300), 0, play = true)
+                sound.prepare(next, long)
+                log.await<SoundEvent.Moved> { it.load == 2 * n && it.playing }
+                delay(n * 20)
+                if (n % 3 == 0L) sound.pause()
+                sound.skip(next)
+                withTimeout(2_000) {
+                    while ((log.of(next).lastOrNull() as? SoundEvent.Moved)?.playing != true) delay(
+                        5,
+                    )
+                }
+            }
+            assertTrue(log.all().none { it is SoundEvent.Failed })
+        }
+
+    @Test
+    fun `next to one that is not there fails`() = withPlayer { sound, log ->
+        sound.load(1, local(3_000), 0, play = true)
+        log.await<SoundEvent.Moved> { it.playing }
+        sound.skip(2)
+        log.await<SoundEvent.Failed> { it.load == 2L }
+        withTimeout(1_000) { while (sound.countsForTest() != listOf(0, 0, 0)) delay(10) }
+    }
+
+    @Test
     fun `a next song that is replaced is let go, and the new one is opened ahead`() =
         withPlayer { sound, log ->
             val opened = CompletableDeferred<Unit>()

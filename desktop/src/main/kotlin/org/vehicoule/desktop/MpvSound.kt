@@ -69,6 +69,16 @@ internal constructor(
         enqueue { prepareTrack(seq, load, media) }
     }
 
+    override fun skip(load: Long) {
+        locked {
+            waitingSeek = null
+            endedBefore = null
+            // Unblocks mpv if the track before waits for the network.
+            entries.values.forEach { if (it.load != load) it.stream?.cancel() }
+        }
+        enqueue { skipTo(load) }
+    }
+
     override fun play() = enqueue { Mpv.setPaused(mpvHandle, false) }
 
     override fun pause() = enqueue { Mpv.setPaused(mpvHandle, true) }
@@ -211,6 +221,20 @@ internal constructor(
             id == null
         }
         if (refused) emit(SoundEvent.Failed(load, rejected ?: Problem.UNAVAILABLE, expired = false))
+    }
+
+    private fun skipTo(load: Long) {
+        val prepared = locked {
+            (entries[preparedEntryId]?.load == load).also {
+                if (it) resetTrackLocked(preparedEntryId)
+                if (it) preparedEntryId = -1L
+            }
+        }
+        // Nothing follows it: mpv ignores this when it went there by itself.
+        if (prepared) Mpv.command(mpvHandle, "playlist-next")
+        if (locked { entries[currentEntryId]?.load == load }) return Mpv.setPaused(mpvHandle, false)
+        stopNative()
+        emit(SoundEvent.Failed(load, Problem.UNAVAILABLE, expired = false))
     }
 
     private fun dispatchSeek() {

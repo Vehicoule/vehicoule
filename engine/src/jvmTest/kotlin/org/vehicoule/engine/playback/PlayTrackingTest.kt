@@ -67,7 +67,7 @@ class PlayTrackingTest {
             runCurrent()
         }
         player.next()
-        val loadB = sound.awaitLoads(2).last().load
+        val loadB = sound.awaitSkip().load
         player.flush()
         val afterLeave = harness.database.use { playQueries.plays().executeAsList() }
         assertEquals(1, afterLeave.size)
@@ -111,7 +111,7 @@ class PlayTrackingTest {
             runCurrent()
         }
         player.next()
-        val load2 = sound.awaitLoads(2).last().load
+        val load2 = sound.awaitSkip().load
         sound.emit(SoundEvent.Moved(load2, 0, 0, true))
         player.state.first { it.current?.item?.id == shortTrack.id && it.status == Status.PLAYING }
 

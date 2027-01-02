@@ -191,6 +191,7 @@ class Media3Sound(context: Context, private val scope: CoroutineScope) : Sound {
             registry.clear()
             track.reset(load)
             player.setMediaItem(buildMediaItem(load, media), startMs.coerceAtLeast(0L))
+            player.holdWifi()
             player.playWhenReady = play && PlaybackService.start(appContext)
             if (!shouldPrepare(player.playWhenReady, released)) return@trySend
             released = false
@@ -205,6 +206,31 @@ class Media3Sound(context: Context, private val scope: CoroutineScope) : Sound {
             if (media == null || track.load == null || player.mediaItemCount == 0) return@trySend
             track.prepared = load
             player.addMediaItem(buildMediaItem(load, media))
+            player.holdWifi()
+        }
+    }
+
+    override fun skip(load: Long) {
+        commands.trySend {
+            val player = requirePlayerOnMain()
+            if (track.load != load) {
+                if (track.prepared != load || !player.hasNextMediaItem())
+                    return@trySend track.send(
+                        SoundEvent.Failed(load, Problem.UNAVAILABLE, expired = false),
+                    )
+                stopTicker()
+                track.load?.let(registry::unregister)
+                // Keeps what is read of it already. What it says is still about the track before.
+                player.seekToNextMediaItem()
+                player.removeMediaItems(0, player.currentMediaItemIndex)
+                player.holdWifi()
+                track.reset(load)
+                track.duration(load, player.duration)
+            }
+            player.playWhenReady = PlaybackService.start(appContext)
+            if (!shouldPrepare(player.playWhenReady, released)) return@trySend
+            released = false
+            if (player.playbackState == Player.STATE_IDLE) player.prepare()
         }
     }
 
@@ -259,6 +285,10 @@ class Media3Sound(context: Context, private val scope: CoroutineScope) : Sound {
         return builder.build()
     }
 
+    /** With the screen off. A file on the phone only needs the processor. */
+    private fun ExoPlayer.holdWifi() =
+        setWakeMode(if (registry.isEmpty) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NETWORK)
+
     private fun clearPrepared(player: ExoPlayer) {
         track.prepared?.let(registry::unregister)
         track.prepared = null
@@ -296,6 +326,7 @@ class Media3Sound(context: Context, private val scope: CoroutineScope) : Sound {
             track.load?.let(registry::unregister)
             val index = player.currentMediaItemIndex
             if (index > 0) player.removeMediaItems(0, index)
+            player.holdWifi()
             track.reset(nextLoad, playing = player.isPlaying)
 
             track.send(SoundEvent.Started(nextLoad))

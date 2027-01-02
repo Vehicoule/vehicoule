@@ -200,6 +200,9 @@ interface Sound {
     /** Ready to follow without a gap. Null forgets it. */
     fun prepare(load: Long, media: Media?)
 
+    /** Plays the prepared one now. One that is no longer there is [SoundEvent.Failed]. */
+    fun skip(load: Long)
+
     fun play()
 
     fun pause()
