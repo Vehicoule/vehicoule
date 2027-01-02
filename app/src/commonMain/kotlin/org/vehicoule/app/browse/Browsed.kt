@@ -131,9 +131,13 @@ private fun Page.with(now: Page): Page {
     )
 }
 
-/** As for a row that goes on, in [Page.plus]: without a title, it is named after what it holds. */
+/**
+ * As for a row that goes on, in [Page.plus]: without a title, it is named after what it holds. Two
+ * sources may use the same words, and lead to their own pages.
+ */
 private fun Row.isStill(other: Row) =
     title == other.title &&
+        (more == null || other.more == null || more == other.more) &&
         (title.isNotEmpty() || items.firstOrNull()?.kind == other.items.firstOrNull()?.kind)
 
 /**

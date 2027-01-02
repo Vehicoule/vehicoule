@@ -14,16 +14,19 @@ import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
 import com.google.common.util.concurrent.SettableFuture
 import java.io.FileNotFoundException
 import java.io.IOException
-import java.util.concurrent.ExecutionException
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import org.vehicoule.api.Creator
@@ -294,6 +297,19 @@ private constructor(
     }
 }
 
+/** For ten minutes, as what plays waits for the network. */
+internal suspend fun patiently(read: suspend () -> ByteArray?): ByteArray? {
+    var pause = 5.seconds
+    repeat(12) {
+        read()?.let {
+            return it
+        }
+        delay(pause)
+        pause = minOf(pause * 2, 1.minutes)
+    }
+    return null
+}
+
 /** The covers of the system's card, read by the app itself: [read] only asks allowed hosts. */
 @OptIn(UnstableApi::class)
 internal class SessionCovers(
@@ -304,40 +320,38 @@ internal class SessionCovers(
 
     override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> = later { decode(data) }
 
-    /** The last one: the card asks for it at each change, and an album has the same for all. */
-    private var last: Pair<Uri, ListenableFuture<Bitmap>>? = null
+    private var asked: Uri? = null
+    private var cover: ListenableFuture<Bitmap>? = null
 
+    /**
+     * Media3 remembers one that failed for as long as the tracks have the same: this one waits for
+     * it instead. The card and the notification each ask, and share it.
+     */
     @Synchronized
     override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> {
-        last?.let { (known, cover) -> if (known == uri && !cover.failed()) return cover }
-        return later { decode(read("$uri") ?: throw FileNotFoundException("No cover")) }
-            .also { last = uri to it }
+        cover?.let { if (uri == asked) return it }
+        val _ = cover?.cancel(false)
+        asked = uri
+        return later {
+            decode(patiently { read("$uri") } ?: throw FileNotFoundException("No cover"))
+        }
+            .also { cover = it }
     }
-
-    /** One that did not come is asked for again. */
-    private fun ListenableFuture<*>.failed() =
-        isDone &&
-            try {
-                val _ = Futures.getDone(this)
-                false
-            } catch (_: ExecutionException) {
-                true
-            } catch (_: CancellationException) {
-                true
-            }
 
     private fun later(block: suspend () -> Bitmap): ListenableFuture<Bitmap> {
         val future = SettableFuture.create<Bitmap>()
-        scope.launch(Dispatchers.Default) {
-            try {
-                future.set(block())
-            } catch (e: CancellationException) {
-                future.cancel(false)
-                throw e
-            } catch (e: Exception) {
-                future.setException(e)
+        val job =
+            scope.launch(Dispatchers.Default) {
+                try {
+                    future.set(block())
+                } catch (e: CancellationException) {
+                    future.cancel(false)
+                    throw e
+                } catch (e: Exception) {
+                    future.setException(e)
+                }
             }
-        }
+        future.addListener({ if (future.isCancelled) job.cancel() }, MoreExecutors.directExecutor())
         return future
     }
 

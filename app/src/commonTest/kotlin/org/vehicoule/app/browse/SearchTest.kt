@@ -234,6 +234,19 @@ class SearchTest {
     }
 
     @Test
+    fun `what was found of a kind stays when its source does not answer for it`() = runTest {
+        sources.problems = listOf(PluginProblem("other", Problem.PLUGIN_FAILED))
+        sources.found = listOf(albums[0], tracks[5])
+        val search = search()
+        type(search, "swing")
+        search.submit()
+        after(60)
+        search.choose(Kind.TRACK)
+        after(60)
+        assertEquals(listOf(tracks[5]) + tracks.take(3), search.theirs)
+    }
+
+    @Test
     fun `what follows is asked again on demand`() = runTest {
         val search = search()
         type(search, "swing")

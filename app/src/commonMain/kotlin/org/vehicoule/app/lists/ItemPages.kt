@@ -134,12 +134,7 @@ internal fun ItemPage(page: String, asked: Item) {
     // Here, and not with its button: that one goes when the list is scrolled.
     val heart = heartOf(item, partial = details.loading && item.cover == null)
     // Empty for good: everything answered.
-    val playable =
-        tracks.isNotEmpty() ||
-            goesOn ||
-            details.loading ||
-            details.problem != null ||
-            details.rows.isNotEmpty()
+    val playable = tracks.isNotEmpty() || goesOn || details.loading || details.problem != null
     val toAll = { places.open("$ALL${item.id.value}", item) }
     DetailPage(
         page,
@@ -161,7 +156,7 @@ internal fun ItemPage(page: String, asked: Item) {
                 else discs(discs, inside)
             }
             // What comes, or why it does not, is said under what is there.
-            playable -> {}
+            playable || details.rows.isNotEmpty() -> {}
             else ->
                 when (item.kind) {
                     Kind.PERSON ->

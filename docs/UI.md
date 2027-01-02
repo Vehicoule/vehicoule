@@ -148,7 +148,8 @@ What each place shows, from the boards. The same parts serve the three universes
 
 - **Margins:** titles, covers and blocks start 16 dp from the edge, 24 on a computer. A row goes 8 dp further on both sides, so that
   the ink of the one that plays stands around its cover.
-  Doors, joined buttons and the rows of the tools are never wider than 720 dp.
+  Doors, joined buttons and the rows of the tools are never wider than 720 dp. In a computer page under 440 dp, the controls above it are
+  closer together and the chosen universe has its word alone: search keeps its place.
 - **Row:** cover or number, title, creator, duration, heart, menu. Touching it plays the whole list from there. A long press opens its
   menu, as a right click does on a computer, and so does a cover. One that nothing can open now is greyed, and touching a greyed cover opens its menu. In very large text the
   length goes under the title.

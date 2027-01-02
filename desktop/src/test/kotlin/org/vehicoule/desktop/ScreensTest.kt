@@ -294,6 +294,20 @@ class ScreensTest {
         }
 
     @Test
+    fun `in the smallest window with the player, the longest section leaves room for search`() =
+        on(1680f, 1280f, 52.dp) {
+            press("Library")
+            touch("Zero Hour")
+            press("Play")
+            see("Up next")
+            press("Books")
+            press("Sections")
+            press("Novels")
+            val search = onAllNodes(hasContentDescription("Search")).onFirst().fetchSemanticsNode()
+            assertEquals(96, search.size.width)
+        }
+
+    @Test
     fun `on a phone on its side, the tabs have names and nothing of a computer shows`() =
         on(1830f, 824f, 0.dp) {
             for (name in listOf("Home", "Explore", "Library")) until(name) {

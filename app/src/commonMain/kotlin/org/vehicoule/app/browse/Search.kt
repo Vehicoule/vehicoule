@@ -97,13 +97,9 @@ internal class Search(
     val upToDate
         get() = mine?.words == words
 
-    /** What the sources found. Until they answer for one kind, those of it already there. */
+    /** What the sources found. */
     val theirs: List<Item>
-        get() {
-            val own = answer?.list?.items.orEmpty()
-            val all = answers[null]?.list?.items.orEmpty().ofKind()
-            return if (loading && own.size < all.size) all else own
-        }
+        get() = answer?.list?.items.orEmpty()
 
     private fun List<Item>.ofKind() = if (kind == null) this else filter { it.kind == kind }
 
@@ -166,15 +162,16 @@ internal class Search(
     private fun ask() {
         val words = asked ?: return
         val kind = kind
-        val before = answers[kind]?.list
-        answers[kind] = Found(before ?: Found().list, loading = true)
+        // Of one kind, those of it already there are the first ones.
+        val before = answers[kind]?.list ?: ItemList(answers[null]?.list?.items.orEmpty().ofKind())
+        answers[kind] = Found(before, loading = true)
         jobs[kind]?.cancel()
         ends[kind] = Ends()
         jobs[kind] = scope.launch {
             online.search(words, universe, setOfNotNull(kind)).collect {
                 // Asked again, the sources answer one by one: what is there stays meanwhile, and
                 // for good when one of them does not answer.
-                val kept = before?.takeIf { _ -> it.loading || it.problems.isNotEmpty() }
+                val kept = before.takeIf { _ -> it.loading || it.problems.isNotEmpty() }
                 val items = kept?.items.orEmpty() + it.list.items
                 val list = ItemList(items.once(), it.list.next ?: kept?.next)
                 answers[kind] = it.copy(list = list)
